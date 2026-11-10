@@ -115,7 +115,18 @@ export default ({
       ) : disableBackground ? null : (
         <View
           style={{
-            ...StyleSheet.absoluteFillObject,
+            /*
+              ⚠️ 2026-11-08 「2460×1080 分辨率下最左边有一条白色竖线」。
+              背景层用 `absoluteFill` 时，它和父容器是**同一个整数尺寸**；
+              这类超宽屏在某些导航栏/圆角处理下会把最外侧 1px 舍入掉，
+              露出 Activity 的底色（白），于是看到一条 1px 线。
+              把背景层向外多铺 2px，盖住这条缝。
+            */
+            position: 'absolute',
+            left: -2,
+            top: -2,
+            right: -2,
+            bottom: -2,
             backgroundColor: theme['c-root-background'],
           }}
         >

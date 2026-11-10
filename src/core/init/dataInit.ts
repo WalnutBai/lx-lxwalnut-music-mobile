@@ -22,6 +22,7 @@ import {
   setKgLikedSongs,
 } from '@/store/user/action.ts'
 import { getDownloadTasks } from '@/utils/data/download.ts'
+import { preloadHomeFeeds, visibleFeedSources, type FeedSource } from '@/screens/Home/Vertical/homeFeed'
 import downloadActions from '@/store/download/action'
 import { userLists } from '@/utils/listManage'
 import { saveUserList } from '@/utils/data'
@@ -50,6 +51,16 @@ const migrateRecListOrigins = async (): Promise<{ migrated: number; remaining: n
 
 export default async (appSetting: LX.AppSetting) => {
   void musicSdkInit()
+  // Started first, awaited before the home screen is pushed: the feed must be in memory
+  // before the first render, not read on mount.
+  const savedFeedSource = appSetting['common.homeFeedSource'] as FeedSource
+  const initialFeedSource = (() => {
+    const visible = visibleFeedSources()
+    return visible.some((item) => item.id === savedFeedSource)
+      ? savedFeedSource
+      : visible[0]?.id
+  })()
+  const homeFeedPreload = preloadHomeFeeds(initialFeedSource)
   bootLog('User list init...')
   setUserList(await getUserLists())
   setDislikeInfo(await getDislikeInfo())
@@ -235,6 +246,9 @@ export default async (appSetting: LX.AppSetting) => {
         bootLog(`Kg playlists init failed: ${err.message}`)
       })
   }
+
+  await homeFeedPreload
+  bootLog('Home feed snapshots preloaded.')
 
   setNavActiveId((await getViewPrevState()).id)
   void unlink(TEMP_FILE_PATH)

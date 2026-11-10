@@ -719,13 +719,21 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-root-background': rootBackground,
     'c-input-background': inputBackground,
     /*
-      2026-11-07 用户口径：
-        · 系统自带主题：模糊 **30**，透明度 **0**
-        · 用户自定义主题：保持原样 —— 透明度 **60**、模糊 **20**
-      只有主题自己没写过这两项时才用这里的默认值。
+      2026-11-08 修「歌单/专辑/歌手页背景图整块消失」：
+      `bg-opacity` 是**背景图不透明度**（0 = 图完全不可见），不是"透明度百分比"。
+      上一版给自带主题写 0，等于把所有页面的壁纸关掉了。
+
+      现在的口径：
+        · 系统自带主题：模糊 30、图 **完整显示**（100）
+        · 用户自定义主题：模糊 20、60
+    */
+    /*
+      2026-11-08 实测（模拟器 1080×2460，自带主题「暖陶晨光」+ 导入背景图 + 暗色）：
+      `bg-opacity = 0` 时首页**完全没有壁纸**（只剩底色），设成 100 后壁纸正常。
+      所以自带主题的默认值必须是 100，不是 0。
     */
     'bg-blur': readBgNum('bg-blur', isBuiltinTheme ? 30 : 20),
-    'bg-opacity': readBgNum('bg-opacity', isBuiltinTheme ? 0 : 60),
+    'bg-opacity': readBgNum('bg-opacity', isBuiltinTheme ? 100 : 60),
     'c-liked': theme.config.extInfo['c-liked']!,
     'bg-image': bgImg,
     'bg-image-landscape': bgImgLandscape,

@@ -35,6 +35,47 @@ const isPositionPercent = (value: unknown): value is number =>
 
 const DEFAULT_POSITION_Y = 15
 
+const FALLBACK_TEXT_COLOR = 'rgba(7, 197, 86, 1)'
+const FALLBACK_SHADOW_COLOR = 'rgba(0, 0, 0, 0.6)'
+const MIN_TEXT_ALPHA = 0.1
+
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+const FUNC_COLOR_RE = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)$/i
+
+const readColorAlpha = (color: string): number => {
+  const fn = FUNC_COLOR_RE.exec(color)
+  if (fn) return fn[4] == null ? 1 : Number(fn[4])
+  const hex = color.slice(1)
+  // native side hands hex to Color.parseColor, which reads 8 digits as #AARRGGBB
+  if (hex.length === 8) return parseInt(hex.slice(0, 2), 16) / 255
+  if (hex.length === 4) return parseInt(hex.slice(0, 1), 16) / 15
+  return 1
+}
+
+const isColorString = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false
+  const color = value.trim()
+  return HEX_COLOR_RE.test(color) || FUNC_COLOR_RE.test(color)
+}
+
+// A fully transparent text color leaves only the shadow layer visible on screen.
+const resolveTextColor = (value: unknown): string => {
+  if (!isColorString(value)) {
+    console.warn('[desktopLyric] invalid text color, fallback applied:', value)
+    return FALLBACK_TEXT_COLOR
+  }
+  const color = value.trim()
+  if (readColorAlpha(color) >= MIN_TEXT_ALPHA) return color
+  console.warn('[desktopLyric] text color is near transparent, fallback applied:', color)
+  return FALLBACK_TEXT_COLOR
+}
+
+const resolveShadowColor = (value: unknown): string => {
+  if (isColorString(value)) return value.trim()
+  console.warn('[desktopLyric] invalid shadow color, fallback applied:', value)
+  return FALLBACK_SHADOW_COLOR
+}
+
 export const showDesktopLyric = async () => {
   const setting = settingState.setting
 
@@ -58,9 +99,9 @@ export const showDesktopLyric = async () => {
     isShowToggleAnima: setting['desktopLyric.showToggleAnima'],
     isSingleLine: setting['desktopLyric.isSingleLine'],
     isLock: setting['desktopLyric.isLock'],
-    unplayColor: setting['desktopLyric.style.lyricUnplayColor'],
-    playedColor: setting['desktopLyric.style.lyricPlayedColor'],
-    shadowColor: setting['desktopLyric.style.lyricShadowColor'],
+    unplayColor: resolveTextColor(setting['desktopLyric.style.lyricUnplayColor']),
+    playedColor: resolveTextColor(setting['desktopLyric.style.lyricPlayedColor']),
+    shadowColor: resolveShadowColor(setting['desktopLyric.style.lyricShadowColor']),
     opacity: setting['desktopLyric.style.opacity'],
     textSize: setting['desktopLyric.style.fontSize'],
     width: setting['desktopLyric.width'],
@@ -103,9 +144,9 @@ export const setDesktopLyricColor = async (
   shadowColor: string | null
 ) => {
   return setColor(
-    unplayColor ?? settingState.setting['desktopLyric.style.lyricUnplayColor'],
-    playedColor ?? settingState.setting['desktopLyric.style.lyricPlayedColor'],
-    shadowColor ?? settingState.setting['desktopLyric.style.lyricShadowColor']
+    resolveTextColor(unplayColor ?? settingState.setting['desktopLyric.style.lyricUnplayColor']),
+    resolveTextColor(playedColor ?? settingState.setting['desktopLyric.style.lyricPlayedColor']),
+    resolveShadowColor(shadowColor ?? settingState.setting['desktopLyric.style.lyricShadowColor'])
   )
 }
 export const setDesktopLyricAlpha = setAlpha

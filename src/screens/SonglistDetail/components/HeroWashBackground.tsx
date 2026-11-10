@@ -41,7 +41,10 @@ export default memo((_props: { pic?: string }) => {
   const source = globalCover || customBgPicPath || themeBgSource
 
   return (
-    <View style={[styles.root, { backgroundColor: theme['c-page-base'] }]} pointerEvents="none">
+    <View
+      style={[styles.root, { backgroundColor: theme['c-page-base'] }]}
+      pointerEvents="none"
+    >
       {source ? (
         <Image
           source={typeof source === 'string' ? { uri: source, headers: defaultHeaders } : source}
@@ -57,7 +60,13 @@ export default memo((_props: { pic?: string }) => {
 
 const styles = StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
+    // 向外多铺 2px：超宽屏（如 2460×1080）上 absoluteFill 会被舍入掉最外侧 1px，
+    // 露出底色形成一条白色竖线（2026-11-08）
+    position: 'absolute',
+    left: -2,
+    top: -2,
+    right: -2,
+    bottom: -2,
     overflow: 'hidden',
   },
   fill: {

@@ -19,8 +19,12 @@ const wyStreamHeaders = {
 const httpRxp = /^(https?:\/\/.+|\/.+)/
 const wyMediaUrlRxp = /^https?:\/\/(?:[^/]+\.)?music\.126\.net\//
 
+// content:// and other provider URIs must reach ExoPlayer untouched: percent-encoding them
+// into file:// turns them into unreadable paths, which silently kills "open with" playback.
+const nonFileSchemeRxp = /^[a-z][a-z0-9+.-]*:\/\//i
+
 const toLocalFileUri = (path: string): string => {
-  if (/^https?:\/\//.test(path)) return path
+  if (nonFileSchemeRxp.test(path) && !/^file:\/\//i.test(path)) return path
   const raw = path.startsWith('file://') ? path.slice('file://'.length) : path
   const encoded = raw
     .split('/')
@@ -175,6 +179,9 @@ const buildTracks = (
   const extra = typeof url === 'string' ? buildTrackExtra(musicInfo, url) : {}
   if (url) {
     const trackUrl = toLocalFileUri(url)
+    console.log(
+      `[PLAYER][track] build id=${mInfo.id} source=${getTrackSource(musicInfo)} raw=${url} final=${trackUrl}`
+    )
     const trackItem = {
       id: `${mInfo.id}__//${Math.random()}__//${trackUrl}`,
       url: trackUrl,

@@ -270,7 +270,15 @@ export default memo(() => {
         · 自定义主题 → 直接编辑它自己；
         · 预设主题   → 传它的 id，编辑器会建/复用一份固定覆盖副本。
     */
-    const targetId = activeUserTheme?.id ?? activeThemeId
+    /*
+      ⚠️ 2026-11-10：如果当前生效的是「预设主题的覆盖副本」（id = `user_theme_<预设id>`），
+      要把**预设 id** 传进编辑器，否则编辑器会把它当成普通自定义主题（进入全功能编辑）。
+    */
+    const activeId = activeUserTheme?.id ?? activeThemeId
+    const overrideBase =
+      activeId && activeId.startsWith('user_theme_') ? activeId.slice('user_theme_'.length) : ''
+    const targetId =
+      overrideBase && themeInfo.themes.some((t) => t.id === overrideBase) ? overrideBase : activeId
     if (!targetId) {
       toast(t('theme_edit_modal__select_user_theme'))
       return

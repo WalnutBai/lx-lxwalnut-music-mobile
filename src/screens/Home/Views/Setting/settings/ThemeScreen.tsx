@@ -12,6 +12,7 @@ import CustomBg from './Theme/CustomBg'
 import BottomPlayerOpacity from './Theme/BottomPlayerOpacity'
 import BottomPlayerRadius from './Theme/BottomPlayerRadius'
 import HideNavigationBar from './Basic/HideNavigationBar'
+import BottomInsetHeight from './Theme/BottomInsetHeight'
 
 export default memo(() => {
   const t = useI18n()
@@ -28,6 +29,7 @@ export default memo(() => {
       <IsDynamicBgGlobal />
       <IsAutoTheme />
       <CustomBg />
+      <BottomInsetHeight />
       <BottomPlayerOpacity />
       <BottomPlayerRadius />
     </Section>

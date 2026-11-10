@@ -97,6 +97,14 @@ export const classifyLocalQuality = (input: ClassifyInput): LX.Quality => {
   if (input.bitRate >= 319_000) return '320k'
   return '128k'
 }
+export const detectLocalQuality = async (
+  filePath: string,
+  fallbackMime?: string
+): Promise<LX.Quality | undefined> => {
+  const info = await readAudioQuality(filePath)
+  if (!info) return undefined
+  return classifyLocalQuality({ ...info, mime: info.mime || fallbackMime || '' })
+}
 
 
 export const formatSampleRate = (sampleRate: number): string => {

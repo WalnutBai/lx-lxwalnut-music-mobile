@@ -182,6 +182,14 @@ const mergeSetting = (
     }
   }
 
+  const homeFeedSource = originSettingCopy['common.homeFeedSource']
+  if (!(['wy', 'tx', 'kg', 'kw', 'mg'] as const).includes(homeFeedSource)) {
+    const next = defaultSetting['common.homeFeedSource']
+    originSettingCopy['common.homeFeedSource'] = next
+    updatedSettingKeys.push('common.homeFeedSource')
+    updatedSetting['common.homeFeedSource'] = next
+  }
+
   const myPageSource = originSettingCopy['common.myPageSource']
   if (!(['local', 'wy', 'tx', 'kg'] as const).includes(myPageSource)) {
     const next = defaultSetting['common.myPageSource']

@@ -2,6 +2,7 @@ package com.lxwalnut.music.mobile.audioQuality;
 
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
+import android.net.Uri;
 
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
@@ -21,12 +22,20 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
     return "AudioQualityModule";
   }
 
+  private void setDataSource(MediaExtractor extractor, String filePath) throws Exception {
+    if (filePath.startsWith("content://") || filePath.startsWith("file://")) {
+      extractor.setDataSource(getReactApplicationContext(), Uri.parse(filePath), null);
+      return;
+    }
+    extractor.setDataSource(filePath);
+  }
+
   @ReactMethod
   public void readAudioQuality(String filePath, Promise promise) {
     WritableMap result = Arguments.createMap();
     MediaExtractor extractor = new MediaExtractor();
     try {
-      extractor.setDataSource(filePath);
+      setDataSource(extractor, filePath);
       MediaFormat audioFormat = null;
       for (int i = 0; i < extractor.getTrackCount(); i++) {
         MediaFormat format = extractor.getTrackFormat(i);

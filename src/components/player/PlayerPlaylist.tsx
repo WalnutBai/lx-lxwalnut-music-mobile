@@ -50,7 +50,6 @@ import ListMenu, {
 } from '@/components/OnlineList/ListMenu'
 import { removeListMusics } from '@/core/list'
 import {
-  currentRecommendStreamLabel,
   hasRecommendStream,
   isRecommendStreamExhausted,
   loadMoreRecommendStream,
@@ -403,7 +402,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
           <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
             <View style={styles.headerTitleContainer}>
               <Text style={styles.panelTitle}>
-                {customTitle || currentRecommendStreamLabel() || t('list_name_temp')}
+                {customTitle || t('list_name_temp')}
               </Text>
               {activeIndex > -1 && (
                 <Text style={styles.countText} size={12} color={theme['c-font-label']}>

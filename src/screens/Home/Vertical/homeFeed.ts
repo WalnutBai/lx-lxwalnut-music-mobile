@@ -2,7 +2,7 @@ import musicSdk from '@/utils/musicSdk'
 import { normalizeOnlineMusicInfo } from '@/utils'
 import settingState from '@/store/setting/state'
 import { isOnlinePlatformVisible } from '@/core/onlineVisibility'
-import { getData, saveData } from '@/plugins/storage'
+import { getData, getDataMultiple, saveData } from '@/plugins/storage'
 import { getListDetail } from '@/core/leaderboard'
 import CryptoJS from 'crypto-js'
 import type { ListInfoItem } from '@/store/songlist/state'
@@ -161,25 +161,8 @@ export const hasContent = (f: HomeFeedSnapshot): boolean =>
   f.mvs.length > 0 ||
   f.newAlbums.length > 0
 
-const sameLocalDay = (a: number, b: number): boolean => {
-  const da = new Date(a)
-  const db = new Date(b)
-  return (
-    da.getFullYear() === db.getFullYear() &&
-    da.getMonth() === db.getMonth() &&
-    da.getDate() === db.getDate()
-  )
-}
-
-
-const isFresh = (f: HomeFeedSnapshot): boolean => {
-  if (!f.savedAt) return false
-  return sameLocalDay(f.savedAt, Date.now())
-}
-
 const memory = new Map<FeedSource, HomeFeedSnapshot>()
 const loadedMark = new Map<FeedSource, string>()
-const mustRefetch = new Set<FeedSource>()
 
 const cookieOf = (source: FeedSource): string =>
   (settingState.setting as any)[`common.${source}_cookie`] || ''
@@ -199,24 +182,13 @@ export const markLoaded = (source: FeedSource, feed: HomeFeedSnapshot): void => 
   loadedMark.set(source, loginMarkOf(source))
 }
 
-export const canReuseSnapshot = (source: FeedSource, feed: HomeFeedSnapshot): boolean =>
-  !mustRefetch.has(source) && isFresh(feed) && (feed.loginMark ?? '') === loginMarkOf(source)
-
-
-export const cacheSnapshot = (feed: HomeFeedSnapshot): void => {
-  memory.set(feed.source, feed)
-}
-
+/**
+ * Force the next visit to fetch again. The snapshot stays in memory on purpose: a manual
+ * refresh must never blank the page, it only marks the content as due for an update.
+ */
 export const invalidate = (source?: FeedSource): void => {
-  if (source) {
-    memory.delete(source)
-    loadedMark.delete(source)
-    mustRefetch.add(source)
-  } else {
-    memory.clear()
-    loadedMark.clear()
-    for (const { id } of FEED_SOURCES) mustRefetch.add(id)
-  }
+  if (source) loadedMark.delete(source)
+  else loadedMark.clear()
 }
 
 const KEY_PREFIX = 'v20__home_feed__'
@@ -224,15 +196,23 @@ const SNAPSHOT_VERSION = 19
 
 type StoredSnapshot = HomeFeedSnapshot & { v: number }
 
+const feedFromStored = (
+  source: FeedSource,
+  raw: StoredSnapshot | null | undefined
+): HomeFeedSnapshot | null => {
+  if (!raw) return null
+  if (raw.v !== SNAPSHOT_VERSION) {
+    console.warn(
+      `[UI][home_feed] snapshot_version_mismatch v${raw.v} != v${SNAPSHOT_VERSION}, load with available fields`
+    )
+  }
+  const feed: HomeFeedSnapshot = { ...emptyFeed(source), ...raw, source, failures: undefined }
+  return hasContent(feed) ? feed : null
+}
+
 const readDisk = async (source: FeedSource): Promise<HomeFeedSnapshot | null> => {
   try {
-    const raw = await getData<StoredSnapshot>(KEY_PREFIX + source)
-    if (!raw) return null
-    if (raw.v !== SNAPSHOT_VERSION) {
-      console.warn(`[UI][home_feed] snapshot_version_mismatch v${raw.v} != v${SNAPSHOT_VERSION}, load with available fields`)
-    }
-    const feed: HomeFeedSnapshot = { ...emptyFeed(source), ...raw, source, failures: undefined }
-    return hasContent(feed) ? feed : null
+    return feedFromStored(source, await getData<StoredSnapshot>(KEY_PREFIX + source))
   } catch {
     return null
   }
@@ -242,6 +222,33 @@ export const loadForFirstFrame = async (source: FeedSource): Promise<HomeFeedSna
   const mem = memory.get(source)
   if (mem) return mem
   return readDisk(source)
+}
+
+/**
+ * Put the cached feed back into memory before the first screen renders.
+ *
+ * The home feed is "welded" to the screen: what the user saw last time has to be there on
+ * the first frame, not after a disk read and definitely not after a network round trip.
+ * Loading here (during app init, before the home screen is pushed) is what makes
+ * `cachedFeed()` synchronous when the page mounts. Only the platform that will be shown is
+ * read, so boot pays for one snapshot instead of five.
+ */
+export const preloadHomeFeeds = async (only?: FeedSource): Promise<void> => {
+  const pending = FEED_SOURCES.filter(
+    ({ id }) => (!only || id === only) && !memory.has(id)
+  )
+  if (!pending.length) return
+  try {
+    const rows = (await getDataMultiple(
+      pending.map(({ id }) => KEY_PREFIX + id)
+    )) as unknown as Array<[string, StoredSnapshot | null]>
+    rows.forEach(([, raw], index) => {
+      const feed = feedFromStored(pending[index].id, raw)
+      if (feed) memory.set(pending[index].id, feed)
+    })
+  } catch {
+    // No snapshot is not an error: the page simply fetches on its own.
+  }
 }
 
 const mergeFeed = (prev: HomeFeedSnapshot, next: HomeFeedSnapshot): HomeFeedSnapshot => ({
@@ -262,8 +269,70 @@ const mergeFeed = (prev: HomeFeedSnapshot, next: HomeFeedSnapshot): HomeFeedSnap
 })
 
 
+const BLOCK_KEYS = [
+  'featureCards',
+  'playlists',
+  'boards',
+  'newSongs',
+  'homeRecommendSongs',
+  'kugouRecommendSongs',
+  'artists',
+  'mvs',
+  'newAlbums',
+] as const
+
+const blockSignature = (key: (typeof BLOCK_KEYS)[number], list: any[]): string => {
+  if (key === 'featureCards') {
+    return (list as FeatureCard[])
+      .map((card) =>
+        [
+          card?.id,
+          card?.label,
+          card?.stylized ? 1 : 0,
+          (card?.songs ?? []).map((song) => String(song?.id ?? '')).join(','),
+        ].join('#')
+      )
+      .join('|')
+  }
+  return (list as Array<{ id?: unknown; name?: unknown; cover?: unknown; img?: unknown }>)
+    .map((item) =>
+      [item?.id, item?.name ?? '', item?.cover ?? item?.img ?? ''].map((v) => String(v ?? '')).join('#')
+    )
+    .join('|')
+}
+
+/**
+ * Take only the blocks that actually changed from a fresh snapshot.
+ *
+ * The page is "welded": an unchanged block keeps its previous array instance, so the
+ * background refresh cannot replace (or visually churn) anything that did not change.
+ * Returns `prev` itself when nothing changed, which also skips a re-render of the feed.
+ */
+export const applyFeedUpdate = (
+  prev: HomeFeedSnapshot,
+  next: HomeFeedSnapshot
+): HomeFeedSnapshot => {
+  if (prev.source !== next.source) return next
+  // A different account means the whole page belongs to someone else: take it as-is.
+  if ((prev.loginMark ?? '') !== (next.loginMark ?? '')) return next
+  const merged = mergeFeed(prev, next)
+  let updated: HomeFeedSnapshot | null = null
+  for (const key of BLOCK_KEYS) {
+    const prevList = prev[key] as any[]
+    const nextList = merged[key] as any[]
+    if (nextList === prevList) continue
+    if (blockSignature(key, nextList) === blockSignature(key, prevList)) continue
+    updated ??= { ...prev }
+    ;(updated as any)[key] = nextList
+  }
+  if (JSON.stringify(prev.failures ?? null) !== JSON.stringify(next.failures ?? null)) {
+    updated ??= { ...prev }
+    updated.failures = next.failures
+  }
+  return updated ?? prev
+}
+
 export const saveFeed = (feed: HomeFeedSnapshot): HomeFeedSnapshot => {
-  mustRefetch.delete(feed.source)
   const prev = memory.get(feed.source)
   const sameAccount = prev != null && (prev.loginMark ?? '') === (feed.loginMark ?? '')
   const stored = prev && sameAccount ? mergeFeed(prev, feed) : feed

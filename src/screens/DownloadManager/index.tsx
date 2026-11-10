@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native'
 import PageContent from '@/components/PageContent'
+import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import SwipeBackView from '@/components/common/SwipeBackView'
@@ -198,9 +199,17 @@ export default memo(
             >
               <Icon name="search-2" size={16} color={theme['c-font-label']} />
               <RNTextInput
-                style={[styles.searchInput, { color: theme['c-font'] }]}
+                style={[
+                  styles.searchInput,
+                  { color: theme['c-font'] },
+                  // 下载页搜索框跟随主题自定义字体
+                  theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : null,
+                ]}
                 placeholder={SEARCH_PLACEHOLDER}
                 placeholderTextColor={theme['c-font-label']}
+                placeholderTextStyle={
+                  theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : undefined
+                }
                 value={query}
                 autoFocus
                 returnKeyType="search"

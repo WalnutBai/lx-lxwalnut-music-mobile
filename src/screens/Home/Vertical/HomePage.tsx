@@ -33,6 +33,7 @@ import { CARD, FONT, PAGE, RADIUS } from '@/theme/sectionMetrics'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { setTempList, setActiveList } from '@/core/list'
+import { updateSetting } from '@/core/common'
 import { recommendStreamListId, startRecommendStream } from '@/core/recommendStream'
 import { getActiveNavId, registerListLocator } from '@/core/listLocator'
 import { clearPlayedList } from '@/core/player/playedList'
@@ -54,9 +55,8 @@ import {
   BOARD_ROW_LIMIT,
   FEATURE_CARD_BG,
   RICH_SOURCES,
+  applyFeedUpdate,
   cachedFeed,
-  cacheSnapshot,
-  canReuseSnapshot,
   currentLoginMark,
   emptyFeed,
   fetchFeed,
@@ -68,7 +68,6 @@ import {
   isLoaded,
   loadForFirstFrame,
   loadedMarkOf,
-  markLoaded,
   saveFeed,
   visibleFeedSources,
   type AlbumCard,
@@ -279,8 +278,25 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   const surface = useSurface()
   const t = useI18n()
 
-  const [source, setSource] = useState<FeedSource>('wy')
-  const [feed, setFeed] = useState<HomeFeedSnapshot>(() => emptyFeed('wy'))
+  const storedSource = useSettingValue('common.homeFeedSource') as FeedSource
+  /*
+    First frame comes from the in-memory snapshot. This page is remounted whenever the
+    home surface is rebuilt (landscape mode switches pages), and starting from an empty
+    feed meant a full skeleton + list rebuild on every return instead of an instant paint.
+  */
+  /** Snapshot that belongs to the account currently logged in on that platform. */
+  const weldedFeed = (src: FeedSource): HomeFeedSnapshot | null => {
+    const snapshot = cachedFeed(src)
+    if (!snapshot || snapshot.source !== src) return null
+    return (snapshot.loginMark ?? '') === currentLoginMark(src) ? snapshot : null
+  }
+  const [feed, setFeed] = useState<HomeFeedSnapshot>(() => {
+    const visible = visibleFeedSources()
+    const initial = visible.some((item) => item.id === storedSource)
+      ? storedSource
+      : (visible[0]?.id ?? storedSource)
+    return weldedFeed(initial) ?? emptyFeed(initial)
+  })
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -300,7 +316,6 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   const [stylizedVisible, setStylizedVisible] = useState(false)
   const [roamVisible, setRoamVisible] = useState(false)
   const [roamBusy, setRoamBusy] = useState(false)
-  const hydratedRef = useRef<FeedSource | null>(null)
   const [openPlaylist, setOpenPlaylist] = useState<ListInfoItem | null>(null)
   const [playlistScrollInfo, setPlaylistScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(
     null
@@ -353,10 +368,18 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   const wyPlaylists = useWySubscribedPlaylists()
   const wyUid = useWyUid()
   const sources = useMemo(() => visibleFeedSources(), [platformVisibility])
-  useEffect(() => {
-    if (!sources.length) return
-    if (!sources.some((s) => s.id === source)) setSource(sources[0].id)
-  }, [sources, source])
+  /*
+    The selected platform is a setting, not component state: the home page lives inside
+    the nav pager and is remounted on every launch (and on nav switches), so a local
+    `useState('wy')` made the feed snap back to NetEase no matter what the user picked.
+  */
+  const source = useMemo<FeedSource>(() => {
+    if (sources.some((item) => item.id === storedSource)) return storedSource
+    return sources[0]?.id ?? storedSource
+  }, [sources, storedSource])
+  const setSource = useCallback((id: FeedSource) => {
+    updateSetting({ 'common.homeFeedSource': id })
+  }, [])
   const playingRef = useRef(false)
   const showSkeleton =
     (!hasContent(feed) || feed.source !== source) && !(loadFailed && feed.source === source)
@@ -364,30 +387,30 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   useEffect(() => {
     let mounted = true
     void (async () => {
-      if (hydratedRef.current !== source) {
-        const fromMemory = cachedFeed(source)
-        const first = fromMemory ?? (await loadForFirstFrame(source))
+      /*
+        The welded snapshot is already in memory (preloaded from disk during app init), so
+        the first frame needs no read and no request. The disk read below only covers the
+        very first launch after the snapshot key changed.
+      */
+      if (!cachedFeed(source)) {
+        const fromDisk = await loadForFirstFrame(source)
         if (
           mounted &&
-          first &&
-          first.source === source &&
-          (first.loginMark ?? '') === currentLoginMark(source)
-        ) {
-          setFeed(first)
-          if (!fromMemory) {
-            cacheSnapshot(first)
-
-            if (canReuseSnapshot(source, first)) markLoaded(source, first)
-          }
-        }
-        hydratedRef.current = source
+          fromDisk &&
+          fromDisk.source === source &&
+          (fromDisk.loginMark ?? '') === currentLoginMark(source)
+        )
+          setFeed(fromDisk)
       }
       if (!mounted) return
+      /*
+        One background refresh per source per launch. While it runs the page keeps showing
+        the welded content; only the blocks whose content really changed are swapped in.
+      */
       if (
         refreshTick === handledTickRef.current &&
         isLoaded(source) &&
-        loadedMarkOf(source) === currentLoginMark(source) &&
-        hasContent(cachedFeed(source) ?? emptyFeed(source))
+        loadedMarkOf(source) === currentLoginMark(source)
       )
         return
       const tokenAtStart = dailyTokenRef.current
@@ -412,10 +435,11 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
           for (const [id, card] of overrides) {
             if (!featureCards.some((item) => item.id === id)) featureCards.unshift(card)
           }
-          setFeed(saveFeed({ ...stored, featureCards }))
+          const withOverrides = saveFeed({ ...stored, featureCards })
+          setFeed((prev) => applyFeedUpdate(prev, withOverrides))
           return
         }
-        setFeed(stored)
+        setFeed((prev) => applyFeedUpdate(prev, stored))
         setStylizedActive(false)
       } catch (e: any) {
         if (!mounted) return
@@ -437,7 +461,15 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   useEffect(() => {
     handledTickRef.current = refreshTickRef.current
     setLoadFailed(false)
-    setFeed(cachedFeed(source) ?? emptyFeed(source))
+    /*
+      Platform switch: show that platform's welded snapshot immediately. The feed of the
+      platform being left is never blanked, and an empty feed is only used when this
+      platform has no snapshot at all (first launch).
+    */
+    setFeed((prev) => {
+      if (prev.source === source && hasContent(prev)) return prev
+      return weldedFeed(source) ?? emptyFeed(source)
+    })
   }, [source])
 
   useEffect(() => {
@@ -648,7 +680,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
       setRefreshTick((v) => v + 1)
       toast(t('home_refreshing_recommend', { label }))
     },
-    [source, t]
+    [setSource, source, t]
   )
 
   const playSongs = useCallback(
@@ -667,6 +699,36 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
       }
     },
     [feed.source]
+  )
+
+  const playCardSongs = useCallback(
+    async (card: FeatureCard) => {
+      if (card.action === 'heartbeat') {
+        handleStartHeartbeat()
+        return
+      }
+      if (card.stream) {
+        void startRecommendStream(card.stream, card.label, card.songs, card.streamContext).catch(
+          (e: any) => {
+            toast(t('play_failed_detail', { message: e?.message ?? e }))
+          }
+        )
+        return
+      }
+      if (!card.songs.length || playingRef.current) return
+      playingRef.current = true
+      try {
+        await setTempList(homeCardListId(feed.source, card.id), card.songs)
+        clearPlayedList()
+        setActiveList(LIST_IDS.TEMP)
+        void playList(LIST_IDS.TEMP, 0)
+      } catch (e: any) {
+        toast(t('play_failed_detail', { message: e?.message ?? e }))
+      } finally {
+        playingRef.current = false
+      }
+    },
+    [feed.source, handleStartHeartbeat, t]
   )
 
   const openBoard = useCallback(
@@ -900,13 +962,29 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     ({ item: card }: { item: FeatureCard }) => {
       const wide = feed.source === 'tx'
       const first = card.songs[0]
-      const onPress = () => {
+      const isDaily = card.label === DAILY_CARD_LABEL
+      const openCard = () => {
+        if (card.playlist) {
+          openPlaylistTarget(card.playlist)
+          return
+        }
+        openCardDetail(homeCardListId(feed.source, card.id), {
+          title: card.label,
+          subtitle: t('home_card_subtitle', { num: card.songs.length }),
+          songs: card.songs,
+          cover: card.cover,
+        })
+      }
+      const onCardPress = () => {
+        if (isDaily) {
+          openCard()
+          return
+        }
         if (card.action === 'heartbeat') {
           handleStartHeartbeat()
           return
         }
         if (card.stream) {
-          // 2026-11-05: pass the load-more context (seed song / artist) of cards like similar-songs
           void startRecommendStream(card.stream, card.label, card.songs, card.streamContext).catch(
             (e: any) => {
               toast(t('play_failed_detail', { message: e?.message ?? e }))
@@ -914,15 +992,9 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
           )
           return
         }
-        if (card.playlist) openPlaylistTarget(card.playlist)
-        else
-          openCardDetail(homeCardListId(feed.source, card.id), {
-            title: card.label,
-            subtitle: t('home_card_subtitle', { num: card.songs.length }),
-            songs: card.songs,
-            cover: card.cover,
-          })
+        openCard()
       }
+      const onPlayPress = () => void playCardSongs(card)
       const iconName = card.playlist ? 'chevron-right' : 'play'
       const roamLabel =
         card.stream === 'wyRoam'
@@ -942,7 +1014,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         return (
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={onPress}
+            onPress={onCardPress}
             style={[
               S.featureCard,
               { width: PX.rowWideW, height: PX.rowWideH, borderRadius: RADIUS.rowWideCard },
@@ -968,16 +1040,26 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
                 {first?.singer ?? ''}
               </Text>
             </View>
-            <View style={[S.widePlayBtn, { backgroundColor: '#fff' }]}>
-              <Icon name={iconName} size={24} color={card.background} />
-            </View>
+            {isDaily ? (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={onPlayPress}
+                style={[S.widePlayBtn, { backgroundColor: '#fff' }]}
+              >
+                <Icon name={iconName} size={24} color={card.background} />
+              </TouchableOpacity>
+            ) : (
+              <View style={[S.widePlayBtn, { backgroundColor: '#fff' }]}>
+                <Icon name={iconName} size={24} color={card.background} />
+              </View>
+            )}
           </TouchableOpacity>
         )
       }
       return (
         <TouchableOpacity
           activeOpacity={0.8}
-          onPress={onPress}
+          onPress={onCardPress}
           style={[
             S.featureCard,
             { width: PX.rowTallW, height: PX.rowTallH, borderRadius: RADIUS.playlistCard },
@@ -1030,9 +1112,19 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
                 {card.action === 'heartbeat' ? '' : (first?.singer ?? '')}
               </Text>
             </View>
-            <View style={[S.featurePlayBtn, { backgroundColor: '#fff' }]}>
-              <Icon name={iconName} size={18} color={card.background} />
-            </View>
+            {isDaily ? (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={onPlayPress}
+                style={[S.featurePlayBtn, { backgroundColor: '#fff' }]}
+              >
+                <Icon name={iconName} size={18} color={card.background} />
+              </TouchableOpacity>
+            ) : (
+              <View style={[S.featurePlayBtn, { backgroundColor: '#fff' }]}>
+                <Icon name={iconName} size={18} color={card.background} />
+              </View>
+            )}
           </View>
         </TouchableOpacity>
       )
@@ -1044,6 +1136,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
       handleStartHeartbeat,
       openCardDetail,
       openPlaylistTarget,
+      playCardSongs,
       recBusy,
       roamBusy,
       stylizedActive,

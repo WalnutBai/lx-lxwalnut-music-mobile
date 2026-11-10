@@ -3,41 +3,13 @@
 //
 
 import { httpFetch } from '../../request'
-import { signatureParams } from './util'
 import { stringMd5 } from 'react-native-quick-md5'
 import { signAndroidParams, getDeviceInfo, buildHeaders, SIGN_SALT } from './utils/shared'
 import topCard, { transformSongList } from './topCard'
-import settingState from '@/store/setting/state'
 import { log } from '@/utils/log'
 
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-
-const signingQuery = (clienttime, extraParams) => {
-  const device = getDeviceInfo()
-  const params = {
-    dfid: device.dfid || '-',
-    mid: device.mid || 'undefined',
-    uuid: '-',
-    appid: '1005',
-    clientver: '20489',
-    clienttime: String(clienttime),
-    ...extraParams,
-  }
-  /*
-    Do not sign token/userid for this endpoint: the server answers
-    "请先登录" when they are present. Device ids plus the cookie header are
-    enough (verified against the live API).
-  */
-  const pairs = Object.keys(params)
-    .sort()
-    .map((key) => [key, params[key]])
-  return {
-    params,
-    signature: signatureParams(pairs.map(([key, value]) => `${key}=${value}`).join('&')),
-    query: pairs.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&'),
-  }
-}
 
 const singerCover = (item) => {
   const frame = item?.dycover?.first_frame_image
@@ -218,44 +190,23 @@ export default {
   async getTopArtists(limit = 24) {
     const startedAt = Date.now()
     try {
-      const clienttime = Math.floor(Date.now() / 1000)
-      const { params, signature, query } = signingQuery(clienttime, {
-        hotsize: String(limit),
-        musician: '0',
-        sextype: '0',
-        showtype: '2',
-        type: '0',
-      })
-      const url = `https://gateway.kugou.com/ocean/v6/singer/list?${query}&signature=${signature}`
-      const { body, statusCode } = await httpFetch(url, {
-        method: 'get',
-        headers: {
-          'User-Agent': BROWSER_UA,
-          dfid: params.dfid,
-          mid: params.mid,
-          clienttime: String(clienttime),
-          /*
-            The signature covers token/userid, so the server also needs the
-            matching cookie. Without it the endpoint answers "签名错误".
-          */
-          Cookie: settingState.setting['common.kg_cookie'] || `mid=${params.mid}`,
-        },
-      }).promise
+      // The signed `ocean/v6/singer/list` endpoint rejects our signature on device and
+      // this legacy mobile endpoint answers anonymously with the same fields.
+      const { body, statusCode } = await httpFetch(
+        'http://mobilecdn.kugou.com/api/v3/singer/recommend?rn=100&pn=1&version=9108&plat=0',
+        { method: 'get', headers: { 'User-Agent': BROWSER_UA } }
+      ).promise
       if (statusCode !== 200) throw new Error(`获取失败（HTTP ${statusCode}）`)
-      if (body?.status !== 1 && body?.error_code !== 0) {
-        throw new Error(body?.error || `获取失败（error_code ${body?.error_code}）`)
+      if (body?.errcode != null && body.errcode !== 0) {
+        throw new Error(body?.error || `获取失败（errcode ${body.errcode}）`)
       }
-      const groups = Array.isArray(body?.data?.info) ? body.data.info : []
+      const singers = Array.isArray(body?.data?.info) ? body.data.info : []
       const list = []
-      for (const group of groups) {
-        const singers = Array.isArray(group?.singer) ? group.singer : []
-        for (const item of singers) {
-          const id = item?.singerid != null ? String(item.singerid) : ''
-          const name = item?.singername || ''
-          if (!id || !name || id === '0') continue
-          list.push({ source: 'kg', id, name, coverUrl: singerCover(item) })
-          if (list.length >= limit) break
-        }
+      for (const item of singers) {
+        const id = item?.singerid != null ? String(item.singerid) : ''
+        const name = item?.singername || ''
+        if (!id || !name || id === '0') continue
+        list.push({ source: 'kg', id, name, coverUrl: singerCover(item) })
         if (list.length >= limit) break
       }
       return { source: 'kg', list }

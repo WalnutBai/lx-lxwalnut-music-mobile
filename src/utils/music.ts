@@ -3,8 +3,24 @@ import Clipboard from '@react-native-clipboard/clipboard'
 import { existsFile } from './fs'
 
 export const getLocalFilePath = async (musicInfo: LX.Music.MusicInfoLocal): Promise<string> => {
-  if (await existsFile(musicInfo.meta.filePath)) return musicInfo.meta.filePath
-  return /\/\d+$/.test(musicInfo.meta.filePath) ? musicInfo.meta.filePath : ''
+  const filePath = musicInfo.meta.filePath
+  // Provider URIs (open-with, folder picker) carry their own read grant and cannot be
+  // verified through the file system; handing them to the player as-is is the only option.
+  if (filePath.startsWith('content://')) {
+    console.log(`[LOCAL][resolve] branch=content_uri action=pass_through filePath=${filePath}`)
+    return filePath
+  }
+  const plainPath = filePath.startsWith('file://') ? filePath.slice('file://'.length) : filePath
+  if (await existsFile(plainPath)) {
+    console.log(`[LOCAL][resolve] branch=exists filePath=${plainPath}`)
+    return plainPath
+  }
+  if (/\/\d+$/.test(plainPath)) {
+    console.log(`[LOCAL][resolve] branch=numeric_tail filePath=${plainPath}`)
+    return plainPath
+  }
+  console.log(`[LOCAL][resolve] branch=miss action=fallback_online filePath=${filePath}`)
+  return ''
 }
 
 const SOURCE_LABELS: Record<string, string> = {

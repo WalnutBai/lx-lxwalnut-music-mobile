@@ -7,6 +7,7 @@ import Text from '@/components/common/Text'
 import { useI18n } from '@/lang/i18n'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
+import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import {
   isSupported,
   getNumberOfBands,
@@ -602,10 +603,17 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
               {showSaveInput && (
                 <View style={styles.saveBox}>
                   <TextInput
-                    style={styles.input}
+                    style={[
+                      styles.input,
+                      // 跟随主题自定义字体
+                      theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : null,
+                    ]}
                     value={newName}
                     placeholder={t('setting_equalizer_custom_name_placeholder')}
                     placeholderTextColor={theme['c-font-label']}
+                    placeholderTextStyle={
+                      theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : undefined
+                    }
                     onChangeText={setNewName}
                     maxLength={20}
                     autoFocus

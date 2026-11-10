@@ -1,4 +1,5 @@
 import { readMetadata } from '@/utils/localMediaMetadata'
+import { detectLocalQuality } from '@/utils/localAudioQuality'
 import { handleImportList } from '@/screens/Home/Views/Setting/settings/Backup/actions'
 import { handleImportLocalFiles } from '@/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/action'
 import { type FileType } from '@/utils/fs'
@@ -37,13 +38,28 @@ export const handleFileLXMCAction = async (file: FileType) => {
 }
 
 export const handleFileMusicAction = async (file: FileType) => {
-  const info = await readMetadata(file.path)
+  console.log(
+    `[DEEPLINK][music] start filePath=${file.path} name=${file.name ?? 'none'} mime=${file.mimeType ?? 'none'} size=${file.size ?? 0}`
+  )
+  const info = await readMetadata(file.path).catch((err: unknown) => {
+    console.log(
+      `[DEEPLINK][music] metadata_failed reason=${err instanceof Error ? err.message : String(err)}`
+    )
+    return null
+  })
   const isPlaying = !!playerState.playMusicInfo.musicInfo
   const musicInfo = info
     ? buildLocalMusicInfo(file.path, info)
     : buildLocalMusicInfoByFilePath(file)
-  console.log(musicInfo)
+  const quality = await detectLocalQuality(file.path, info?.type)
+  if (quality) musicInfo.meta.quality = quality
+  console.log(
+    `[DEEPLINK][music] queued id=${musicInfo.id} name="${musicInfo.name}" singer="${musicInfo.singer}" interval=${musicInfo.interval ?? 'none'} quality=${quality ?? 'unknown'} metadata=${info ? 'yes' : 'no'}`
+  )
   addTempPlayList([{ listId: LIST_IDS.PLAY_LATER, musicInfo, isTop: true }])
+  console.log(
+    `[DEEPLINK][music] temp_list_added playing_before=${isPlaying} action=${isPlaying ? 'play_next' : 'auto_start'}`
+  )
   if (isPlaying) void playNext()
 }
 

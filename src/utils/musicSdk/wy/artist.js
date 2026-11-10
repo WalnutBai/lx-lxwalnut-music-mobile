@@ -53,10 +53,17 @@ const artistApi = {
         privileges: [],
         forceQualityDetail: true,
       })
+      /*
+        ⚠️ 2026-11-08 修「歌手页只能加载 100 首」：
+        原来直接用 `body.more` 当 hasMore，但网易这个老接口经常**不返回 more**（undefined）
+        或者恒为 false，于是第一页 100 首之后就不再加载。
+        用地道的判定：more 为真 **或** 已取数量还没到 total。
+      */
+      const total = Number(body.total) || 0
       return {
         list,
-        total: body.total,
-        hasMore: body.more,
+        total,
+        hasMore: Boolean(body.more) || (total > 0 && offset + list.length < total),
       }
     } catch (error) {
       return artistApi.getSongs(id, order, limit, offset, retryNum + 1)
@@ -76,9 +83,12 @@ const artistApi = {
     try {
       const { body } = await requestObj.promise
       if (body.code !== 200) throw new Error('获取歌手专辑失败')
+      /* 同上：album 接口的 `more` 也不可靠，用 total 兜底 */
+      const albums = body.hotAlbums ?? []
+      const albumTotal = Number(body.total) || 0
       return {
-        hotAlbums: body.hotAlbums,
-        hasMore: body.more,
+        hotAlbums: albums,
+        hasMore: Boolean(body.more) || (albumTotal > 0 && offset + albums.length < albumTotal),
       }
     } catch (error) {
       return artistApi.getAlbums(id, limit, offset, retryNum + 1)

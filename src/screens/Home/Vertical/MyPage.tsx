@@ -22,7 +22,7 @@ import {
 import { useI18n } from '@/lang'
 import SlideInFromRight from '@/components/common/SlideInFromRight'
 import { useSurface, useTheme } from '@/store/theme/hook'
-import { useStatusbarHeight } from '@/store/common/hook'
+import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
 import { EnterAnimProvider, EnterBlock } from '@/screens/Home/Views/Setting/components/EnterAnim'
 import { useMyList } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -37,12 +37,14 @@ import { startRecommendStream } from '@/core/recommendStream'
 import { LIST_IDS } from '@/config/constant'
 import { createStyle, toast } from '@/utils/tools'
 import { log } from '@/utils/log'
-import { updateSetting } from '@/core/common'
+import { setNavActiveId, updateSetting } from '@/core/common'
+import { getActiveNavId, isOnlinePlaylistNav, registerListOpener } from '@/core/listLocator'
+import { logLocateInfo } from '@/core/listLocateLog'
 import settingState from '@/store/setting/state'
 import wyApi from '@/utils/musicSdk/wy'
 import txApi from '@/utils/musicSdk/tx'
 import kgApi from '@/utils/musicSdk/kg'
-import { saveSongsAsPlaylist } from '@/core/recPlaylist'
+import { recPlaylistNames, recSongsCache, saveSongsAsPlaylist } from '@/core/recPlaylist'
 import { useLikedCount } from '@/store/user/hook'
 
 import WyCookie from '@/screens/Home/Views/Setting/settings/Basic/WyCookie'
@@ -50,6 +52,8 @@ import TxCookie from '@/screens/Home/Views/Setting/settings/Basic/TxCookie'
 import KgCookie from '@/screens/Home/Views/Setting/settings/Basic/KgCookie'
 import SerpApiKey from '@/screens/Home/Views/Setting/settings/Basic/SerpApiKey'
 import Text from '@/components/common/Text'
+import Input from '@/components/common/Input'
+import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
 import Image from '@/components/common/Image'
 import AppLogo from '@/components/common/AppLogo'
 import { Icon } from '@/components/common/Icon'
@@ -90,6 +94,19 @@ const getStatusText = (status: PlatformCookieStatus) =>
     error: global.i18n.t('cookie_status_error'),
   })[status]
 const LOCAL_SUBTITLE = 'Ciallo'
+
+/**
+ * Every platform playlist this page can open, keyed by its play-list id
+ * (`<source>__<id>`). The overlay that shows them is owned by this page, so this
+ * map is the only way the locate opener can rebuild one after it was closed.
+ */
+const openedOnlineLists = new Map<string, OnlinePlaylistInfo>()
+
+const onlineListKeyOf = (info: { id: string; source?: string }) => `${info.source}__${info.id}`
+
+/** Keys this page is able to reopen: platform playlists plus the in-memory recommendation lists. */
+const isMinePageListKey = (listId: string) =>
+  openedOnlineLists.has(listId) || recSongsCache.has(listId) || recPlaylistNames.has(listId)
 
 let loveCountCache: number | null = null
 
@@ -151,6 +168,32 @@ export default memo(
     const [auditionCount, setAuditionCount] = useState(() => auditionCountCache ?? 0)
 
     const source = useSettingValue('common.myPageSource') as MyPageSource
+    /*
+      本地用户的自定义名称 / 头像（2026-11-08 用户要求）。
+      留空 = 用默认文案（`my_page_user_name`）与 App 图标。
+    */
+    const localUserName = useSettingValue('my_page.localUserName')
+    const localUserAvatar = useSettingValue('my_page.localUserAvatar')
+    const avatarPickerRef = useRef<FileSelectType>(null)
+    const [renameOpen, setRenameOpen] = useState(false)
+    const [renameText, setRenameText] = useState('')
+    const openRename = useCallback(() => {
+      setRenameText(localUserName || '')
+      setRenameOpen(true)
+    }, [localUserName])
+    const commitRename = useCallback(() => {
+      const text = renameText.trim()
+      updateSetting({ 'my_page.localUserName': text })
+      setRenameOpen(false)
+    }, [renameText])
+    const pickAvatar = useCallback(() => {
+      avatarPickerRef.current?.show(
+        { title: '选择头像', filter: ['png', 'jpg', 'jpeg', 'webp'] },
+        (path: string) => {
+          if (path) updateSetting({ 'my_page.localUserAvatar': path })
+        }
+      )
+    }, [])
     const setSource = useCallback((id: MyPageSource) => {
       if (__DEV__) console.log(`[UI][my_page] switch_user -> ${id}`)
       updateSetting({ 'common.myPageSource': id })
@@ -162,6 +205,17 @@ export default memo(
     }, [source])
     const [configSource, setConfigSource] = useState<MyPageSource | null>(null)
     const [platformSheetOpen, setPlatformSheetOpen] = useState(false)
+
+    /*
+      ⚠️ 2026-11-08 修「用户选择弹窗不跟随切页关闭」：
+      这个弹窗是**原生 Modal**（独立窗口），pager 的左右滑动在它下面发生，
+      所以拖动页面时它会一直浮在上面，必须额外点一下空白处才消失。
+      这里监听当前可见页：一旦切页（`navActiveId` 变化）就主动收起。
+    */
+    const navActiveId = useNavActiveId()
+    useEffect(() => {
+      setPlatformSheetOpen(false)
+    }, [navActiveId])
     const platformData = usePlatformUserData(source)
     const wyCookie = useSettingValue('common.wy_cookie')
     const txCookie = useSettingValue('common.tx_cookie')
@@ -183,7 +237,7 @@ export default memo(
         : platformData.created.length + platformData.collected.length
     const cardTitle =
       source === 'local'
-        ? t('my_page_user_name')
+        ? localUserName || t('my_page_user_name')
         : activeAccount?.profile?.name || t('not_logged_in')
     const cardSubtitle =
       source === 'local'
@@ -318,11 +372,42 @@ export default memo(
     const [onlineDetail, setOnlineDetail] = useState<OnlinePlaylistInfo | null>(null)
 
     const openOnlinePlaylist = useCallback((info: OnlinePlaylistInfo) => {
+      openedOnlineLists.set(onlineListKeyOf(info), info)
       setOnlineDetail(info)
     }, [])
     const closeOnlineDetail = () => {
       setOnlineDetail(null)
     }
+
+    useEffect(() => {
+      const rows = [platformData.favorites, ...platformData.created, ...platformData.collected]
+      for (const row of rows) {
+        if (row) openedOnlineLists.set(onlineListKeyOf(row.info), row.info)
+      }
+    }, [platformData])
+
+    /*
+      Platform playlists and the recommendation cards are rendered by an overlay owned by
+      this page, so once it is closed nothing answers a long-press for them and the song
+      falls back to the audition list. Registering them as openable restores the jump.
+    */
+    useEffect(() => {
+      const open = (listId: string) => {
+        const info = openedOnlineLists.get(listId)
+        const isRecList = recSongsCache.has(listId) || recPlaylistNames.has(listId)
+        if (!info && !isRecList) return false
+        if (!isOnlinePlaylistNav(getActiveNavId())) setNavActiveId('nav_my_playlist')
+        if (info) {
+          logLocateInfo(`mine_page_opener: open_online_playlist key=${listId}`)
+          openOnlinePlaylist(info)
+          return true
+        }
+        logLocateInfo(`mine_page_opener: open_rec_list key=${listId}`)
+        onOpenPlaylist(listId)
+        return true
+      }
+      return registerListOpener(isMinePageListKey, open)
+    }, [onOpenPlaylist, openOnlinePlaylist])
 
     const manage = usePlaylistManage({
       source,
@@ -560,7 +645,7 @@ export default memo(
               toast(t('no_content_available'))
               return
             }
-            setOnlineDetail({
+            openOnlinePlaylist({
               id: String(playlistId),
               source: 'tx',
               name,
@@ -589,7 +674,7 @@ export default memo(
           toast(t('load_failed_colon', { message: err?.message ?? err }))
         }
       },
-      [onOpenPlaylist, source]
+      [onOpenPlaylist, openOnlinePlaylist, source]
     )
 
     const { width: windowWidth, height: windowHeight } = useWindowDimensions()
@@ -711,14 +796,21 @@ export default memo(
                     accessibilityState={{ expanded: platformSheetOpen }}
                   >
                     {source === 'local' ? (
-                      <View
-                        style={[
-                          styles.avatar,
-                          { backgroundColor: theme['c-primary-light-700-alpha-500'] },
-                        ]}
-                      >
-                        <AppLogo size={Math.round(MINE.accountCard.avatar * 0.66)} />
-                      </View>
+                      /* 本地用户：点一下头像 → 选图；没设过就还是 App 图标 */
+                      <TouchableOpacity activeOpacity={0.8} onPress={pickAvatar}>
+                        {localUserAvatar ? (
+                          <Image url={localUserAvatar} style={styles.avatar} />
+                        ) : (
+                          <View
+                            style={[
+                              styles.avatar,
+                              { backgroundColor: theme['c-primary-light-700-alpha-500'] },
+                            ]}
+                          >
+                            <AppLogo size={Math.round(MINE.accountCard.avatar * 0.66)} />
+                          </View>
+                        )}
+                      </TouchableOpacity>
                     ) : activeAccount?.profile?.avatar ? (
                       <Image url={activeAccount.profile.avatar} style={styles.platformAvatar} />
                     ) : (
@@ -736,9 +828,20 @@ export default memo(
                       </View>
                     )}
                     <View style={styles.userMeta}>
-                      <Text size={MINE.accountFont.name} color={theme['c-font']} numberOfLines={1}>
-                        {cardTitle}
-                      </Text>
+                      {/* 本地用户：点头像改图，点名字改名（2026-11-08） */}
+                      <TouchableOpacity
+                        activeOpacity={source === 'local' ? 0.7 : 1}
+                        disabled={source !== 'local'}
+                        onPress={openRename}
+                      >
+                        <Text
+                          size={MINE.accountFont.name}
+                          color={theme['c-font']}
+                          numberOfLines={1}
+                        >
+                          {cardTitle}
+                        </Text>
+                      </TouchableOpacity>
                       <Text
                         size={MINE.accountFont.status}
                         color={theme['c-font-label']}
@@ -1042,6 +1145,70 @@ export default memo(
         </Modal>
         <PlatformPlaylistDialogs state={manage} />
 
+        {/* 本地用户：选头像 */}
+        <FileSelect ref={avatarPickerRef} />
+
+        {/* 本地用户：改名称 */}
+        <Modal
+          transparent
+          visible={renameOpen}
+          animationType="fade"
+          onRequestClose={() => setRenameOpen(false)}
+        >
+          <TouchableOpacity
+            style={styles.sheetBackdrop}
+            activeOpacity={1}
+            onPress={() => setRenameOpen(false)}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={() => {}}
+              style={[
+                styles.sheetPanel,
+                {
+                  backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+                  borderColor: theme['c-surface-border'],
+                },
+              ]}
+            >
+              <Text size={16} color={theme['c-font']} style={styles.renameTitle}>
+                修改名称
+              </Text>
+              <Input
+                value={renameText}
+                onChangeText={setRenameText}
+                placeholder={t('my_page_user_name')}
+                autoFocus
+                maxLength={20}
+                style={[styles.renameInput, { backgroundColor: theme['c-primary-input-background'] }]}
+              />
+              <View style={styles.sheetConfigActions}>
+                <TouchableOpacity
+                  style={[styles.configBtn, { borderColor: theme['c-surface-border'] }]}
+                  activeOpacity={0.7}
+                  onPress={() => setRenameOpen(false)}
+                >
+                  <Text size={13} color={theme['c-font']}>
+                    {t('cancel')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.configBtn,
+                    { backgroundColor: theme['c-primary'], borderColor: theme['c-primary'] },
+                  ]}
+                  activeOpacity={0.7}
+                  onPress={commitRename}
+                >
+                  <Text size={13} color={theme['c-on-primary']}>
+                    {t('confirm')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+
         {onlineDetail && (
           <SlideInFromRight onClosed={closeOnlineDetail}>
             {(close) => (
@@ -1133,6 +1300,15 @@ const styles = createStyle({
   userCardMain: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  /** 改名称弹窗：标题 / 输入框 */
+  renameTitle: {
+    marginBottom: 12,
+  },
+  renameInput: {
+    height: 40,
+    borderRadius: 8,
+    paddingHorizontal: 10,
   },
   switchOption: {
     flexDirection: 'row',

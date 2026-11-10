@@ -242,7 +242,7 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
                   { backgroundColor: theme['c-primary'], borderColor: theme['c-primary'] },
                 ]}
               >
-                <Text size={13} color={theme['c-primary-font']}>
+                <Text size={13} color={theme['c-on-primary']}>
                   {timeInfo.confirmText}
                 </Text>
               </TouchableOpacity>

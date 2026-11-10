@@ -31,7 +31,6 @@ export default memo(() => {
   const isSyncThemes = useSettingValue('sync.webdav.syncThemes')
   const isSyncImages = useSettingValue('sync.webdav.syncImages')
   const isSyncCookies = useSettingValue('sync.webdav.syncCookies')
-  const isSyncWebAccounts = useSettingValue('sync.webdav.syncWebAccounts')
   const webdavUrl = useSettingValue('sync.webdav.url')
   const webdavUsername = useSettingValue('sync.webdav.username')
   const webdavPassword = useSettingValue('sync.webdav.password')
@@ -185,16 +184,6 @@ export default memo(() => {
             <CheckBoxItem check={isSyncCookies} onChange={setSyncOption('sync.webdav.syncCookies')}>
               <Text numberOfLines={1} ellipsizeMode="tail" style={styles.syncOptionLabel}>
                 {t('setting_backup_option_cookies')}
-              </Text>
-            </CheckBoxItem>
-          </View>
-          <View style={[styles.syncOption, styles.syncOptionSecond]}>
-            <CheckBoxItem
-              check={isSyncWebAccounts}
-              onChange={setSyncOption('sync.webdav.syncWebAccounts')}
-            >
-              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.syncOptionLabel}>
-                {t('setting_backup_option_web_accounts')}
               </Text>
             </CheckBoxItem>
           </View>

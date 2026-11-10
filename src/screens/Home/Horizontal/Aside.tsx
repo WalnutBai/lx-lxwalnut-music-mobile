@@ -22,7 +22,6 @@ import { closeToolPage, getToolPage, openToolPage } from '@/core/toolOverlay'
 import { useSidebarFontColor } from '@/store/theme/hook'
 import {
   NAV_GROUP_OF,
-  SIDEBAR_FOOTER_SEQUENCE,
   useSidebarNav,
   useSidebarToolRows,
 } from '../sidebarNav'
@@ -174,7 +173,7 @@ const MenuItem = ({
   const fontColor = useSidebarFontColor()
   const { iconSize } = useAsideScale()
 
-  // Platform brand colors (only applied in landscape mode)
+  // Platform brand colors, active state only
   const getBrandColor = () => {
     const wyColor = '#E8434A' // NetEase red
     const txColor = '#F7CD34' // QQ yellow
@@ -196,9 +195,7 @@ const MenuItem = ({
     ['nav_my_playlist', 'nav_tx_playlist', 'nav_kg_playlist'].includes(activeId)
   const isOnlineDrive = id === 'nav_onedrive' && activeId === 'nav_webdav'
   const isActive = activeId === id || isOnlinePlaylist || isOnlineDrive
-  const iconColor = isActive
-    ? brandColor || theme['c-primary-font-active']
-    : brandColor || fontColor
+  const iconColor = isActive ? brandColor || theme['c-primary-font-active'] : fontColor
 
   return isActive ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
@@ -232,6 +229,8 @@ export default memo(
     // console.log('render drawer nav')
     const isCarMode = useSettingValue('common.isCarMode')
     const showExitBtn = useSettingValue('common.showExitBtn')
+    const showSidebarFooter = useSettingValue('common.showSidebarFooter')
+    const showFixedFooter = isCarMode || showSidebarFooter
 
     const handlePress = (id: IdType) => {
       switch (id) {
@@ -292,15 +291,6 @@ export default memo(
       onNavigate?.()
     }
 
-    const handleExitPress = () => {
-      void confirmDialog({
-        message: global.i18n.t('exit_app_tip'),
-        confirmButtonText: global.i18n.t('list_remove_tip_button'),
-      }).then((isExit) => {
-        if (!isExit) return
-        exitApp('Exit Btn')
-      })
-    }
     const handleWebVisualizerPress = () => {
       global.app_event.changeMenuVisible(false)
       navigations.pushVisualizerScreen(
@@ -361,22 +351,15 @@ export default memo(
                 }
               }
             })}
-            {!isCarMode ? <View style={styles.divider} /> : null}
-            {!isCarMode
-              ? SIDEBAR_FOOTER_SEQUENCE.map((row) =>
-                  row.id === 'nav_exit' ? (
-                    showExitBtn ? (
-                      <ToolBtn key={row.id} icon={row.icon} onPress={handleExitPress} />
-                    ) : null
-                  ) : (
-                    <MenuItem key={row.id} id={row.id} icon={row.icon} onPress={handlePress} />
-                  )
-                )
-              : null}
           </View>
         </ScrollView>
-        {isCarMode ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}
-        {isCarMode ? <MenuItem id="nav_exit" icon="exit2" onPress={handlePress} /> : null}
+        {showFixedFooter ? <View style={styles.divider} /> : null}
+        {showFixedFooter ? (
+          <MenuItem id="back_home" icon="home" onPress={handlePress} />
+        ) : null}
+        {showFixedFooter && showExitBtn ? (
+          <MenuItem id="nav_exit" icon="exit2" onPress={handlePress} />
+        ) : null}
       </View>
     )
   }

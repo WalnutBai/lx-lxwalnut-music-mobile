@@ -4,6 +4,7 @@ import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { getIconSize } from '@/utils/pixelRatio'
 import { useSurface, useTheme } from '@/store/theme/hook'
+import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 
 /**
  * 详情页顶部搜索框（歌单 / 榜单 / 专辑 / 歌手共用一份）。
@@ -27,6 +28,8 @@ export interface DetailSearchBarProps {
 export default memo(({ placeholder, value, onChangeText }: DetailSearchBarProps) => {
   const theme = useTheme()
   const surface = useSurface()
+  // 2026-11-08：详情页搜索框也要跟随主题自定义字体（原来只换了颜色，字体没换）
+  const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
   const inputRef = useRef<RNTextInput>(null)
 
   return (
@@ -43,9 +46,14 @@ export default memo(({ placeholder, value, onChangeText }: DetailSearchBarProps)
       <Icon name="search-2" rawSize={getIconSize(15)} color={theme['c-font-label']} />
       <RNTextInput
         ref={inputRef}
-        style={[styles.input, { color: theme['c-font'] }]}
+        style={[
+          styles.input,
+          { color: theme['c-font'] },
+          customFontFamily ? { fontFamily: customFontFamily } : null,
+        ]}
         placeholder={placeholder}
         placeholderTextColor={theme['c-font-label']}
+        placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
         value={value}
         returnKeyType="search"
         // 实时搜索：输入即过滤，没有任何提交/按钮依赖

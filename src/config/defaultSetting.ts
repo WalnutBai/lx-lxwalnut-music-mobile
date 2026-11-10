@@ -20,6 +20,7 @@ const defaultSetting: LX.AppSetting = {
   'common.homePageScroll': true,
   'common.showBackBtn': false,
   'common.showExitBtn': true,
+  'common.showSidebarFooter': true,
   'common.useSystemFileSelector': true,
   'common.localMusic.onlyScanFolders': false,
   'common.localMusic.scanFolders': [],
@@ -49,6 +50,7 @@ const defaultSetting: LX.AppSetting = {
   'common.lockLandscape': false,
   'common.hideNavigationBar': false,
   'common.hideStatusBar': false,
+  'common.bottomInsetHeight': 0,
   'common.isEnableLog': false,
   'common.isEnableAccountLog': false,
   'common.isEnablePlayerLog': false,
@@ -78,6 +80,7 @@ const defaultSetting: LX.AppSetting = {
   },
 
   'common.navOrder': [...SIDEBAR_NAV_IDS],
+  'common.homeFeedSource': 'wy',
   'common.myPageSource': 'local',
 
   'common.lastOnlinePlaylistNavId': 'nav_my_playlist',
@@ -263,7 +266,6 @@ const defaultSetting: LX.AppSetting = {
   'sync.webdav.syncThemes': false,
   'sync.webdav.syncImages': false,
   'sync.webdav.syncCookies': false,
-  'sync.webdav.syncWebAccounts': false,
   'sync.webdav.url': '',
   'sync.webdav.username': '',
   'sync.webdav.password': '',
@@ -271,6 +273,9 @@ const defaultSetting: LX.AppSetting = {
   'sync.webdav.uploadPath': '/LX_Music/',
   'sync.webdav.lastSyncTimeLists': 0,
 
+  /* 「我的」本地用户：自定义名称与头像（2026-11-08 用户要求） */
+  'my_page.localUserName': '',
+  'my_page.localUserAvatar': '',
   'theme.id': 'editorial',
   'theme.lightId': 'mid_autumn',
   'theme.darkId': 'black',

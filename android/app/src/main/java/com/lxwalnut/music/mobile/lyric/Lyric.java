@@ -182,17 +182,17 @@ public class Lyric extends LyricPlayer {
   }
 
   public void showDesktopLyric(Bundle options, Promise promise) {
-    if (isShowLyricView) return;
     if (lyricEvent == null) lyricEvent = new LyricEvent(reactAppContext);
-    isShowLyricView = true;
     if (lyricView == null) lyricView = new LyricView(reactAppContext, lyricEvent);
     try {
       lyricView.showLyricView(options);
     } catch (Exception e) {
+      isShowLyricView = false;
       promise.reject(e);
       Log.e("Lyric", e.getMessage());
       return;
     }
+    isShowLyricView = true;
     isRunPlayer = true;
     promise.resolve(null);
   }

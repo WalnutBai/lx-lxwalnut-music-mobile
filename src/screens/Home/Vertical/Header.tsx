@@ -125,7 +125,13 @@ const LeftHeader = ({
   )
 }
 
-const RightHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
+const RightHeader = ({
+  navId,
+  onBack,
+}: {
+  navId: CommonState['navActiveId']
+  onBack?: () => void
+}) => {
   const theme = useTheme()
   const surface = useSurface()
   const id = navId
@@ -148,6 +154,7 @@ const RightHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
   const showBackButton = isSettingDetail || isToolPage
   const openMenu = () => {
     if (isSettingDetail) requestSettingDetailBack()
+    else if (onBack) onBack()
     else if (isToolPage) backToEntityNav()
     else global.app_event.changeMenuVisible(true)
   }
@@ -168,7 +175,6 @@ const RightHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
           accessibilityRole="button"
           accessibilityLabel={isSettingDetail ? '返回' : title}
         >
-          {isSettingDetail ? <Icon color={theme['c-font']} name="chevron-left" size={18} /> : null}
           <Text style={styles.rightTitle} size={22} color={theme['c-app-bar-font']}>
             {title}
           </Text>
@@ -210,7 +216,8 @@ export const isOwnHeaderPage = (navActiveId: string) => {
     navActiveId === 'nav_plaza_songlist' ||
     navActiveId === 'nav_plugin_manage' ||
     navActiveId === 'nav_theme' ||
-    navActiveId === 'nav_download'
+    navActiveId === 'nav_download' ||
+    navActiveId === 'nav_local_music'
   )
 }
 export default ({
@@ -232,7 +239,7 @@ export default ({
       {hideForFullscreenDetail ? null : drawerLayoutPosition === 'left' ? (
         <LeftHeader navId={navId} onBack={onBack} />
       ) : (
-        <RightHeader navId={navId} />
+        <RightHeader navId={navId} onBack={onBack} />
       )}
     </>
   )

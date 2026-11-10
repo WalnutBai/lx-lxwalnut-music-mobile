@@ -4,6 +4,7 @@ import { View, ScrollView, StyleSheet, TouchableOpacity, TextInput, Image } from
 import { useI18n } from '@/lang'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { setComponentId, updateSetting } from '@/core/common'
+import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import { COMPONENT_IDS } from '@/config/constant'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
@@ -363,6 +364,20 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     void getAllThemes().then(({ themes, userThemes }) => {
       let targetTheme: LX.Theme | null = null
       if (themeId) {
+        /*
+          ⚠️ 2026-11-10 「编辑默认主题时，十有八九进成了用户自定义主题」。
+          原因：第一次编辑预设后，当前生效的主题 id 已经变成**覆盖副本**
+          （`user_theme_<预设id>`）。下次点「编辑主题」传进来的就是这个副本 id，
+          而 `userThemes.find` 会命中它 —— 于是被判成“自定义主题”，
+          颜色/模板/另存那一整套又冒出来了。
+
+          先根据 id 形状判定：`user_theme_<某个预设id>` 就是“在编辑预设”。
+        */
+        const overrideBase = themeId.startsWith('user_theme_')
+          ? themeId.slice('user_theme_'.length)
+          : ''
+        if (overrideBase && themes.some((t) => t.id === overrideBase)) setIsPresetEdit(true)
+
         targetTheme = userThemes.find((t) => t.id === themeId) || null
         if (!targetTheme) {
           const preset = themes.find((t) => t.id === themeId)
@@ -857,16 +872,24 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                 styles.textInput,
                 {
                   color: themeState.theme['c-font'],
-                  
                   backgroundColor: surface.surface,
                   borderColor: surface.border,
                   borderWidth: StyleSheet.hairlineWidth,
+                  // 跟随主题自定义字体
+                  ...(themeState.theme['font-family']
+                    ? { fontFamily: CUSTOM_FONT_FAMILY }
+                    : null),
                 },
               ]}
               value={themeName}
               onChangeText={setThemeName}
               placeholder={t('theme_selector_modal__theme_name')}
               placeholderTextColor={themeState.theme['c-font-label']}
+              placeholderTextStyle={
+                themeState.theme['font-family']
+                  ? { fontFamily: CUSTOM_FONT_FAMILY }
+                  : undefined
+              }
               maxLength={20}
               autoCapitalize="none"
               autoCorrect={false}

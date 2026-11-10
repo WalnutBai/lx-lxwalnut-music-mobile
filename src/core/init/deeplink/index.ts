@@ -86,24 +86,37 @@ const handleLinkAction = async (link: string) => {
 
 const handleFileAction = async (link: string) => {
   const file = await stat(link)
+  const ext = extname(file.name ?? '')
+  console.log(
+    `[DEEPLINK][file] uri=${link} name=${file.name ?? 'none'} ext=${ext || 'none'} mime=${file.mimeType ?? 'none'} statPath=${file.path} size=${file.size ?? 0}`
+  )
+  // A content:// URI carries the read grant itself and stat() can describe it with a path the
+  // player cannot open, so it is queued as-is; file:// links are better served by the plain
+  // path stat() derived, which every reader downstream understands.
+  const musicFile = link.startsWith('content://') ? { ...file, path: link } : file
   // console.log(file)
-  switch (extname(file.name)) {
+  switch (ext) {
     case 'json':
     case 'lxmc':
+      console.log(`[DEEPLINK][file] route=list_import ext=${ext}`)
       await handleFileLXMCAction(file)
       break
     case 'js':
+      console.log('[DEEPLINK][file] route=js_import')
       await handleFileJSAction(file)
       break
     case 'ogg':
     case 'flac':
     case 'wav':
     case 'mp3':
-      await handleFileMusicAction(file)
+      console.log(`[DEEPLINK][file] route=music ext=${ext}`)
+      await handleFileMusicAction(musicFile)
       break
     default:
-      if (!file.mimeType?.startsWith('audio/')) throw new Error('Unknown file type')
-      await handleFileMusicAction(file)
+      if (!file.mimeType?.startsWith('audio/'))
+        throw new Error(`Unknown file type ext=${ext || 'none'} mime=${file.mimeType ?? 'none'}`)
+      console.log(`[DEEPLINK][file] route=music mime=${file.mimeType}`)
+      await handleFileMusicAction(musicFile)
       break
   }
 }

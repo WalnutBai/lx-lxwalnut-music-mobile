@@ -442,6 +442,17 @@ export const fetchConversation = async (hardware: string): Promise<ConversationR
   }
 }
 
+export const probeXiaomiAuth = async (deviceId: string): Promise<boolean> => {
+  try {
+    await ubus(deviceId, 'player_get_play_status', 'mediaplayer', { media: 'app_ios' })
+    return true
+  } catch (err: unknown) {
+    if (err instanceof XiaomiNotLoggedInError) return false
+    const message = err instanceof Error ? err.message : String(err)
+    return !message.includes('401')
+  }
+}
+
 let getStatusCloudConsecutiveFails = 0
 export const getStatusCloud = async (deviceId: string): Promise<CloudPlayerStatus | null> => {
   try {

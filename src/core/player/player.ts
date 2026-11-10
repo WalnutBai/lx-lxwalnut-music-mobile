@@ -406,6 +406,10 @@ const getMusicPlayUrl = async (
   let url: string | null = null
   let resolvedMusicInfo: LX.Music.MusicInfo | LX.Download.ListItem = musicInfo
 
+  console.log(
+    `[PLAYER][url] start id=${currentMusicInfo.id} source=${currentMusicInfo.source} local=${isLocalMusic} cloud=${isCloudDriveMusic} wyCloud=${isWyCloud} quality=${selectedQuality} qualitys=${Object.keys((currentMusicInfo as LX.Music.MusicInfoOnline).meta?._qualitys ?? {}).length} refresh=${isRefresh} retry=${isRetryed} toggleInfo=${toggleMusicInfo ? 'yes' : 'no'} allowToggle=${allowToggleSource !== false}`
+  )
+
   /*
     A cloud-drive track only exists on the user's cloud; a stored "source switch"
     (from an earlier failed attempt) must not hijack it with another platform.
@@ -420,6 +424,7 @@ const getMusicPlayUrl = async (
       })
       if (url) resolvedMusicInfo = toggleMusicInfo
     } catch {}
+    console.log(`[PLAYER][url] step=persisted_switch result=${url ? 'hit' : 'miss'}`)
   }
 
   if (!url) {
@@ -434,7 +439,12 @@ const getMusicPlayUrl = async (
           setStatusText(global.i18n.t('toggle_source_try'))
         },
       })
-    } catch {}
+    } catch (err) {
+      console.log(
+        `[PLAYER][url] step=primary error=${err instanceof Error ? err.message : String(err)}`
+      )
+    }
+    console.log(`[PLAYER][url] step=primary result=${url ? 'hit' : 'miss'} url=${url ?? 'none'}`)
   }
 
   if (!url && isLocalMusic && toggleMusicInfo) {
@@ -447,10 +457,12 @@ const getMusicPlayUrl = async (
       })
       if (url) resolvedMusicInfo = toggleMusicInfo
     } catch {}
+    console.log(`[PLAYER][url] step=local_switch result=${url ? 'hit' : 'miss'}`)
   }
 
   if (!url) {
     url = await retrySameSourceUrl(musicInfo, selectedQuality, currentMusicInfo.id)
+    console.log(`[PLAYER][url] step=same_source_retry result=${url ? 'hit' : 'miss'}`)
   }
 
   if (!url) {
@@ -484,6 +496,9 @@ const getMusicPlayUrl = async (
         qualityConfidence: offlineCached.quality ? 'confirmed' : undefined,
       } as MusicPlayUrlResult
     }
+    console.log(
+      `[PLAYER][url] miss action=failure_strategy id=${currentMusicInfo.id} source=${currentMusicInfo.source} local=${isLocalMusic} quality=${selectedQuality}`
+    )
     return executeFailureStrategy(
       musicInfo,
       isRefresh,

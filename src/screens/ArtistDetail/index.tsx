@@ -137,7 +137,12 @@ export default memo(
           setSongs((p) => ({
             ...p,
             list: page === 1 ? cachedData.list : [...p.list, ...cachedData.list],
-            hasMore: cachedData.hasMore,
+            /*
+              ⚠️ 2026-11-08：缓存里可能存着旧的 `hasMore: false`（网易接口以前一直返回 false），
+              命中缓存时如果沿用它会永远卡在第一页。这里先放行，让滑到底时真的去请求下一页，
+              由接口结果再决定是否到底。
+            */
+            hasMore: true,
             page: page + 1,
             loading: false,
             sort,
@@ -189,7 +194,8 @@ export default memo(
           setAlbums((p) => ({
             ...p,
             list: page === 1 ? cachedData.hotAlbums : [...p.list, ...cachedData.hotAlbums],
-            hasMore: cachedData.hasMore,
+            // 同上：不要沿用缓存里的旧 hasMore，否则永远停在第一页
+            hasMore: true,
             page: page + 1,
             loading: false,
           }))

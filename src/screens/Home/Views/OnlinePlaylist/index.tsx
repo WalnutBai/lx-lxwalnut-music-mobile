@@ -1,9 +1,9 @@
 import { memo, useCallback, useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
 
 import { setNavActiveId } from '@/core/common'
 import SlideInFromRight from '@/components/common/SlideInFromRight'
-import { useTheme } from '@/store/theme/hook'
+// 背景 + 蒙版：与下载页同一套（`DownloadManager` 也是用它）
+import PageContent from '@/components/PageContent'
 
 import Mylist from '../Mylist'
 import MyPage from '../../Vertical/MyPage'
@@ -17,7 +17,6 @@ import {
 import { logLocateInfo } from '@/core/listLocateLog'
 
 const V3MinePage = memo(() => {
-  const theme = useTheme()
   const [pendingListId, setPendingListId] = useState<string | null>(null)
   /**
    * 歌单详情是否挂载。
@@ -89,11 +88,19 @@ const V3MinePage = memo(() => {
       {mylistOpen ? (
         <SlideInFromRight onClosed={handleClosed}>
           {(close) => (
-            <View
-              style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-main-background'] }]}
-            >
+            /*
+              ⚠️ 必须用 `PageContent`，不能用一层 `c-main-background`（2026-11-08 用户报
+              「我的页蒙版不见了、能透出下一个界面」）。
+              原因是 `c-main-background` 本身带透明度（主题里是 #0000001F 这类值，≈12%），
+              单垫它等于"几乎全透明"，下面那层页面会直接透上来。
+              下载页之所以正常，就是因为 `DownloadManager` 自己包了 `PageContent`
+              （背景图 + 蒙版都在里面）。
+              性能不会因此回退：外层是 `SlideInFromRight`，动画期间会把整页
+              （含这层背景）光栅化成硬件纹理，只做平移。
+            */
+            <PageContent>
               <Mylist onExit={close} initialListId={pendingListId} />
-            </View>
+            </PageContent>
           )}
         </SlideInFromRight>
       ) : null}

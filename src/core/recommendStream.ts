@@ -361,6 +361,23 @@ const currentStream = (): RecommendStream | null => {
   return activeStream
 }
 
+interface TempListPosition {
+  total: number
+  index: number
+  playIndex: number
+}
+
+const tempListPosition = (): TempListPosition | null => {
+  const list = getListMusicSync(LIST_IDS.TEMP)
+  if (!list.length) return null
+  const currentId = playerState.playMusicInfo.musicInfo?.id
+  const index = currentId ? list.findIndex((music) => music.id === currentId) : -1
+  return { total: list.length, index, playIndex: playerState.playInfo.playerPlayIndex }
+}
+
+const isNearLastOf = (pos: TempListPosition): boolean =>
+  pos.index >= 0 ? pos.index >= pos.total - 2 : pos.playIndex >= pos.total - 2
+
 export const startRecommendStream = async (
   kind: RecommendStreamKind,
   label: string,
@@ -407,27 +424,21 @@ export const startRecommendStream = async (
     Earlier the live sources fetched a fresh batch and played that instead,
     so the card cover and the actual playback disagreed. Queue the card songs
     as-is; extra songs are fetched afterwards by `fillOnly` / load-more.
-    `kgGuess` is a one-by-one radio: only the visible song is queued and every
-    later track is requested fresh when the previous one ends.
+    `kgGuess` used to queue only the visible song, which made its queue hold two
+    tracks while the card detail showed fifteen; it now queues the whole card and
+    keeps requesting later tracks one by one when load-more runs.
   */
-  if (kind === 'kgGuess') {
-    const first = songs[0]
-    if (first) {
-      stream.seen.add(keyOf(first))
-      const songId = idOf(first)
-      if (songId) stream.songIds.push(songId)
-      stream.buffer.push(first)
-    }
-  } else {
-    for (const music of songs) {
-      stream.seen.add(keyOf(music))
-      const songId = idOf(music)
-      if (songId) stream.songIds.push(songId)
-    }
-    stream.buffer.push(...songs)
+  for (const music of songs) {
+    stream.seen.add(keyOf(music))
+    const songId = idOf(music)
+    if (songId) stream.songIds.push(songId)
   }
+  stream.buffer.push(...songs)
 
-  const initial = stream.buffer.splice(0, batchSizeOf(kind))
+  const initial = stream.buffer.splice(
+    0,
+    kind === 'kgGuess' ? stream.buffer.length : batchSizeOf(kind)
+  )
   if (!initial.length) {
     log.warn(`REC_STREAM event=start_empty kind=${kind}`)
     return
@@ -447,11 +458,8 @@ export const extendRecommendStreamIfNeeded = async (): Promise<boolean> => {
   const playMethod = settingState.setting['player.togglePlayMethod']
   if (playMethod === MUSIC_TOGGLE_MODE.singleLoop || playMethod === MUSIC_TOGGLE_MODE.none)
     return false
-  const list = getListMusicSync(LIST_IDS.TEMP)
-  if (!list.length) return false
-  const currentId = playerState.playMusicInfo.musicInfo?.id
-  const index = list.findIndex((music) => music.id === currentId)
-  const playIndex = playerState.playInfo.playerPlayIndex
+  const pos = tempListPosition()
+  if (!pos) return false
   /*
     2026-11-05 fix "playback stops after the last song": this used to extend
     only when really sitting on the last track (`index === list.length - 1`).
@@ -460,14 +468,14 @@ export const extendRecommendStreamIfNeeded = async (): Promise<boolean> => {
     nothing is fetched and playback just stops. Now prefetch starts one song
     earlier (second to last), and `index < 0` falls back to `playIndex`.
   */
-  const nearLast = index >= 0 ? index >= list.length - 2 : playIndex >= list.length - 2
+  const nearLast = isNearLastOf(pos)
   log.info(
-    `REC_STREAM event=extend_check kind=${stream.kind} index=${index} playIndex=${playIndex} total=${list.length} nearLast=${nearLast} buffer=${stream.buffer.length}`
+    `REC_STREAM event=extend_check kind=${stream.kind} index=${pos.index} playIndex=${pos.playIndex} total=${pos.total} nearLast=${nearLast} buffer=${stream.buffer.length}`
   )
   if (!nearLast) return false
   const added = await loadMore(stream)
   log.info(
-    `REC_STREAM event=extend kind=${stream.kind} index=${index} playIndex=${playIndex} total=${list.length} added=${added} buffer=${stream.buffer.length}`
+    `REC_STREAM event=extend kind=${stream.kind} index=${pos.index} playIndex=${pos.playIndex} total=${pos.total} added=${added} buffer=${stream.buffer.length}`
   )
   return added > 0
 }
@@ -517,6 +525,18 @@ export const loadMoreRecommendStream = async (): Promise<number> => {
     stream.radarDone = false
   }
   return await loadMore(stream)
+}
+
+/**
+ * Whether the recommend stream's queue is down to its last two tracks, i.e. the point
+ * where an extension is legitimate. `playerEnded` uses this to tell apart "the early
+ * extension was skipped because the queue is still long" (plain next song) from "the
+ * queue really is at the end" (top up, then continue).
+ */
+export const isRecommendStreamNearEnd = (): boolean => {
+  if (!currentStream()) return false
+  const pos = tempListPosition()
+  return pos != null && isNearLastOf(pos)
 }
 
 export const hasRecommendStream = (): boolean => currentStream() != null

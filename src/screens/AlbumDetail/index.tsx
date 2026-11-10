@@ -89,47 +89,105 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
     })
   }, [playListId])
 
+  /**
+   * 边加载边显示：先请求第 1 页立刻上屏，然后后台逐页追加。
+   *
+   * ⚠️ 2026-11-08 用户：酷狗 692 首的专辑一次性循环拉全要等很久，要求“边加载边显示”。
+   * 支持分页的平台（有 `getAlbumDetail(id, page, limit)`，目前是酷狗）走渐进式；
+   * 其它平台（网易 / QQ 一次返回全部）直接一次性显示。
+   */
+  const loadAlbumProgressive = useCallback(
+    async (refresh: boolean) => {
+      const api: any = getApi(source)
+      /*
+        ⚠️ 只能用平台自己声明的 `supportsPaging` 判断。
+        原来按 `typeof api.getAlbumDetail === 'function'` 判断，QQ 的
+        `getAlbumDetail(albumMid, retryNum)` 名字一样但签名不同 → 被误判成分页接口 →
+        返回的是专辑信息对象（没有 list）→ 列表为空、直接显示“到底啦”。
+      */
+      const supportsPaging = api.supportsPaging === true
+
+      const applyFirst = (data: any) => {
+        const list = data.list ?? []
+        fullListRef.current = list
+        setAlbumDetail(data)
+        listRef.current?.setList(list)
+        return list
+      }
+
+      try {
+        if (!supportsPaging) {
+          const data = await api.getAlbum(albumParam)
+          applyFirst(data)
+          listRef.current?.setStatus('end')
+          return
+        }
+
+        const PAGE_SIZE = 200
+        const first = await api.getAlbumDetail(albumParam, 1, PAGE_SIZE)
+        // 兜底：分页接口没给出数组（平台改过签名 / 返回异常）→ 退回一次性取全
+        if (!Array.isArray(first?.list)) {
+          const data = await api.getAlbum(albumParam)
+          applyFirst(data)
+          listRef.current?.setStatus('end')
+          return
+        }
+        const total = Number(first.total) || 0
+        let all = applyFirst({
+          list: first.list ?? [],
+          info: {
+            ...(first.info ?? {}),
+            id: albumParam,
+            source,
+            size: total || (first.list?.length ?? 0),
+          },
+        })
+        listRef.current?.setStatus(total > all.length ? 'idle' : 'end')
+
+        // 后台继续拉剩余页，每页拿到就追加显示
+        let page = 2
+        while (total > 0 ? all.length < total : true) {
+          if (page > 50) break
+          // 后续页不需要再拉专辑信息，少一半请求
+          const data = await api.getAlbumDetail(albumParam, page, PAGE_SIZE, false)
+          const list = data.list ?? []
+          if (!list.length) break
+          all = all.concat(list)
+          fullListRef.current = all
+          listRef.current?.setList(list, true)
+          setAlbumDetail((prev: any) => ({ ...prev, list: all }))
+          if (total > 0 && all.length >= total) break
+          page++
+        }
+        listRef.current?.setStatus('end')
+        log.info(`ALBUM progressive_done source=${source} id=${albumParam} loaded=${all.length} total=${total}`)
+      } catch (err: any) {
+        log.error(
+          `SEARCH album_detail_${refresh ? 'refresh' : 'load'}_failed source=${source} id=${albumParam} reason=${err?.message ?? 'unknown'}`
+        )
+        if (!fullListRef.current.length) {
+          toast(refresh ? '刷新专辑信息失败' : '获取专辑信息失败')
+          listRef.current?.setStatus('error')
+        } else {
+          // 已经显示了部分内容：保留现状，只提示后续失败
+          listRef.current?.setStatus('end')
+          toast('部分歌曲加载失败')
+        }
+      }
+    },
+    [albumParam, source]
+  )
+
   useEffect(() => {
     setComponentId(COMPONENT_IDS.ALBUM_DETAIL_SCREEN, componentId)
     listRef.current?.setStatus('loading')
-
-    const api = getApi(source)
-
-    api
-      .getAlbum(albumParam)
-      .then((data) => {
-        fullListRef.current = data.list ?? []
-        setAlbumDetail(data)
-        listRef.current?.setList(data.list ?? [])
-        listRef.current?.setStatus('idle')
-      })
-      .catch((err) => {
-        toast('获取专辑信息失败')
-        listRef.current?.setStatus('error')
-      })
-  }, [componentId, albumParam, source])
+    void loadAlbumProgressive(false)
+  }, [componentId, albumParam, source, loadAlbumProgressive])
 
   const onRefresh = useCallback(() => {
     listRef.current?.setStatus('refreshing')
-
-    const refreshApi = getApi(source)
-
-    refreshApi
-      .getAlbum(albumParam)
-      .then((data) => {
-        fullListRef.current = data.list ?? []
-        setAlbumDetail(data)
-        listRef.current?.setList(data.list ?? [])
-        listRef.current?.setStatus('idle')
-      })
-      .catch((err) => {
-        log.error(
-          `SEARCH album_detail_refresh_failed source=${source} id=${albumParam} reason=${err?.message ?? 'unknown'}`
-        )
-        toast('刷新专辑信息失败')
-        listRef.current?.setStatus('error')
-      })
-  }, [albumInfo.id, albumInfo.mid, source, albumParam])
+    void loadAlbumProgressive(true)
+  }, [loadAlbumProgressive])
 
   const getDisplayedList = useCallback(() => {
     const displayed = listRef.current?.getList()
@@ -280,7 +338,11 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
       ...albumInfo,
       ...(albumDetail.info || {}),
       publishTime: albumDetail.info?.publishTime || albumInfo.publishTime || '',
-      total: albumDetail.list.length || albumDetail.info?.total || albumDetail.info?.size,
+      /*
+        ⚠️ 2026-11-08：原来优先用 `list.length`，等于把“已加载数量”当成“专辑总曲目数”，
+        692 首的专辑只加载到 100 首时标题就显示 100。改为以接口给的总数为准。
+      */
+      total: albumDetail.info?.total || albumDetail.info?.size || albumDetail.list.length,
     }
     return info
   }, [albumInfo, albumDetail.info, albumDetail.list])
@@ -303,7 +365,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
       picUrl: raw.picUrl || raw.img || '',
       publishTime: raw.publishTime || '',
       desc: raw.description || raw.desc || '',
-      total: fullListRef.current.length || raw.total || raw.size || 0,
+      total: raw.total || raw.size || fullListRef.current.length || 0,
       artists,
       source: String(raw.source || ''),
     }

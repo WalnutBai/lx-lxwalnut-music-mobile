@@ -1115,7 +1115,7 @@ export const getOnlineOtherSourcePicUrl = async ({
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
     console.log(
-      `[PLAYER][toggle_source] try source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
+      `[PLAYER][toggle_source][pic] try source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
     )
     onToggleSource(musicInfo)
     break
@@ -1256,7 +1256,7 @@ export const getOnlineOtherSourceLyricInfo = async ({
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
     console.log(
-      `[PLAYER][toggle_source] try source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
+      `[PLAYER][toggle_source][lyric] try source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
     )
     onToggleSource(musicInfo)
     break

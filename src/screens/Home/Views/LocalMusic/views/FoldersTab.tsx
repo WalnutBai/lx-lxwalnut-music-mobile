@@ -13,10 +13,12 @@ import type { LocalFolder, LocalSong } from '../types'
 
 export default ({
   songs,
+  sortOrder,
   refreshing,
   onRefresh,
 }: {
   songs: LocalSong[]
+  sortOrder: 'asc' | 'desc'
   refreshing: boolean
   onRefresh: () => void
 }) => {
@@ -38,8 +40,11 @@ export default ({
       }
       f.songCount++
     }
-    return [...map.values()]
-  }, [songs])
+    const list = [...map.values()]
+    list.sort((a, b) => a.name.localeCompare(b.name))
+    if (sortOrder === 'desc') list.reverse()
+    return list
+  }, [songs, sortOrder])
 
   const handleOpen = useCallback((folder: LocalFolder) => {
     setDetail({ title: folder.name, folderPath: folder.path })
@@ -131,11 +136,7 @@ export default ({
       <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} />
       {detail ? (
         <View style={StyleSheet.absoluteFill}>
-          <DetailSongList
-            title={detail.title}
-            songs={detailSongs}
-            onBack={() => setDetail(null)}
-          />
+          <DetailSongList title={detail.title} songs={detailSongs} onBack={() => setDetail(null)} />
         </View>
       ) : null}
     </View>

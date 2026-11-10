@@ -28,9 +28,10 @@ import AlbumsTab from './views/AlbumsTab'
 import ArtistsTab from './views/ArtistsTab'
 import ConfigPage from './components/ConfigPage'
 import { isOwnDownloadDirScannable } from './scan'
-import { setHeaderActions } from '@/screens/Home/Vertical/headerActions'
-
-const HEADER_ACTIONS_NAV_ID = 'nav_local_music'
+import PageTopBar from '@/screens/Home/Vertical/PageTopBar'
+import { pageTopBarHeight } from '@/screens/Home/Vertical/topBar'
+import StatusBar from '@/components/common/StatusBar'
+import { useStatusbarHeight } from '@/store/common/hook'
 
 type ActiveTab = 'all' | 'folders' | 'albums' | 'artists' | 'config'
 type ViewMode = 'grid' | 'list'
@@ -84,6 +85,7 @@ const TabButton = ({
 const ToolButton = ({
   icon,
   glyph,
+  trailingGlyph,
   active,
   disabled,
   label,
@@ -91,6 +93,7 @@ const ToolButton = ({
 }: {
   icon?: string
   glyph?: string
+  trailingGlyph?: string
   active?: boolean
   disabled?: boolean
   label: string
@@ -107,24 +110,32 @@ const ToolButton = ({
       accessibilityLabel={label}
       accessibilityState={{ disabled: disabled === true }}
     >
-      {icon ? (
-        <Icon name={icon} color={color} size={17} />
-      ) : (
-        <Text size={15} color={color} style={styles.toolGlyph}>
-          {glyph}
-        </Text>
-      )}
+      <View style={styles.toolBtnInner}>
+        {icon ? <Icon name={icon} color={color} size={trailingGlyph ? 14 : 17} /> : null}
+        {glyph ? (
+          <Text size={15} color={color} style={styles.toolGlyph}>
+            {glyph}
+          </Text>
+        ) : null}
+        {trailingGlyph ? (
+          <Text size={10} color={color} style={styles.toolGlyphSmall}>
+            {trailingGlyph}
+          </Text>
+        ) : null}
+      </View>
     </TouchableOpacity>
   )
 }
 
 const PanelItem = ({
   icon,
+  glyph,
   label,
   active,
   onPress,
 }: {
-  icon: string
+  icon?: string
+  glyph?: string
   label: string
   active?: boolean
   onPress: () => void
@@ -133,7 +144,15 @@ const PanelItem = ({
   const color = active ? theme['c-primary'] : theme['c-font']
   return (
     <TouchableOpacity style={styles.panelItem} onPress={onPress} activeOpacity={0.5}>
-      <Icon name={icon} color={color} size={14} />
+      <View style={styles.panelItemIcon}>
+        {icon ? (
+          <Icon name={icon} color={color} size={14} />
+        ) : (
+          <Text size={13} color={color} style={styles.panelGlyph}>
+            {glyph}
+          </Text>
+        )}
+      </View>
       <Text size={13} color={color} style={styles.panelItemText} numberOfLines={1}>
         {label}
       </Text>
@@ -160,6 +179,7 @@ export default memo(
     const t = useI18n()
     const theme = useTheme()
     const surface = useSurface()
+    const statusBarHeight = useStatusbarHeight()
     const library = useLocalLibrary()
     const [innerTab, setInnerTab] = useState<ActiveTab>('all')
     const activeTab = controlledTab ?? innerTab
@@ -285,12 +305,10 @@ export default memo(
       setSortType(s)
       void setUIPrefs({ sortType: s })
     }, [])
-    const handleToggleSortOrder = useCallback(() => {
-      setSortOrder((v) => {
-        const next = v === 'asc' ? 'desc' : 'asc'
-        void setUIPrefs({ sortOrder: next })
-        return next
-      })
+    const handleSetSortOrder = useCallback((o: SortOrder) => {
+      setSortOrder(o)
+      void setUIPrefs({ sortOrder: o })
+      setSortMenuVisible(false)
     }, [])
     const handleSearch = useCallback(() => {
       setSortMenuVisible(false)
@@ -304,27 +322,35 @@ export default memo(
 
     const renderSortMenu = () => (
       <>
-        {LOCAL_MUSIC_SORT_ORDER.map((s) => (
+        {activeTab === 'all'
+          ? LOCAL_MUSIC_SORT_ORDER.map((s) => (
+              <PanelItem
+                key={s}
+                icon="sort-outline"
+                label={t(LOCAL_MUSIC_SORT_KEY_TEXT[s])}
+                active={sortType === s}
+                onPress={() => {
+                  handleSetSortType(s)
+                  setSortMenuVisible(false)
+                }}
+              />
+            ))
+          : null}
+        {activeTab === 'all' ? <View style={styles.panelDivider} /> : null}
+        {(['asc', 'desc'] as SortOrder[]).map((o) => (
           <PanelItem
-            key={s}
-            icon="sort-outline"
-            label={t(LOCAL_MUSIC_SORT_KEY_TEXT[s])}
-            active={sortType === s}
-            onPress={() => {
-              handleSetSortType(s)
-              setSortMenuVisible(false)
-            }}
+            key={o}
+            glyph={o === 'asc' ? '↑' : '↓'}
+            label={t(o === 'asc' ? 'local_music_sort_asc' : 'local_music_sort_desc')}
+            active={sortOrder === o}
+            onPress={() => handleSetSortOrder(o)}
           />
         ))}
       </>
     )
 
-    const showSearchTool = activeTab !== 'config'
-    const showSortTool = activeTab === 'all'
-    const showOrderTool = activeTab === 'all' || activeTab === 'albums' || activeTab === 'artists'
+    const showListTools = activeTab !== 'config'
     const showViewTool = activeTab === 'all' || activeTab === 'albums' || activeTab === 'artists'
-    const showLibraryTools = activeTab !== 'config'
-    const timeSortFixed = activeTab === 'all' && sortType === 'time'
     const viewIsGrid =
       activeTab === 'all'
         ? showIndex
@@ -340,7 +366,7 @@ export default memo(
     const toolsNode = useMemo(
       () => (
         <View style={styles.toolBar}>
-          {showSearchTool ? (
+          {showListTools ? (
             <ToolButton
               icon="search-2"
               label={t('local_music_search')}
@@ -348,24 +374,13 @@ export default memo(
               onPress={searchBarVisible ? handleCloseSearch : handleSearch}
             />
           ) : null}
-          {showSortTool ? (
+          {showListTools ? (
             <ToolButton
               icon="sort-outline"
-              label={t(LOCAL_MUSIC_SORT_KEY_TEXT[sortType])}
+              trailingGlyph={sortOrder === 'asc' ? '↑' : '↓'}
+              label={activeTab === 'all' ? t(LOCAL_MUSIC_SORT_KEY_TEXT[sortType]) : t('list_sort')}
               active={sortMenuVisible}
               onPress={() => setSortMenuVisible((v) => !v)}
-            />
-          ) : null}
-          {showOrderTool ? (
-            <ToolButton
-              glyph={timeSortFixed ? '↓' : sortOrder === 'asc' ? '↑' : '↓'}
-              label={t(
-                timeSortFixed || sortOrder === 'desc'
-                  ? 'local_music_sort_desc'
-                  : 'local_music_sort_asc'
-              )}
-              disabled={timeSortFixed}
-              onPress={handleToggleSortOrder}
             />
           ) : null}
           {showViewTool ? (
@@ -375,14 +390,14 @@ export default memo(
               onPress={handleToggleView}
             />
           ) : null}
-          {showLibraryTools ? (
+          {showListTools ? (
             <ToolButton
               icon="eraser"
               label={t('local_music_remove_duplicates')}
               onPress={() => void handleRemoveDuplicates()}
             />
           ) : null}
-          {showLibraryTools ? (
+          {showListTools ? (
             <ToolButton
               icon="download-2"
               label={t('local_music_scan_covers')}
@@ -393,36 +408,32 @@ export default memo(
       ),
       [
         t,
-        showSearchTool,
-        showSortTool,
-        showOrderTool,
+        activeTab,
+        showListTools,
         showViewTool,
-        showLibraryTools,
         searchBarVisible,
         sortMenuVisible,
         sortOrder,
         sortType,
         viewIsGrid,
-        timeSortFixed,
         handleCloseSearch,
         handleSearch,
-        handleToggleSortOrder,
         handleToggleView,
         handleRemoveDuplicates,
         handleScanCovers,
       ]
     )
 
-    useEffect(() => {
-      if (toolsTarget !== 'header') return
-      setHeaderActions(HEADER_ACTIONS_NAV_ID, toolsNode)
-      return () => setHeaderActions(HEADER_ACTIONS_NAV_ID, null)
-    }, [toolsTarget, toolsNode])
-
     const songs = library?.songs ?? []
 
     return (
       <View style={{ flex: 1 }}>
+        {toolsTarget === 'header' ? (
+          <>
+            <StatusBar />
+            <PageTopBar title={t('nav_local_music')} right={toolsNode} />
+          </>
+        ) : null}
         {toolsTarget === 'inline' && (navIcon || activeTab !== 'config') ? (
           <View style={styles.toolRow}>
             {navIcon ? <View style={styles.navIconSlot}>{navIcon}</View> : null}
@@ -496,7 +507,7 @@ export default memo(
                 {
                   backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
                   borderColor: theme['c-surface-border'],
-                  top: toolsTarget === 'header' ? 4 : 38,
+                  top: toolsTarget === 'header' ? pageTopBarHeight() + statusBarHeight + 4 : 38,
                 },
               ]}
             >
@@ -533,6 +544,7 @@ export default memo(
                     (value ?? '').toLowerCase().includes(searchKeyword.toLowerCase())
                   )
                 )}
+                sortOrder={sortOrder}
                 refreshing={refreshing}
                 onRefresh={() => void handleRefresh()}
               />
@@ -595,8 +607,17 @@ const styles = StyleSheet.create({
   toolBtnDisabled: {
     opacity: 0.45,
   },
+  toolBtnInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1,
+  },
   toolGlyph: {
     lineHeight: 18,
+    fontWeight: '700',
+  },
+  toolGlyphSmall: {
+    lineHeight: 12,
     fontWeight: '700',
   },
   navIconSlot: {
@@ -684,6 +705,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     gap: 8,
+  },
+  panelItemIcon: {
+    width: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  panelGlyph: {
+    lineHeight: 16,
+    fontWeight: '700',
+  },
+  panelDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: 12,
+    marginVertical: 4,
+    backgroundColor: 'rgba(128,128,128,0.35)',
   },
   panelItemText: {
     flex: 1,

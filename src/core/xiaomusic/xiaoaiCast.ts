@@ -8,6 +8,7 @@ import { LIST_IDS } from '@/config/constant'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import {
+  checkXiaomiAuth,
   fetchXiaomiPlayerStatus,
   isXiaomiSpeakerPaused,
   pushMusicToXiaomiSpeaker,
@@ -149,6 +150,12 @@ export const setCastEnabled = async (value: boolean): Promise<boolean> => {
     const did = (settingState.setting['common.xiaomusic_did'] || '').trim()
     if (!did) {
       toast(global.i18n.t('xiaomusic_no_did'))
+      return false
+    }
+    const authed = await checkXiaomiAuth()
+    if (!authed) {
+      log.warn('XIAOAI cast_enable_blocked reason=cookie_expired')
+      toast('小米云 Cookie 已过期，请重新登录小米账号后再开启小爱协同播放')
       return false
     }
   }

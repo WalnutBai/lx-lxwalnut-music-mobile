@@ -164,27 +164,46 @@ export const getMusicUrl = async ({
   allowToggleSource?: boolean
 }): Promise<string> => {
   const isWebDAV = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
+  console.log(
+    `[LOCAL][url] start id=${musicInfo.id} name="${musicInfo.name}" webdav=${isWebDAV} refresh=${isRefresh} allowToggle=${allowToggleSource}`
+  )
   if (isWebDAV) {
     const module = await loadWebDAVModule()
     const streamUrl = await module.getWebDAVDownloadUrl(musicInfo as LX.WebDAV.MusicInfo)
+    console.log(`[LOCAL][url] route=webdav url=${streamUrl || 'empty'}`)
     return streamUrl
   }
 
   if (!isRefresh) {
     const path = await getLocalFilePath(musicInfo)
-    if (path) return path
+    if (path) {
+      console.log(`[LOCAL][url] route=local_file url=${path}`)
+      return path
+    }
   }
 
   try {
     return await getOnlineOtherSourceMusicUrlByLocal(musicInfo, isRefresh).then(
       ({ url, quality, isFromCache }) => {
+        console.log(
+          `[LOCAL][url] route=online_match quality=${quality} cache=${isFromCache} url=${url || 'empty'}`
+        )
         if (!isFromCache) void saveMusicUrl(musicInfo, quality, url)
         return url
       }
     )
-  } catch {}
+  } catch (err) {
+    console.log(
+      `[LOCAL][url] route=online_match result=miss reason=${err instanceof Error ? err.message : String(err)}`
+    )
+  }
 
-  if (!allowToggleSource) throw new Error('failed')
+  if (!allowToggleSource) {
+    console.log('[LOCAL][url] route=toggle_source skipped reason=not_allowed')
+    throw new Error('failed')
+  }
+
+  console.log('[LOCAL][url] route=toggle_source action=search_other_source')
 
   onToggleSource()
   return getOtherSourceByLocal(musicInfo, async (otherSource) => {
@@ -223,6 +242,9 @@ export const getPicUrl = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<string> => {
   const isWebDAVMusic = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
+  console.log(
+    `[LOCAL][pic] start id=${musicInfo.id} filePath=${musicInfo.meta.filePath} webdav=${isWebDAVMusic} refresh=${isRefresh} skipFilePic=${!!skipFilePic}`
+  )
 
   if (!isRefresh && !skipFilePic) {
     if (isWebDAVMusic) {
@@ -235,24 +257,33 @@ export const getPicUrl = async ({
     let pic = await readPic(musicInfo.meta.filePath).catch(() => null)
     if (pic) {
       if (pic.startsWith('/')) pic = `file://${pic}`
+      console.log(`[LOCAL][pic] route=embedded_file pic=${pic}`)
       return pic
     }
 
-    if (musicInfo.meta.picUrl && !musicInfo.meta.picUrl.includes('local-media-covers'))
+    if (musicInfo.meta.picUrl && !musicInfo.meta.picUrl.includes('local-media-covers')) {
+      console.log(`[LOCAL][pic] route=cached_meta pic=${musicInfo.meta.picUrl}`)
       return musicInfo.meta.picUrl
+    }
   }
 
   if (isWebDAVMusic) {
     return ''
   }
 
+  console.log('[LOCAL][pic] route=online_match action=search_by_tag')
   try {
     const result = await getOnlineOtherSourcePicByLocal(musicInfo)
+    console.log(`[LOCAL][pic] route=online_match result=hit pic=${result.url || 'empty'}`)
     return result.url
   } catch (err) {
+    console.log(
+      `[LOCAL][pic] route=online_match result=miss reason=${err instanceof Error ? err.message : String(err)}`
+    )
     webDAVLog?.warn('getPicUrl: getOnlineOtherSourcePicByLocal failed', { err })
   }
 
+  console.log('[LOCAL][pic] route=toggle_source action=search_cross_platform')
   onToggleSource()
   return getOtherSourceByLocal(musicInfo, async (otherSource) => {
     return getOnlineOtherSourcePicUrl({
@@ -430,6 +461,9 @@ export const getLyricInfo = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<LX.Player.LyricInfo> => {
   const isWebDAVMusic = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
+  console.log(
+    `[LOCAL][lyric] start id=${musicInfo.id} filePath=${musicInfo.meta.filePath} webdav=${isWebDAVMusic} refresh=${isRefresh} skipFileLyric=${!!skipFileLyric}`
+  )
 
   if (!isRefresh && !skipFileLyric) {
     if (isWebDAVMusic) {
@@ -484,15 +518,22 @@ export const getLyricInfo = async ({
     }
   }
 
+  console.log('[LOCAL][lyric] route=online_match action=search_by_tag')
   try {
     return await getOnlineOtherSourceLyricByLocal(musicInfo, isRefresh).then(
       ({ lyricInfo, isFromCache }) => {
+        console.log(`[LOCAL][lyric] route=online_match result=hit cache=${isFromCache}`)
         if (!isFromCache) void saveLyric(musicInfo, lyricInfo)
         return buildLyricInfo(lyricInfo)
       }
     )
-  } catch {}
+  } catch (err) {
+    console.log(
+      `[LOCAL][lyric] route=online_match result=miss reason=${err instanceof Error ? err.message : String(err)}`
+    )
+  }
 
+  console.log('[LOCAL][lyric] route=toggle_source action=search_cross_platform')
   onToggleSource()
   return getOtherSourceByLocal(musicInfo, async (otherSource) => {
     return getOnlineOtherSourceLyricInfo({

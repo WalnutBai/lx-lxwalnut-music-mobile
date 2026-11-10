@@ -63,6 +63,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private String unplayColor = "rgba(255, 255, 255, 1)";
   private String playedColor = "rgba(7, 197, 86, 1)";
   private String shadowColor = "rgba(0, 0, 0, 0.15)";
+  private static final int DEFAULT_TEXT_COLOR = 0xFF07C556;
   // private String lastText = "LX-X Music ^-^";
   private String textX = "LEFT";
   private String textY = "TOP";
@@ -286,6 +287,15 @@ public class LyricView extends Activity implements View.OnTouchListener {
     textSize = (float) options.getDouble("textSize", textSize);
     widthPercentage = (float) options.getDouble("width", 100) / 100f;
     maxLineNum = (int) options.getDouble("maxLineNum", maxLineNum);
+    Log.d("Lyric", "showLyricView: playedColor=" + playedColor
+      + " shadowColor=" + shadowColor
+      + " alpha=" + alpha
+      + " textSize=" + textSize
+      + " singleLine=" + isSingleLine
+      + " width=" + widthPercentage
+      + " maxLineNum=" + maxLineNum
+      + " x=" + prevViewPercentageX
+      + " y=" + prevViewPercentageY);
     handleShowLyric();
     listenOrientationEvent();
   }
@@ -299,7 +309,18 @@ public class LyricView extends Activity implements View.OnTouchListener {
     listenOrientationEvent();
   }
   public static int parseColor(String input) {
-    if (input.startsWith("#")) return Color.parseColor(input);
+    if (input == null) {
+      Log.w("Lyric", "parseColor: null color, use black");
+      return Color.BLACK;
+    }
+    if (input.startsWith("#")) {
+      try {
+        return Color.parseColor(input);
+      } catch (IllegalArgumentException err) {
+        Log.w("Lyric", "parseColor: invalid hex color " + input + ", use black");
+        return Color.BLACK;
+      }
+    }
     Pattern c = Pattern.compile("rgba? *\\( *(\\d+), *(\\d+), *(\\d+)(?:, *([\\d.]+))? *\\)");
     Matcher m = c.matcher(input);
     if (m.matches()) {
@@ -310,7 +331,16 @@ public class LyricView extends Activity implements View.OnTouchListener {
       if (m.group(4) != null) a = Float.parseFloat(m.group(4));
       return Color.argb((int) (a * 255), red, green, blue);
     }
-    return Color.parseColor("#000000");
+    Log.w("Lyric", "parseColor: unrecognized color " + input + ", use black");
+    return Color.BLACK;
+  }
+
+  // A transparent text color draws only the shadow layer, which reads as a missing lyric.
+  private static int parseTextColor(String input) {
+    int color = parseColor(input);
+    if (Color.alpha(color) >= 26) return color;
+    Log.w("Lyric", "parseTextColor: text color is near transparent (" + input + "), use default");
+    return DEFAULT_TEXT_COLOR;
   }
 
   private void createTextView() {
@@ -318,7 +348,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     textView.setText("");
     textView.setText(currentLyric);
 
-    textView.setTextColor(parseColor(playedColor));
+    textView.setTextColor(parseTextColor(playedColor));
     textView.setShadowColor(parseColor(shadowColor));
     textView.setAlpha(alpha);
     textView.setTextSize(textSize);
@@ -573,7 +603,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     this.playedColor = playedColor;
     this.shadowColor = shadowColor;
     if (textView == null) return;
-    textView.setTextColor(parseColor(playedColor));
+    textView.setTextColor(parseTextColor(playedColor));
     textView.setShadowColor(parseColor(shadowColor));
     // windowManager.updateViewLayout(textView, layoutParams);
   }

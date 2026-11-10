@@ -46,12 +46,20 @@ export default memo(() => {
     { key: 'menu.songDetail', label: t('music_source_detail') },
   ]
 
+  const rows: Array<Array<{ key: MenuSettingKey; label: string }>> = []
+  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2))
+
   return (
     <SubTitle title="菜单设置">
       <View style={styles.grid}>
-        {items.map((item, index) => (
-          <View key={item.key} style={[styles.item, index % 2 === 1 && styles.itemSecond]}>
-            <SettingItem settingKey={item.key} label={item.label} />
+        {rows.map((row, rowIndex) => (
+          <View key={rowIndex} style={styles.row}>
+            {row.map((item) => (
+              <View key={item.key} style={styles.cell}>
+                <SettingItem settingKey={item.key} label={item.label} />
+              </View>
+            ))}
+            {row.length % 2 === 1 ? <View style={styles.cell} /> : null}
           </View>
         ))}
       </View>
@@ -63,19 +71,16 @@ const styles = createStyle({
   grid: {
     width: '100%',
     marginTop: 5,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-start',
   },
-  item: {
-    width: '50%',
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  cell: {
+    flex: 1,
     minHeight: 40,
     justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  itemSecond: {
-    width: '68%',
-    marginLeft: '-18%',
+    paddingRight: 8,
   },
   itemLabel: {
     flexShrink: 1,

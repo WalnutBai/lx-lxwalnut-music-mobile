@@ -93,13 +93,11 @@ export const getOneDriveAuth = async () => getData<LX.OneDrive.AuthInfo>(AUTH_IN
 
 export const saveOneDriveAuth = async (authInfo: LX.OneDrive.AuthInfo) => {
   await saveData(AUTH_INFO_KEY, authInfo)
-  global.app_event.webdavSyncChanged('webAccounts')
 }
 
 export const clearOneDriveAuth = async () => {
   await removeData(AUTH_INFO_KEY)
   await removeData(PENDING_AUTH_KEY)
-  global.app_event.webdavSyncChanged('webAccounts')
 }
 
 const getPendingOneDriveAuth = async () => getData<LX.OneDrive.PendingAuth>(PENDING_AUTH_KEY)

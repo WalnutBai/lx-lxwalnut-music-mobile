@@ -2,6 +2,7 @@ import { memo, useState, useCallback, useRef, forwardRef, useImperativeHandle } 
 import { View, TextInput, TouchableOpacity, Keyboard } from 'react-native'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
+import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { useI18n } from '@/lang'
@@ -78,7 +79,12 @@ const CommentInput = forwardRef<CommentInputType, CommentInputProps>(
               color: theme['c-font'],
               backgroundColor: theme['c-primary-background-hover'],
               borderColor: theme['c-border-background'],
+              // 评论输入框也跟随主题自定义字体
+              ...(theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : null),
             }}
+            placeholderTextStyle={
+              theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : undefined
+            }
             value={text}
             onChangeText={setText}
             placeholder={

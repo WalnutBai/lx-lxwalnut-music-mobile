@@ -10,6 +10,7 @@ import IsUseSystemFileSelector from './IsUseSystemFileSelector'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
 import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsHomePageScroll from './IsHomePageScroll'
+import ShowSidebarFooter from './ShowSidebarFooter'
 import LandscapeMode from './LandscapeMode'
 import DrawerLayoutPosition from './DrawerLayoutPosition'
 import SidebarDisplay from './SidebarDisplay'
@@ -27,6 +28,7 @@ export default memo(() => {
         <IsStartupAutoPlay />
         <IsStartupPushPlayDetailScreen />
         <IsHomePageScroll />
+        <ShowSidebarFooter />
         <Language />
         <ShareType />
         <LandscapeMode />

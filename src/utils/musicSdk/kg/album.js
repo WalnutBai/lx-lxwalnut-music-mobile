@@ -2,6 +2,12 @@ import { getMusicInfosByList } from './musicInfo'
 import { getBatchMusicQualityInfo } from './quality_detail'
 import { createHttpFetch } from './util'
 const albumApi = {
+  /**
+   * ⚠️ 2026-11-08：显式标记“支持 `getAlbumDetail(id, page, limit, withInfo)` 分页”。
+   * 不能靠方法名判断 —— QQ 的 `getAlbumDetail(albumMid, retryNum)` 是同名但完全不同的东西，
+   * 之前按名字判断导致 QQ 专辑拿到 `undefined.list`，列表直接空掉。
+   */
+  supportsPaging: true,
   async getAlbumInfo(id) {
     const albumInfoRequest = await createHttpFetch(
       'http://kmrserviceretry.kugou.com/container/v1/album?dfid=1tT5He3kxrNC4D29ad1MMb6F&mid=22945702112173152889429073101964063697&userid=0&appid=1005&clientver=11589',
@@ -32,7 +38,11 @@ const albumApi = {
       // play_count: this.formatPlayCount(info.count),
     }
   },
-  async getAlbumDetail(id, page = 1, limit = 200) {
+  /**
+   * @param withInfo 是否额外请求专辑信息。分页循环里只有第 1 页需要，其余页传 false，
+   *                 否则 7 页就要多打 7 次 `container/v1/album`（显著拖慢边加载边显示）。
+   */
+  async getAlbumDetail(id, page = 1, limit = 200, withInfo = true) {
     const albumList = await createHttpFetch(
       `http://mobiles.kugou.com/api/v3/album/song?version=9108&albumid=${id}&plat=0&pagesize=${limit}&area_code=0&page=${page}&with_res_tag=0`,
       {}
@@ -64,7 +74,7 @@ const albumApi = {
       }
     })
 
-    const info = await this.getAlbumInfo(id)
+    const info = withInfo ? await this.getAlbumInfo(id) : {}
 
     return {
       list: result || [],
@@ -82,17 +92,38 @@ const albumApi = {
     }
   },
   async getAlbum(id) {
-    const data = await this.getAlbumDetail(id, 1, 200)
+    /*
+      ⚠️ 2026-11-08 修「酷狗专辑 692 首只加载 100 首」：
+      `api/v3/album/song` 单页实际只返回 100 首（即使 `pagesize=200`），
+      原来只请求第 1 页，于是 692 首的专辑永远只有 100 首，
+      且 `size` 用的是**第一页的 total**，看着像“只有 100 首”。
+      现在循环拉到 total 拿满为止（上限 50 页，防接口异常死循环）。
+    */
+    const limit = 200
+    const all = []
+    let total = 0
+    let firstInfo = null
+    let page = 1
+    while (page <= 50) {
+      const data = await this.getAlbumDetail(id, page, limit, page === 1)
+      if (!firstInfo) firstInfo = data.info
+      total = Number(data.total) || total
+      const list = data.list || []
+      if (!list.length) break
+      all.push(...list)
+      if (total > 0 ? all.length >= total : list.length < limit) break
+      page++
+    }
     return {
-      list: data.list || [],
+      list: all,
       info: {
         id: id,
-        name: data.info?.name || '',
-        img: data.info?.img || '',
-        desc: data.info?.desc || '',
-        author: data.info?.author || '',
+        name: firstInfo?.name || '',
+        img: firstInfo?.img || '',
+        desc: firstInfo?.desc || '',
+        author: firstInfo?.author || '',
         source: 'kg',
-        size: data.total || 0,
+        size: total || all.length,
       },
     }
   },

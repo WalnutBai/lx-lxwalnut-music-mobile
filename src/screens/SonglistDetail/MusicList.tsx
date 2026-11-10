@@ -221,7 +221,9 @@ export default forwardRef<MusicListType, MusicListProps>(
             listRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
           }, 200)
         })
-        return false
+        // Only the first page is loaded: the scroll above is still pending, so report
+        // "unknown" instead of "not found" (which would jump away to the audition list).
+        return undefined
       }
 
       return registerListLocator(locateKey, {

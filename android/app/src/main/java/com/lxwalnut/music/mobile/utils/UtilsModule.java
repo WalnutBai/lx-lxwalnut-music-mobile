@@ -90,7 +90,9 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   private static void saveCachedBottomInsetPx(Context context, int px) {
-    if (px <= 0 || px == cachedBottomInsetPx) return;
+    if (px <= 0) return;
+    int current = Math.max(readCachedBottomInsetPx(context), 0);
+    if (px <= current) return;
     cachedBottomInsetPx = px;
     try {
       SharedPreferences sp = context.getSharedPreferences(INSET_PREF_NAME, Context.MODE_PRIVATE);
@@ -118,33 +120,39 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     return 0;
   }
 
-  private static int resolveBottomInsetPx(Activity activity) {
-    Window window = activity.getWindow();
-    View decorView = window.getDecorView();
+  private static int measureBottomInsetPx(Activity activity) {
+    int inset = 0;
+    View decorView = activity.getWindow().getDecorView();
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       android.view.WindowInsets windowInsets = decorView.getRootWindowInsets();
       if (windowInsets != null) {
         int navTypes = android.view.WindowInsets.Type.navigationBars()
           | android.view.WindowInsets.Type.tappableElement();
-        int inset = Math.max(windowInsets.getInsetsIgnoringVisibility(navTypes).bottom, 0);
-        if (inset > 0) {
-          saveCachedBottomInsetPx(activity, inset);
-          return inset;
-        }
-        int cached = Math.max(readCachedBottomInsetPx(activity), 0);
-        return cached > 0 ? cached : getFallbackInsetPx(activity);
+        inset = Math.max(windowInsets.getInsetsIgnoringVisibility(navTypes).bottom, 0);
       }
+    } else {
+      WindowInsetsCompat compat = ViewCompat.getRootWindowInsets(decorView);
+      if (compat != null) {
+        int navTypes = WindowInsetsCompat.Type.navigationBars()
+          | WindowInsetsCompat.Type.tappableElement();
+        inset = Math.max(compat.getInsetsIgnoringVisibility(navTypes).bottom, 0);
+      }
+    }
+    return Math.max(inset, Math.max(getNavigationBarHeightFromResources(activity), 0));
+  }
+
+  private static int resolveBottomInsetPx(Activity activity) {
+    try {
+      int measured = measureBottomInsetPx(activity);
+      if (measured > 0) {
+        saveCachedBottomInsetPx(activity, measured);
+        return measured;
+      }
+      int saved = Math.max(readCachedBottomInsetPx(activity), 0);
+      return saved > 0 ? saved : getFallbackInsetPx(activity);
+    } catch (Throwable ignored) {
       return 0;
     }
-    int compatBottom = 0;
-    WindowInsetsCompat compat = ViewCompat.getRootWindowInsets(decorView);
-    if (compat != null) {
-      int navTypes = WindowInsetsCompat.Type.navigationBars()
-        | WindowInsetsCompat.Type.tappableElement();
-      compatBottom = compat.getInsetsIgnoringVisibility(navTypes).bottom;
-    }
-    int resource = getNavigationBarHeightFromResources(activity);
-    return Math.max(Math.max(compatBottom, 0), Math.max(resource, 0));
   }
 
   private static void notifyBottomInsetChanged(Activity activity) {

@@ -284,7 +284,7 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
     <Animated.View
       // stays on top for the whole exit animation (just deaf to touches)
       pointerEvents={onTop ? 'auto' : 'none'}
-      style={[StyleSheet.absoluteFill, slideStyle, { zIndex: onTop ? 100 : -1 }]}
+      style={[StyleSheet.absoluteFill, slideStyle, { zIndex: onTop ? 1200 : -1 }]}
       /*
         In `pane` mode the left edge of this layer is the aside's right border, not
         the screen edge, so the overlay's edge-swipe entry check would never match.

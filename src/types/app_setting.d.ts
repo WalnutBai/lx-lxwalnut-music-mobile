@@ -65,6 +65,8 @@ declare global {
 
       'common.showExitBtn': boolean
 
+      'common.showSidebarFooter': boolean
+
       'common.useSystemFileSelector': boolean
 
       'common.localMusic.onlyScanFolders': boolean
@@ -110,6 +112,7 @@ declare global {
 
       'common.hideNavigationBar': boolean
       'common.hideStatusBar': boolean
+      'common.bottomInsetHeight': number
 
       'playStats.minListenSeconds': number
       'playStats.enableOnline': boolean
@@ -129,9 +132,15 @@ declare global {
       'common.sectionExpandedStatus': Record<string, boolean>
 
       'common.navOrder': NAV_ID_Type[]
+      'common.homeFeedSource': 'wy' | 'tx' | 'kg' | 'kw' | 'mg'
       'common.myPageSource': 'local' | 'wy' | 'tx' | 'kg'
       'common.lastOnlinePlaylistNavId': 'nav_my_playlist' | 'nav_tx_playlist' | 'nav_kg_playlist'
       'common.lastDriveNavId': 'nav_onedrive' | 'nav_webdav'
+
+      /** 「我的」本地用户自定义名称（空 = 用默认文案） */
+      'my_page.localUserName': string
+      /** 「我的」本地用户自定义头像路径（空 = 用 App 图标） */
+      'my_page.localUserAvatar': string
 
       'theme.id': string
 
@@ -389,7 +398,6 @@ declare global {
       'sync.webdav.syncThemes': boolean
       'sync.webdav.syncImages': boolean
       'sync.webdav.syncCookies': boolean
-      'sync.webdav.syncWebAccounts': boolean
       'sync.webdav.url': string
       'sync.webdav.username': string
       'sync.webdav.password': string

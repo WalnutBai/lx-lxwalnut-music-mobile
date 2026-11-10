@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
+import { useTheme } from '@/store/theme/hook'
 import { Dimensions, Keyboard, PanResponder, useWindowDimensions, View } from 'react-native'
 import Animated, {
   cancelAnimation,
@@ -216,6 +217,7 @@ const PageLayer = memo(
 const Main = () => {
   const settingDetailTitle = useSettingDetailTitle()
   const isFullscreenDetail = useHideHomeHeader()
+  const theme = useTheme()
   const { width: windowWidth } = useWindowDimensions()
 
   const pageOffset =
@@ -330,6 +332,27 @@ const Main = () => {
   const activeIndexRef = useRef(activeIndex)
   const [transition, setTransition] = useState<NavTransition | null>(null)
   const transitionRef = useRef<NavTransition | null>(null)
+
+  /*
+    Mount a page only once the user reaches it. Every sidebar page used to be mounted at
+    launch, so a cold start fired the home feed, the leaderboard, the mine page and the
+    local library scan in one batch: the app spent the first seconds loading screens the
+    user was not even looking at. Visited pages stay mounted, so switching back is instant.
+  */
+  const [warmNavIds, setWarmNavIds] = useState<NAV_ID_Type[]>([])
+  const activeNavId = indexMap[activeIndex]
+  const transitionFromId = transition ? indexMap[transition.from] : undefined
+  const transitionToId = transition ? indexMap[transition.to] : undefined
+  useEffect(() => {
+    const ids = [activeNavId, transitionFromId, transitionToId].filter(
+      (id): id is NAV_ID_Type => !!id
+    )
+    if (!ids.length) return
+    setWarmNavIds((prev) => {
+      if (ids.every((id) => prev.includes(id))) return prev
+      return [...new Set([...prev, ...ids])]
+    })
+  }, [activeNavId, transitionFromId, transitionToId])
 
   const progress = useSharedValue(0)
   /*
@@ -670,8 +693,28 @@ const Main = () => {
   }, [splitLeaderboard])
 
   return (
-    <View style={styles.container} {...panResponder.panHandlers}>
+    /*
+      ⚠️ 2026-11-10 「最左边一条 1px 白线」。
+      这个翻页容器承载的是**所有实体页**（首页 / 搜索 / 榜单 / 我的，以及歌单/云盘那几页），
+      而容器本身没有底色：页面层按 dp 换算后宽度会差出零点几像素，
+      缝隙里露出的就是 Activity 的底色（白）。
+
+      注意：用户反馈「榜单 / 本地 / 云盘没有这个问题」——说明这几页各自的根节点
+      已经铺了不透明底色，把缝盖住了；首页 / 搜索 / 我的 没有。
+      所以不去逐页补，直接在**最外层容器**垫一层不透明页面底，
+      四条边无论从哪一页露出来，看到的都是主题色。
+    */
+    <View
+      style={[styles.container, { backgroundColor: theme['c-page-base'] }]}
+      {...panResponder.panHandlers}
+    >
       {visibleNavs.map((nav, index) => {
+        const isWarm =
+          nav.id === activeNavId ||
+          nav.id === transitionFromId ||
+          nav.id === transitionToId ||
+          warmNavIds.includes(nav.id)
+        if (!isWarm) return null
         const forward = transition?.direction !== -1
         const role: PageRole = transition
           ? index === transition.from

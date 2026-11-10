@@ -11,6 +11,7 @@ import {
   playUrlOnCloud,
   pauseCloud,
   getStatusCloud,
+  probeXiaomiAuth,
   setVolumeCloud,
   type CloudDevice,
 } from '@/core/xiaomusic/xiaomiCloud'
@@ -270,6 +271,14 @@ export const pushMusicToXiaomiSpeaker = async (
   } finally {
     settingState.setting['player.enableCacheValidation'] = originalCacheValidation
   }
+}
+
+export const checkXiaomiAuth = async (): Promise<boolean> => {
+  const cfg = ensureConfig()
+  if (!cfg) return false
+  const authed = await probeXiaomiAuth(cfg.did)
+  if (!authed) log.warn(`XIAOAI auth_check_failed device=${cfg.did} reason=cookie_expired`)
+  return authed
 }
 
 export const isXiaomiSpeakerPaused = (): boolean => playbackSession?.pausedByUser ?? true

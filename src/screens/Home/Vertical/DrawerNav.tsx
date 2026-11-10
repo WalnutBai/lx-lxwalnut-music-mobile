@@ -260,6 +260,7 @@ export default memo(() => {
   const isDarkMode = isAutoTheme ? themeState.shouldUseDarkColors : isDarkThemeSetting
   const surface = useSurface()
   const showExitBtn = useSettingValue('common.showExitBtn')
+  const showSidebarFooter = useSettingValue('common.showSidebarFooter')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   /*
     2026-11-07：「侧边栏渲染档位」（标准 / 流畅优先）整块功能废弃 ——
@@ -315,8 +316,8 @@ export default memo(() => {
                 ? 'setting'
                 : null
     if (toolKey) {
-      // Open the overlay only; the drawer is intentionally left open underneath
       if (__DEV__) console.log(`[Drawer] openToolPage ${toolKey}`)
+      global.app_event.changeMenuVisible(false)
       openToolPage(toolKey)
       return
     }
@@ -399,27 +400,29 @@ export default memo(() => {
             )}
           </View>
         ))}
-        <View style={[styles.card, cardStyle]}>
-          {SIDEBAR_FOOTER_SEQUENCE.map((row) =>
-            row.id === 'nav_exit' ? (
-              showExitBtn ? (
+        {showSidebarFooter ? (
+          <View style={[styles.card, cardStyle]}>
+            {SIDEBAR_FOOTER_SEQUENCE.map((row) =>
+              row.id === 'nav_exit' ? (
+                showExitBtn ? (
+                  <ActionRow
+                    key={row.id}
+                    icon={row.icon}
+                    label={t('nav_exit')}
+                    onPress={() => handlePress('nav_exit')}
+                  />
+                ) : null
+              ) : (
                 <ActionRow
                   key={row.id}
                   icon={row.icon}
-                  label={t('nav_exit')}
-                  onPress={() => handlePress('nav_exit')}
+                  label={t('back_home')}
+                  onPress={() => handlePress(row.id)}
                 />
-              ) : null
-            ) : (
-              <ActionRow
-                key={row.id}
-                icon={row.icon}
-                label={t('back_home')}
-                onPress={() => handlePress(row.id)}
-              />
-            )
-          )}
-        </View>
+              )
+            )}
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   )

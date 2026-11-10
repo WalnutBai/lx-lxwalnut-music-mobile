@@ -8,12 +8,12 @@ const WEBDAV_BACKUP_FILES = {
   downloadTasks: 'download-tasks.json',
   themes: 'themes.zip',
   images: 'images.zip',
-  accounts: 'accounts.json',
+  cookies: 'cookies.json',
 } as const
 
 export const WEBDAV_BACKUP_FILE_ALIASES: Partial<Record<string, string>> = {
   [WEBDAV_BACKUP_FILES.playlists]: 'lists.json',
-  [WEBDAV_BACKUP_FILES.accounts]: 'web-accounts.json',
+  [WEBDAV_BACKUP_FILES.cookies]: 'accounts.json',
 }
 
 type BackupData = LX.ConfigFile.AllDataV3['data']
@@ -124,13 +124,10 @@ export async function* createWebDAVBackupFiles(
     }
     await yieldToUI()
   }
-  if (selection.cookies || selection.webAccounts) {
+  if (selection.cookies) {
     yield {
-      name: WEBDAV_BACKUP_FILES.accounts,
-      content: partJson(lastModified, {
-        cookies: selection.cookies ? data.cookies : undefined,
-        webAccounts: selection.webAccounts ? data.webAccounts : undefined,
-      }),
+      name: WEBDAV_BACKUP_FILES.cookies,
+      content: partJson(lastModified, { cookies: data.cookies }),
       binary: false,
     }
   }
@@ -148,7 +145,7 @@ export const getSelectedWebDAVBackupFileNames = (
   if (selection.downloadTasks) names.push(WEBDAV_BACKUP_FILES.downloadTasks)
   if (selection.themes) names.push(WEBDAV_BACKUP_FILES.themes)
   if (selection.images) names.push(WEBDAV_BACKUP_FILES.images)
-  if (selection.cookies || selection.webAccounts) names.push(WEBDAV_BACKUP_FILES.accounts)
+  if (selection.cookies) names.push(WEBDAV_BACKUP_FILES.cookies)
   return names
 }
 
@@ -201,6 +198,14 @@ export const parseWebDAVJsonFile = (name: string, content: string): BackupPart =
       return {
         lastModified: envelope.lastModified,
         data: { userApis: envelope.data as NonNullable<BackupData['userApis']> },
+      }
+    case WEBDAV_BACKUP_FILES.cookies:
+      return {
+        lastModified: envelope.lastModified,
+        data:
+          envelope.data && typeof envelope.data === 'object'
+            ? { cookies: (envelope.data as BackupData).cookies }
+            : {},
       }
     default:
       if (!envelope.data || typeof envelope.data !== 'object') throw new Error(`${name} 格式无效`)

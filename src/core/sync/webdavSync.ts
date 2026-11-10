@@ -50,7 +50,6 @@ type WebDAVSyncDomain =
   | 'themes'
   | 'images'
   | 'cookies'
-  | 'webAccounts'
 
 let listsChanged = false
 let isSyncing = false
@@ -164,7 +163,7 @@ const getWebDAVSelection = (): LX.ConfigFile.BackupSelection => ({
   themes: settingState.setting['sync.webdav.syncThemes'],
   images: settingState.setting['sync.webdav.syncImages'],
   cookies: settingState.setting['sync.webdav.syncCookies'],
-  webAccounts: settingState.setting['sync.webdav.syncWebAccounts'],
+  webAccounts: false,
 })
 const uploadSelectedBackup = async (): Promise<boolean> => {
   if (isSyncing || !isAutomaticSyncEnabled()) return false

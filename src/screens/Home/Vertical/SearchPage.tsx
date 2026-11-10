@@ -13,6 +13,7 @@ import {
 import { useI18n } from '@/lang'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import { useSettingValue } from '@/store/setting/hook'
 import { isOnlinePlatformVisible } from '@/core/onlineVisibility'
 import searchMusicState from '@/store/search/music/state'
@@ -159,8 +160,6 @@ const WordColumnBoard = memo(
     const showRank = true
     const rankWidth = words.length >= 100 ? S.boardRankWidth3 : S.boardRankWidth
     const leadWidth = rankWidth + S.boardRankGap
-    const maxColumnWidth = hostWidth * S.boardColumnRatio
-
     const columns = useMemo(() => {
       const chunks: string[][] = []
       for (let index = 0; index < words.length; index += rowsPerColumn) {
@@ -177,35 +176,34 @@ const WordColumnBoard = memo(
             const width = estimateTextWidth(word, S.boardFont)
             if (width > widest) widest = width
           }
-          return Math.min(widest + leadWidth + 2, maxColumnWidth)
+          return widest + leadWidth + 2
         }),
-      [columns, leadWidth, maxColumnWidth]
+      [columns, leadWidth]
     )
 
     return (
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View style={{ flexDirection: 'row', gap: S.boardColumnGap }}>
           {columns.map((group, columnIndex) => (
-            <View key={`col_${columnIndex}`} style={{ width: columnWidths[columnIndex] }}>
+            <View key={`col_${columnIndex}`} style={{ minWidth: columnWidths[columnIndex] }}>
               {group.map((word, rowIndex) => (
                 <TouchableOpacity
                   key={`${columnIndex}_${word}`}
                   activeOpacity={0.7}
                   onPress={() => onSelect(word)}
                   onLongPress={onLongPress ? () => onLongPress(word) : undefined}
-                  style={[styles.boardRow, { height: S.boardRowH }]}
+                  style={[styles.boardRow, { minHeight: S.boardRowH }]}
                 >
                   {showRank ? (
                     <Text
                       size={S.boardRankFont}
                       color={RANK_COLOR}
-                      numberOfLines={1}
                       style={[styles.boardRank, { width: rankWidth, marginRight: S.boardRankGap }]}
                     >
                       {String(columnIndex * rowsPerColumn + rowIndex + 1)}
                     </Text>
                   ) : null}
-                  <Text size={S.boardFont} color={color} numberOfLines={1} style={styles.boardWord}>
+                  <Text size={S.boardFont} color={color} style={styles.boardWord}>
                     {word}
                   </Text>
                 </TouchableOpacity>
@@ -239,11 +237,7 @@ const Chip = memo(({ label, selected, onPress }: ChipProps) => {
           Platform.OS === 'android' ? null : { opacity: pressed ? 0.6 : 1 },
         ]}
       >
-        <Text
-          size={S.chipFont}
-          color={selected ? theme['c-font'] : theme['c-font-label']}
-          numberOfLines={1}
-        >
+        <Text size={S.chipFont} color={selected ? theme['c-font'] : theme['c-font-label']}>
           {label}
         </Text>
       </Pressable>
@@ -258,6 +252,8 @@ let hotCache: string[] = []
 const SearchPage = memo(() => {
   const theme = useTheme()
   const surface = useSurface()
+  // 2026-11-08：搜索框文字要跟随主题自定义字体
+  const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
   const safeBottom = useBottomPlayerSafePadding()
@@ -502,9 +498,16 @@ const SearchPage = memo(() => {
             <Icon name="search-2" size={16} color={theme['c-font-label']} />
             <RNTextInput
               ref={inputRef}
-              style={[styles.input, { color: theme['c-font'] }]}
+              style={[
+                styles.input,
+                { color: theme['c-font'] },
+                customFontFamily ? { fontFamily: customFontFamily } : null,
+              ]}
               placeholder={`${t('bottom_nav_search')}${t('search_type_music')}、${t('search_type_singer')}、${t('search_type_songlist')}`}
               placeholderTextColor={theme['c-font-label']}
+              placeholderTextStyle={
+                customFontFamily ? { fontFamily: customFontFamily } : undefined
+              }
               value={keyword}
               returnKeyType="search"
               onChangeText={(text) => {
@@ -784,7 +787,7 @@ const styles = createStyle({
     overflow: 'hidden',
   },
   chip: {
-    height: S.chipH,
+    minHeight: S.chipH,
     borderRadius: S.chipRadiusFull,
     paddingHorizontal: S.chipPaddingH,
     flexDirection: 'row',
@@ -797,7 +800,7 @@ const styles = createStyle({
     alignItems: 'center',
 
     justifyContent: 'center',
-    height: S.pillShellH,
+    minHeight: S.pillShellH,
     borderRadius: S.chipRadiusFull,
     paddingHorizontal: S.pillShellPad,
 
@@ -811,7 +814,7 @@ const styles = createStyle({
     flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    height: S.pillShellH,
+    minHeight: S.pillShellH,
     borderRadius: S.chipRadiusFull,
     paddingHorizontal: S.pillShellPad,
     overflow: 'hidden',
@@ -873,7 +876,7 @@ const styles = createStyle({
     fontWeight: '500',
   },
   boardWord: {
-    flex: 1,
+    flexShrink: 0,
   },
   detailOverlay: {
     ...StyleSheet.absoluteFillObject,

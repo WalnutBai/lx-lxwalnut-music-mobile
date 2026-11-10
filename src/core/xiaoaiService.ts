@@ -81,7 +81,6 @@ let pollingTimer: number | null = null
 let isPolling = false
 let isProcessingCommand = false
 let lastHardware = ''
-let authFailureNotified = false
 
 async function ensureHardware(did: string): Promise<string> {
   if (lastHardware) return lastHardware
@@ -597,7 +596,6 @@ async function pollOnce(): Promise<void> {
     if (!hardware) return
 
     const records = await fetchConversation(hardware)
-    authFailureNotified = false
     for (const rec of records) {
       if (!rec.query) continue
       if (rec.time <= latestRecordTime) continue
@@ -647,11 +645,7 @@ async function pollOnce(): Promise<void> {
     }
   } catch (err: unknown) {
     if (err instanceof Error && err.message === '小米云返回 HTTP 401') {
-      if (!authFailureNotified) {
-        authFailureNotified = true
-        toast('小米云鉴权失败（Cookie 可能已过期），请重新登录小米账号并重新获取 Cookie')
-      }
-      emitLog('error', '小米云返回 401，轮询已停止')
+      emitLog('error', '小米云返回 401，轮询已停止（Cookie 可能已过期）')
       stopPolling()
       return
     }
@@ -690,7 +684,6 @@ export function startPolling(): void {
     acquireXiaoaiWakelock()
   } catch {}
 
-  authFailureNotified = false
   emitLog('info', '轮询启动中...')
 
   pollingTimer = BackgroundTimer.setInterval(() => {

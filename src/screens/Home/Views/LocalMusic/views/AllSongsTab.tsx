@@ -93,7 +93,7 @@ export default ({
         arr.sort((a, b) => b.ctime - a.ctime)
         break
     }
-    if (sortOrder === 'desc' && sortType !== 'time') arr.reverse()
+    if (sortOrder === 'desc') arr.reverse()
     setSortedSongs(arr)
   }, [songs, sortType, sortOrder])
 

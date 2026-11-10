@@ -1,7 +1,7 @@
 import { addPlayedList, clearPlayedList } from '@/core/player/playedList'
 import {
   extendRecommendStreamIfNeeded,
-  hasRecommendStream,
+  isRecommendStreamNearEnd,
   loadMoreRecommendStream,
 } from '@/core/recommendStream'
 import { pause, playNext, getTrackChangeStartedAt, clearTrackChangeStart } from '@/core/player/player'
@@ -38,18 +38,25 @@ export default async (setting: LX.AppSetting) => {
     void extendRecommendStreamIfNeeded()
       .catch(() => false)
       .then(async (extended) => {
-        void playNext(true)
         /*
-          The early extension can be skipped at the end of the stream when its index check
-          does not match, so retry here: while the current list is still the recommend
-          stream, force one more batch (5 songs) and keep playing.
-          loadMoreRecommendStream already dedupes and guards on `exhausted`, so it returns 0
-          when nothing can be fetched instead of looping forever.
+          Advance exactly one song here. The previous version called `playNext`
+          unconditionally and then a second time once the top-up succeeded, so a queue
+          that had already been extended by `playerLoadstart`
+          (`extendStreamOnPlayingLastSong` triggers on the second-to-last song) skipped
+          one track on every song end - 2026-11-09 report: after the 5th card song the
+          7th played.
         */
-        if (extended) return
-        if (!hasRecommendStream()) return
-        const added = await loadMoreRecommendStream().catch(() => 0)
-        if (added > 0) void playNext(true)
+        if (extended || !isRecommendStreamNearEnd()) {
+          void playNext(true)
+          return
+        }
+        /*
+          Truly at the end of the stream: top up before advancing, otherwise `playNext`
+          has nothing past the last track. `loadMoreRecommendStream` dedupes and guards
+          on `exhausted`, so it returns 0 rather than looping forever.
+        */
+        await loadMoreRecommendStream().catch(() => 0)
+        void playNext(true)
       })
   }
 
