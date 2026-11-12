@@ -49,8 +49,6 @@ export const useSurface = () => {
       return {
         surface: `rgba(${veil}, ${GLASS_SURFACE_ALPHA})`,
         elevated: `rgba(${veil}, ${Math.min(1, GLASS_SURFACE_ALPHA + 0.15)})`,
-        
-        card: theme['c-card'] || theme['c-surface'],
         border: theme['c-surface-border'],
         glass: true,
       }
@@ -58,7 +56,6 @@ export const useSurface = () => {
     return {
       surface: theme['c-surface'],
       elevated: theme['c-surface-elevated'],
-      card: theme['c-card'] || theme['c-surface'],
       border: theme['c-surface-border'],
       glass: hasWallpaper,
     }

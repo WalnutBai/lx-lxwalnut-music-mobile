@@ -255,13 +255,14 @@ const XiaoaiSpeakerView = memo(() => {
 
   useEffect(() => {
     return addXiaomiSeekTraceListener((entry: XiaomiSeekTraceEntry) => {
+      if (entry.level === 'info') return
       setDetailLogs((previous) => [
         ...previous.slice(-199),
         {
           id: 1_000_000 + entry.id,
           time: entry.time,
           type: entry.level === 'error' ? 'error' : 'info',
-          message: `[XIAOAI][seek][${entry.traceId}] ${entry.stage}\n${entry.message}`,
+          message: `[拖动] ${entry.stage}: ${entry.message}`,
         },
       ])
     })

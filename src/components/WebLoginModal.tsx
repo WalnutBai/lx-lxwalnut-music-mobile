@@ -1,11 +1,7 @@
 import { forwardRef, useImperativeHandle, useRef, useCallback } from 'react'
-import { View, StyleSheet, TouchableOpacity } from 'react-native'
-import Modal, { type ModalType } from '@/components/common/Modal'
+import { StyleSheet } from 'react-native'
 import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview'
-import { useTheme } from '@/store/theme/hook'
-import { useStatusbarHeight } from '@/store/common/hook'
-import { Icon } from '@/components/common/Icon'
-import Text from '@/components/common/Text'
+import { WebLoginFrame, type WebLoginFrameType } from '@/components/login/WebLoginUI'
 import { toast } from '@/utils/tools'
 import { log } from '@/utils/log'
 
@@ -24,32 +20,8 @@ export interface WebLoginModalType {
   show: () => void
 }
 
-const Header = ({ onClose }: { onClose: () => void }) => {
-  const theme = useTheme()
-  const statusBarHeight = useStatusbarHeight()
-
-  return (
-    <View
-      style={[
-        styles.header,
-        {
-          height: 50 + statusBarHeight,
-          paddingTop: statusBarHeight,
-          backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
-        },
-      ]}
-    >
-      <TouchableOpacity onPress={onClose} style={styles.backButton}>
-        <Icon name="chevron-left" size={24} color={theme['c-font']} />
-      </TouchableOpacity>
-      <Text size={18}>网易云网页登录</Text>
-      <View style={styles.backButton} />
-    </View>
-  )
-}
-
 export default forwardRef<WebLoginModalType, object>((props, ref) => {
-  const modalRef = useRef<ModalType>(null)
+  const frameRef = useRef<WebLoginFrameType>(null)
   const webViewRef = useRef<WebView>(null)
   const loggedInRef = useRef(false)
   const isCheckingRef = useRef(false)
@@ -57,19 +29,18 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
   /** Timestamp of the last "not logged in" prompt (every WebView navigation samples the cookie,
    * so without this throttle the toast spams). */
   const lastRejectAtRef = useRef(0)
-  const theme = useTheme()
 
   useImperativeHandle(ref, () => ({
     show() {
       loggedInRef.current = false
       isCheckingRef.current = false
       isExtractingRef.current = false
-      modalRef.current?.setVisible(true)
+      frameRef.current?.setVisible(true)
     },
   }))
 
   const handleClose = useCallback(() => {
-    modalRef.current?.setVisible(false)
+    frameRef.current?.setVisible(false)
   }, [])
 
   const validateCookie = useCallback(
@@ -231,47 +202,26 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
   const injectedJavaScript = `true;`
 
   return (
-    <Modal ref={modalRef} statusBarPadding={false} bgHide={false}>
-      {}
-      <View
-        style={[
-          styles.container,
-          { backgroundColor: theme['c-music-bar'] || theme['c-page-base'] },
-        ]}
-      >
-        <Header onClose={handleClose} />
-        <WebView
-          ref={webViewRef}
-          source={{ uri: LOGIN_URL }}
-          onMessage={handleMessage}
-          injectedJavaScriptBeforeContentLoaded={injectedJavaScriptBeforeContentLoaded}
-          injectedJavaScript={injectedJavaScript}
-          onNavigationStateChange={handleNavigationStateChange}
-          onLoadEnd={(event) => {
-            void extractCookies(event.nativeEvent.url, 'load-end')
-          }}
-          userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-        />
-      </View>
-    </Modal>
+    <WebLoginFrame ref={frameRef} title="网易云网页登录" onClose={handleClose}>
+      <WebView
+        ref={webViewRef}
+        source={{ uri: LOGIN_URL }}
+        style={styles.webView}
+        onMessage={handleMessage}
+        injectedJavaScriptBeforeContentLoaded={injectedJavaScriptBeforeContentLoaded}
+        injectedJavaScript={injectedJavaScript}
+        onNavigationStateChange={handleNavigationStateChange}
+        onLoadEnd={(event) => {
+          void extractCookies(event.nativeEvent.url, 'load-end')
+        }}
+        userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+      />
+    </WebLoginFrame>
   )
 })
 
 const styles = StyleSheet.create({
-  container: {
+  webView: {
     flex: 1,
-    flexDirection: 'column',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  backButton: {
-    padding: 5,
-    width: 40,
   },
 })

@@ -11,6 +11,7 @@ import {
 import {
   markXiaomiExternalInterruption,
   pushMusicToXiaomiSpeaker,
+  setXiaomiVolume,
   stopXiaomiSpeaker,
   resumeXiaomiSpeaker,
 } from '@/core/xiaomusic/push'
@@ -75,7 +76,15 @@ function defaultSource(): string {
 
 const SOURCE_NAMES = PLATFORM_LABELS
 
+const toSeconds = (value: unknown): number => {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n <= 0) return 0
+  return n > 1e12 ? Math.floor(n / 1000) : Math.floor(n)
+}
+
 let latestRecordTime = 0
+let skippedHistoryLogged = false
+let hardwareWarned = false
 let pendingPlatform = ''
 let pollingTimer: number | null = null
 let isPolling = false
@@ -568,10 +577,19 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
       playlistService.resumeAdvanceTimer()
       break
 
-    case 'set_volume':
-      emitLog('info', `音量控制: ${cmd.volume}`, { volume: String(cmd.volume ?? '') })
-      log.info(`XIAOAI command_delegated text=set_volume action=native_device`)
+    case 'set_volume': {
+      const rawVolume = Number(cmd.volume)
+      if (!Number.isFinite(rawVolume)) {
+        emitLog('error', `音量参数无效: ${cmd.raw}`, details)
+        break
+      }
+      const volume = Math.max(0, Math.min(100, Math.round(rawVolume)))
+      emitLog('info', `音量控制: ${volume}`, { volume: String(volume) })
+      settingActions.updateSetting({ 'common.xiaomi_volume': volume })
+      log.info(`XIAOAI command_set_volume volume=${volume} action=speaker`)
+      await setXiaomiVolume(volume, true)
       break
+    }
 
     case 'unknown':
       emitLog('unknown_cmd', `未识别: ${cmd.raw}`, { raw: cmd.raw })
@@ -593,14 +611,29 @@ async function pollOnce(): Promise<void> {
     }
 
     const hardware = await ensureHardware(did)
-    if (!hardware) return
+    if (!hardware) {
+      if (!hardwareWarned) {
+        hardwareWarned = true
+        emitLog('error', `未获取到设备型号（did=${did}），无法拉取语音对话`)
+      }
+      return
+    }
+    hardwareWarned = false
 
     const records = await fetchConversation(hardware)
     for (const rec of records) {
       if (!rec.query) continue
-      if (rec.time <= latestRecordTime) continue
+      const recordTime = toSeconds(rec.time)
+      if (!recordTime || recordTime <= latestRecordTime) {
+        if (!skippedHistoryLogged && recordTime) {
+          skippedHistoryLogged = true
+          emitLog('info', `跳过历史对话（最新 ${recordTime}，基线 ${latestRecordTime}）`)
+        }
+        continue
+      }
 
-      latestRecordTime = Math.max(latestRecordTime, rec.time)
+      skippedHistoryLogged = false
+      latestRecordTime = recordTime
       settingActions.updateSetting({ 'common.xiaomusic_last_time': latestRecordTime })
 
       const cmd = parseVoiceCommand(rec.query)
@@ -672,10 +705,14 @@ export function startPolling(): void {
     return
   }
 
-  latestRecordTime = (settingState.setting['common.xiaomusic_last_time'] as number) || 0
-  if (latestRecordTime === 0) {
-    latestRecordTime = Date.now()
-  }
+  const nowSeconds = Math.floor(Date.now() / 1000)
+  const savedRecordTime = toSeconds(settingState.setting['common.xiaomusic_last_time'])
+  const resumable =
+    savedRecordTime > 0 &&
+    savedRecordTime <= nowSeconds + 60 &&
+    nowSeconds - savedRecordTime <= 60
+  latestRecordTime = resumable ? savedRecordTime : nowSeconds
+  skippedHistoryLogged = false
 
   isPolling = true
   const POLL_INTERVAL = 3000
@@ -684,7 +721,10 @@ export function startPolling(): void {
     acquireXiaoaiWakelock()
   } catch {}
 
-  emitLog('info', '轮询启动中...')
+  emitLog(
+    'info',
+    `轮询启动中...（基线时间 ${latestRecordTime}${resumable ? '，续接上次' : '，从现在开始'}）`
+  )
 
   pollingTimer = BackgroundTimer.setInterval(() => {
     pollOnce()
@@ -803,7 +843,7 @@ export async function executeTextCommand(text: string): Promise<TextCommandResul
   if (cmd.type === 'unknown') {
     emitLog(
       'warn',
-      `仅支持命令：点歌、下一首、暂停、上一首、继续播放、第X首、在线搜索歌单、听QQ/听网易/听酷狗每日推荐、QQ歌单/网易歌单/酷狗歌单、播放本地列表/播放本地歌单`
+      `仅支持命令：点歌/播放/我要听/我想听、下一首、上一首、暂停、继续播放、第X首、音量N、搜索歌曲、在线搜索歌单、听QQ/网易/酷狗每日推荐、QQ猜你喜欢、QQ歌单/网易歌单/酷狗歌单、播放歌单/播放本地列表`
     )
     return result
   }

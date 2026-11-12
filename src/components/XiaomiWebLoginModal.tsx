@@ -1,11 +1,11 @@
-import { forwardRef, useImperativeHandle, useRef, useCallback, useEffect, useState } from 'react'
-import { View, StyleSheet, TouchableOpacity, Animated } from 'react-native'
-import Modal, { type ModalType } from '@/components/common/Modal'
+import { forwardRef, useImperativeHandle, useRef, useCallback, useState } from 'react'
+import { StyleSheet } from 'react-native'
 import WebView, { type WebViewNavigation } from 'react-native-webview'
-import { useTheme } from '@/store/theme/hook'
-import { useStatusbarHeight } from '@/store/common/hook'
-import { Icon } from '@/components/common/Icon'
-import Text from '@/components/common/Text'
+import {
+  WebLoginFooter,
+  WebLoginFrame,
+  type WebLoginFrameType,
+} from '@/components/login/WebLoginUI'
 import { toast } from '@/utils/tools'
 import CookieManager from '@react-native-cookies/cookies'
 import { clearCookiesByDomains } from '@/utils/cookies'
@@ -32,67 +32,13 @@ export interface XiaomiWebLoginModalType {
   refresh: () => Promise<boolean>
 }
 
-const Header = ({ onClose, onLogout }: { onClose: () => void; onLogout: () => void }) => {
-  const theme = useTheme()
-  const statusBarHeight = useStatusbarHeight()
-
-  return (
-    <View
-      style={[
-        styles.header,
-        {
-          height: 56 + statusBarHeight,
-          paddingTop: statusBarHeight,
-          backgroundColor: theme['c-page-base'],
-          borderBottomColor: theme['c-border-background'],
-        },
-      ]}
-    >
-      <TouchableOpacity onPress={onClose} style={styles.backButton} activeOpacity={0.7}>
-        <Icon name="chevron-left" size={26} color={theme['c-font']} />
-      </TouchableOpacity>
-      <Text size={18} weight="600">
-        小米账号登录
-      </Text>
-      <TouchableOpacity onPress={onLogout} style={styles.logoutButton} activeOpacity={0.8}>
-        <Icon name="exit" size={14} color="#ffffff" />
-        <Text size={14} color="#ffffff" weight="500">
-          退出登录
-        </Text>
-      </TouchableOpacity>
-    </View>
-  )
-}
-
-const LoadingSpinner = () => {
-  const spinAnim = useRef(new Animated.Value(0)).current
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.timing(spinAnim, {
-        toValue: 1,
-        duration: 1000,
-        useNativeDriver: true,
-      })
-    ).start()
-  }, [spinAnim])
-
-  const spin = spinAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  })
-
-  return <Animated.View style={[styles.loadingSpinner, { transform: [{ rotate: spin }] }]} />
-}
-
 const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, ref) => {
-  const modalRef = useRef<ModalType>(null)
+  const frameRef = useRef<WebLoginFrameType>(null)
   const webViewRef = useRef<WebView>(null)
   const stsWebViewRef = useRef<WebView>(null)
   const stsResolveRef = useRef<(() => void) | null>(null)
   const slResolveRef = useRef<((text: string) => void) | null>(null)
   const slRejectRef = useRef<((e: Error) => void) | null>(null)
-  const theme = useTheme()
   const [isLoading, setIsLoading] = useState(true)
   const [webUrl, setWebUrl] = useState(LOGIN_URL)
   const [stsUrl, setStsUrl] = useState('')
@@ -102,7 +48,7 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   useImperativeHandle(ref, () => ({
     show() {
       setIsLoading(true)
-      modalRef.current?.setVisible(true)
+      frameRef.current?.setVisible(true)
       setWebUrl(LOGIN_URL)
       setStsUrl('')
       setServiceLoginUrl('')
@@ -112,7 +58,7 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   }))
 
   const handleClose = useCallback(() => {
-    modalRef.current?.setVisible(false)
+    frameRef.current?.setVisible(false)
   }, [])
 
   const handleNavigationStateChange = (navState: WebViewNavigation) => {
@@ -298,116 +244,53 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   }
 
   return (
-    <Modal ref={modalRef} statusBarPadding={false} bgHide={false} bgColor={theme['c-page-base']}>
-      <View style={[styles.container, { backgroundColor: theme['c-page-base'] }]}>
-        <Header onClose={handleClose} onLogout={handleLogout} />
-        <View style={styles.webViewContainer}>
-          <WebView
-            ref={webViewRef}
-            source={{ uri: webUrl }}
-            onNavigationStateChange={handleNavigationStateChange}
-            onLoadStart={handleLoadStart}
-            onLoadEnd={handleLoadEnd}
-            javaScriptEnabled={true}
-            sharedCookiesEnabled={true}
-            userAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-            style={styles.webView}
-          />
-          {webViewPhase !== 'idle' ? (
-            <WebView
-              ref={stsWebViewRef}
-              source={{ uri: webViewPhase === 'serviceLogin' ? serviceLoginUrl : stsUrl }}
-              onLoadStart={handleStsLoadStart}
-              onLoadEnd={handleStsLoadEnd}
-              onError={handleStsError}
-              onMessage={handleWebViewMessage}
-              javaScriptEnabled={true}
-              sharedCookiesEnabled={true}
-              userAgent={UA_MISERVICE}
-              style={styles.hiddenWebView}
-            />
-          ) : null}
-          {isLoading && (
-            <View style={styles.loadingOverlay}>
-              <LoadingSpinner />
-              <Text size={14} style={{ color: theme['c-font-label'], marginTop: 12 }}>
-                正在加载登录页面...
-              </Text>
-            </View>
-          )}
-        </View>
-        <View
-          style={[
-            styles.footer,
-            {
-              backgroundColor: theme['c-page-base'],
-              borderTopColor: theme['c-border-background'],
-            },
-          ]}
-        >
-          <View style={[styles.footerCard, { backgroundColor: '#fff5f5', borderColor: '#ffd6d6' }]}>
-            <Icon name="help" size={14} color="#ff6b6b" />
-            <Text style={[styles.tip, { color: '#ff6b6b' }]} size={13}>
-              请等待登录完全完成后再获取Cookie，否则会获取失败（约等待3秒）
-            </Text>
-          </View>
-          <TouchableOpacity
-            onPress={handleGetCookie}
-            style={[styles.getCookieBtn, { backgroundColor: '#ff6900' }]}
-            activeOpacity={0.8}
-          >
-            <Text size={16} color="#ffffff" weight="600">
-              获取Cookie
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </Modal>
+    <WebLoginFrame
+      ref={frameRef}
+      title="小米账号登录"
+      onClose={handleClose}
+      rightAction={{ label: '退出登录', icon: 'exit', color: '#ff6900', onPress: handleLogout }}
+      loading={isLoading}
+      footer={
+        <WebLoginFooter
+          tip="请等待登录完全完成后再获取Cookie，否则会获取失败（约等待3秒）"
+          actionLabel="获取Cookie"
+          actionColor="#ff6900"
+          onAction={handleGetCookie}
+        />
+      }
+    >
+      <WebView
+        ref={webViewRef}
+        source={{ uri: webUrl }}
+        onNavigationStateChange={handleNavigationStateChange}
+        onLoadStart={handleLoadStart}
+        onLoadEnd={handleLoadEnd}
+        javaScriptEnabled={true}
+        sharedCookiesEnabled={true}
+        userAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        style={styles.webView}
+      />
+      {webViewPhase !== 'idle' ? (
+        <WebView
+          ref={stsWebViewRef}
+          source={{ uri: webViewPhase === 'serviceLogin' ? serviceLoginUrl : stsUrl }}
+          onLoadStart={handleStsLoadStart}
+          onLoadEnd={handleStsLoadEnd}
+          onError={handleStsError}
+          onMessage={handleWebViewMessage}
+          javaScriptEnabled={true}
+          sharedCookiesEnabled={true}
+          userAgent={UA_MISERVICE}
+          style={styles.hiddenWebView}
+        />
+      ) : null}
+    </WebLoginFrame>
   )
 })
 
 export default XiaomiWebLoginModal
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    flexDirection: 'column',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  backButton: {
-    padding: 8,
-    width: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 12,
-  },
-  logoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: '#ff6900',
-    borderRadius: 16,
-  },
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  webViewContainer: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-    position: 'relative',
-  },
   webView: {
     flex: 1,
   },
@@ -417,52 +300,5 @@ const styles = StyleSheet.create({
     height: 1,
     opacity: 0,
     zIndex: -1,
-  },
-  loadingOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffffff',
-    zIndex: 100,
-  },
-  loadingSpinner: {
-    width: 40,
-    height: 40,
-    borderWidth: 3,
-    borderColor: '#e8e8e8',
-    borderTopColor: '#ff6900',
-    borderRadius: 20,
-  },
-  footer: {
-    padding: 16,
-    gap: 12,
-    borderTopWidth: 1,
-  },
-  footerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    backgroundColor: '#fff5f5',
-  },
-  tip: {
-    flex: 1,
-  },
-  getCookieBtn: {
-    paddingVertical: 14,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#ff6900',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
   },
 })
