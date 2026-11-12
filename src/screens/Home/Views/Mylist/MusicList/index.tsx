@@ -273,8 +273,21 @@ export default ({ onBack, insetTop }: MusicListProps) => {
       songlistState.listDetailInfo.id = currentList.id
       songlistState.listDetailInfo.source = currentList.source ?? 'kw'
       songlistState.listDetailInfo.total = musics.length
+      /*
+        Write the meta together with the id: this slot is shared with the other list pages,
+        and leaving the previous playlist's name / cover in it made the next playlist show
+        the wrong artwork (self-created and preview lists never reach the fetch below).
+      */
+      songlistState.listDetailInfo.info = {
+        name: currentList.name,
+        img: cover,
+        desc: '',
+      }
       return cover
     }
+
+    setCollectedCover('')
+    setCollectedDesc('')
 
     void (async () => {
       let musics = await getListMusics(currentList.id)

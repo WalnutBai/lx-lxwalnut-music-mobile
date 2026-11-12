@@ -43,7 +43,8 @@ const Header = ({ onClose, onLogout }: { onClose: () => void; onLogout: () => vo
         {
           height: 56 + statusBarHeight,
           paddingTop: statusBarHeight,
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: theme['c-page-base'],
+          borderBottomColor: theme['c-border-background'],
         },
       ]}
     >
@@ -297,8 +298,8 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   }
 
   return (
-    <Modal ref={modalRef} statusBarPadding={false} bgHide={false}>
-      <View style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
+    <Modal ref={modalRef} statusBarPadding={false} bgHide={false} bgColor={theme['c-page-base']}>
+      <View style={[styles.container, { backgroundColor: theme['c-page-base'] }]}>
         <Header onClose={handleClose} onLogout={handleLogout} />
         <View style={styles.webViewContainer}>
           <WebView
@@ -339,8 +340,8 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
           style={[
             styles.footer,
             {
-              backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
-              borderTopColor: theme['c-border'],
+              backgroundColor: theme['c-page-base'],
+              borderTopColor: theme['c-border-background'],
             },
           ]}
         >

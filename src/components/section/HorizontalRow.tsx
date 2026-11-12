@@ -54,7 +54,7 @@ function HorizontalRowInner<T>({
       scrollToIndex(index, animated = true) {
         if (index < 0) return
         try {
-          listRef.current?.scrollToIndex({ index, viewPosition: 0.3, animated })
+          listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated })
         } catch {}
       },
     }

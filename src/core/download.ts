@@ -8,7 +8,7 @@ import {
   getFileExtensionFromUrl,
 } from '@/screens/Home/Views/Mylist/MusicList/download/utils'
 import { mergeLyrics } from '@/screens/Home/Views/Mylist/MusicList/download/lrcTool'
-import { writeFile, unlink } from '@/utils/fs'
+import { writeFile, unlink, existsFile } from '@/utils/fs'
 import { writeMetadata, writePic, writeLyric } from '@/utils/localMediaMetadata'
 import settingState from '@/store/setting/state'
 import downloadState from '@/store/download/state'
@@ -113,6 +113,21 @@ const getTaskTarget = (task: DownloadTask): DownloadTarget => task.target ?? 'lo
 
 const getTaskAudioFileName = (task: DownloadTask) => {
   return `${task.fileName}.${getFileExtension(task.quality)}`
+}
+
+const isDownloadPathTaken = async (filePath: string) => {
+  if (downloadState.tasks.some((task) => task.filePath === filePath)) return true
+  return existsFile(filePath).catch(() => false)
+}
+
+const getUniqueDownloadFilePath = async (dir: string, fileName: string, extension: string) => {
+  let index = 0
+  let candidate = `${dir}/${fileName}.${extension}`
+  while (await isDownloadPathTaken(candidate)) {
+    index += 1
+    candidate = `${dir}/${fileName}_${index}.${extension}`
+  }
+  return candidate
 }
 
 const runDownloadTask = async (task: DownloadTask) => {
@@ -228,14 +243,17 @@ const startDownload = async (task: DownloadTask) => {
 
   const urlExtension = getFileExtensionFromUrl(url)
   const taskExt = task.filePath.substring(task.filePath.lastIndexOf('.') + 1).toLowerCase()
+  const taskBaseName = task.filePath
+    .substring(task.filePath.lastIndexOf('/') + 1)
+    .replace(/\.[^.]+$/, '')
 
   let downloadFilePath = task.filePath
   if (isBilibiliSource && urlExtension) {
-    downloadFilePath = `${downloadDir}/${task.fileName}.download.${urlExtension}`
+    downloadFilePath = `${downloadDir}/${taskBaseName}.download.${urlExtension}`
     console.log(`DOWNLOAD event=temp_path_download source=bilibili path=${downloadFilePath}`)
   } else if (urlExtension && urlExtension !== taskExt) {
-    downloadFilePath = `${downloadDir}/${task.fileName}.download.${urlExtension}`
-    finalFilePath = `${downloadDir}/${task.fileName}.${urlExtension}`
+    downloadFilePath = `${downloadDir}/${taskBaseName}.download.${urlExtension}`
+    finalFilePath = `${downloadDir}/${taskBaseName}.${urlExtension}`
     console.log(
       `[DOWNLOAD][file] url_extension_mismatch url_ext=(${urlExtension}) task_ext=(${taskExt}) action=use_real_ext: ${downloadFilePath} -> ${finalFilePath}`
     )
@@ -943,10 +961,6 @@ export const addTask = async (
     target !== 'local'
       ? RNFetchBlob.fs.dirs.CacheDir
       : settingState.setting['download.path'] || RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
-  const filePath =
-    target !== 'local'
-      ? `${downloadDir}/lx_upload_${id}.${extension}`
-      : `${downloadDir}/${fileName}.${extension}`
 
   const existingTask = downloadState.tasks.find((task) => task.id === id)
   if (existingTask) {
@@ -970,6 +984,15 @@ export const addTask = async (
     }
     await removeTaskInternal(existingTask.id)
   }
+
+  // different qualities can share one extension (lossless and master are both flac), so an
+  // existing file must not be overwritten: append _1 / _2 to keep every quality
+  const filePath =
+    target !== 'local'
+      ? `${downloadDir}/lx_upload_${id}.${extension}`
+      : existingTask
+        ? existingTask.filePath
+        : await getUniqueDownloadFilePath(downloadDir, fileName, extension)
 
   const task: DownloadTask = {
     id,

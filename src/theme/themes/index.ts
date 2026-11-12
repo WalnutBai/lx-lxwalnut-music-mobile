@@ -58,10 +58,18 @@ export const saveTheme = async (theme: LX.Theme) => {
   global.app_event.webdavSyncChanged('themes')
 }
 
+/**
+ * 是不是**内置背景图键**（`landingMoon.png` 这种打包资源的名字）。
+ * 编辑过的预设主题会把内置键留在 `extInfo` 里，它不是磁盘文件，
+ * 任何"按文件路径处理"的地方（同步 / 导出 / 删除清理）都必须跳过它。
+ */
+const isBuiltinBgKey = (val: unknown): boolean =>
+  typeof val === 'string' && val in BG_IMAGES
+
 const collectThemeImageUris = (theme: LX.Theme): string[] => {
   const uris: string[] = []
   const pushIfLocal = (val: unknown) => {
-    if (typeof val === 'string' && val && !isUrl(val)) uris.push(val)
+    if (typeof val === 'string' && val && !isUrl(val) && !isBuiltinBgKey(val)) uris.push(val)
   }
   const conf = theme.config
   if (conf?.extInfo) {
@@ -376,11 +384,12 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
     zipNameBase: string,
     targetExtInfo: any
   ): Promise<void> => {
-    if (!uri || isUrl(uri)) {
+    if (!uri || isUrl(uri) || isBuiltinBgKey(uri)) {
       console.log(
-        `THEME_EXPORT event=asset_skipped label=${label} reason=empty_or_remote uri=`,
+        `THEME_EXPORT event=asset_skipped label=${label} reason=empty_remote_or_builtin uri=`,
         uri
       )
+      // 内置图是打包资源，导出时不可能带上 → 置空，避免导入方出现死路径
       targetExtInfo[field] = ''
       return
     }
@@ -499,12 +508,23 @@ const resolveBgImage = (
   isCustom: boolean
 ): ImageSourcePropType | undefined => {
   if (!val) return undefined
+  /*
+    ⚠️ 2026-11-10 真正的坑在这里。
+    预设主题被编辑后会变成**用户主题**（`isCustom = true`），
+    而这里对用户主题一律当成"文件路径"解析：
+    `landingMoon.png` → `file://…/theme_images/landingMoon.png`（不存在）→ 白底。
+
+    先查内置表：只要是 `BG_IMAGES` 里的键，用户主题也照样能解析到内置图。
+    （2026-11-12「默认主题忽略自带图片」的方案已按要求回退，保持原行为。）
+  */
+  const builtin = BG_IMAGES[val as keyof typeof BG_IMAGES]
+  if (builtin) return builtin
   if (isCustom) {
     if (isUrl(val) || val.startsWith('file://')) return val as any
     const fullPath = `${privateStorageDirectoryPath}/theme_images/${val}`
     return (fullPath.startsWith('file://') ? fullPath : `file://${fullPath}`) as any
   }
-  return BG_IMAGES[val as keyof typeof BG_IMAGES]
+  return undefined
 }
 
 export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {

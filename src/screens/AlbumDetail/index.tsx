@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import Header, { type AlbumArtistItem, type AlbumDetailInfo } from './Header'
+import DetailTopBar from '@/components/DetailTopBar'
 import OnlineList, { type OnlineListType } from '@/components/OnlineList'
 import Aside from '@/screens/Home/Horizontal/Aside'
 import wyApi from '@/utils/musicSdk/wy/album'
@@ -18,7 +19,7 @@ import { COMPONENT_IDS } from '@/config/constant.ts'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useWindowSize } from '@/utils/hooks'
 import HeroWashBackground from '@/screens/SonglistDetail/components/HeroWashBackground'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import { useMyList } from '@/store/list/hook'
 import { useI18n } from '@/lang'
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
@@ -43,6 +44,13 @@ const getApi = (source: string) => {
 
 export default memo(({ componentId, albumInfo }: { componentId: string; albumInfo: any }) => {
   const theme = useTheme()
+  /**
+   * ⚠️ 2026-11-10 用户：专辑页的返回键颜色和歌单页不一致。
+   * 歌单页（`DetailPageShell`）用的是 `useSurface()` 的 `surface.surface / surface.border`
+   * （按页面底色算出来的面板色）；专辑页这里原来直接用 `theme['c-surface']`，
+   * 两者在深色主题下不是同一个值，所以一个偏亮、一个偏暗。统一到 `useSurface()`。
+   */
+  const surface = useSurface()
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
   const listRef = useRef<OnlineListType>(null)
@@ -418,28 +426,26 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
     ]
   )
 
+  // 与歌单/歌手详情统一：页面底只跟主题走，不用封面色/半透明页底
   return (
-    <View style={[styles.page, { backgroundColor: theme['c-main-background'] }]}>
+    <View style={[styles.page, { backgroundColor: theme['c-page-base'] }]}>
       <HeroWashBackground pic={detailInfo.picUrl} />
       <View style={styles.container}>
         {isLandscape ? <Aside onNavigate={() => void pop(componentId)} /> : null}
         <View style={styles.contentCol}>
-          <View
-            style={[styles.backButtonWrap, { paddingTop: statusBarHeight }]}
-            pointerEvents="box-none"
-          >
-            <TouchableOpacity
-              activeOpacity={0.6}
-              onPress={() => void pop(componentId)}
-              accessibilityRole="button"
-              style={[
-                styles.backBtn,
-                { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
-              ]}
-            >
-              <Icon name="chevron-left" color={theme['c-font']} size={18} />
-            </TouchableOpacity>
-          </View>
+          {/*
+            ⚠️ 2026-11-10：返回键 + 搜索框统一由 `DetailTopBar` 渲染，
+            与歌单页完全同一份（尺寸 34、间距 8、配色 `surface`、绝对定位不随列表滚动）。
+          */}
+          <DetailTopBar
+            statusBarHeight={statusBarHeight}
+            onBack={() => void pop(componentId)}
+            search={{
+              placeholder: '搜索专辑歌曲',
+              value: searchText,
+              onChangeText: handleSearchTextChanged,
+            }}
+          />
 
           <OnlineList
             componentId={componentId}
@@ -473,22 +479,5 @@ const styles = createStyle({
   },
   contentCol: {
     flex: 1,
-    position: 'relative',
-  },
-  backButtonWrap: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    zIndex: 10,
-    paddingLeft: 12,
-    paddingBottom: 8,
-  },
-  backBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 })

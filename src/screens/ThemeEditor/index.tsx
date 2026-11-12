@@ -326,6 +326,15 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   const [showTemplatePicker, setShowTemplatePicker] = useState(false)
   const fileSelectRef = useRef<FileSelectType>(null)
   const originalThemeRef = useRef<LX.Theme | null>(null)
+  /**
+   * 编辑预设主题时，记住它**原始的背景图键**（如 `landingMoon.png`）。
+   * 长按删除某张图时用它回填 —— 删掉导入的图应该回落到主题自带背景，
+   * 而不是写空字符串导致整页变成纯底色（2026-11-10 用户报的 bug）。
+   */
+  const presetBgRef = useRef<{
+    light: { portrait: string; landscape: string }
+    dark: { portrait: string; landscape: string }
+  } | null>(null)
   const editingThemeRef = useRef<LX.Theme | null>(null)
   const tempPathsRef = useRef<{
     light: { portrait: string; landscape: string }
@@ -401,6 +410,23 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           }
         }
       }
+      // 记录预设原始的 4 个背景键（只有编辑预设时才有）
+      const presetId =
+        themeId && themeId.startsWith('user_theme_')
+          ? themeId.slice('user_theme_'.length)
+          : (themeId ?? '')
+      const presetTheme = themes.find((t) => t.id === presetId)
+      if (presetTheme) {
+        const readKeys = (cfg?: LX.Theme['config']) => ({
+          portrait: (cfg?.extInfo?.['bg-image'] as string) || '',
+          landscape: (cfg?.extInfo?.['bg-image-landscape'] as string) || '',
+        })
+        presetBgRef.current = {
+          light: readKeys(presetTheme.config),
+          dark: readKeys(presetTheme.darkConfig ?? presetTheme.config),
+        }
+      }
+
       if (!targetTheme) {
         targetTheme = createNewTheme()
       } else {
@@ -636,7 +662,12 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         const newTheme = copyTheme(prev)
         const target =
           editMode === 'light' ? newTheme.config : newTheme.darkConfig || newTheme.config
-        target.extInfo[BG_FIELD[orient]] = ''
+        /*
+          方案 A（2026-11-10）：删掉导入的图 → **回填预设原始的键**，
+          这样背景会回到「月里嫦娥」自带那张图，而不是变成纯底色。
+          没有预设键（纯自定义主题）时才写空。
+        */
+        target.extInfo[BG_FIELD[orient]] = presetBgRef.current?.[editMode]?.[orient] ?? ''
         return newTheme
       })
     },

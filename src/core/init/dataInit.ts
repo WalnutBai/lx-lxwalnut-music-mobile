@@ -1,10 +1,11 @@
 import { init as musicSdkInit } from '@/utils/musicSdk'
 import { getUserLists, setUserList } from '@/core/list'
-import { setNavActiveId } from '../common'
+import { setNavActiveId, updateSetting } from '../common'
 import { getViewPrevState } from '@/utils/data'
 import { bootLog } from '@/utils/bootLog'
 import { getDislikeInfo, setDislikeInfo } from '@/core/dislikeList'
 import { unlink } from '@/utils/fs'
+import { ensurePersistedAvatar } from '@/core/localAvatar'
 import { TEMP_FILE_PATH } from '@/utils/tools'
 import wyUserApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
@@ -251,5 +252,13 @@ export default async (appSetting: LX.AppSetting) => {
   bootLog('Home feed snapshots preloaded.')
 
   setNavActiveId((await getViewPrevState()).id)
+  const avatarPath = appSetting['my_page.localUserAvatar']
+  if (avatarPath) {
+    const persistedAvatar = await ensurePersistedAvatar(avatarPath)
+    if (persistedAvatar !== avatarPath) {
+      updateSetting({ 'my_page.localUserAvatar': persistedAvatar })
+      bootLog(`Local avatar persisted. (${persistedAvatar ? 'migrated' : 'dropped dead path'})`)
+    }
+  }
   void unlink(TEMP_FILE_PATH)
 }

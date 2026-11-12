@@ -31,6 +31,8 @@ export default {
     state.listInfo.maxPage = 1
   },
   setListDetailInfo(source: Source, id: string) {
+    // The slot is reused by the next list: its name / cover / desc belong to the old one.
+    if (String(state.listDetailInfo.id) !== String(id)) state.listDetailInfo.info = {}
     state.listDetailInfo.source = source
     state.listDetailInfo.id = id
   },

@@ -1029,7 +1029,7 @@ export default memo(
 
     const platformItems = topTab === 'playlists' ? plazaSources : boardSources
 
-    const listHeader = useMemo(
+    const headerControls = useMemo(
       () => (
         <View style={styles.headerControls}>
           <View style={[styles.topRow, fixedTab ? styles.topRowCentered : null]}>
@@ -1204,11 +1204,12 @@ export default memo(
             }
           />
 
+          {headerControls}
+
           <FlatList
             data={rows}
             renderItem={renderRow}
             keyExtractor={(item) => item.key}
-            ListHeaderComponent={listHeader}
             contentContainerStyle={[styles.listContent, { paddingBottom: dockSafeBottom }]}
             showsVerticalScrollIndicator={false}
             refreshControl={
@@ -1296,7 +1297,9 @@ const styles = createStyle({
     paddingHorizontal: PAGE.paddingH,
     paddingBottom: 20,
   },
-  headerControls: {},
+  headerControls: {
+    paddingHorizontal: PAGE.paddingH,
+  },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',

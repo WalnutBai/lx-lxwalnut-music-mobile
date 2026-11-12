@@ -18,7 +18,6 @@ import { findCollectedList, handleCollect } from './listAction'
 import { DetailHeader, DetailPageShell } from './DetailPageFrame'
 
 import PlaylistInfoCard from '@/components/PlaylistInfoCard'
-import DetailSearchBar from '@/components/DetailSearchBar'
 import { SelectionActionChips } from '@/components/Selection/SelectionContext'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { toast } from '@/utils/tools'
@@ -398,14 +397,8 @@ const ListHeader = ({
 
   return (
     <DetailHeader
-      paddingTop={statusBarHeight + (showBackButton ? 0 : isLandscape ? 8 : 16)}
-      search={
-        <DetailSearchBar
-          placeholder="搜索歌单中的歌曲"
-          value={searchText}
-          onChangeText={onSearchTextChanged}
-        />
-      }
+      /* 顶部条（返回键 + 搜索框）已由 DetailPageShell 在布局里占位，这里只需常规上边距 */
+      paddingTop={isLandscape ? 8 : 16}
       isLandscape={isLandscape}
       showSearchBar={showSearchBar}
       searchText={searchText}
@@ -842,6 +835,16 @@ export default ({
       showBackButton={showBackButton}
       onBack={onBack}
       panHandlers={edgeSwipeResponder.panHandlers}
+      /*
+        ⚠️ 2026-11-10 用户：搜索条要像左边的返回键一样**固定**，不随列表滚动。
+        放在 `DetailPageShell` 的绝对定位层（与返回键同一水平带），
+        列表头部只留一个同高的占位行，避免第一行被盖住。
+      */
+      search={{
+        placeholder: '搜索歌单中的歌曲',
+        value: searchText,
+        onChangeText: handleSearchTextChanged,
+      }}
     >
       <ListInfoContext.Provider value={info}>
         <MusicList

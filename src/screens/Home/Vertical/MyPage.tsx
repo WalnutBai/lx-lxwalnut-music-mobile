@@ -38,6 +38,7 @@ import { LIST_IDS } from '@/config/constant'
 import { createStyle, toast } from '@/utils/tools'
 import { log } from '@/utils/log'
 import { setNavActiveId, updateSetting } from '@/core/common'
+import { persistAvatar } from '@/core/localAvatar'
 import { getActiveNavId, isOnlinePlaylistNav, registerListOpener } from '@/core/listLocator'
 import { logLocateInfo } from '@/core/listLocateLog'
 import settingState from '@/store/setting/state'
@@ -190,7 +191,15 @@ export default memo(
       avatarPickerRef.current?.show(
         { title: '选择头像', filter: ['png', 'jpg', 'jpeg', 'webp'] },
         (path: string) => {
-          if (path) updateSetting({ 'my_page.localUserAvatar': path })
+          if (!path) return
+          void persistAvatar(path)
+            .then((persisted) => {
+              updateSetting({ 'my_page.localUserAvatar': persisted })
+            })
+            .catch((err: any) => {
+              log.warn(`[UI][my_page] avatar_persist_failed reason=${err?.message ?? 'unknown'}`)
+              toast('设置头像失败，请重新选择', 'long')
+            })
         }
       )
     }, [])

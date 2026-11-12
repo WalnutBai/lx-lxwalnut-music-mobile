@@ -7,6 +7,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
+import { useBackHandler } from '@/utils/hooks/useBackHandler'
 import Text from '@/components/common/Text'
 import ModalContent from './ModalContent'
 
@@ -39,6 +40,12 @@ const XiaoaiDeviceModal = ({
     toast(`${t('xiaomusic_device_selected')}${name}`)
     handleClose()
   }
+
+  useBackHandler(() => {
+    if (!isVisible) return false
+    handleClose()
+    return true
+  }, 'XiaoaiDeviceModal')
 
   if (!isVisible) return null
 

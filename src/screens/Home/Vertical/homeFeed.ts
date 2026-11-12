@@ -867,7 +867,7 @@ const fetchNeteaseExtraCards = async (
     background: '#FF4D6D',
     action: 'heartbeat',
   })
-  push('相似歌曲', similarSongs)
+  push('相似歌曲', similarSongs, undefined, undefined, 'wySimilar')
   push('漫游', roamSongs, undefined, undefined, 'wyRoam', {
     mode: roam.mode,
     scene: roam.submode,
@@ -884,7 +884,9 @@ const fetchNeteaseExtraCards = async (
     )
     push('歌单推荐', songs, firstPlaylist.img, firstPlaylist)
   }
-  push('相似艺人', similarArtist)
+  push('相似艺人', similarArtist, undefined, undefined, 'wySimilarArtist', {
+    artistId: similarArtistSeedId,
+  })
   return cards
 }
 

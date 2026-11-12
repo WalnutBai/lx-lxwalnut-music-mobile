@@ -1,4 +1,15 @@
-import { useMemo, useRef, useState, forwardRef, useImperativeHandle, useEffect } from 'react'
+import {
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+  forwardRef,
+  useImperativeHandle,
+  useEffect,
+  createElement,
+  isValidElement,
+  type ComponentType,
+} from 'react'
 import {
   FlatList,
   type FlatListProps,
@@ -6,6 +17,7 @@ import {
   RefreshControl,
   StyleSheet,
   View,
+  type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
 } from 'react-native'
@@ -26,6 +38,11 @@ import { handlePlay } from './listAction'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
 let onlineListInstanceCounter = 0
+
+/** Long-press locate: let the header stop resizing before the list is scrolled into place. */
+const LOCATE_SETTLE_MS = 160
+const LOCATE_MAX_ATTEMPTS = 10
+const LOCATE_MAX_WAIT = 1600
 
 type FlatListType = FlatListProps<LX.Music.MusicInfoOnline>
 export type { RowInfoType }
@@ -107,6 +124,10 @@ const List = forwardRef<ListType, ListProps>(
       (pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : ITEM_HEIGHT) +
       (isCard ? CARD_ROW_GAP : 0)
     const flatListRef = useRef<FlatList>(null)
+    const headerHeightRef = useRef(0)
+    const viewportHeightRef = useRef(0)
+    const layoutChangedAtRef = useRef(0)
+    const locateTokenRef = useRef(0)
     const [currentList, setCurrentList] = useState<LX.Music.MusicInfoOnline[]>([])
     const [showSource, setShowSource] = useState(false)
     const [status, setStatus] = useState<Status>('idle')
@@ -137,13 +158,47 @@ const List = forwardRef<ListType, ListProps>(
       },
       scrollToInfo(info) {
         const index = currentList.findIndex((item) => item.id === info.id)
-        if (index > -1) {
-          flatListRef.current?.scrollToIndex({
-            index: Math.floor(index / (rowInfo.rowNum ?? 1)),
-            viewPosition: 0.3,
-            animated: true,
-          })
+        if (index < 0) return
+        const rowIndex = Math.floor(index / (rowInfo.rowNum ?? 1))
+        const token = ++locateTokenRef.current
+        const startedAt = Date.now()
+        const offsetFor = (viewport: number) =>
+          Math.max(0, headerHeightRef.current + rowIndex * rowHeight - (viewport - rowHeight) / 2)
+        let usedOffset = -1
+
+        /*
+          `getItemLayout` cannot know the header length, so FlatList's own scrollToIndex stops
+          one header short and the row lands behind the player bar. The scroll also has to wait
+          until the header stops resizing: a cover / description that loads afterwards moves
+          every row again, which is what made one jump look like two.
+        */
+        const place = (animated: boolean, attempt: number) => {
+          if (locateTokenRef.current !== token) return
+          const viewport = viewportHeightRef.current
+          const idleFor = Date.now() - layoutChangedAtRef.current
+          const stillSettling =
+            !viewport || (idleFor < LOCATE_SETTLE_MS && Date.now() - startedAt < LOCATE_MAX_WAIT)
+          if (stillSettling && attempt < LOCATE_MAX_ATTEMPTS) {
+            setTimeout(() => place(animated, attempt + 1), LOCATE_SETTLE_MS)
+            return
+          }
+          if (!viewport) {
+            flatListRef.current?.scrollToIndex({ index: rowIndex, viewPosition: 0.5, animated })
+            return
+          }
+          usedOffset = offsetFor(viewport)
+          flatListRef.current?.scrollToOffset({ offset: usedOffset, animated })
         }
+
+        place(true, 0)
+        setTimeout(() => {
+          if (locateTokenRef.current !== token || usedOffset < 0) return
+          const viewport = viewportHeightRef.current
+          if (!viewport) return
+          const offset = offsetFor(viewport)
+          if (Math.abs(offset - usedOffset) < 4) return
+          flatListRef.current?.scrollToOffset({ offset, animated: true })
+        }, LOCATE_SETTLE_MS * 3)
       },
       scrollToTop(animated = false) {
         flatListRef.current?.scrollToOffset({ offset: 0, animated })
@@ -247,6 +302,27 @@ const List = forwardRef<ListType, ListProps>(
       return { length: rowHeight, offset: rowHeight * index, index }
     }
 
+    const handleHeaderLayout = useCallback((e: LayoutChangeEvent) => {
+      headerHeightRef.current = e.nativeEvent.layout.height
+      layoutChangedAtRef.current = Date.now()
+    }, [])
+
+    const handleListLayout = useCallback((e: LayoutChangeEvent) => {
+      viewportHeightRef.current = e.nativeEvent.layout.height
+      layoutChangedAtRef.current = Date.now()
+    }, [])
+
+    const listHeader = useMemo(() => {
+      if (!ListHeaderComponent) return null
+      return (
+        <View collapsable={false} onLayout={handleHeaderLayout}>
+          {isValidElement(ListHeaderComponent)
+            ? ListHeaderComponent
+            : createElement(ListHeaderComponent as ComponentType)}
+        </View>
+      )
+    }, [ListHeaderComponent, handleHeaderLayout])
+
     const refreshControl = useMemo(
       () => (
         <RefreshControl
@@ -312,13 +388,14 @@ const List = forwardRef<ListType, ListProps>(
           getItemLayout={getItemLayout}
           onScrollBeginDrag={handleScrollBeginDrag}
           onScroll={onScroll}
+          onLayout={handleListLayout}
           scrollEventThrottle={16}
           // onRefresh={onRefresh}
           // refreshing={refreshing}
           onEndReachedThreshold={0.5}
           onEndReached={handleLoadMore}
           progressViewOffset={progressViewOffset}
-          ListHeaderComponent={ListHeaderComponent}
+          ListHeaderComponent={listHeader}
           contentContainerStyle={[
             styles.listContentContainer,
             { paddingBottom: bottomSafePadding },

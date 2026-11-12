@@ -323,11 +323,11 @@ export default memo(
         pageBaseColor={pageBaseColor}
         heroPic={artistPic}
         statusBarHeight={statusBarHeight}
-        showBackButton
         onBack={() => void pop(componentId)}
         asideSlot={isLandscape ? <Aside onNavigate={() => void pop(componentId)} /> : null}
       >
         <SongList
+          pageBaseColor={pageBaseColor}
           componentId={componentId}
           artist={displayArtist}
           source={artistInfo.source}

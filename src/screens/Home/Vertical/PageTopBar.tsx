@@ -6,6 +6,7 @@ import { useSurface, useTheme } from '@/store/theme/hook'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { createStyle } from '@/utils/tools'
+import { useHorizontalMode } from '@/utils/hooks'
 import DrawerMenuButton from './DrawerMenuButton'
 import { pageTopBarHeight } from './topBar'
 
@@ -25,6 +26,14 @@ export default memo(({ title, subtitle, right, onBack }: Props) => {
   const surface = useSurface()
   const statusBarHeight = useStatusbarHeight()
   const isRight = useSettingValue('common.drawerLayoutPosition') === 'right'
+  const isHorizontalMode = useHorizontalMode()
+  /*
+    First-level pages (home / search / leaderboard / local / drive / mine) open the sidebar
+    from the title too, not only from the round button. Tool pages (download / plugin / theme
+    / settings) and sub pages all pass `onBack`, so a tap on their title keeps meaning
+    "back"; landscape has no drawer to open at all.
+  */
+  const titleOpensMenu = !onBack && !isHorizontalMode
 
   const navButton = onBack ? (
     <TouchableOpacity
@@ -40,8 +49,8 @@ export default memo(({ title, subtitle, right, onBack }: Props) => {
     <DrawerMenuButton />
   )
 
-  const titleGroup = (
-    <View style={[styles.titleGroup, isRight ? styles.titleGroupRight : null]}>
+  const titleContent = (
+    <>
       <Text size={22} color={theme['c-app-bar-font']} numberOfLines={1} style={styles.title}>
         {title}
       </Text>
@@ -50,7 +59,21 @@ export default memo(({ title, subtitle, right, onBack }: Props) => {
           {subtitle}
         </Text>
       ) : null}
-    </View>
+    </>
+  )
+
+  const titleGroup = titleOpensMenu ? (
+    <TouchableOpacity
+      style={[styles.titleGroup, isRight ? styles.titleGroupRight : null]}
+      activeOpacity={0.6}
+      onPress={() => global.app_event.changeMenuVisible(true)}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+    >
+      {titleContent}
+    </TouchableOpacity>
+  ) : (
+    <View style={[styles.titleGroup, isRight ? styles.titleGroupRight : null]}>{titleContent}</View>
   )
 
   return (

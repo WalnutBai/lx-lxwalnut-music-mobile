@@ -5,7 +5,6 @@ import ImagePreviewModal from '@/components/common/ImagePreviewModal'
 import Text from '@/components/common/Text'
 import ListControlPanel from '@/components/ListControlPanel'
 import ListHeaderBottomArea from '@/components/ListHeaderBottomArea'
-import DetailSearchBar from '@/components/DetailSearchBar'
 import { SelectionActionChips } from '@/components/Selection/SelectionContext'
 import { createStyle } from '@/utils/tools'
 import { dateFormat } from '@/utils/common'
@@ -140,17 +139,10 @@ export default memo(
     return (
       <View style={styles.container}>
         <View
-          style={[styles.content, { paddingTop: statusBarHeight }]}
+          /* 顶部固定条（返回键/搜索框）由 `DetailTopBar` 占位，高度取共用常量 */
+          style={[styles.content, { paddingTop: 12 }]}
           pointerEvents="box-none"
         >
-          {}
-          <View style={styles.searchRow}>
-            <DetailSearchBar
-              placeholder="搜索专辑歌曲"
-              value={searchText}
-              onChangeText={onSearchTextChanged}
-            />
-          </View>
           <View
             style={[
               styles.mainRow,
@@ -247,12 +239,6 @@ const styles = createStyle({
     paddingBottom: 10,
   },
 
-  searchRow: {
-    flexDirection: 'row',
-    height: 34,
-    marginBottom: 10,
-    paddingLeft: 54,
-  },
   infoCard: {
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,

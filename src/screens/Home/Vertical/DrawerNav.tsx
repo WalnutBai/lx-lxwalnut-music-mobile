@@ -286,6 +286,24 @@ export default memo(() => {
     typeof globalBg === 'string' ? { uri: globalBg, headers: defaultHeaders } : globalBg
   const staticBgSource = sidebarBgSource
   const showSidebarBg = Boolean(staticBgSource)
+  /*
+    内置图（`require()` 进来的主题壁纸，如月里嫦娥那张）= number；
+    用户导入的背景 / 动态封面 = 字符串路径或 uri 对象。
+    两者在 `PageContent` 里走**不同分支**，侧栏之前一律按"外部图"画，所以糊成一片。
+  */
+  const isPresetBg = typeof globalBg === 'number'
+  /*
+    2026-11-10 「默认主题没有导入图片，侧栏却是一块高模糊的大暗色」。
+    根因：侧栏直接拿 `bg-image` 铺图 + 套主题模糊（自带主题现在是 30），
+    而**页面**对「主题内置图」是另一套处理：不模糊，改用一层
+    `c-content-background` 蒙版把它压平（`opacity = 1 - 背景图不透明度`）。
+    侧栏漏了这层蒙版，于是同一张内置图在页面里几乎看不见，在侧栏却糊成一片暗色。
+
+    这里完全照抄页面的判定：
+      · 内置图（number/require）→ 不模糊 + 蒙版压平
+      · 外部图（文件/URL）      → 按主题透明度 + 模糊
+  */
+
 
   const handlePress = useCallback((id: IdType) => {
     if (__DEV__) console.log(`[Drawer] press id=${id}`)
@@ -344,8 +362,14 @@ export default memo(() => {
 
   const { groups: navGroups } = useSidebarNav()
 
+  /*
+    Bug 来源（2026-11-10）：这一行之前被我改成了 `surface.card`（不透明卡面），
+    于是「发现 / 音乐库 / 工具」这三张卡从半透明玻璃纱变成了实色板。
+
+    用户要求：侧栏卡片 = **歌单里每首歌那张卡片同款**（半透明玻璃纱），
+    所以改回 `surface.surface`（壁纸档 40% 玻璃纱 / 纯色档主题实色面）。
+  */
   const cardStyle = {
-    
     backgroundColor: surface.surface,
     borderColor: surface.border,
   }
@@ -354,27 +378,46 @@ export default memo(() => {
     <View
       style={{
         ...styles.container,
+        /*
+          2026-11-10 恢复：**自定义主题的背景图要延伸进侧栏**。
+          之前为了让卡片不再"透"，我把整块壁纸删了，结果自定义背景在侧栏里消失了。
+          正确做法是：底板照旧画（根底 → 页面底 → 壁纸），
+          只让**卡片**保持不透明（`surface.card`），壁纸只在卡片之间的缝里可见。
+        */
         backgroundColor: theme['c-root-background'],
       }}
     >
-      {}
+      {/* 页面底那层（与普通页面同序） */}
       <View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}
       />
-      {showSidebarBg ? (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: picOpacity / 100 }]}>
-          {staticBgSource ? (
-            <ImageBackground
-              style={StyleSheet.absoluteFill}
-              source={staticBgSource}
-              resizeMode="cover"
-              blurRadius={blur}
-            />
-          ) : null}
-        </View>
+      {/*
+        壁纸层 —— 与 `PageContent` **同一套分支**：
+          · 内置图（月里嫦娥那张）：不模糊，用 `c-content-background` 整层压平
+            （主界面看到的"纯白带点花纹"就是这层，`opacity = 1 - 背景图不透明度`）
+          · 外部图（导入的背景 / 动态封面）：主题透明度 + 主题模糊
+      */}
+      {showSidebarBg && !isPresetBg ? (
+        <ImageBackground
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          source={staticBgSource}
+          resizeMode="cover"
+          blurRadius={blur}
+        >
+          {/* 与页面逐行一致：不透明度靠这层内容底压，而不是压图片本身 */}
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: theme['c-content-background'],
+              opacity: 1 - picOpacity / 100,
+            }}
+          />
+        </ImageBackground>
       ) : null}
-      {isDarkMode ? (
+      {/* 暗色蒙版只压在"外部图"上：内置图那支已经由上面的蒙版压平，再压一次就是死黑 */}
+      {isDarkMode && !isPresetBg ? (
         <View
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, { backgroundColor: DARK_MASK_COLOR }]}

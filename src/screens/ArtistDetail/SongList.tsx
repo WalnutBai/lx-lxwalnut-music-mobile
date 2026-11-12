@@ -12,6 +12,9 @@ import { View } from 'react-native'
 import OnlineList from '@/components/OnlineList'
 import AlbumList from './AlbumList'
 import Header from './Header'
+import DetailTopBar from '@/components/DetailTopBar'
+import { useStatusbarHeight } from '@/store/common/hook'
+import { pop } from '@/navigation'
 import { playOnlineList } from '@/core/list'
 import PagerView, { type PagerViewOnPageSelectedEvent } from 'react-native-pager-view'
 import { type OnlineListType } from '@/components/OnlineList'
@@ -26,6 +29,8 @@ interface SongListProps {
   songs: { list: any[]; hasMore: boolean; page: number; loading: boolean; sort: string }
   albums: { list: any[]; hasMore: boolean; page: number; loading: boolean }
   activeTab: 'songs' | 'albums'
+  /** 页面底色：顶部条整块实底要跟它一致 */
+  pageBaseColor?: string
   albumViewMode: 'grid' | 'list'
   playingId: string | null
   onTabChange: (tab: 'songs' | 'albums') => void
@@ -51,6 +56,7 @@ const SongList = forwardRef<SongListRef, SongListProps>(
       songs,
       albums,
       activeTab,
+      pageBaseColor,
       onTabChange,
       onSortChange,
       onLoadMoreSongs,
@@ -66,6 +72,7 @@ const SongList = forwardRef<SongListRef, SongListProps>(
     const songListRef = useRef<OnlineListType>(null)
     const pagerViewRef = useRef<PagerView>(null)
     const [showSearchBar, setShowSearchBar] = useState(false)
+    const statusBarHeight = useStatusbarHeight()
     const [searchText, setSearchText] = useState('')
     const [isFuzzySearch, setIsFuzzySearch] = useState(true)
     const [showAlbumSearchBar, setShowAlbumSearchBar] = useState(false)
@@ -251,6 +258,22 @@ const SongList = forwardRef<SongListRef, SongListProps>(
     )
 
     return (
+      <View style={{ flex: 1 }}>
+        {/*
+          ⚠️ 2026-11-12 用户要求「套用首页顶栏的代码」：顶部条参与布局（不悬浮），
+          列表在它下面独立滚动。歌手页的返回键与搜索框都由这一条 `DetailTopBar` 渲染
+          （外层 `DetailPageShell` 不再渲染返回键，避免出现两条）。
+        */}
+        <DetailTopBar
+          statusBarHeight={statusBarHeight}
+          onBack={() => void pop(componentId)}
+          search={{
+            placeholder: activeTab === 'albums' ? '搜索专辑名称' : '搜索歌手歌曲',
+            value: activeTab === 'albums' ? albumSearchText : searchText,
+            onChangeText:
+              activeTab === 'albums' ? setAlbumSearchText : handleSongsSearchTextChanged,
+          }}
+        />
       <PagerView
         ref={pagerViewRef}
         style={{ flex: 1 }}
@@ -287,6 +310,7 @@ const SongList = forwardRef<SongListRef, SongListProps>(
           />
         </View>
       </PagerView>
+      </View>
     )
   }
 )

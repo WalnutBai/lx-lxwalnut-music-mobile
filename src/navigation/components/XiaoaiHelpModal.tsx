@@ -5,6 +5,7 @@ import { Navigation } from 'react-native-navigation'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
+import { useBackHandler } from '@/utils/hooks/useBackHandler'
 import Text from '@/components/common/Text'
 import ModalContent from './ModalContent'
 import { MarkdownText } from './AnnouncementModal'
@@ -20,6 +21,12 @@ const XiaoaiHelpModal = ({ componentId }: { componentId: string }) => {
       Navigation.dismissOverlay(componentId)
     }, 100)
   }
+
+  useBackHandler(() => {
+    if (!isVisible) return false
+    handleClose()
+    return true
+  }, 'XiaoaiHelpModal')
 
   if (!isVisible) return null
 

@@ -854,20 +854,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
     addPlayedList(playMusicInfo as LX.Player.PlayMusicInfo)
 }
 
-const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
-  setMusicUrl(musicInfo)
-
-  void getPicPath({ musicInfo, listId: playerState.playMusicInfo.listId }).then((url: string) => {
-    if (
-      musicInfo.id != playerState.playMusicInfo.musicInfo?.id ||
-      playerState.musicInfo.pic == url ||
-      playerState.loadErrorPicUrl == url
-    )
-      return
-    setMusicInfo({ pic: url })
-    global.app_event.picUpdated()
-  })
-
+const applyLyric = (musicInfo: LX.Player.PlayMusic) => {
   void getLyricInfo({ musicInfo })
     .then((lyricInfo) => {
       if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
@@ -884,6 +871,23 @@ const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
       global.app_event.lyricUpdated()
       setStatusText(global.i18n.t(isNoLyric ? 'lyric__no_lyric' : 'lyric__load_error'))
     })
+}
+
+const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
+  setMusicUrl(musicInfo)
+
+  void getPicPath({ musicInfo, listId: playerState.playMusicInfo.listId }).then((url: string) => {
+    if (
+      musicInfo.id != playerState.playMusicInfo.musicInfo?.id ||
+      playerState.musicInfo.pic == url ||
+      playerState.loadErrorPicUrl == url
+    )
+      return
+    setMusicInfo({ pic: url })
+    global.app_event.picUpdated()
+  })
+
+  applyLyric(musicInfo)
 }
 
 export const handlePlay = async () => {
@@ -944,6 +948,13 @@ export const handlePlay = async () => {
   if (lastResolvedUrl && lastResolvedMusicId && musicInfo.id === lastResolvedMusicId) {
     trackChangeStartedAt = Date.now()
     setStatusText('')
+    /*
+      The track change above already emitted `musicToggled`, which clears the lyric engine,
+      while this branch skips every lyric fetch. Re-apply the lyric here or a looping song
+      stays lyric-less until the next track.
+    */
+    if (getLogFilter('lyric')) console.log('[LYRIC][apply] same_track_replay action=reapply')
+    applyLyric(musicInfo)
     setResource(musicInfo, lastResolvedUrl, 0)
     return
   }

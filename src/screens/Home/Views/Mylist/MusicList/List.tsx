@@ -87,7 +87,7 @@ const List = forwardRef<ListType, ListProps>(
           if (index < 0) return
           flatListRef.current?.scrollToIndex({
             index: Math.floor(index / (rowInfo.current.rowNum ?? 1)),
-            viewPosition: 0.3,
+            viewPosition: 0.5,
             animated: true,
           })
         })
@@ -131,7 +131,7 @@ const List = forwardRef<ListType, ListProps>(
                   try {
                     flatListRef.current?.scrollToIndex({
                       index: Math.floor(byId / (rowInfo.current.rowNum ?? 1)),
-                      viewPosition: 0.3,
+                      viewPosition: 0.5,
                       animated: false,
                     })
                     return
@@ -143,7 +143,7 @@ const List = forwardRef<ListType, ListProps>(
                       index: Math.floor(
                         playerState.playInfo.playIndex / (rowInfo.current.rowNum ?? 1)
                       ),
-                      viewPosition: 0.3,
+                      viewPosition: 0.5,
                       animated: false,
                     })
                     return

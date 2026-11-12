@@ -20,7 +20,7 @@ import { log } from '@/utils/log'
 import { logListHead } from '@/utils/debugLog'
 import { toast } from '@/utils/tools'
 import { filterOnlineList } from '@/utils/listSearch'
-import { getActiveNavId, registerListLocator } from '@/core/listLocator'
+import { getActiveNavId, registerListLocator, scrollWhenReady } from '@/core/listLocator'
 import { useSettingValue } from '@/store/setting/hook'
 
 export interface PlaylistLoader {
@@ -201,15 +201,9 @@ export default forwardRef<MusicListType, MusicListProps>(
     const locateKey = useLocalData ? info.id : `${info.source}__${info.id}`
 
     useEffect(() => {
-      const scrollToPlaying = (musicInfo: LX.Music.MusicInfo) => {
+      /** The play queue holds the whole playlist while this page may only have its first page. */
+      const fillFromQueue = () => {
         const currentList = songlistState.listDetailInfo.list
-        // Nothing loaded yet: report "unknown" instead of a bogus "not found".
-        if (!currentList.length) return undefined
-        const index = currentList.findIndex((m) => m.id === musicInfo.id)
-        if (index > -1) {
-          listRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
-          return true
-        }
         void getListMusics(LIST_IDS.TEMP).then((fullList) => {
           if (fullList.length <= currentList.length) return
           const castedList = fullList as LX.Music.MusicInfoOnline[]
@@ -217,13 +211,22 @@ export default forwardRef<MusicListType, MusicListProps>(
           if (castedList[0].id !== currentList[0].id) return
           songlistState.listDetailInfo.list = castedList
           fullListRef.current = castedList
-          setTimeout(() => {
-            listRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
-          }, 200)
+          listRef.current?.setList(castedList)
         })
-        // Only the first page is loaded: the scroll above is still pending, so report
-        // "unknown" instead of "not found" (which would jump away to the audition list).
-        return undefined
+      }
+
+      /*
+        A list rebuilt by a long-press is still loading its first page when the scroll is
+        dispatched, so keep polling for the song instead of giving up on the first try.
+      */
+      const scrollToPlaying = (musicInfo: LX.Music.MusicInfo) => {
+        const contains = () => !!listRef.current?.getList()?.some((m) => m.id === musicInfo.id)
+        if (!contains()) fillFromQueue()
+        return scrollWhenReady(
+          () => listRef.current?.getList() ?? [],
+          (target) => listRef.current?.scrollToInfo(target as LX.Music.MusicInfoOnline),
+          musicInfo
+        )
       }
 
       return registerListLocator(locateKey, {
@@ -235,16 +238,24 @@ export default forwardRef<MusicListType, MusicListProps>(
 
     const createDetailInfo = useCallback(
       (detail: typeof songlistState.listDetailInfo.info): DetailInfo => {
-        const imgUrl = info.img || detail.img || ''
+        /*
+          This slot is shared by every list page, so it can still describe the playlist that
+          was opened before this one (`Mylist` also writes it for local / preview lists).
+          Leaking it into this page made a playlist show the previous playlist's cover, name
+          and description - the "covers are scrambled" report.
+        */
+        const store = songlistState.listDetailInfo
+        const own = String(store.id) === String(info.id)
+        const imgUrl = info.img || (own ? store.info.img : '') || ''
         return {
-          name: (info.name || detail.name) ?? '',
-          desc: detail.desc || info.desc || '',
-          playCount: info.play_count ?? detail.play_count ?? '',
+          name: (info.name || (own ? store.info.name : '')) ?? '',
+          desc: (own ? store.info.desc : '') || info.desc || '',
+          playCount: info.play_count ?? (own ? store.info.play_count : '') ?? '',
           imgUrl,
-          userId: info.userId || detail.userId,
-          total: songlistState.listDetailInfo.total,
-          author: detail.author || '',
-          authorAvatar: detail.authorAvatar || '',
+          userId: info.userId || (own ? store.info.userId : undefined),
+          total: (own ? store.total : 0) || Number(info.total) || 0,
+          author: (own ? store.info.author : '') || '',
+          authorAvatar: (own ? store.info.authorAvatar : '') || '',
         }
       },
       [info]

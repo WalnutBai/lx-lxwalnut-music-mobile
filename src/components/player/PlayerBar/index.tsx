@@ -184,9 +184,17 @@ export default memo(
     ).current
 
     const playerComponent = useMemo(() => {
-      const contentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
+      /*
+        2026-11-10 修「暗色下底栏惨白」：
+        主题没配 `c-music-bar` 时，原来拿 `c-content-background` 当兜底 ——
+        它的兜底值是 `c-primary-light-1000`（浅色变量），暗色主题下就变成一条白条。
+        现在兜底改成 `c-page-base`：它是主题按**当前亮/暗**算好的不透明页面底，
+        所以底栏永远跟着主题走（浅色主题浅、暗色主题深）。
+      */
+      const contentBg =
+        (theme['c-page-base'] as string) || (theme['c-content-background'] as string) || 'rgb(0,0,0)'
       const m = contentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
-      const bgRgb = m ? `${m[1]}, ${m[2]}, ${m[3]}` : '255, 255, 255'
+      const bgRgb = m ? `${m[1]}, ${m[2]}, ${m[3]}` : '0, 0, 0'
       const content = (
         <>
           <TouchableOpacity
