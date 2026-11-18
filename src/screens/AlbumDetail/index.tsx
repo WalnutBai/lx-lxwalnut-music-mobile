@@ -17,7 +17,7 @@ import PlayerBar from '@/components/player/PlayerBar'
 import { Icon } from '@/components/common/Icon'
 import { COMPONENT_IDS } from '@/config/constant.ts'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { useWindowSize } from '@/utils/hooks'
+import { useHorizontalMode } from '@/utils/hooks'
 import HeroWashBackground from '@/screens/SonglistDetail/components/HeroWashBackground'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useMyList } from '@/store/list/hook'
@@ -65,8 +65,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
   const [isFuzzySearch, setIsFuzzySearch] = useState(true)
   const [showSearchBar, setShowSearchBar] = useState(false)
 
-  const { width: winWidth, height: winHeight } = useWindowSize()
-  const isLandscape = winWidth > winHeight
+  const isLandscape = useHorizontalMode()
 
   const source = albumInfo.source
   const albumParam = source === 'tx' ? albumInfo.mid : albumInfo.id
@@ -168,7 +167,9 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
           page++
         }
         listRef.current?.setStatus('end')
-        log.info(`ALBUM progressive_done source=${source} id=${albumParam} loaded=${all.length} total=${total}`)
+        log.info(
+          `ALBUM progressive_done source=${source} id=${albumParam} loaded=${all.length} total=${total}`
+        )
       } catch (err: any) {
         log.error(
           `SEARCH album_detail_${refresh ? 'refresh' : 'load'}_failed source=${source} id=${albumParam} reason=${err?.message ?? 'unknown'}`

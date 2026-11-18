@@ -4,12 +4,16 @@ import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
+import { setSpText } from '@/utils/pixelRatio'
 import { useSurface, useTheme } from '@/store/theme/hook'
-import {
-  COVER_RADIUS,
-  COVER_SIZE,
-  LANDSCAPE_DESC_MAX_HEIGHT,
-} from '@/components/listDetailHeaderLayout'
+import { COVER_RADIUS, COVER_SIZE } from '@/components/listDetailHeaderLayout'
+
+const DESC_FONT_SIZE = 12
+const DESC_LINE_HEIGHT = Math.ceil(setSpText(DESC_FONT_SIZE) * 1.45)
+const DESC_COLLAPSED_LINES_PORTRAIT = 3
+const DESC_COLLAPSED_LINES_LANDSCAPE = 2
+const DESC_EXPANDED_HEIGHT_PORTRAIT = 180
+const DESC_EXPANDED_HEIGHT_LANDSCAPE = 132
 
 interface PlaylistInfoCardProps {
   name: string
@@ -46,6 +50,13 @@ export default memo(
     const theme = useTheme()
     const surface = useSurface()
     const [descExpanded, setDescExpanded] = useState(false)
+
+    const descLines = isLandscape ? DESC_COLLAPSED_LINES_LANDSCAPE : DESC_COLLAPSED_LINES_PORTRAIT
+    const descHeight = descExpanded
+      ? isLandscape
+        ? DESC_EXPANDED_HEIGHT_LANDSCAPE
+        : DESC_EXPANDED_HEIGHT_PORTRAIT
+      : descLines * DESC_LINE_HEIGHT
 
     return (
       <View
@@ -109,15 +120,15 @@ export default memo(
             ) : null}
             {desc ? (
               <ScrollView
-                style={[styles.descWrapper, isLandscape && styles.descWrapperLandscape]}
+                style={[styles.descWrapper, { marginTop: isLandscape ? 4 : 6, height: descHeight }]}
                 scrollEnabled={descExpanded}
                 nestedScrollEnabled
                 showsVerticalScrollIndicator={descExpanded}
               >
                 <Text
-                  size={12}
+                  size={DESC_FONT_SIZE}
                   color={theme['c-font-label']}
-                  numberOfLines={descExpanded ? undefined : 3}
+                  numberOfLines={descExpanded ? undefined : descLines}
                   onPress={() => setDescExpanded((expanded) => !expanded)}
                 >
                   {desc}
@@ -155,7 +166,7 @@ const styles = createStyle({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  
+
   platformTag: {
     position: 'absolute',
     left: 7,
@@ -182,6 +193,5 @@ const styles = createStyle({
   authorAvatar: { width: 18, height: 18, borderRadius: 9, marginRight: 6 },
   author: { flexShrink: 1, marginTop: 4 },
   playCount: { marginTop: 4 },
-  descWrapper: { flexShrink: 1, maxHeight: 54, marginTop: 6 },
-  descWrapperLandscape: { maxHeight: LANDSCAPE_DESC_MAX_HEIGHT, marginTop: 4 },
+  descWrapper: { flexShrink: 0 },
 })

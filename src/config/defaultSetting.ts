@@ -50,7 +50,6 @@ const defaultSetting: LX.AppSetting = {
   'common.lockLandscape': false,
   'common.hideNavigationBar': false,
   'common.hideStatusBar': false,
-  'common.bottomInsetHeight': 0,
   'common.isEnableLog': false,
   'common.isEnableAccountLog': false,
   'common.isEnablePlayerLog': false,

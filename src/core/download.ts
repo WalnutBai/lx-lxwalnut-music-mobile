@@ -112,7 +112,21 @@ const downloadCoverToFile = async (picUrl: string, picPath: string): Promise<voi
 const getTaskTarget = (task: DownloadTask): DownloadTarget => task.target ?? 'local'
 
 const getTaskAudioFileName = (task: DownloadTask) => {
-  return `${task.fileName}.${getFileExtension(task.quality)}`
+  const fileExt = task.filePath.substring(task.filePath.lastIndexOf('.') + 1).toLowerCase()
+  return `${task.fileName}.${fileExt || getFileExtension(task.quality)}`
+}
+
+/**
+ * Local sources are uploaded verbatim: the file already exists and its format has nothing to
+ * do with the download quality setting. Only a readable extension is taken from the path.
+ */
+const getLocalSourceExtension = async (musicInfo: LX.Music.MusicInfo): Promise<string> => {
+  const filePath = (musicInfo as LX.Music.MusicInfoLocal).meta?.filePath ?? ''
+  const ext = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
+  if (!/^[a-z0-9]{2,5}$/.test(ext)) return ''
+  if (filePath.startsWith('content://')) return ext
+  const plainPath = filePath.startsWith('file://') ? filePath.slice('file://'.length) : filePath
+  return (await existsFile(plainPath).catch(() => false)) ? ext : ''
 }
 
 const isDownloadPathTaken = async (filePath: string) => {
@@ -274,11 +288,23 @@ const startDownload = async (task: DownloadTask) => {
       finalFilePath = downloadedFilePath
       console.log('REUPLOAD event=reuse_local_file action=skip_download path=', downloadedFilePath)
     } else if (url.startsWith('file://') || url.startsWith('/')) {
-      downloadedFilePath = url.startsWith('file://') ? url.slice('file://'.length) : url
-      if (!(await RNFetchBlob.fs.exists(downloadedFilePath))) {
-        throw new Error(`本地音频文件不存在: ${downloadedFilePath}`)
+      const sourcePath = url.startsWith('file://') ? url.slice('file://'.length) : url
+      if (!(await RNFetchBlob.fs.exists(sourcePath))) {
+        throw new Error(`本地音频文件不存在: ${sourcePath}`)
       }
-      console.log('DOWNLOAD event=use_source_prepared_file path=', downloadedFilePath)
+      if (sourcePath === downloadFilePath) {
+        downloadedFilePath = sourcePath
+      } else {
+        // The source is a file from the user's library. Work on a copy so the upload and the
+        // cleanup below can never move or delete the original (it used to be renamed into the
+        // cache directory and then unlinked).
+        await RNFetchBlob.fs.cp(sourcePath, downloadFilePath).catch(async () => {
+          await unlink(downloadFilePath).catch(() => {})
+          await RNFetchBlob.fs.cp(sourcePath, downloadFilePath)
+        })
+        downloadedFilePath = downloadFilePath
+        console.log(`DOWNLOAD event=copy_local_source ${sourcePath} -> ${downloadFilePath}`)
+      }
     } else {
       const downloadTask = RNFetchBlob.config({
         path: downloadFilePath,
@@ -356,12 +382,10 @@ const startDownload = async (task: DownloadTask) => {
     }
 
     const target = getTaskTarget(task)
-    if (!isBilibiliSource && target !== 'wycloud') {
+    // A local file is uploaded untouched: rewriting tags or cover would change its bytes and
+    // size, which is exactly what a playlist export must not do.
+    if (!isBilibiliSource && target !== 'wycloud' && task.musicInfo.source !== 'local') {
       await handleMetadata(task, downloadedFilePath)
-    } else if (isBilibiliSource) {
-      downloadActions.updateTask(task.id, {
-        metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' },
-      })
     } else {
       downloadActions.updateTask(task.id, {
         metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' },
@@ -942,6 +966,10 @@ export const addTask = async (
 ) => {
   let extension = getFileExtension(quality)
   if (musicInfo.source === 'bilibili') extension = 'mp3'
+  if (musicInfo.source === 'local') {
+    const localExtension = await getLocalSourceExtension(musicInfo)
+    if (localExtension) extension = localExtension
+  }
 
   let finalSingerString = musicInfo.singer
   if (musicInfo.artists && musicInfo.artists.length > 6) {

@@ -1,7 +1,12 @@
 import { LIST_IDS } from '@/config/constant'
 import { overwriteListMusics } from '@/core/list'
 import { addListMusics } from '@/core/list'
-import { playList, playNext } from '@/core/player/player'
+import {
+  playList,
+  playNext,
+  resetRandomNextMusicInfo,
+  setNextPlayBatch,
+} from '@/core/player/player'
 import { setPlaySourceListId } from '@/core/player/playInfo'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import settingState from '@/store/setting/state'
@@ -610,6 +615,12 @@ export const handlePlayLater = (
       console.log(
         `[PLAY_LATER] inserted at=${insertAt} count=${list.length} new_len=${next.length} playIndex=${playerState.playInfo.playerPlayIndex}`
       )
+      if (settingState.setting['player.togglePlayMethod'] === 'random') {
+        resetRandomNextMusicInfo()
+        setNextPlayBatch(
+          list.map((musicInfo) => ({ musicInfo, listId: playerListId, isTempPlay: false }))
+        )
+      }
       toast(`已加入下一首播放（${list.length} 首）`)
       onCancelSelect()
     })

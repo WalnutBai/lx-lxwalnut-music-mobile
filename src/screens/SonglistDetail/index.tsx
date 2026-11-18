@@ -21,7 +21,7 @@ import PlaylistInfoCard from '@/components/PlaylistInfoCard'
 import { SelectionActionChips } from '@/components/Selection/SelectionContext'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { toast } from '@/utils/tools'
-import { useWindowSize } from '@/utils/hooks'
+import { useHorizontalMode } from '@/utils/hooks'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useI18n } from '@/lang'
 import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
@@ -99,7 +99,7 @@ const ListHeader = ({
   useLocalData: boolean
 }) => {
   const t = useI18n()
-  const { width: winWidth, height: winHeight } = useWindowSize()
+  const isLandscape = useHorizontalMode()
   const statusBarHeight = useStatusbarHeight()
   const loggedInUserId = useWyUid()
   const wySubscribed = useIsWyPlaylistSubscribed(info.id)
@@ -111,7 +111,6 @@ const ListHeader = ({
   const [txKgSubscribed, setTxKgSubscribed] = useState(false)
   const isSubscribed = info.source === 'wy' ? wySubscribed : txKgSubscribed
   const txCookie = useSettingValue('common.tx_cookie')
-  const isLandscape = winWidth > winHeight
   const showBackButton = Boolean(onBack)
 
   const platformName = SOURCE_TAG_SOURCES.includes(info.source)
@@ -234,7 +233,9 @@ const ListHeader = ({
     void syncTxPlaylists(numericId)
       .then((collected) => {
         if (cancelled) return
-        console.log(`[ACCOUNT] fav_state_hydrated platform=tx playlistId=${numericId} collected=${collected}`)
+        console.log(
+          `[ACCOUNT] fav_state_hydrated platform=tx playlistId=${numericId} collected=${collected}`
+        )
         setTxKgSubscribed(collected)
       })
       .catch((err: any) => {
@@ -266,7 +267,7 @@ const ListHeader = ({
           )
           setTxKgSubscribed(newSubState)
           // Verify after writing: pull the subscribed list once (which also refreshes the My page)
-    // and check that the playlist really is collected.
+          // and check that the playlist really is collected.
           try {
             const found = await syncTxPlaylists(numericId)
             if (newSubState && !found) {
@@ -317,7 +318,7 @@ const ListHeader = ({
           }
           if (!Number.isFinite(authorId) || authorId <= 0) {
             // When the detail endpoint answers with HTML and the author userid cannot be read, our own
-    // userid is never substituted for it: the server rejects that with 30252 every time.
+            // userid is never substituted for it: the server rejects that with 30252 every time.
             console.warn(
               `[ACCOUNT] fav_blocked platform=kg playlistId=${kgListId} reason=author_unknown`
             )
@@ -378,19 +379,16 @@ const ListHeader = ({
         `[COLLECT] choice_open source=${info.source} songId=${info.id} local=${options.localLabel}`
       )
       const platformLabel = info.source === 'wy' ? '收藏到网易云音乐' : '收藏到 QQ 音乐'
-      collectSheetRef.current?.show(
-        { localLabel: options.localLabel, platformLabel },
-        (choice) => {
-          console.log(`[COLLECT] choice_picked choice=${choice} source=${info.source} id=${info.id}`)
-          if (choice === 'local') {
-            console.log(`[COLLECT] collect_local start id=${info.id} source=${info.source}`)
-            void handleCollect(info.id, info.source, detailInfo.name || info.name)
-            return
-          }
-          console.log(`[COLLECT] collect_platform start id=${info.id} source=${info.source}`)
-          toggleSubscribe()
+      collectSheetRef.current?.show({ localLabel: options.localLabel, platformLabel }, (choice) => {
+        console.log(`[COLLECT] choice_picked choice=${choice} source=${info.source} id=${info.id}`)
+        if (choice === 'local') {
+          console.log(`[COLLECT] collect_local start id=${info.id} source=${info.source}`)
+          void handleCollect(info.id, info.source, detailInfo.name || info.name)
+          return
         }
-      )
+        console.log(`[COLLECT] collect_platform start id=${info.id} source=${info.source}`)
+        toggleSubscribe()
+      })
     },
     [info, detailInfo, toggleSubscribe, collectSheetRef]
   )
@@ -444,34 +442,30 @@ const ListHeader = ({
             */
             hideCollect={hideCollect || (info.source as string) === 'local'}
             onLeftPress={
-              collectedView ? (
-                onUpdate
-              ) : platformCollectEnabled ? (
-                () =>
-                  openCollectChoice({
-                    localLabel: localCollectedState ? '更新本地副本' : '收藏到本地',
-                  })
-              ) : !isPlatformCollectSource ? (
-                onCollectLocal
-              ) : undefined
+              collectedView
+                ? onUpdate
+                : platformCollectEnabled
+                  ? () =>
+                      openCollectChoice({
+                        localLabel: localCollectedState ? '更新本地副本' : '收藏到本地',
+                      })
+                  : !isPlatformCollectSource
+                    ? onCollectLocal
+                    : undefined
             }
             leftLabel={
-              collectedView ? (
-                '更新歌单'
-              ) : platformCollectEnabled ? (
-                isSubscribed ? (
-                  '已收藏'
-                ) : (
-                  '收藏歌单'
-                )
-              ) : !isPlatformCollectSource ? (
-                localCollectedState ? (
-                  '更新本地'
-                ) : (
-                  // 2026-11-07 用户要求：这里不叫「存到本地」，统一叫「收藏本地」
-                  '收藏本地'
-                )
-              ) : undefined
+              collectedView
+                ? '更新歌单'
+                : platformCollectEnabled
+                  ? isSubscribed
+                    ? '已收藏'
+                    : '收藏歌单'
+                  : !isPlatformCollectSource
+                    ? localCollectedState
+                      ? '更新本地'
+                      : // 2026-11-07 用户要求：这里不叫「存到本地」，统一叫「收藏本地」
+                        '收藏本地'
+                    : undefined
             }
             isCollectedOverride={
               collectedView ? true : platformCollectEnabled ? isSubscribed : undefined
@@ -490,7 +484,6 @@ const ListHeader = ({
       }
     />
   )
-
 }
 
 export default ({
@@ -550,7 +543,7 @@ export default ({
   /** Id of the list already scrolled to `initialScrollToInfo`. */
   const initialScrollDoneRef = useRef('')
   const pageBaseColor = useDetailPageBaseColor(detailInfo.imgUrl)
-  
+
   const showBackButton = Boolean(onBack) && (fullscreen || showBack)
   const statusBarHeight = useStatusbarHeight()
   const isDetailOverlay = Boolean(onBack)

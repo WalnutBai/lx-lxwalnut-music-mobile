@@ -2,6 +2,7 @@ import { Dimensions, StatusBar } from 'react-native'
 import { getWindowSize as getWindowSizeRaw } from './nativeModules/utils'
 
 import commonAction from '@/store/common/action'
+import { oscLog, oscLogSize } from './debugOscillation'
 
 export const HORIZONTAL_RATIO = 1.2
 
@@ -32,11 +33,22 @@ export const windowSizeTools = {
     }
   },
   async init() {
-    Dimensions.addEventListener('change', ({ screen }) => {
+    Dimensions.addEventListener('change', ({ screen, window }) => {
       if (!screen.width || !screen.height) return
       if (!this.size.width || !this.size.height) return
       const wasHorizontal = this.size.width / this.size.height > HORIZONTAL_RATIO
       const nowHorizontal = screen.width / screen.height > HORIZONTAL_RATIO
+      oscLog('dimensions-change', {
+        screenW: Math.round(screen.width),
+        screenH: Math.round(screen.height),
+        windowW: window ? Math.round(window.width) : -1,
+        windowH: window ? Math.round(window.height) : -1,
+        wasHorizontal,
+        nowHorizontal,
+        storedW: this.size.width,
+        storedH: this.size.height,
+        flipped: wasHorizontal !== nowHorizontal,
+      })
       if (wasHorizontal === nowHorizontal) return
       this.setWindowSize(screen.width, screen.height)
     })
@@ -68,6 +80,13 @@ export const windowSizeTools = {
     }
     const prevHorizontal = this.size.width / this.size.height > HORIZONTAL_RATIO
     const nextHorizontal = next.width / next.height > HORIZONTAL_RATIO
+    oscLogSize('set-window-size', next.width, next.height, {
+      prevW: this.size.width,
+      prevH: this.size.height,
+      prevHorizontal,
+      nextHorizontal,
+      flip: prevHorizontal !== nextHorizontal,
+    })
     this.size = next
     if (prevHorizontal !== nextHorizontal) commonAction.resetFullscreenDetail()
     for (const handler of this.listeners) handler(this.size)

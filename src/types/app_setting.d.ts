@@ -112,7 +112,6 @@ declare global {
 
       'common.hideNavigationBar': boolean
       'common.hideStatusBar': boolean
-      'common.bottomInsetHeight': number
 
       'playStats.minListenSeconds': number
       'playStats.enableOnline': boolean

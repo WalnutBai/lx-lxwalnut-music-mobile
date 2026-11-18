@@ -4,6 +4,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   type GestureResponderHandlers,
+  type LayoutChangeEvent,
 } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import ListHeaderBottomArea, {
@@ -13,6 +14,7 @@ import DetailTopBar, { type DetailTopBarSearch } from '@/components/DetailTopBar
 import HeroWashBackground from './components/HeroWashBackground'
 import { createStyle } from '@/utils/tools'
 import { useSurface, useTheme } from '@/store/theme/hook'
+import { oscLog } from '@/utils/debugOscillation'
 
 interface DetailHeaderProps extends Omit<ListHeaderBottomAreaProps, 'panel'> {
   /**
@@ -92,6 +94,17 @@ export const DetailPageShell = memo(
     const theme = useTheme()
     const surface = useSurface()
 
+    const handleShellLayout = (e: LayoutChangeEvent) => {
+      const { width, height, x, y } = e.nativeEvent.layout
+      oscLog('detail-shell-layout', {
+        x: Math.round(x),
+        y: Math.round(y),
+        width: Math.round(width),
+        height: Math.round(height),
+        hasAside: Boolean(asideSlot),
+      })
+    }
+
     return (
       <View
         style={[
@@ -104,6 +117,7 @@ export const DetailPageShell = memo(
           */
           { backgroundColor: theme['c-page-base'] },
         ]}
+        onLayout={handleShellLayout}
         {...panHandlers}
       >
         <HeroWashBackground pic={heroPic} />

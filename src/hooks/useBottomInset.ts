@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { AppState, Dimensions, PixelRatio } from 'react-native'
 import { getBottomInsetPx, onBottomInsetChange } from '@/utils/nativeModules/utils'
-import { useSettingValue } from '@/store/setting/hook'
 
 const toDp = (px: number) => (px > 0 ? Math.round(px / PixelRatio.get()) : 0)
 
@@ -9,7 +8,6 @@ const STARTUP_RETRY_DELAYS = [120, 400, 900]
 
 const useBottomInset = () => {
   const [bottomInset, setBottomInset] = useState(0)
-  const manualInset = useSettingValue('common.bottomInsetHeight')
 
   useEffect(() => {
     let alive = true
@@ -45,7 +43,7 @@ const useBottomInset = () => {
     }
   }, [])
 
-  return Math.max(bottomInset, manualInset > 0 ? manualInset : 0)
+  return bottomInset
 }
 
 export default useBottomInset

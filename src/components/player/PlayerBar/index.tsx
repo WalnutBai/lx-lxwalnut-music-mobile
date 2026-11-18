@@ -25,6 +25,7 @@ import { useBottomNavHeight } from '@/context/BottomNavHeightContext'
 import useBottomInset from '@/hooks/useBottomInset'
 import LiquidGlass, { isLiquidGlassSupported } from './LiquidGlass'
 import { logLocateInfo } from '@/core/listLocateLog'
+import { oscLog } from '@/utils/debugOscillation'
 const NAV_WIDTH = 68
 
 const PLAYER_BOTTOM_GAP = 1
@@ -112,6 +113,40 @@ export default memo(
       if (radius <= START_RADIUS) return 0
       return Math.round((radius - START_RADIUS) * 0.5)
     }, [bottomPlayerBgRadius])
+
+    useEffect(() => {
+      oscLog('player-bar-x', {
+        windowW: Math.round(windowWidth),
+        windowH: Math.round(windowHeight),
+        isLandscapeHome,
+        isLandscapeStretch,
+        scaledNavWidth,
+        rawLandscapeSidebarInset,
+        landscapeSidebarInset,
+        landscapeSidebarHidden,
+        contentInset,
+        floatingPlayerLeftMargin,
+        bottomInset,
+        bottomNavInset,
+        isFixedBottomPlayer,
+        insideContentColumn,
+      })
+    }, [
+      windowWidth,
+      windowHeight,
+      isLandscapeHome,
+      isLandscapeStretch,
+      scaledNavWidth,
+      rawLandscapeSidebarInset,
+      landscapeSidebarInset,
+      landscapeSidebarHidden,
+      contentInset,
+      floatingPlayerLeftMargin,
+      bottomInset,
+      bottomNavInset,
+      isFixedBottomPlayer,
+      insideContentColumn,
+    ])
 
     const handleLongPress = useCallback(() => {
       longPressedRef.current = true
@@ -319,7 +354,13 @@ export default memo(
 
     const handlePlayerBarLayout = useCallback(
       (e: LayoutChangeEvent) => {
-        const height = e.nativeEvent.layout.height
+        const { height, width, x, y } = e.nativeEvent.layout
+        oscLog('player-bar-layout', {
+          x: Math.round(x),
+          y: Math.round(y),
+          width: Math.round(width),
+          height: Math.round(height),
+        })
         setMeasuredHeight(height)
         setMeasuredPlayerBarHeight(isFixedBottomPlayer ? 0 : height)
       },

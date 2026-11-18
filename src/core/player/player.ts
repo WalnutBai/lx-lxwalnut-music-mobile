@@ -989,6 +989,7 @@ export const playList = async (listId: string, index: number) => {
   if (settingState.setting['player.isAutoCleanPlayedList'] || prevListId != listId)
     clearPlayedList()
   clearTempPlayeList()
+  clearNextPlayBatch()
   await handlePlay()
 }
 
@@ -1003,6 +1004,20 @@ const randomNextMusicInfo = {
   info: null as LX.Player.PlayMusicInfo | null,
   // index: -1,
 }
+
+/*
+  Random mode ignores queue positions, so a song the user inserted right after the
+  current one is never reached. This batch carries the songs that must play before
+  shuffle resumes.
+*/
+let nextPlayBatch: LX.Player.PlayMusicInfo[] = []
+export const setNextPlayBatch = (list: LX.Player.PlayMusicInfo[]) => {
+  nextPlayBatch = list
+}
+export const clearNextPlayBatch = () => {
+  nextPlayBatch = []
+}
+
 export const resetRandomNextMusicInfo = () => {
   if (randomNextMusicInfo.info) {
     randomNextMusicInfo.info = null
@@ -1015,6 +1030,8 @@ export const getNextPlayMusicInfo = async (): Promise<LX.Player.PlayMusicInfo | 
     const playMusicInfo = playerState.tempPlayList[0]
     return playMusicInfo
   }
+
+  if (nextPlayBatch.length) return nextPlayBatch[0]
 
   if (playerState.playMusicInfo.musicInfo == null) return null
 
@@ -1116,6 +1133,12 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
   }
 
   if (playerState.playMusicInfo.musicInfo == null) return null
+
+  if (nextPlayBatch.length) {
+    const playMusicInfo = nextPlayBatch.shift()!
+    await handlePlayNext(playMusicInfo)
+    return
+  }
 
   if (randomNextMusicInfo.info) {
     const randomInfo = randomNextMusicInfo.info

@@ -5,6 +5,7 @@ import SubSectionHeading from '../../components/SubSectionHeading'
 import Language from './Language'
 import FontSize from './FontSize'
 import ShareType from './ShareType'
+import SplitLeaderboard from './SplitLeaderboard'
 import IsAlwaysKeepStatusbarHeight from './IsAlwaysKeepStatusbarHeight'
 import IsUseSystemFileSelector from './IsUseSystemFileSelector'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
@@ -23,6 +24,7 @@ export default memo(() => {
   return (
     <>
       <Section title={t('setting_basic')}>
+        <SplitLeaderboard />
         <IsAlwaysKeepStatusbarHeight />
         <IsUseSystemFileSelector />
         <IsStartupAutoPlay />

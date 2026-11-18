@@ -3,7 +3,7 @@ import SongList from './SongList'
 import { getArtistPic } from './Header'
 import Aside from '@/screens/Home/Horizontal/Aside'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { useWindowSize } from '@/utils/hooks'
+import { useHorizontalMode } from '@/utils/hooks'
 import { DetailPageShell } from '@/screens/SonglistDetail/DetailPageFrame'
 import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
 import { pop } from '@/navigation'
@@ -68,8 +68,7 @@ export default memo(
     const isFirstSortEffect = useRef(true)
     const playerMusicInfo = usePlayerMusicInfo()
     const statusBarHeight = useStatusbarHeight()
-    const { width: winWidth, height: winHeight } = useWindowSize()
-    const isLandscape = winWidth > winHeight
+    const isLandscape = useHorizontalMode()
 
     const handleSongListUpdate = useCallback((newList: LX.Music.MusicInfoOnline[]) => {
       setSongs((prev) => ({

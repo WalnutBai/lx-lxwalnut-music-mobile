@@ -6,7 +6,7 @@ import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
-import { useWindowSize } from '@/utils/hooks'
+import { useHorizontalMode } from '@/utils/hooks'
 import { useSelectionUi } from '@/components/Selection/SelectionContext'
 
 interface ListControlPanelProps {
@@ -45,8 +45,7 @@ export default memo(
     const theme = useTheme()
     const surface = useSurface()
     const t = useI18n()
-    const { width: winWidth, height: winHeight } = useWindowSize()
-    const isLandscape = winWidth > winHeight
+    const isLandscape = useHorizontalMode()
     const selectionUi = useSelectionUi()
     const inSelection = selectionUi?.active === true
 
@@ -122,7 +121,6 @@ export default memo(
         <Icon name="checkbox-marked" color={theme['c-font-label']} size={15} />
       </Button>
     ) : null
-
 
     const actionGroup = (
       <View style={styles.actionGroup}>

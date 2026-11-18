@@ -9,7 +9,7 @@ import { SelectionActionChips } from '@/components/Selection/SelectionContext'
 import { createStyle } from '@/utils/tools'
 import { dateFormat } from '@/utils/common'
 import { useTheme } from '@/store/theme/hook'
-import { useWindowSize } from '@/utils/hooks'
+import { useHorizontalMode } from '@/utils/hooks'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { navigations } from '@/navigation'
 import {
@@ -76,11 +76,10 @@ export default memo(
     onPlayAll,
   }: Props) => {
     const theme = useTheme()
-    const { width: winWidth, height: winHeight } = useWindowSize()
     const statusBarHeight = useStatusbarHeight()
     const [isPreviewVisible, setPreviewVisible] = useState(false)
 
-    const isLandscape = winWidth > winHeight
+    const isLandscape = useHorizontalMode()
 
     const handleArtistPress = (artist: AlbumArtistItem) => {
       if (!artist.id && !artist.mid) return

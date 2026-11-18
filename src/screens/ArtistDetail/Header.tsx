@@ -4,7 +4,7 @@ import Text from '@/components/common/Text'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { createStyle, toast } from '@/utils/tools'
 import { Icon } from '@/components/common/Icon'
-import { useWindowSize } from '@/utils/hooks'
+import { useHorizontalMode } from '@/utils/hooks'
 import { useStatusbarHeight } from '@/store/common/hook'
 import wyApi from '@/utils/musicSdk/wy/user'
 import { useIsWyArtistFollowed } from '@/store/user/hook'
@@ -69,12 +69,11 @@ export default memo(
     const theme = useTheme()
     const surface = useSurface()
     const t = useI18n()
-    const { width: winWidth, height: winHeight } = useWindowSize()
     const statusBarHeight = useStatusbarHeight()
+    const isLandscape = useHorizontalMode()
 
     const similarArtistsModalRef = useRef<SimilarArtistsModalType>(null)
     const isFollowed = useIsWyArtistFollowed(artist?.id)
-    const isLandscape = winWidth > winHeight
 
     const artistName = artist?.name || ''
     const description = artist?.briefDesc || ''
@@ -180,10 +179,7 @@ export default memo(
 
     const tabs = (
       <View
-        style={[
-          styles.tabsCard,
-          { backgroundColor: surface.surface, borderColor: surface.border },
-        ]}
+        style={[styles.tabsCard, { backgroundColor: surface.surface, borderColor: surface.border }]}
       >
         <View style={styles.tabs}>
           <TouchableOpacity style={styles.tab} onPress={() => onTabChange('songs')}>
@@ -255,9 +251,7 @@ export default memo(
             >
               <Icon
                 name="album"
-                color={
-                  albumViewMode === 'grid' ? theme['c-primary-font-active'] : theme['c-font']
-                }
+                color={albumViewMode === 'grid' ? theme['c-primary-font-active'] : theme['c-font']}
                 size={18}
               />
             </TouchableOpacity>
@@ -267,9 +261,7 @@ export default memo(
             >
               <Icon
                 name="menu"
-                color={
-                  albumViewMode === 'list' ? theme['c-primary-font-active'] : theme['c-font']
-                }
+                color={albumViewMode === 'list' ? theme['c-primary-font-active'] : theme['c-font']}
                 size={18}
               />
             </TouchableOpacity>
@@ -296,7 +288,7 @@ export default memo(
               platformColor={source ? SOURCE_BRAND_COLORS[source] : undefined}
               desc={description}
               isLandscape={isLandscape}
-                stats={statsRow}
+              stats={statsRow}
             />
           }
           panel={panel}
