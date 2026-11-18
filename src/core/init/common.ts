@@ -22,6 +22,7 @@ import { toast } from '@/utils/tools'
 import listState from '@/store/list/state'
 import syncSourceList, { getSourceListIdentity } from '@/core/syncSourceList'
 import { log } from '@/utils/log'
+import musicRecognition from '@/utils/nativeModules/musicRecognition'
 
 const formatUri = <T extends string | null>(url: T) => {
   return typeof url == 'string' && url.startsWith('/') ? `file://${url}` : url
@@ -160,6 +161,7 @@ export default async (setting: LX.AppSetting) => {
   ) => {
     if (!keys.includes('common.kg_cookie')) return
     const cookie = setting['common.kg_cookie']
+    void musicRecognition.setRecognitionCookie('kg', cookie || '').catch(() => {})
     if (cookie) {
       try {
         const playlistsResult = await getUserPlaylists(cookie)

@@ -12,7 +12,7 @@ import {
   updateListMusics,
 } from '@/core/list'
 import { playList, playNext } from '@/core/player/player'
-import { addTempPlayList } from '@/core/player/tempPlayList'
+import { addPlayLater } from '@/core/player/playLater'
 
 import { filterFileName, similar, sortInsert, toOldMusicInfo } from '@/utils'
 import { confirmDialog, openUrl, shareMusic, toast } from '@/utils/tools'
@@ -42,12 +42,8 @@ export const handlePlayLater = (
   selectedList: SelectInfo['selectedList'],
   onCancelSelect: () => void
 ) => {
-  if (selectedList.length) {
-    addTempPlayList(selectedList.map((s) => ({ listId, musicInfo: s })))
-    onCancelSelect()
-  } else {
-    addTempPlayList([{ listId, musicInfo }])
-  }
+  addPlayLater(selectedList.length ? selectedList : [musicInfo], listId)
+  if (selectedList.length) onCancelSelect()
 }
 
 export const handleRemove = (

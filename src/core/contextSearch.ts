@@ -1,11 +1,12 @@
 import listState from '@/store/list/state'
+import settingState from '@/store/setting/state'
 import { getListMusics } from '@/core/list'
 import { getWebDAVConfig } from '@/core/webdavMusic/drive'
 import { getOneDriveConfig } from '@/core/oneDrive/drive'
 import { loadLibraryFromCache } from '@/screens/Home/Views/LocalMusic/store'
 import type { LocalSong } from '@/screens/Home/Views/LocalMusic/types'
 import zhCN from '@/lang/zh-cn.json'
-import { SETTING_SEARCH_MAP } from './settingSearchIndex'
+import { DEBUG_GATED_SETTING_KEYS, SETTING_SEARCH_MAP } from './settingSearchIndex'
 
 export type ContextSearchScope = 'online' | 'mylist' | 'local' | 'webdav' | 'onedrive' | 'setting'
 
@@ -119,6 +120,11 @@ const SETTING_INDEX = Object.entries(SETTING_SEARCH_MAP)
     return typeof label === 'string' && label.length < 80 ? { key, label, groupId } : null
   })
   .filter((item): item is { key: string; label: string; groupId: GroupId } => item !== null)
+
+const getVisibleSettingIndex = () =>
+  settingState.setting['debug.showLiquidGlass'] === true
+    ? SETTING_INDEX
+    : SETTING_INDEX.filter((item) => !DEBUG_GATED_SETTING_KEYS.includes(item.key))
 
 export const getSearchScope = (navId: string): ContextSearchScope => {
   if (navId === 'nav_love') return 'mylist'
@@ -282,7 +288,7 @@ export const searchContext = async (
     )
   }
 
-  const specificResults: ContextSearchResult[] = SETTING_INDEX.flatMap((item) =>
+  const specificResults: ContextSearchResult[] = getVisibleSettingIndex().flatMap((item) =>
     matches(query, [item.label, item.key.replaceAll('_', ' ')])
       ? [
           {

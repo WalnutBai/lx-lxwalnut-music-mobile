@@ -248,3 +248,12 @@ export const SETTING_SEARCH_MAP: Record<string, GroupId> = {
   user_api_allow_show_update_alert: 'basic',
   version_btn_check_update: 'about',
 }
+
+export const DEBUG_GATED_SETTING_KEYS: ReadonlyArray<string> = [
+  'setting_play_liquid_glass_effect',
+  'setting_play_liquid_glass_enable',
+  'setting_play_liquid_glass_opacity',
+  'setting_play_liquid_glass_shadow',
+  'setting_play_liquid_glass_style',
+  'setting_play_liquid_glass_tint_opacity',
+]

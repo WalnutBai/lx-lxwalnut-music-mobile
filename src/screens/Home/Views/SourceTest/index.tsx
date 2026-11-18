@@ -32,11 +32,13 @@ export default forwardRef<SourceTestPageType, {}>((_props, ref) => {
   const themeBg = isLandscapeNow
     ? theme['bg-image-landscape'] || theme['bg-image']
     : theme['bg-image'] || theme['bg-image-landscape']
-  const bgSource = pic
+  const rawBgSource = pic
     ? { uri: pic, headers: defaultHeaders }
     : typeof themeBg === 'string' && themeBg
       ? { uri: themeBg, headers: defaultHeaders }
       : themeBg
+  // 主题内置图（require）不参与浮层/工具页渲染，与底部面板同一条规则
+  const bgSource = typeof rawBgSource === 'number' ? null : rawBgSource
   const picOpacity = theme['bg-opacity']
   const blur = theme['bg-blur']
 

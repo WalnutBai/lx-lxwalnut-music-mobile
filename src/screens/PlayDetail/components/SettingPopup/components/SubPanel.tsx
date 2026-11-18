@@ -72,21 +72,6 @@ const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, r
   const windowH = windowHeight || Dimensions.get('window').height
   const panelHeight = Math.min(height, Math.floor(windowH * 0.8))
 
-  const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
-  const dynamicPic = useBgPic()
-  const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  const picOpacity = theme['bg-opacity']
-  const blur = theme['bg-blur']
-  const isLandscape = windowWidth > windowHeight
-  const themeBg = isLandscape
-    ? theme['bg-image-landscape'] || theme['bg-image']
-    : theme['bg-image'] || theme['bg-image-landscape']
-  const bgSource = pic
-    ? { uri: pic, headers: defaultHeaders }
-    : typeof themeBg === 'string' && themeBg
-      ? { uri: themeBg, headers: defaultHeaders }
-      : themeBg
 
   const hide = () => panelRef.current?.setVisible(false)
 

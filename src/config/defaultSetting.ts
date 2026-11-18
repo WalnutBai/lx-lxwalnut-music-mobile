@@ -3,7 +3,7 @@ import { createDefaultPlayDetailProfiles } from '@/core/playDetailProfile'
 import { cloneOriginalTune } from '@/core/bgTune'
 
 const defaultSetting: LX.AppSetting = {
-  version: '2.14',
+  version: '2.15',
   'version.autoCheckUpdate': true,
   'common.isAutoTheme': false,
   'common.isDarkTheme': false,
@@ -60,8 +60,7 @@ const defaultSetting: LX.AppSetting = {
   'debug.showRelaySetting': false,
   'debug.showPlaybackIdentity': false,
   'debug.showCkRefresh': false,
-  // 调试面板里默认**显示**「液态玻璃效果」区块（2026-11-07 用户要求：原来藏着，改为显示）
-  'debug.showLiquidGlass': true,
+  'debug.showLiquidGlass': false,
 
   'playStats.minListenSeconds': 5,
   'playStats.enableOnline': true,

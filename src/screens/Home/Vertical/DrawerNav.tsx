@@ -348,6 +348,13 @@ export default memo(() => {
     
     if (targetId === commonState.navActiveId) {
       global.app_event.changeMenuVisible(false)
+      /*
+        点的是当前页：这里原本直接 return，不广播任何事件。
+        一旦某个页面因为主题/语言等事件被卸载（见 Main.tsx 的 LocalMusicPage），
+        用户就只能重启 App 才能把它找回来。补一次广播，让各页的
+        `handleNavIdUpdate` 有机会把自身恢复成可见状态（幂等）。
+      */
+      global.state_event.navActiveIdUpdated(targetId as InitState['navActiveId'])
       return
     }
     // Timing origin: everything between this tap and the transition actually moving.

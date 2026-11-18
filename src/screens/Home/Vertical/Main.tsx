@@ -47,6 +47,7 @@ import PageContent from '@/components/PageContent'
 import { drawerProbeTransition } from '@/utils/drawerPerfProbe'
 import { orderNavMenus } from '../sidebarNav'
 import { notifyHomePageOpenInstant, notifyHomePageSettle } from './homePageTransition'
+import { decideHomePageAction } from './localMusicPageState'
 
 const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>>
 
@@ -94,23 +95,55 @@ const XiaoaiSpeakerPage = () => {
   return visible ? component : null
 }
 
+const LOCAL_MUSIC_PAGE_ID = 'nav_local_music'
+
 const LocalMusicPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_local_music')
-  const component = useMemo(() => <LocalMusic toolsTarget="header" />, [])
+  const [visible, setVisible] = useState(commonState.navActiveId == LOCAL_MUSIC_PAGE_ID)
+  /**
+   * 语言切换后用来强制重建子树。
+   * `setLanguage` 是先发 `languageChanged`、再在 rAF 里 `applyLanguage` 真正换文案，
+   * 所以必须等落地之后再 bump，否则重建出来还是旧文案。
+   */
+  const [epoch, setEpoch] = useState(0)
+  const component = useMemo(() => <LocalMusic key={epoch} toolsTarget="header" />, [epoch])
   useEffect(() => {
+    /*
+      显隐决策统一走 `decideHomePageAction`（纯函数，见 ./localMusicPageState，有 Node 单测）：
+      · 当前就在本页时，主题事件**不卸载**（会整页空白：本页属于 isOwnHeaderPage，Main 不补画 Header，
+        且设置页是覆盖层不改 navActiveId，卸载后没有任何恢复路径）
+      · 当前在本页且切换语言 → 用 epoch 重建一次拿新文案，而不是卸载
+      · 不在本页 → 卸载，下次进入 navActiveIdUpdated 时重建
+    */
+    const runAction = (event: 'navActiveIdUpdated' | 'themeUpdated' | 'languageChanged', targetId?: string) => {
+      const action = decideHomePageAction({
+        event,
+        pageId: LOCAL_MUSIC_PAGE_ID,
+        navActiveId: commonState.navActiveId,
+        targetId,
+      })
+      if (action === 'show') {
+        setVisible(true)
+      } else if (action === 'hide') {
+        setVisible(false)
+      } else if (action === 'remount') {
+        // 双 rAF：等 setLanguage 里那次 applyLanguage 真正替换文案之后再重建
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => setEpoch((v) => v + 1))
+        })
+      }
+    }
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      if (id == 'nav_local_music') setVisible(true)
+      runAction('navActiveIdUpdated', id)
     }
-    const handleHide = () => {
-      setVisible(false)
-    }
+    const handleThemeUpdated = () => runAction('themeUpdated')
+    const handleLanguageChanged = () => runAction('languageChanged')
     global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
+    global.state_event.on('themeUpdated', handleThemeUpdated)
+    global.state_event.on('languageChanged', handleLanguageChanged)
     return () => {
       global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
+      global.state_event.off('themeUpdated', handleThemeUpdated)
+      global.state_event.off('languageChanged', handleLanguageChanged)
     }
   }, [])
 

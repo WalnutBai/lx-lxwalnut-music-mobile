@@ -349,18 +349,26 @@ export const initSetting = async () => {
   }
 
   /*
-    液态玻璃（Dock 底部播放器那层玻璃）是测试功能，2026-11-07 用户要求「永远不启用」，
-    并且要**确定新用户永远不会出现**这个效果。
+    Liquid glass (the dock player's glass layer) is a debug-only feature. The debug
+    panel switch `debug.showLiquidGlass` is its single master gate: the settings
+    section, the runtime effect and the persisted feature flag all follow it.
 
-    所以这里不看 version、**每次启动都压回 false**：
-      - 新装用户：默认值已经是 false，这里是无操作；
-      - 存量设备：旧默认是 true，压回 false；
-      - 备份导入 / 云同步：那两条路径会把整份设置直接写回（`updateSetting(settings)`），
-        可能带进 true —— 只按版本号迁移一次是挡不住的，无条件钳制才挡得住（幂等，只动非 false 的值）。
-    想临时测试只能在调试面板里手动打开，**重启后自动回到关闭**。
+    2.15 migration: earlier builds shipped `debug.showLiquidGlass: true` by default,
+    so every existing device already stored `true` — those users kept seeing the
+    glass switches after the feature was pulled. Force it back to hidden once.
+  */
+  if (setting && compareVer((setting.version as string) ?? '', '2.15') < 0) {
+    setting['debug.showLiquidGlass'] = false
+  }
+
+  /*
+    The effect itself can only be on while the master gate is on. This runs on every
+    launch (not just once) because backup import and cloud sync write a whole
+    settings object straight back, so a stored `true` can reappear at any time.
+    Only a `false` is ever written, which keeps it idempotent.
   */
   if (setting) {
-    if (setting['player.liquidGlassEnabled'] !== false) {
+    if (setting['debug.showLiquidGlass'] !== true) {
       setting['player.liquidGlassEnabled'] = false
     }
   }

@@ -38,7 +38,7 @@ import MusicDownloadModal, {
 import { useSettingValue } from '@/store/setting/hook'
 import { defaultHeaders } from '@/components/common/Image'
 import listState from '@/store/list/state'
-import { addTempPlayList } from '@/core/player/tempPlayList'
+import { addPlayLater } from '@/core/player/playLater'
 import { Icon } from '@/components/common/Icon.tsx'
 import { useWindowSize } from '@/utils/hooks'
 
@@ -112,27 +112,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     [columnCount, isLandscape]
   )
 
-  const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const isDynamicBg = useSettingValue('theme.dynamicBg')
-  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
-  const dynamicPic = useBgPic()
-  const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  
-
-  const themePortraitBg = theme['bg-image']
-  const themeLandscapeBg = theme['bg-image-landscape']
-  const themeBg = isLandscape
-    ? themeLandscapeBg || themePortraitBg
-    : themePortraitBg || themeLandscapeBg
-  const picOpacity = theme['bg-opacity']
-  const blur = theme['bg-blur']
-  const bgSource = !applyGlobalBackground
-    ? undefined
-    : pic
-      ? { uri: pic, headers: defaultHeaders }
-      : typeof themeBg === 'string' && themeBg
-        ? { uri: themeBg, headers: defaultHeaders }
-        : themeBg
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -338,14 +317,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   }
 
   const onPlayLater = (info: SelectInfo) => {
-    addTempPlayList([
-      {
-        listId: playerState.playMusicInfo.listId!,
-        musicInfo: info.musicInfo,
-        isTop: true,
-      },
-    ])
-    toast('已添加到下一首播放')
+    addPlayLater([info.musicInfo], playerState.playMusicInfo.listId ?? null)
   }
 
   const onDownload = (info: SelectInfo) => {

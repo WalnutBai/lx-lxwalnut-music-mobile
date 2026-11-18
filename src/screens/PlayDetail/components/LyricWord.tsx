@@ -401,6 +401,30 @@ const MeasuredLyricWord = ({
       : 'flex-start'
 
   if (numberOfLines === 1) {
+    /*
+      ⚠️ 2026-11-18 修「迷你歌词强行渲染逐字」：
+      这个单行分支是迷你歌词/播放条专用入口。原来它**无条件**渲染 `LineWord` 的
+      `clipMode`（一层高亮文字用 width 从左到右擦出来），等于"整行扫光"——没有逐字数据
+      的普通 LRC 也会被演成卡拉OK，用户看到的就是"迷你歌词有逐字、详情页却没有"。
+
+      详情页（`PlayDetail/Vertical/Lyric.tsx:135`）的判断是
+      `shouldShowWordLyric && wordLines[lineNum]?.length` —— **有真数据才上动画**，
+      没数据就渲染静态 `<Text>`。这里补上同一条判断：
+      只有 `isWordsForThisText`（歌词里真的带逐字时间轴，且字数与这一行完全对齐）才做扫光，
+      否则整行直接用「已播放」色静态显示。
+    */
+    if (!isWordsForThisText) {
+      return (
+        <Text
+          size={size}
+          color={usedPlayedColor}
+          style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
+          textBreakStrategy="simple"
+        >
+          {text}
+        </Text>
+      )
+    }
     return (
       <View>
         <LineWord

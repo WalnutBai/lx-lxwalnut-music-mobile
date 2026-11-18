@@ -45,6 +45,12 @@ const LiquidGlassNative =
 export const isLiquidGlassSupported = () =>
   Platform.OS === 'android' && Number(Platform.Version) >= 33
 
+export const useLiquidGlassActive = () => {
+  const debugVisible = useSettingValue('debug.showLiquidGlass') === true
+  const featureEnabled = useSettingValue('player.liquidGlassEnabled') === true
+  return debugVisible && featureEnabled && isLiquidGlassSupported()
+}
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 interface Props {
@@ -66,6 +72,7 @@ export default memo(
     style,
   }: Props) => {
     const theme = useTheme()
+    const debugVisible = useSettingValue('debug.showLiquidGlass') === true
     const glassOpacity = clamp((useSettingValue('player.liquidGlassOpacity') ?? 100) / 100, 0, 1)
     const glassStyle = useSettingValue('player.liquidGlassStyle') ?? 'halcyon'
     const shadowStrength = clamp((useSettingValue('player.liquidGlassShadow') ?? 100) / 100, 0, 2)
@@ -76,7 +83,9 @@ export default memo(
       1.5
     )
 
-    if (!enabled || LiquidGlassNative == null || !isLiquidGlassSupported()) return null
+    if (!enabled || !debugVisible || LiquidGlassNative == null || !isLiquidGlassSupported()) {
+      return null
+    }
 
     const isDark = theme.isDark
     const tintAlpha = (isDark ? 0.58 : 0.46) * tintOpacity

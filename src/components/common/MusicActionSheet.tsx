@@ -96,26 +96,6 @@ const MusicActionSheet = <M extends Menus>({
   const surface = useSurface()
   const { width, height } = useWindowSize()
   const isLandscape = width > height
-  const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const isDynamicBg = useSettingValue('theme.dynamicBg')
-  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
-  const dynamicPic = useBgPic()
-  const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  
-
-  const themePortraitBg = theme['bg-image']
-  const themeLandscapeBg = theme['bg-image-landscape']
-  const themeBg = isLandscape
-    ? themeLandscapeBg || themePortraitBg
-    : themePortraitBg || themeLandscapeBg
-  
-  const picOpacity = theme['bg-opacity']
-  const blur = theme['bg-blur']
-  const bgSource = pic
-    ? { uri: pic, headers: defaultHeaders }
-    : typeof themeBg === 'string' && themeBg
-      ? { uri: themeBg, headers: defaultHeaders }
-      : themeBg
   const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 22 - 84)
   const menuRows = Math.ceil(menus.length / (isLandscape ? 2 : 1))
   const contentHeight = 36 + menuRows * 52

@@ -1,14 +1,8 @@
 import { LIST_IDS } from '@/config/constant'
-import { overwriteListMusics } from '@/core/list'
 import { addListMusics } from '@/core/list'
-import {
-  playList,
-  playNext,
-  resetRandomNextMusicInfo,
-  setNextPlayBatch,
-} from '@/core/player/player'
+import { playList, playNext } from '@/core/player/player'
+import { addPlayLater } from '@/core/player/playLater'
 import { setPlaySourceListId } from '@/core/player/playInfo'
-import { addTempPlayList } from '@/core/player/tempPlayList'
 import settingState from '@/store/setting/state'
 import { getListMusicSync } from '@/utils/listManage'
 import { confirmDialog, openUrl, shareMusic, toast } from '@/utils/tools'
@@ -575,14 +569,11 @@ export const handlePlay = (musicInfo: LX.Music.MusicInfoOnline, sourceListId?: s
     void playList(LIST_IDS.DEFAULT, index)
   })
 }
+
 /**
- * Play next: **insert the selected songs right after the current song of the active queue**,
- * so they stay visible in the list.
- *
- * 2026-11-05, third fix: this used to call `addTempPlayList` (the `tempPlayList` queue). That
- * could interject via `playNext`, but those entries **never appear in the playlist UI**, which
- * only renders the active list's data, so the user saw nothing happen and reported "it was not
- * added". The songs are now inserted into the list itself, with full-path logging.
+ * Play next: the songs are inserted into the head of the pending block of the active queue,
+ * so they stay visible in the playlist. Ordering and the random-mode hand-off live in
+ * `addPlayLater`.
  */
 export const handlePlayLater = (
   musicInfo: LX.Music.MusicInfoOnline,
@@ -590,48 +581,8 @@ export const handlePlayLater = (
   onCancelSelect: () => void,
   listId: string | null
 ) => {
-  const list = selectedList.length ? selectedList : [musicInfo]
-  const playerListId = playerState.playInfo.playerListId
-  const playIndex = playerState.playInfo.playerPlayIndex
-  const current = playerListId ? getListMusicSync(playerListId) : []
-  console.log(
-    `[PLAY_LATER] start count=${list.length} from=${listId ?? 'none'} playerListId=${playerListId ?? 'none'} playIndex=${playIndex} current_len=${current.length} temp_len=${playerState.tempPlayList.length}`
-  )
-
-  // No queue is playing, so the temp queue is the only way to interject.
-  if (!playerListId || !current.length) {
-    addTempPlayList(list.map((item) => ({ listId, musicInfo: item })))
-    console.log(`[PLAY_LATER] fallback_temp_queue temp_len=${playerState.tempPlayList.length}`)
-    toast(`已加入播放队列（${list.length} 首）`)
-    onCancelSelect()
-    return
-  }
-
-  const insertAt = Math.max(0, playIndex + 1)
-  const next = [...current]
-  next.splice(insertAt, 0, ...list)
-  void overwriteListMusics(playerListId, next as LX.Music.MusicInfo[])
-    .then(() => {
-      console.log(
-        `[PLAY_LATER] inserted at=${insertAt} count=${list.length} new_len=${next.length} playIndex=${playerState.playInfo.playerPlayIndex}`
-      )
-      if (settingState.setting['player.togglePlayMethod'] === 'random') {
-        resetRandomNextMusicInfo()
-        setNextPlayBatch(
-          list.map((musicInfo) => ({ musicInfo, listId: playerListId, isTempPlay: false }))
-        )
-      }
-      toast(`已加入下一首播放（${list.length} 首）`)
-      onCancelSelect()
-    })
-    .catch((error: any) => {
-      console.warn(`[PLAY_LATER] insert_failed reason=${error?.message ?? error}`)
-      toast(
-        global.i18n.t('op_failed_with_message', {
-          message: error?.message ?? String(error),
-        })
-      )
-    })
+  addPlayLater(selectedList.length ? selectedList : [musicInfo], listId)
+  onCancelSelect()
 }
 
 export const handleShare = (musicInfo: LX.Music.MusicInfoOnline) => {

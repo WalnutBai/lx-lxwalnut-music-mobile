@@ -89,6 +89,10 @@ const buildLibrary = (result: ScanResult): LocalLibrary => ({
 
 export const startScan = async (): Promise<ScanResult | null> => {
   if (state.isScanning) return null
+  // 先把已保存的曲库读进内存：下面「扫描结果为 0 首不覆盖」的保护要靠 state.library 判断，
+  // 否则冷启动直接点「全盘扫描」时 prevSongCount 恒为 0，保护会失效。
+  // 读失败也不能让整个扫描 reject（会绕过下面 phase:'error' 的上报）。
+  if (!state.loaded) await loadLibraryFromCache().catch(() => null)
   if (!(await checkStoragePermissions())) {
     state.scanProgress = {
       phase: 'error',
@@ -133,6 +137,21 @@ export const startScan = async (): Promise<ScanResult | null> => {
       keptSongs.length === result.songs.length
         ? result
         : { songs: keptSongs, ...groupSongs(keptSongs) }
+    /*
+      「扫到 0 首」不覆盖已有曲库。
+      扫描根配置错误（例如勾了「仅扫描的文件夹」但列表为空）、权限被临时拒绝、
+      目录刚被清空等情况都会让整库扫描返回 0 首；直接落盘等于把用户之前扫好的曲库清空。
+      这里保留旧库并把结果标记为 done（数量仍是旧库大小），只打日志提示。
+    */
+    const prevSongCount = state.library?.songs.length ?? 0
+    if (scanResult.songs.length === 0 && prevSongCount > 0) {
+      console.warn(
+        `LOCAL_SCAN event=empty_result_ignored kept=${prevSongCount} reason=scan_returned_zero`
+      )
+      state.scanProgress = { phase: 'done', count: prevSongCount, currentPath: '' }
+      localMusicEvent.emit('scanUpdated', { ...state.scanProgress })
+      return null
+    }
     const library = buildLibrary(scanResult)
     state.library = library
     state.lastScanAt = Date.now()
@@ -791,7 +810,8 @@ const registerDownloadAutoUpdate = () => {
       if (!state.library) {
         log('library_not_loaded, loadLibraryFromCache first')
         await loadLibraryFromCache()
-        log('library_loaded songs=', state.library?.songs.length)
+        // TS 会把 state.library 收窄成 null（不知道 await 期间被赋值），这里显式取一次
+        log('library_loaded songs=', (state.library as LocalLibrary | null)?.songs.length)
       }
       log('scan_folder_start folderPath=', dir)
       const outcome = await scanFolder(dir)
@@ -815,5 +835,16 @@ const registerDownloadAutoUpdate = () => {
       if (payload.status === 'completed') tryTrigger('download_status_update(completed)', true)
     }
   )
+
+  /*
+    下载路径变更后立刻对**新目录**做一次扫描。
+    原来只在「下载完成」时触发，用户改完路径、新目录里已有的歌要等到下次下载才会出现，
+    很容易被当成「扫描不到歌曲」。
+  */
+  global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>) => {
+    if (!keys.includes('download.path')) return
+    log('download_path_changed, rescan new dir')
+    tryTrigger('download_path_changed', true)
+  })
 }
 registerDownloadAutoUpdate()

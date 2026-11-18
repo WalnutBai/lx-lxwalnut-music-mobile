@@ -113,12 +113,16 @@ export default memo(() => {
         bgClose: false,
       }).then((confirm) => {
         if (!confirm) return
-        void removeUserApi([id]).finally(() => {
-          if (settingState.setting['common.apiSource'] == id) {
-            let backApiId = getFallbackSourceId()
-            if (!backApiId) backApiId = userApiState.list[0]?.id
-            setApiSource(backApiId ?? '')
-          }
+        // 用 then 而不是 finally：删除失败（抛错）时插件还在，绝不能把音源从它身上切走
+        void removeUserApi([id]).then(() => {
+          if (settingState.setting['common.apiSource'] != id) return
+          /*
+            ⚠️ 只能从「删除后」的列表里挑兜底，绝不能回退到刚删掉的插件；
+            内置音源列表（apiSourceInfo）目前为空，所以实际几乎总是落到某个插件上。
+          */
+          const builtinApiId = getFallbackSourceId()
+          const nextPluginId = userApiState.list.find((api) => api.id !== id)?.id
+          setApiSource(builtinApiId || nextPluginId || '')
         })
       })
     },

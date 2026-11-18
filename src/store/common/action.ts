@@ -1,6 +1,5 @@
 import state, { type InitState } from './state'
 import { type COMPONENT_IDS } from '@/config/constant'
-import { oscLog } from '@/utils/debugOscillation'
 
 export default {
   setFontSize(size: number) {
@@ -76,9 +75,6 @@ export default {
   },
   resetFullscreenDetail() {
     if (!Object.keys(state.fullscreenDetailCounts).length) return
-    oscLog('reset-fullscreen-detail', {
-      count: Object.keys(state.fullscreenDetailCounts).length,
-    })
     state.fullscreenDetailCounts = {}
     global.state_event.fullscreenDetailUpdated(state.fullscreenDetailCounts)
   },

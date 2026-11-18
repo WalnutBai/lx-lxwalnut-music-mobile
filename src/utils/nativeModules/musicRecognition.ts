@@ -10,6 +10,7 @@ interface MusicRecognitionInterface {
   hideFloatingButton(): void
   getRecognitionSource(): Promise<'wy' | 'kg'>
   setRecognitionSource(source: 'wy' | 'kg'): Promise<void>
+  setRecognitionCookie(source: 'wy' | 'kg', cookie: string): Promise<void>
   isAvailable(): boolean
 }
 
@@ -71,6 +72,13 @@ const musicRecognition: MusicRecognitionInterface = {
       return Promise.resolve()
     }
     return MusicRecognitionModule.setRecognitionSource(source)
+  },
+
+  setRecognitionCookie: (source, cookie) => {
+    if (!isNativeAvailable || typeof MusicRecognitionModule.setRecognitionCookie !== 'function') {
+      return Promise.resolve()
+    }
+    return MusicRecognitionModule.setRecognitionCookie(source, cookie ?? '')
   },
 }
 

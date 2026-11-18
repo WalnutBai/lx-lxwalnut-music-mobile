@@ -22,7 +22,7 @@ import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { overwriteListMusics } from '@/core/list'
 import { playList } from '@/core/player/player'
-import { addTempPlayList } from '@/core/player/tempPlayList'
+import { addPlayLater } from '@/core/player/playLater'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import playerState from '@/store/player/state'
 import {
@@ -410,14 +410,7 @@ export default memo(
     )
 
     const handlePlayLater = useCallback((info: WebDAVSelectInfo) => {
-      const musicInfo = info.musicInfo
-      addTempPlayList([
-        {
-          listId: null,
-          musicInfo,
-        },
-      ])
-      toast(global.i18n.t('added_to_play_later'))
+      addPlayLater([info.musicInfo])
     }, [])
 
     const handleLoadMetadata = useCallback(async (info: WebDAVSelectInfo) => {

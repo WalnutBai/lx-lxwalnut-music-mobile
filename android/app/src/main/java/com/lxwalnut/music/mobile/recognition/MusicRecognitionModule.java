@@ -96,6 +96,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
     private boolean logoWasHiddenAtTouchDown = false;
     private final SharedPreferences preferences;
     private String recognitionSource = "wy";
+    private String kugouCookie = "";
     private WebView fingerprintWebView;
     private boolean fingerprintPageReady = false;
     private String pendingPcmBase64;
@@ -120,6 +121,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         this.preferences = reactContext.getSharedPreferences("music_recognition", Context.MODE_PRIVATE);
         this.recognitionSource = preferences.getString("source", "wy");
         if (!"kg".equals(this.recognitionSource)) this.recognitionSource = "wy";
+        this.kugouCookie = preferences.getString("cookie_kg", "");
         this.audioInputSource = preferences.getString("audio_input", "microphone");
         if (!"system".equals(this.audioInputSource)) this.audioInputSource = "microphone";
         reactContext.addActivityEventListener(activityEventListener);
@@ -145,6 +147,28 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         preferences.edit().putString("source", recognitionSource).apply();
         mainHandler.post(this::updateRecognitionSourceOptions);
         promise.resolve(null);
+    }
+
+    @ReactMethod
+    public void setRecognitionCookie(String source, String cookie, Promise promise) {
+        if ("kg".equals(source)) {
+            kugouCookie = cookie == null ? "" : cookie.trim();
+            preferences.edit().putString("cookie_kg", kugouCookie).apply();
+        }
+        promise.resolve(null);
+    }
+
+    private String getCookieValue(String cookie, String... names) {
+        if (cookie == null || cookie.isEmpty()) return "";
+        for (String pair : cookie.split(";")) {
+            int index = pair.indexOf('=');
+            if (index <= 0) continue;
+            String key = pair.substring(0, index).trim();
+            for (String name : names) {
+                if (name.equalsIgnoreCase(key)) return pair.substring(index + 1).trim();
+            }
+        }
+        return "";
     }
 
     private int getScreenWidth() {
@@ -1146,11 +1170,26 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
     }
 
     private void sendToApi(byte[] pcmData) {
+        String cookie = kugouCookie;
+        if (cookie.isEmpty()) {
+            setStatus("请先在设置中登录酷狗账号");
+            updateStartBtn("重新识别", false);
+            return;
+        }
+        String userid = getCookieValue(cookie, "userid", "KugooID");
+        String cookieToken = getCookieValue(cookie, "token", "t");
+        if (userid.isEmpty() || cookieToken.isEmpty()) {
+            setStatus("酷狗 Cookie 缺少 userid 或 token");
+            updateStartBtn("重新识别", false);
+            return;
+        }
+        String cookieDfid = getCookieValue(cookie, "dfid");
+        String cookieMid = getCookieValue(cookie, "mid");
         new Thread(() -> {
             try {
                 String fpid = String.valueOf(System.currentTimeMillis());
-                String dfid = "8N56O9BOG0BLY16UGKZ4KK2M";
-                String mid = "5f5ff6b534ce4f1702c642b779648ed3";
+                String dfid = cookieDfid.isEmpty() ? "8N56O9BOG0BLY16UGKZ4KK2M" : cookieDfid;
+                String mid = cookieMid.isEmpty() ? "5f5ff6b534ce4f1702c642b779648ed3" : cookieMid;
                 String appid = "1005";
                 String clientver = "20489";
                 String clienttime = String.valueOf(System.currentTimeMillis() / 1000);
@@ -1165,7 +1204,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 paramMap.put("include_unpublish", "1");
                 paramMap.put("mid", mid);
                 paramMap.put("multi_result", "1");
-                paramMap.put("useid", "1898352613");
+                paramMap.put("useid", userid);
 
                 StringBuilder paramsString = new StringBuilder();
                 for (java.util.Map.Entry<String, String> entry : paramMap.entrySet()) {
@@ -1205,7 +1244,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/octet-stream");
                 conn.setRequestProperty("User-Agent", "KuGou/11490 (Android)");
-                conn.setRequestProperty("Cookie", "KugooID=1898352613; userid=1898352613; token=0f09b5ab0836bba4d76f12406401479e4535ae0097491274892a876c4fe1b93a; dfid=8N56O9BOG0BLY16UGKZ4KK2M; mid=5f5ff6b534ce4f1702c642b779648ed3");
+                conn.setRequestProperty("Cookie", cookie);
                 conn.setDoOutput(true);
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(15000);

@@ -23,9 +23,8 @@ import { PlayerBarHeightProvider } from '@/context/PlayerBarHeightContext'
 import { setMeasuredPlayerBarHeight } from '@/store/playerBarMetrics'
 import { useBottomNavHeight } from '@/context/BottomNavHeightContext'
 import useBottomInset from '@/hooks/useBottomInset'
-import LiquidGlass, { isLiquidGlassSupported } from './LiquidGlass'
+import LiquidGlass, { useLiquidGlassActive } from './LiquidGlass'
 import { logLocateInfo } from '@/core/listLocateLog'
-import { oscLog } from '@/utils/debugOscillation'
 const NAV_WIDTH = 68
 
 const PLAYER_BOTTOM_GAP = 1
@@ -104,9 +103,8 @@ export default memo(
     const isCoverCircular = useSettingValue('player.isCoverCircular')
     const floatingPlayerLeftMargin = useSettingValue('player.floatingPlayerLeftMargin') ?? 0
     const floatingPlayerBottomMargin = useSettingValue('player.floatingPlayerBottomMargin') ?? 0
-    const liquidGlassEnabled = useSettingValue('player.liquidGlassEnabled')
-    const glassActive =
-      liquidGlassEnabled === true && isLiquidGlassSupported() && isHome && !insideContentColumn
+    const liquidGlassActive = useLiquidGlassActive()
+    const glassActive = liquidGlassActive && isHome && !insideContentColumn
     const contentInset = useMemo(() => {
       const radius = bottomPlayerBgRadius ?? 16
       const START_RADIUS = 20
@@ -114,47 +112,11 @@ export default memo(
       return Math.round((radius - START_RADIUS) * 0.5)
     }, [bottomPlayerBgRadius])
 
-    useEffect(() => {
-      oscLog('player-bar-x', {
-        windowW: Math.round(windowWidth),
-        windowH: Math.round(windowHeight),
-        isLandscapeHome,
-        isLandscapeStretch,
-        scaledNavWidth,
-        rawLandscapeSidebarInset,
-        landscapeSidebarInset,
-        landscapeSidebarHidden,
-        contentInset,
-        floatingPlayerLeftMargin,
-        bottomInset,
-        bottomNavInset,
-        isFixedBottomPlayer,
-        insideContentColumn,
-      })
-    }, [
-      windowWidth,
-      windowHeight,
-      isLandscapeHome,
-      isLandscapeStretch,
-      scaledNavWidth,
-      rawLandscapeSidebarInset,
-      landscapeSidebarInset,
-      landscapeSidebarHidden,
-      contentInset,
-      floatingPlayerLeftMargin,
-      bottomInset,
-      bottomNavInset,
-      isFixedBottomPlayer,
-      insideContentColumn,
-    ])
-
     const handleLongPress = useCallback(() => {
       longPressedRef.current = true
       const listId = playerState.playMusicInfo.listId
       if (!listId || listId == LIST_IDS.DOWNLOAD) {
-        logLocateInfo(
-          `播放器长按被忽略 listId=${listId ?? '<空>'}（无列表或下载列表不支持定位）`
-        )
+        logLocateInfo(`播放器长按被忽略 listId=${listId ?? '<空>'}（无列表或下载列表不支持定位）`)
         return
       }
       global.app_event.jumpListPosition()
@@ -227,7 +189,9 @@ export default memo(
         所以底栏永远跟着主题走（浅色主题浅、暗色主题深）。
       */
       const contentBg =
-        (theme['c-page-base'] as string) || (theme['c-content-background'] as string) || 'rgb(0,0,0)'
+        (theme['c-page-base'] as string) ||
+        (theme['c-content-background'] as string) ||
+        'rgb(0,0,0)'
       const m = contentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
       const bgRgb = m ? `${m[1]}, ${m[2]}, ${m[3]}` : '0, 0, 0'
       const content = (
@@ -354,13 +318,7 @@ export default memo(
 
     const handlePlayerBarLayout = useCallback(
       (e: LayoutChangeEvent) => {
-        const { height, width, x, y } = e.nativeEvent.layout
-        oscLog('player-bar-layout', {
-          x: Math.round(x),
-          y: Math.round(y),
-          width: Math.round(width),
-          height: Math.round(height),
-        })
+        const height = e.nativeEvent.layout.height
         setMeasuredHeight(height)
         setMeasuredPlayerBarHeight(isFixedBottomPlayer ? 0 : height)
       },

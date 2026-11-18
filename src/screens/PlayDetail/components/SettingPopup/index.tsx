@@ -131,23 +131,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   const popupScale = getPageScaleSoft(windowWidth)
   const styles = useMemo(() => createStyles(popupScale), [popupScale])
   const panelHeight = Math.floor(((windowHeight || Dimensions.get('window').height) * 2) / 3)
-  const dynamicPic = useBgPic()
-  const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const pic = customBgPicPath || dynamicPic
   const isLandscape = direction === 'horizontal'
-  const themeBg = isLandscape
-    ? theme['bg-image-landscape'] || theme['bg-image']
-    : theme['bg-image'] || theme['bg-image-landscape']
-  const bgSource = !applyGlobalBackground
-    ? undefined
-    : pic
-      ? { uri: pic, headers: defaultHeaders }
-      : typeof themeBg === 'string' && themeBg
-        ? { uri: themeBg, headers: defaultHeaders }
-        : themeBg
-  
-  const picOpacity = theme['bg-opacity']
-  const blur = theme['bg-blur']
 
   const toggleGroup = useCallback((group: SettingGroupId) => {
     setExpandedGroups((current) => ({ ...current, [group]: !current[group] }))

@@ -18,6 +18,13 @@ import wyMusicDetail from '@/utils/musicSdk/wy/musicDetail'
 
 let isListening = false
 
+export const syncKgCookieToNative = async () => {
+  await musicRecognition.setRecognitionCookie(
+    'kg',
+    settingState.setting['common.kg_cookie'] || ''
+  ).catch(() => {})
+}
+
 export const startMusicRecognition = async () => {
   if (!musicRecognition.isAvailable()) {
     Alert.alert(
@@ -47,6 +54,8 @@ export const startMusicRecognition = async () => {
     }
     return
   }
+
+  await syncKgCookieToNative()
 
   musicRecognition.showFloatingButton()
 

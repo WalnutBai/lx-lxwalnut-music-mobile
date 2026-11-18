@@ -1,11 +1,12 @@
 import { NativeModules } from 'react-native'
 import { readDir, getExternalStoragePaths } from '@/utils/fs'
-import { readMetadata, readPic } from '@/utils/localMediaMetadata'
+import { readMetadata } from '@/utils/localMediaMetadata'
 import { readAudioQuality, classifyLocalQuality } from '@/utils/localAudioQuality'
 import settingState from '@/store/setting/state'
 import { checkStoragePermissions } from '@/utils/tools'
 import { LOCAL_MUSIC_AUDIO_RXP, LM_SETTING_KEYS, LOCAL_MUSIC_DEFAULT_MIN_DURATION } from './config'
 import { getLocalDownloadDir } from './utils'
+import { canScanOwnDownloadDir, isAncestorOrSelf, isBlocked, planScan } from './scanPlan'
 import type {
   LocalSong,
   LocalFolder,
@@ -23,40 +24,16 @@ const MediaStoreModule: {
   getAlbumArt?: (albumId: string) => Promise<string | null>
 } = (NativeModules as any).MediaStoreModule
 
+// 与 `config.ts` 的 `LOCAL_MUSIC_AUDIO_EXTS` 保持一致（2026-11-18 去掉了 mp4，MV 不再当歌曲）
 const nameWithoutExt = (filePath: string) =>
-  nameOf(filePath).replace(/\.(mp3|flac|wav|m4a|aac|ogg|opus|ape|wma|mp4)$/i, '')
+  nameOf(filePath).replace(/\.(mp3|flac|wav|m4a|aac|ogg|opus|ape|wma)$/i, '')
 
 const nameOf = (filePath: string) => {
   const s = filePath.split('/')
   return s[s.length - 1] ?? ''
 }
 
-const isBlocked = (path: string, blockFolders: string[]) => {
-  for (const b of blockFolders) {
-    if (!b) continue
-    const base = b.endsWith('/') ? b : b + '/'
-    if (path === b || path.startsWith(base)) return true
-  }
-  return false
-}
-
-const normPath = (p: string) => (p.endsWith('/') ? p.slice(0, -1) : p)
-
-const isAncestorOrSelf = (ancestor: string, path: string) => {
-  const a = normPath(ancestor)
-  const p = normPath(path)
-  return p === a || p.startsWith(a + '/')
-}
-
-const dedupRoots = (roots: string[]): string[] => {
-  const sorted = [...roots].sort((x, y) => x.length - y.length)
-  const result: string[] = []
-  for (const r of sorted) {
-    if (result.some((kept) => isAncestorOrSelf(kept, r))) continue
-    result.push(r)
-  }
-  return result
-}
+// 路径判定/扫描根规划统一放在 `./scanPlan`（纯函数，可被 Node 单测覆盖）
 
 const parseAudioFile = async (
   path: string,
@@ -66,11 +43,16 @@ const parseAudioFile = async (
   minDuration: number
 ): Promise<LocalSong | null> => {
   try {
-    const [metadata, picUrl, quality] = await Promise.all([
-      readMetadata(path),
-      readPic(path).catch(() => ''),
-      readAudioQuality(path),
-    ])
+    /*
+      ⚠️ 扫描阶段**不再抽取封面**（2026-11-18：用户报「扫描完直接崩」）。
+      原来这里对每个文件都调 `readPic(path)`：原生把内嵌封面解出来再写一张 jpg 到
+      `files/local-media-covers/`，8 个 worker 并发跑几千首 —— 解码几千张 512×512 位图，
+      原生内存/磁盘双爆，正是「扫完就崩」最可能的源头；而且这份工作时序上没必要：
+      列表/详情/网格三种封面渲染（`LocalSongRow`、`LocalGridCard`、`LocalCover`）都走
+      `useLocalCover()`，它在 `picUrl` 为空时自己 `readPic(path)` 懒加载，滚动到哪张取哪张。
+      所以这里只留 `picUrl: ''`，封面按需提取。
+    */
+    const [metadata, quality] = await Promise.all([readMetadata(path), readAudioQuality(path)])
     if (!metadata) return null
     const duration = metadata.interval ?? 0
     if (enableDurationFilter && duration > 0 && duration < minDuration) return null
@@ -108,7 +90,8 @@ const parseAudioFile = async (
       duration,
       size,
       ctime: fileTime,
-      picUrl: picUrl || '',
+      // 封面留空：由 `useLocalCover` 在列表渲染时按需 `readPic` 提取（见上方注释）
+      picUrl: '',
       source: 'scan',
       ...qualityInfo,
     }
@@ -270,9 +253,14 @@ export const scanFolderTree = (
  */
 export const isOwnDownloadDirScannable = (): boolean => {
   const setting = settingState.setting
-  if (setting[LM_SETTING_KEYS.onlyScanFolders]) return false
-  if (!setting[LM_SETTING_KEYS.blockEnabled]) return true
-  return !isBlocked(getLocalDownloadDir(), setting[LM_SETTING_KEYS.blockFolders] || [])
+  // 规则与 planScan 同源（见 ./scanPlan）：白名单为空 / 白名单显式含它 / 全盘模式未被排除
+  return canScanOwnDownloadDir({
+    onlyScanFolders: !!setting[LM_SETTING_KEYS.onlyScanFolders],
+    scanFolders: setting[LM_SETTING_KEYS.scanFolders] || [],
+    blockFolders: setting[LM_SETTING_KEYS.blockFolders] || [],
+    blockEnabled: !!setting[LM_SETTING_KEYS.blockEnabled],
+    ownDownloadDir: getLocalDownloadDir(),
+  })
 }
 
 export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<ScanResult> => {
@@ -290,33 +278,24 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
   const songs: LocalSong[] = []
   const countRef = { count: 0 }
 
-  const skipBlocked = !onlyScanFolders && !!blockEnabled
-
   /*
-    「自身下载目录」的扫描规则（2026-11-07 用户要求，替换原来的 privileged 逻辑）：
-    1. 开启「仅扫描的文件夹」→ 自身目录**永远不参与**扫描，
-       哪怕它正好落在某个白名单根目录里面（会被单独扣掉）；
-    2. 开启「排除文件夹」且排除列表命中自身目录 → 自身目录同样不参与。
-
-    之前的实现是反的：`ownNeedForced` 在「自身目录不在白名单里」或「被排除列表命中」时
-    反而把它强制塞回来（`(privileged)` 那条日志），于是用户只加了一条白名单路径，
-    扫描结果里却还混着下载目录的歌。
+    扫描根的规划全部交给 `planScan`（纯函数，见 ./scanPlan，有 Node 单测覆盖）：
+    · 勾「仅扫描的文件夹」+ 列表为空 → 下载目录就是默认根（UI 文案「为空默认下载路径」）
+    · 勾 + 列表非空 → 只扫白名单，下载目录被扣掉（除非用户显式列出它）
+    · 不勾 → 全盘根，仅按「排除文件夹」跳过
   */
-  const ownExcluded =
-    !!onlyScanFolders || (!!blockEnabled && isBlocked(ownDownloadDir, blockFolders))
-
-  const baseRaw = onlyScanFolders
-    ? scanFolders.filter((r) => r)
-    : (await getExternalStoragePaths().catch(() => [])).filter((r) => r)
-  const baseRoots = dedupRoots(baseRaw)
-
-  const ownCoveredByBase = baseRoots.some((r) => isAncestorOrSelf(r, ownDownloadDir))
-  // 只有「全盘扫描 + 自身目录没被排除 + 没被根目录覆盖」时才补扫自身目录
-  const ownNeedForced = !ownExcluded && !ownCoveredByBase
-
-  // 白名单模式下不套用用户的排除列表，但要把自身目录单独扣掉（规则 1）
-  const treeBlockFolders = onlyScanFolders ? [ownDownloadDir] : blockFolders
-  const treeSkipBlocked = onlyScanFolders ? true : skipBlocked
+  const plan = planScan({
+    onlyScanFolders: !!onlyScanFolders,
+    scanFolders,
+    blockFolders,
+    blockEnabled: !!blockEnabled,
+    ownDownloadDir,
+    externalRoots: onlyScanFolders
+      ? []
+      : (await getExternalStoragePaths().catch(() => [])).filter((r) => r),
+  })
+  const { baseRoots, ownExcluded, ownNeedForced, treeBlockFolders, treeSkipBlocked, skipBlocked } =
+    plan
 
   for (const root of baseRoots) {
     songs.push(
@@ -338,7 +317,8 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
     songs.push(
       ...(await scanTree(
         ownDownloadDir,
-        { blockFolders, skipBlocked: false, enableDurationFilter, minDuration },
+        // 补扫自身目录时也要遵守用户的「排除文件夹」配置（原来写死 false，等于绕过）
+        { blockFolders, skipBlocked, enableDurationFilter, minDuration },
         progress,
         countRef
       ))
@@ -359,21 +339,16 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
         // 自身下载目录：白名单模式 / 被排除命中时一律跳过（规则同上，别再拼进白名单里）
         if (ownExcluded && isAncestorOrSelf(ownDownloadDir, item.path)) continue
         if (onlyScanFolders) {
-          const inWhitelist = scanFolders.some((root) => {
-            if (!root) return false
-            return isAncestorOrSelf(root, item.path)
-          })
+          // 白名单判定必须用「实际生效的根」（列表为空时是下载目录），否则 MediaStore 结果会被全过滤
+          const inWhitelist = baseRoots.some((root) => isAncestorOrSelf(root, item.path))
           if (!inWhitelist) continue
         } else if (skipBlocked && isBlocked(item.path, blockFolders)) {
           continue
         }
         const duration = item.duration ?? 0
         if (enableDurationFilter && duration > 0 && duration < minDuration) continue
-        const albumId = item.albumId || ''
-        const picUrl =
-          albumId && MediaStoreModule.getAlbumArt
-            ? await MediaStoreModule.getAlbumArt(albumId).catch(() => null)
-            : null
+        // 封面同样不在这里取（理由见 `parseAudioFile` 顶部注释）：几千首逐个 `getAlbumArt`
+        // 是扫描尾段最重的一段原生调用，交给 `useLocalCover` 按需提取。
         const folder = item.path.includes('/')
           ? item.path.substring(0, item.path.lastIndexOf('/'))
           : item.path
@@ -388,7 +363,7 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
           duration,
           size: item.size ?? 0,
           ctime: 0,
-          picUrl: picUrl || '',
+          picUrl: '',
           source: 'mediaStore',
         })
         countRef.count++

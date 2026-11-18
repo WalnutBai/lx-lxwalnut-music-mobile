@@ -8,7 +8,7 @@ import MultiSelect, {
   type MultiSelectType,
 } from '../../components/MultiSelect'
 import SubSectionHeading from '../../components/SubSectionHeading'
-import { SIDEBAR_DISPLAY_GROUPS, sidebarMenuLabel } from '@/screens/Home/sidebarNav'
+import { getSidebarDisplayGroups, sidebarMenuLabel } from '@/screens/Home/sidebarNav'
 import { updateSetting } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
@@ -64,10 +64,11 @@ GroupRow.displayName = 'SidebarGroupRow'
 export default memo(() => {
   const t = useI18n()
   const navStatus = useSettingValue('common.navStatus')
+  const splitLeaderboard = useSettingValue('common.splitLeaderboard')
 
   const rows = useMemo(
     () =>
-      SIDEBAR_DISPLAY_GROUPS.map((group) => {
+      getSidebarDisplayGroups(splitLeaderboard).map((group) => {
         const options = group.items.map(
           (item): MultiSelectOption => ({
             id: item.id,
@@ -84,7 +85,7 @@ export default memo(() => {
               : checked.map((option) => option.label).join('、')
         return { key: group.key, title: t(group.title), options, summary }
       }),
-    [navStatus, t]
+    [navStatus, splitLeaderboard, t]
   )
 
   const toggle = (id: string) => {

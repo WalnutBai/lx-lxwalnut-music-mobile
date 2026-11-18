@@ -21,7 +21,7 @@ import FileInfoModal, { type FileInfoModalType } from '../components/FileInfoMod
 import { playSongs, toMusicInfo } from '../utils'
 import type { LocalSong } from '../types'
 import type { MutableRefObject } from 'react'
-import { addTempPlayList } from '@/core/player/tempPlayList'
+import { addPlayLater } from '@/core/player/playLater'
 import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
 import { getPageScale } from '@/utils/pixelRatio'
 import { useFontSize } from '@/store/common/hook'
@@ -211,8 +211,7 @@ export default ({
   const handleMenuPress = useCallback(
     (menu: { action: string }) => {
       if (menu.action === 'playLater' && menuSong) {
-        addTempPlayList([{ listId: null, musicInfo: toMusicInfo(menuSong) }])
-        toast('已添加到稍后播放')
+        addPlayLater([toMusicInfo(menuSong)])
       } else if (menu.action === 'editMetadata' && menuSong) {
         editTargetRef.current = menuSong
         metadataEditRef.current?.show(menuSong.path)

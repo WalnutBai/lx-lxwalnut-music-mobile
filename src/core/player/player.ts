@@ -1011,8 +1011,8 @@ const randomNextMusicInfo = {
   shuffle resumes.
 */
 let nextPlayBatch: LX.Player.PlayMusicInfo[] = []
-export const setNextPlayBatch = (list: LX.Player.PlayMusicInfo[]) => {
-  nextPlayBatch = list
+export const appendNextPlayBatch = (list: LX.Player.PlayMusicInfo[]) => {
+  nextPlayBatch.push(...list)
 }
 export const clearNextPlayBatch = () => {
   nextPlayBatch = []

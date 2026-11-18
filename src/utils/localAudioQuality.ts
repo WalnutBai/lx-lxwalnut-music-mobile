@@ -12,11 +12,24 @@ const AudioQualityModule: {
   readAudioQuality?: (filePath: string) => Promise<LocalAudioQualityInfo | null>
 } = (NativeModules as any).AudioQualityModule
 
+/** 探针版本印记：logcat 里没有这行 = 跑的还是旧包（native 改动没编译进去） */
+let probeVersionLogged = false
+
 export const readAudioQuality = async (filePath: string): Promise<LocalAudioQualityInfo | null> => {
   if (!AudioQualityModule?.readAudioQuality || !filePath) return null
+  if (!probeVersionLogged) {
+    probeVersionLogged = true
+    console.log('[LOCAL][quality] probe=v4 selfParse=flac/mp3/wav/mp4 mediaExtractor=fallback(only ogg/ape/asf/content)')
+  }
+  // ⚠️ 2026-11-18 排查用：原生侧崩溃（native abort）会带走整个进程，JS 日志可能来不及落盘，
+  // 所以在**调用前**打一行；这条之后如果进程没了，logcat 里这行的 path 就是元凶文件。
+  console.log(`[LOCAL][quality] native_call path=${filePath}`)
   try {
     const info = await AudioQualityModule.readAudioQuality(filePath)
-    if (!info || (!info.mime && !info.sampleRate && !info.bitRate && !info.channels)) return null
+    if (!info || (!info.mime && !info.sampleRate && !info.bitRate && !info.channels)) {
+      console.log(`[LOCAL][quality] native_empty path=${filePath}`)
+      return null
+    }
     return {
       mime: info.mime ?? '',
       bitRate: info.bitRate ?? 0,

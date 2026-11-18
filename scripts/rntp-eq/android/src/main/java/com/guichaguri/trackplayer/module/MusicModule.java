@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.support.v4.media.RatingCompat;
@@ -124,7 +125,24 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
         // Binds the service to get a MediaWrapper instance
         Intent intent = new Intent(context, MusicService.class);
-        context.startService(intent);
+        /*
+          2026-11-18 修复崩溃 ForegroundServiceStartNotAllowedException：
+          · Android 8+ 启动前台服务必须用 startForegroundService（MusicService 在
+            onCreate/onStartCommand 里会立刻 startForeground，符合 5s 要求）；
+          · Android 12+(API 31) 起，在**后台**调 startService/startForegroundService 会抛
+            ForegroundServiceStartNotAllowedException（例如后台切歌、小爱/定时任务唤醒播放）。
+            这里捕获后降级为「只 bind 不 start」，服务仍由 binder 工作，绝不因为一次
+            后台启动被系统拒绝就把整个 App 崩掉。
+        */
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent);
+            } else {
+                context.startService(intent);
+            }
+        } catch (Exception e) {
+            Log.w("RNTP", "start service not allowed, fallback to bind only: " + e.getMessage());
+        }
         intent.setAction(Utils.CONNECT_INTENT);
         context.bindService(intent, this, 0);
 

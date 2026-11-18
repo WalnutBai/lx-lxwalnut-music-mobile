@@ -183,8 +183,10 @@ export interface SidebarDisplayGroup {
   items: ReadonlyArray<{ id: string; icon: string }>
 }
 
-export const SIDEBAR_DISPLAY_GROUPS: ReadonlyArray<SidebarDisplayGroup> = NAV_GROUP_ORDER.map(
-  (key) => ({
+export const getSidebarDisplayGroups = (
+  splitLeaderboard: boolean
+): ReadonlyArray<SidebarDisplayGroup> =>
+  NAV_GROUP_ORDER.map((key) => ({
     key,
     title: NAV_GROUP_TITLE[key],
     items: [
@@ -193,10 +195,10 @@ export const SIDEBAR_DISPLAY_GROUPS: ReadonlyArray<SidebarDisplayGroup> = NAV_GR
           (menu) =>
             (SIDEBAR_NAV_IDS as ReadonlyArray<string>).includes(menu.id) &&
             menu.id !== 'nav_setting' &&
+            (splitLeaderboard || menu.id !== 'nav_plaza_songlist') &&
             (NAV_GROUP_OF[menu.id as NAV_ID_Type] ?? 'tools') === key
         )
       ),
       ...(key === 'tools' ? [{ id: 'visualizer', icon: 'svg:web-visualizer' }] : []),
     ],
-  })
-).filter((group) => group.items.length > 0)
+  })).filter((group) => group.items.length > 0)

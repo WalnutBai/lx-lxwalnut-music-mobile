@@ -2,9 +2,10 @@ import { Dimensions, StatusBar } from 'react-native'
 import { getWindowSize as getWindowSizeRaw } from './nativeModules/utils'
 
 import commonAction from '@/store/common/action'
-import { oscLog, oscLogSize } from './debugOscillation'
 
 export const HORIZONTAL_RATIO = 1.2
+
+const SIZE_TOLERANCE = 8
 
 export type SizeHandler = (size: { width: number; height: number }) => void
 export const getWindowSize = async () => {
@@ -33,22 +34,11 @@ export const windowSizeTools = {
     }
   },
   async init() {
-    Dimensions.addEventListener('change', ({ screen, window }) => {
+    Dimensions.addEventListener('change', ({ screen }) => {
       if (!screen.width || !screen.height) return
       if (!this.size.width || !this.size.height) return
       const wasHorizontal = this.size.width / this.size.height > HORIZONTAL_RATIO
       const nowHorizontal = screen.width / screen.height > HORIZONTAL_RATIO
-      oscLog('dimensions-change', {
-        screenW: Math.round(screen.width),
-        screenH: Math.round(screen.height),
-        windowW: window ? Math.round(window.width) : -1,
-        windowH: window ? Math.round(window.height) : -1,
-        wasHorizontal,
-        nowHorizontal,
-        storedW: this.size.width,
-        storedH: this.size.height,
-        flipped: wasHorizontal !== nowHorizontal,
-      })
       if (wasHorizontal === nowHorizontal) return
       this.setWindowSize(screen.width, screen.height)
     })
@@ -80,13 +70,20 @@ export const windowSizeTools = {
     }
     const prevHorizontal = this.size.width / this.size.height > HORIZONTAL_RATIO
     const nextHorizontal = next.width / next.height > HORIZONTAL_RATIO
-    oscLogSize('set-window-size', next.width, next.height, {
-      prevW: this.size.width,
-      prevH: this.size.height,
-      prevHorizontal,
-      nextHorizontal,
-      flip: prevHorizontal !== nextHorizontal,
-    })
+    /*
+      Absorb sub-pixel layout churn: a caller that measures a container derived from
+      this size reports it back a few pixels off, and re-publishing that difference
+      re-lays-out every consumer, which measures again. Orientation changes still pass.
+    */
+    if (
+      this.size.width > 0 &&
+      this.size.height > 0 &&
+      prevHorizontal === nextHorizontal &&
+      Math.abs(next.width - this.size.width) < SIZE_TOLERANCE &&
+      Math.abs(next.height - this.size.height) < SIZE_TOLERANCE
+    ) {
+      return
+    }
     this.size = next
     if (prevHorizontal !== nextHorizontal) commonAction.resetFullscreenDetail()
     for (const handler of this.listeners) handler(this.size)

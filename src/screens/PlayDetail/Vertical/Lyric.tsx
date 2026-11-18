@@ -35,7 +35,7 @@ import { useIsPlay } from '@/store/player/hook'
 import { Icon } from '@/components/common/Icon'
 import LiquidGlass, {
   PLAY_DETAIL_GLASS_SOURCE_ID,
-  isLiquidGlassSupported,
+  useLiquidGlassActive,
 } from '@/components/player/PlayerBar/LiquidGlass'
 
 type FlatListType = FlatListProps<Line>
@@ -282,8 +282,7 @@ export default ({ active = true }: { active?: boolean }) => {
   const estimatedLineHeight =
     lrcLineHeight + (isSmallWindow ? 12 : 20) + (hasTranslationLine ? lrcLineHeight * 0.8 + 5 : 0)
   const estimatedSpaceHeight = (isSmallWindow ? 0.3 : 1) * winWidth
-  const liquidGlassOn =
-    useSettingValue('player.liquidGlassEnabled') === true && isLiquidGlassSupported()
+  const liquidGlassOn = useLiquidGlassActive()
   const isShowPlayerOnLyric = usePlayDetailProfileValue('playDetail.isShowPlayerOnLyric')
   const isPlay = useIsPlay()
   const flatListRef = useRef<FlatList>(null)

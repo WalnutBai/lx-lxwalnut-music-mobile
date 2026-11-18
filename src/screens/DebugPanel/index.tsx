@@ -422,7 +422,16 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                   label="液态玻璃效果"
                   desc="在播放设置里显示液态玻璃效果整块配置（总开关 / 不透明度 / 投影 / 折射强度 / 底色浓度 / 折射档位）。默认关闭＝正常情况下隐藏"
                   value={showLiquidGlass}
-                  onChange={(value) => updateSetting({ 'debug.showLiquidGlass': value })}
+                  onChange={(value) =>
+                    updateSetting(
+                      value
+                        ? { 'debug.showLiquidGlass': true }
+                        : {
+                            'debug.showLiquidGlass': false,
+                            'player.liquidGlassEnabled': false,
+                          }
+                    )
+                  }
                 />
                 <SwitchItem
                   label="凭证续期调试"
