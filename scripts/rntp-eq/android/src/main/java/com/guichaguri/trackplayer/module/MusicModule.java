@@ -109,10 +109,6 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
     }
 
 
-    /**
-     * App 是否处于前台/可见（含「前台服务」这一态，importance 依次为 100/125/200）。
-     * 取不到状态时按前台处理，退回旧行为，避免把正常播放链路挡掉。
-     */
     private static boolean isAppForeground(android.content.Context context) {
         try {
             ActivityManager am = (ActivityManager) context.getSystemService(android.content.Context.ACTIVITY_SERVICE);
@@ -147,23 +143,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
         // Binds the service to get a MediaWrapper instance
         Intent intent = new Intent(context, MusicService.class);
-        /*
-          2026-11-18 修复崩溃 ForegroundServiceStartNotAllowedException：
-          · Android 8+ 启动前台服务必须用 startForegroundService（MusicService 在
-            onCreate/onStartCommand 里会立刻 startForeground，符合 5s 要求）；
-          · Android 12+(API 31) 起，在**后台**调 startService/startForegroundService 会抛
-            ForegroundServiceStartNotAllowedException（例如后台切歌、小爱/定时任务唤醒播放）。
-            这里捕获后降级为「只 bind 不 start」，服务仍由 binder 工作，绝不因为一次
-            后台启动被系统拒绝就把整个 App 崩掉。
-        */
         try {
-            /*
-              只有在 App 处于前台（含前台服务态）时才主动 start 服务。
-              Android 12+ 起，后台调用 startService 会抛 BackgroundServiceStartNotAllowedException，
-              调用 startForegroundService 会抛 ForegroundServiceStartNotAllowedException —— 两者
-              即使在 try/catch 里兜住，日志也会被系统记成异常；直接在后台不 start 更干净：
-              此时服务通常已经因为播放而活着，bindService 足够拿到 binder。
-            */
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (isAppForeground(context)) context.startForegroundService(intent);
             } else {
