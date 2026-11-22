@@ -1,5 +1,6 @@
 package com.guichaguri.trackplayer.module;
 
+import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -109,6 +110,27 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
 
     /**
+     * App 是否处于前台/可见（含「前台服务」这一态，importance 依次为 100/125/200）。
+     * 取不到状态时按前台处理，退回旧行为，避免把正常播放链路挡掉。
+     */
+    private static boolean isAppForeground(android.content.Context context) {
+        try {
+            ActivityManager am = (ActivityManager) context.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            if (am == null) return true;
+            java.util.List<ActivityManager.RunningAppProcessInfo> processes = am.getRunningAppProcesses();
+            if (processes == null) return true;
+            String pkg = context.getPackageName();
+            for (ActivityManager.RunningAppProcessInfo info : processes) {
+                if (!pkg.equals(info.processName)) continue;
+                return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE;
+            }
+            return true;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
      * Waits for a connection to the service and/or runs the {@link Runnable} in the player thread
      */
     private void waitForConnection(Runnable r) {
@@ -135,8 +157,15 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
             后台启动被系统拒绝就把整个 App 崩掉。
         */
         try {
+            /*
+              只有在 App 处于前台（含前台服务态）时才主动 start 服务。
+              Android 12+ 起，后台调用 startService 会抛 BackgroundServiceStartNotAllowedException，
+              调用 startForegroundService 会抛 ForegroundServiceStartNotAllowedException —— 两者
+              即使在 try/catch 里兜住，日志也会被系统记成异常；直接在后台不 start 更干净：
+              此时服务通常已经因为播放而活着，bindService 足够拿到 binder。
+            */
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent);
+                if (isAppForeground(context)) context.startForegroundService(intent);
             } else {
                 context.startService(intent);
             }
