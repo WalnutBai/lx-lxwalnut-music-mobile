@@ -25,12 +25,13 @@
 
 只列本仓库在上游之上新增或重做的部分。
 
-1. **多平台音源**。在上游单平台的基础上，扩展支持 QQ音乐、酷狗、酷我、咪咕与哔哩哔哩。各平台可独立指定音源插件，并分别设置播放音质与下载音质。哔哩哔哩多 P 视频以歌单形式呈现。
-2. **听歌识曲**。新增网易云与酷狗两套识曲界面，支持麦克风采集与系统内录两种方式，识别结果可直接进入播放。界面设计与交互参考 Toskysun/MusicFree。
-3. **主题与播放策略**。主题系统独立为可编辑引擎，支持配色、自定义背景图、动态背景与模糊调节。播放异常采用分级重试机制，默认顺序为降音质、换平台、跳下一首、换音源，连续失败五首自动暂停并提示。
-4. **数据统计**。新增听歌统计页面，按时间与平台汇总。下载管理、音源测试与插件管理由设置页独立为单独入口。
-5. **硬件协同**。支持小爱音箱协同遥控，可推送歌单、切换曲目、调节音量，并响应语音指令。
-6. **音源测试与插件管理**。音源测试支持歌名匹配与 ID 匹配，可按音质分档筛选，并记录耗时与历史。插件支持排序、分享、导出与卸载。
+1. **平台拓展**：在 LX-N 原有的基础上扩展到 QQ音乐与酷狗。
+2. **插件**：插件数量上限提高到 100，支持按单平台单独选择插件，支持导出插件，插件可用于音源测试。
+3. **WebDAV**：支持 WebDAV 播放功能。
+4. **小爱音箱**：支持把播放链接推送到小爱音箱进行播放。
+5. **界面风格**：界面主要参照 Toskysun/MusicFree 进行优化。
+6. **听歌识曲**：新增网易云与酷狗两套识曲界面。
+7. **播放策略**：为播放增加播放策略。
 
 ## 仓库关系
 
@@ -38,8 +39,6 @@
 lyswhut/lx-music-mobile                  原版，仅网易云单平台
    └── souvenp/lx-netease-music-mobile   三方修改版，本仓库的直接上游
           └── WalnutBai/lx-x             本仓库，多音源改造
-
-WalnutBai/lx-lxwalnut-music-mobile       早期单平台版本，仅保留历史安装包
 ```
 
 - **源码、Issue、PR、安装包都在本仓库**：`main` 分支推送后由 Actions 自动构建并发布到 [Releases](https://github.com/WalnutBai/lx-x/releases)
@@ -74,8 +73,6 @@ npm run dev            # 调试构建并安装到已连接设备
 npm run pack:android:debug   # debug APK，包名带 .dev 后缀，可与正式版共存
 npm run pack                 # release APK
 ```
-
-release 构建需要自备签名文件并填写 `android/keystore.properties`，仓库不包含任何密钥。
 
 ### 项目结构
 
@@ -120,7 +117,6 @@ android/          Android 工程    scripts/        构建期补丁脚本
 - [hanxi/xiaomusic](https://github.com/hanxi/xiaomusic) 小爱音箱协同
 - [l-1124/QQMusicApi](https://github.com/l-1124/QQMusicApi) QQ音乐接口
 - [MakcRe/KuGouMusicApi](https://github.com/MakcRe/KuGouMusicApi) 酷狗接口
-- [NeteaseCloudMusicApiEnhanced/api-enhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) 网易云接口
 
 另外感谢 React Native 及其生态下的所有开源项目。
 
