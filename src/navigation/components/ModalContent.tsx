@@ -58,7 +58,6 @@ const styles = createStyle({
     minWidth: 320,
     maxHeight: '78%',
     borderRadius: 4,
-    
   },
   header: {
     flexGrow: 0,

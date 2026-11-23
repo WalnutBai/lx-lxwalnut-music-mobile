@@ -20,11 +20,7 @@ import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
 import { closeToolPage, getToolPage, openToolPage } from '@/core/toolOverlay'
 import { useSidebarFontColor } from '@/store/theme/hook'
-import {
-  NAV_GROUP_OF,
-  useSidebarNav,
-  useSidebarToolRows,
-} from '../sidebarNav'
+import { NAV_GROUP_OF, useSidebarNav, useSidebarToolRows } from '../sidebarNav'
 import { SIDEBAR_ICON_SIZE, renderSidebarIcon } from '../sidebarIcon'
 
 const NAV_WIDTH = 68
@@ -354,9 +350,7 @@ export default memo(
           </View>
         </ScrollView>
         {showFixedFooter ? <View style={styles.divider} /> : null}
-        {showFixedFooter ? (
-          <MenuItem id="back_home" icon="home" onPress={handlePress} />
-        ) : null}
+        {showFixedFooter ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}
         {showFixedFooter && showExitBtn ? (
           <MenuItem id="nav_exit" icon="exit2" onPress={handlePress} />
         ) : null}

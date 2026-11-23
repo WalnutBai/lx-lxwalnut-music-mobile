@@ -103,8 +103,6 @@ const createAnim = (): DragAnim => ({
   opacity: new Animated.Value(1),
 })
 
-
-
 export default memo(
   ({ onExit, initialListId }: { onExit?: () => void; initialListId?: string | null }) => {
     const theme = useTheme()
@@ -112,25 +110,31 @@ export default memo(
     const bottomSafePadding = useBottomPlayerSafePadding()
     const statusBarHeight = useStatusbarHeight()
     const showOwnHeader = Boolean(onExit)
-  const edgeSwipe = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: (evt) => {
-        const take = evt.nativeEvent.pageX <= 30
-        if (__DEV__) console.log(`[edgeSwipe] start pageX=${evt.nativeEvent.pageX} take=${take}`)
-        return take
-      },
-      onMoveShouldSetPanResponder: (_evt, g) => {
-        const take = Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy)
-        if (__DEV__) console.log(`[edgeSwipe] move dx=${Math.round(g.dx)} dy=${Math.round(g.dy)} take=${take}`)
-        return take
-      },
-      onPanResponderRelease: (_evt, g) => {
-        const hit = g.dx > 50 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5
-        if (__DEV__) console.log(`[edgeSwipe] release dx=${Math.round(g.dx)} hit=${hit} hasExit=${Boolean(onExit)}`)
-        if (hit) onExit?.()
-      },
-    })
-  ).current
+    const edgeSwipe = useRef(
+      PanResponder.create({
+        onStartShouldSetPanResponder: (evt) => {
+          const take = evt.nativeEvent.pageX <= 30
+          if (__DEV__) console.log(`[edgeSwipe] start pageX=${evt.nativeEvent.pageX} take=${take}`)
+          return take
+        },
+        onMoveShouldSetPanResponder: (_evt, g) => {
+          const take = Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy)
+          if (__DEV__)
+            console.log(
+              `[edgeSwipe] move dx=${Math.round(g.dx)} dy=${Math.round(g.dy)} take=${take}`
+            )
+          return take
+        },
+        onPanResponderRelease: (_evt, g) => {
+          const hit = g.dx > 50 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5
+          if (__DEV__)
+            console.log(
+              `[edgeSwipe] release dx=${Math.round(g.dx)} hit=${hit} hasExit=${Boolean(onExit)}`
+            )
+          if (hit) onExit?.()
+        },
+      })
+    ).current
     const useCardRows = true
     const allList = useMyList()
     const activeListId = useActiveListId()
@@ -265,7 +269,7 @@ export default memo(
 
     useEffect(() => {
       const onBackPress = () => {
-      if (!showOwnHeader && !isMylistPageActive()) return false
+        if (!showOwnHeader && !isMylistPageActive()) return false
         if (!isHomeOnTop()) {
           return false
         }
@@ -581,7 +585,6 @@ export default memo(
     }
 
     if (showMusicList) {
-      
       return <MusicList onBack={handleBackFromDetail} insetTop={showOwnHeader} />
     }
 
@@ -684,7 +687,7 @@ export default memo(
               {
                 top: sortMenuPos.y,
                 right: Math.max(12, width - (sortMenuPos.x + sortMenuPos.w)),
-                
+
                 backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
                 borderColor: theme['c-surface-border'],
               },
@@ -797,9 +800,7 @@ export default memo(
 
     return (
       <View style={styles.content} onLayout={handleRootLayout}>
-        {showOwnHeader ? (
-          <View style={styles.edgeSwipeArea} {...edgeSwipe.panHandlers} />
-        ) : null}
+        {showOwnHeader ? <View style={styles.edgeSwipeArea} {...edgeSwipe.panHandlers} /> : null}
         {ownHeaderEl}
         {ownActionRowEl}
         {ownSearchEl}
@@ -870,7 +871,7 @@ const styles = createStyle({
   content: {
     flex: 1,
   },
-  
+
   edgeSwipeArea: {
     position: 'absolute',
     left: 0,

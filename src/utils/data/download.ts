@@ -3,9 +3,7 @@ import { storageDataPrefix } from '@/config/constant'
 
 const DOWNLOAD_TASKS_KEY = storageDataPrefix.downloadList
 
-const normalizeDownloadTasks = (
-  tasks: LX.Download.DownloadTask[]
-): LX.Download.DownloadTask[] =>
+const normalizeDownloadTasks = (tasks: LX.Download.DownloadTask[]): LX.Download.DownloadTask[] =>
   tasks.map((task) => {
     if (task.status === 'downloading' || task.status === 'waiting') {
       return { ...task, status: 'paused' }

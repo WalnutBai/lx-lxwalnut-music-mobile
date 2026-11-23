@@ -88,13 +88,9 @@ const ListHeader = ({
   hideCollect: boolean
   /** Allow "collect to platform" (home recommend passes true; default stays NetEase only) */
   showSubscribe: boolean
-  /** 支持平台收藏：点击按钮时打开「本地 / 平台」选择弹层 */
   onOpenCollectChoice?: (options: { localLabel: string }) => void
-  /** 不支持平台收藏：点击按钮直接执行本地副本收藏 */
   onCollectLocal?: () => void
-  /** 「我的」页的收藏歌单：按钮固定为「更新歌单」 */
   collectedView?: boolean
-  /** 「更新歌单」动作 */
   onUpdate?: () => void
   useLocalData: boolean
 }) => {
@@ -143,20 +139,15 @@ const ListHeader = ({
     return false
   }, [showSubscribe, info.source, isWyCreator, txCookie])
 
-  /** 支持平台收藏且可用（点击弹「本地 / 平台」二选一）：网易 / QQ */
   const collectSheetRef = useRef<CollectChoiceSheetType>(null)
 
   const platformCollectEnabled =
     showSubscribeButton && (info.source === 'wy' || info.source === 'tx')
-  /** 非支持平台来源（酷狗 / 酷我 / 咪咕…）：不显示 ♡，按钮为本地副本收藏 */
   const isPlatformCollectSource = info.source === 'wy' || info.source === 'tx'
-  /** 非支持平台：是否已有本地副本（按钮文案「存到本地」/「更新本地」） */
   const localCollectedState = useMemo(
     () => Boolean(findCollectedList(info.id, info.source)),
     [info.id, info.source]
   )
-
-  /** 点击♡：弹「本地 / 平台」选择彂（仅支持平台） */
 
   /** QQ subscribed playlists -> store mapping (same field shape as the My page / playlist manage) */
   const mapTxPlaylists = useCallback(
@@ -395,7 +386,6 @@ const ListHeader = ({
 
   return (
     <DetailHeader
-      /* 顶部条（返回键 + 搜索框）已由 DetailPageShell 在布局里占位，这里只需常规上边距 */
       paddingTop={isLandscape ? 8 : 16}
       isLandscape={isLandscape}
       showSearchBar={showSearchBar}
@@ -432,14 +422,6 @@ const ListHeader = ({
               this platform can collect at all). Otherwise KuGou hides the heart while the big
               left button stays and fails on every tap.
             */
-            /*
-              ⚠️ 2026-11-07 用户拍板的收藏交互：
-              - 支持平台（网易 / QQ）：按钮 = ♡，点击弹「收藏到本地 / 收藏到平台」二选一弹窗；
-                亮红 = 已收藏到平台；再点 = 取消平台收藏。
-              - 不支持的平台（酷狗 / 酷我 / 咪咕…）：不显示 ♡（没有意义），按钮为纯文字
-                「收藏本地 / 更新本地」，点击直接创建/更新本地副本。
-              - 本地列表：不显示收藏。
-            */
             hideCollect={hideCollect || (info.source as string) === 'local'}
             onLeftPress={
               collectedView
@@ -463,8 +445,7 @@ const ListHeader = ({
                   : !isPlatformCollectSource
                     ? localCollectedState
                       ? '更新本地'
-                      : // 2026-11-07 用户要求：这里不叫「存到本地」，统一叫「收藏本地」
-                        '收藏本地'
+                      : '收藏本地'
                     : undefined
             }
             isCollectedOverride={
@@ -518,11 +499,9 @@ export default ({
   playListContext?: 'playlist' | 'leaderboard'
   fullscreen?: boolean
   showBack?: boolean
-  /** 「我的」页的收藏歌单：按钮固定为「更新歌单」 */
   collectedView?: boolean
 }) => {
   const musicListRef = useRef<MusicListType>(null)
-  /** 本地列表的「调整位置」「换源」弹窗（原来只在旧版列表页里，共用详情页后搬到这里） */
   const musicPositionModalRef = useRef<MusicPositionModalType>(null)
   const musicToggleModalRef = useRef<MusicToggleModalType>(null)
   const [detailInfo, setDetailInfo] = useState<DetailInfo>({
@@ -758,7 +737,6 @@ export default ({
     musicListRef.current?.addAllToSheet()
   }, [])
 
-  /** 「更新歌单」：本地副本回源同步；平台歌单重拉接口 */
   const handleCollectedViewUpdate = useCallback(() => {
     const owned = listState.userList.find((l) => l.id === info.id && l.origin === 'collected')
     if (owned) {
@@ -828,11 +806,6 @@ export default ({
       showBackButton={showBackButton}
       onBack={onBack}
       panHandlers={edgeSwipeResponder.panHandlers}
-      /*
-        ⚠️ 2026-11-10 用户：搜索条要像左边的返回键一样**固定**，不随列表滚动。
-        放在 `DetailPageShell` 的绝对定位层（与返回键同一水平带），
-        列表头部只留一个同高的占位行，避免第一行被盖住。
-      */
       search={{
         placeholder: '搜索歌单中的歌曲',
         value: searchText,
@@ -853,7 +826,6 @@ export default ({
           playListContext={playListContext}
           ListHeaderComponent={ListHeaderComponent}
           isOverlay={isDetailOverlay}
-          /* 本地列表（自建 / 收藏副本 / 试听）保留「调整位置」「换源」 */
           onChangePosition={
             useLocalData
               ? (selectInfo) => {

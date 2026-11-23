@@ -12,9 +12,7 @@
 -keep class com.reactnativenavigation.views.element.animators.** { *; }
 # -keepclassmembers class com.reactnativenavigation.views.element.animators.** { *; }
 
-
 -keep class org.jaudiotagger.tag.** { *; }
-
 
 -keep public class com.dylanvann.fastimage.* {*;}
 -keep public class com.dylanvann.fastimage.** {*;}
@@ -44,7 +42,5 @@
 -keep class com.lxwalnut.music.mobile.audiofx.AudioFxModule { *; }
 -keep class com.lxwalnut.music.mobile.audiofx.AudioFxPackage { *; }
 
-# RN Skia：原生侧按字段名访问 HybridData，混淆改名会导致启动即崩
-# （NoSuchFieldError: no mHybridData in SkiaPictureView，release 独有）。
 -keep class com.shopify.reactnative.skia.** { *; }
 -keep class com.facebook.jni.** { *; }

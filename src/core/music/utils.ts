@@ -655,9 +655,6 @@ export const getOnlineOtherSourceMusicUrl = async ({
     return reqPromise
       .then(async (result: { url: string; type: LX.Quality; isQualityFallback?: boolean }) => {
         if (!result.url || result.url.length < 10) return result
-        // QMC 加密音质（mflac / mgg）：把 ekey 编进稳定的内部引用，
-        // 交给 core/music 的出口统一换成 127.0.0.1 的流式解密地址。
-        // 插件只回传 URL、把 ekey 丢掉时，这里按音源自动补取。
         const url = await toQmcRefResolved(result as any, musicInfo)
         if (url !== result.url) {
           console.log(
@@ -687,20 +684,20 @@ export const getOnlineOtherSourceMusicUrl = async ({
   const startIndex = sortedQualities.indexOf(itemQuality)
   const fallbackQualities = startIndex >= 0 ? sortedQualities.slice(startIndex) : sortedQualities
 
-  return tryGetMusicUrlWithFallback(fallbackQualities).then(async ({ url, type, isQualityFallback }) => {
-    // 本地歌曲匹配到在线音源时，外层拿到的 musicInfo.source 还是 local，
-    // 补不到 tx / kw 的 Referer，所以这里用匹配到的真实音源就地换成可播地址。
-    const playable = isQmcRef(url)
-      ? await resolvePlayableUrl(url, qmcRequestContextOf(musicInfo.source))
-      : url
-    return {
-      musicInfo,
-      url: playable || url,
-      quality: type,
-      qualityDeclared: isQualityFallback !== true && QUALITY_RANK.includes(type),
-      isFromCache: false,
+  return tryGetMusicUrlWithFallback(fallbackQualities).then(
+    async ({ url, type, isQualityFallback }) => {
+      const playable = isQmcRef(url)
+        ? await resolvePlayableUrl(url, qmcRequestContextOf(musicInfo.source))
+        : url
+      return {
+        musicInfo,
+        url: playable || url,
+        quality: type,
+        qualityDeclared: isQualityFallback !== true && QUALITY_RANK.includes(type),
+        isFromCache: false,
+      }
     }
-  })
+  )
 }
 
 const getUserDefinedSourceList = (
@@ -765,9 +762,6 @@ export const tryUserDefinedSourceToggle = async ({
       if (!adapter?.getMusicUrl) return null
       const result = await adapter.getMusicUrl(toOldMusicInfo(musicInfo), preferredQuality).promise
       if (!result.url) return null
-      // 插件可能直接给 mflac / mgg 加密地址：这里必须先换成本地解密地址，
-      // 否则下面的 validateAudioUrl 会因为后缀命中加密黑名单而把正常音源判死。
-      // 插件丢掉了 ekey 时同步补取一次，避免整条切源链路被误判。
       const ref = await toQmcRefResolved(result as any, musicInfo)
       if (ref === result.url) return result
       console.log(

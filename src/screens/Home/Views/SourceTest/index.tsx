@@ -21,7 +21,7 @@ export default forwardRef<SourceTestPageType, {}>((_props, ref) => {
   const [visible, setVisible] = useState(false)
   const bottomPadding = useBottomPlayerSafePadding()
   const theme = useTheme()
-  
+
   const { width: windowWidth, height: windowHeight } = useWindowSize()
 
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
@@ -37,7 +37,6 @@ export default forwardRef<SourceTestPageType, {}>((_props, ref) => {
     : typeof themeBg === 'string' && themeBg
       ? { uri: themeBg, headers: defaultHeaders }
       : themeBg
-  // 主题内置图（require）不参与浮层/工具页渲染，与底部面板同一条规则
   const bgSource = typeof rawBgSource === 'number' ? null : rawBgSource
   const picOpacity = theme['bg-opacity']
   const blur = theme['bg-blur']
@@ -45,7 +44,7 @@ export default forwardRef<SourceTestPageType, {}>((_props, ref) => {
   useImperativeHandle(ref, () => ({
     show() {
       setVisible(true)
-      
+
       requestAnimationFrame(() => modalRef.current?.setVisible(true))
     },
   }))

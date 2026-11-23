@@ -689,7 +689,6 @@ export default {
     }
   },
 
-  
   async scrobble(songId, sourceId, duration, retryNum = 0) {
     const maxRetries = 3
     const retryDelay = 500

@@ -19,7 +19,6 @@ export default memo(({ source, blur = 0, opacity = 1, backgroundColor, children 
         style={[StyleSheet.absoluteFill, { opacity }]}
         source={source}
         resizeMode="cover"
-
         fadeDuration={0}
         blurRadius={blur}
       />

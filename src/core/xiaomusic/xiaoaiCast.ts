@@ -197,7 +197,6 @@ export const playSongsViaAppPlayer = async (
   }
 }
 
-
 export const getAppPlayerNowPlaying = (): { name: string; index: number; total: number } | null => {
   const musicInfo = unwrapCurrentMusic()
   if (!musicInfo) return null

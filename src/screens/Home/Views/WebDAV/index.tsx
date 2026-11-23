@@ -233,8 +233,7 @@ export default memo(
     const [songs, setSongs] = useState<LX.WebDAV.MusicInfo[]>([])
     const [filterPath, setFilterPath] = useState<string | null>(null)
     const [folderLoading, setFolderLoading] = useState(false)
-    
-    
+
     const listRef = useRef<FlatList<LX.WebDAV.MusicInfo>>(null)
     const pendingJumpIdRef = useRef<string | null>(null)
     const webDAVListMenuRef = useRef<WebDAVListMenuType>(null)
@@ -344,7 +343,6 @@ export default memo(
       void saveWebDAVFilterPath(path)
     }, [])
 
-    
     const refreshTags = useCallback(async () => {
       try {
         await Promise.all(
@@ -535,7 +533,6 @@ export default memo(
       }
     }, [])
 
-    
     const scanNow = useCallback(async () => {
       try {
         const config = await scanWebDAVSongs(selectedFolder)
@@ -884,7 +881,6 @@ export default memo(
             </View>
           }
           refreshControl={
-            
             <RefreshControl
               colors={[theme['c-primary']]}
               refreshing={loading}

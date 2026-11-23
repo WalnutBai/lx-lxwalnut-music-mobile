@@ -47,12 +47,6 @@ const SENSITIVE_SETTING_KEYS: Array<keyof LX.AppSetting> = [
   'sync.webdav.password',
 ]
 
-/*
-  只对**本机有意义**的设置，不进备份也不参与同步：
-    · 本地用户头像：存的是这台机器上的文件路径，换机/清相册后就是死链，
-      而且图片本身不在备份包里，导过去只会得到一个空头像。
-  （用户 2026-11-08：「文字进备份就行，头像和导入的图不管」）
-*/
 const DEVICE_LOCAL_SETTING_KEYS: Array<keyof LX.AppSetting> = ['my_page.localUserAvatar']
 
 export const filterSensitiveSettingsForSync = (settings: Partial<LX.AppSetting>) => {
@@ -65,11 +59,7 @@ export const filterSensitiveSettingsForSync = (settings: Partial<LX.AppSetting>)
 
 const filterBackupSettings = (settings: Partial<LX.AppSetting>) => {
   const nextSettings = { ...settings }
-  for (const key of [
-    ...BACKUP_COOKIE_KEYS,
-    ...BACKUP_WEBDAV_KEYS,
-    ...DEVICE_LOCAL_SETTING_KEYS,
-  ]) {
+  for (const key of [...BACKUP_COOKIE_KEYS, ...BACKUP_WEBDAV_KEYS, ...DEVICE_LOCAL_SETTING_KEYS]) {
     delete nextSettings[key]
   }
   return nextSettings

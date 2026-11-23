@@ -125,7 +125,6 @@ export const getMusicInfos = async (hashs) => {
   return filterMusicInfoList(validData)
 }
 
-
 export const getMusicInfo = async (hash) => {
   return getMusicInfos([{ hash }]).then((data) => data[0])
 }

@@ -39,7 +39,7 @@ export const getColumnCount = (
   availableWidth: number,
   itemWidth: number,
   gap = 0,
-  maxColumns = 6,
+  maxColumns = 6
 ): number => {
   if (!availableWidth || !itemWidth) return 1
   const columns = Math.floor((availableWidth + gap) / (itemWidth + gap))

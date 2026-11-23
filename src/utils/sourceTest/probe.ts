@@ -112,7 +112,8 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
     }
     contentLength = await rangeProbe()
     if (!contentLength) {
-      if (detail) sourceTestLog.info(`[TEST][probe] range_probe_without_ua_failed, retry with browser UA`)
+      if (detail)
+        sourceTestLog.info(`[TEST][probe] range_probe_without_ua_failed, retry with browser UA`)
       contentLength = await rangeProbe({ 'User-Agent': BROWSER_USER_AGENT })
     }
     if (detail) {

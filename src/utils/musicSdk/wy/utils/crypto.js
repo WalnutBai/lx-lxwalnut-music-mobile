@@ -79,4 +79,3 @@ export const eapi = (url, object) => {
       .toUpperCase(),
   }
 }
-

@@ -32,7 +32,7 @@ export interface ListLocator {
   priority?: number
   /** Whether the list UI is currently on screen; active locators win over hidden ones. */
   isActive?: () => boolean
-  
+
   activate?: (musicInfo: LX.Music.MusicInfo, listId: string) => boolean | void
 
   scroll: (musicInfo: LX.Music.MusicInfo, listId: string) => boolean | void
@@ -113,8 +113,7 @@ export const ONLINE_PLAYLIST_NAV_IDS: NAV_ID_Type[] = [
   'nav_kg_playlist',
 ]
 
-export const isOnlinePlaylistNav = (navId: NAV_ID_Type) =>
-  ONLINE_PLAYLIST_NAV_IDS.includes(navId)
+export const isOnlinePlaylistNav = (navId: NAV_ID_Type) => ONLINE_PLAYLIST_NAV_IDS.includes(navId)
 
 /** Keys owned by the user's own lists (default / love / download / created lists). */
 export const isUserListKey = (listId: string) =>
@@ -132,8 +131,7 @@ export const getPlayingMusicInfo = (): LX.Music.MusicInfo | null =>
  * into the audition list), falls back to the real queue key.
  */
 export const getPlayingListId = (): string =>
-  listKeyOf(playerState.playMusicInfo.sourceListId) ||
-  listKeyOf(playerState.playMusicInfo.listId)
+  listKeyOf(playerState.playMusicInfo.sourceListId) || listKeyOf(playerState.playMusicInfo.listId)
 
 const isActiveEntry = (entry: LocatorEntry) =>
   entry.locator.isActive ? entry.locator.isActive() : true
@@ -193,7 +191,9 @@ const tryOpenList = async (listId: string, musicInfo: LX.Music.MusicInfo) => {
   }
   logLocateInfo(`rebuild_list_with_opener key=${listId}`)
   const result = await entry.open(listId, musicInfo)
-  logLocateInfo(`opener_result ${result === false ? 'false_rejected' : 'true_triggered'} key=${listId}`)
+  logLocateInfo(
+    `opener_result ${result === false ? 'false_rejected' : 'true_triggered'} key=${listId}`
+  )
   return result !== false
 }
 
@@ -261,7 +261,9 @@ export const locatePlayingList = async (attempt = 0, forcedKey?: string): Promis
   const fallbackToAudition = (reason: string) => {
     if (forcedKey || listId === AUDITION_KEY) return false
     if (!hasAuditionLocator()) {
-      logLocateInfo(`fallback_unavailable (no 试听列表 locator) reason=${reason} key=${listId || '<空>'}`)
+      logLocateInfo(
+        `fallback_unavailable (no 试听列表 locator) reason=${reason} key=${listId || '<空>'}`
+      )
       return false
     }
     logLocateInfo(`fallback_to_audition_list reason=${reason} from=${listId || '<空>'}`, true)
@@ -320,7 +322,11 @@ export const locatePlayingList = async (attempt = 0, forcedKey?: string): Promis
     }
     logLocateInfo(
       `activate 返回 ${
-        activated === false ? 'false（中止）' : activated === true ? 'true（已打开列表）' : 'undefined'
+        activated === false
+          ? 'false（中止）'
+          : activated === true
+            ? 'true（已打开列表）'
+            : 'undefined'
       } key=${listId}`
     )
     if (activated === false) {
@@ -338,7 +344,9 @@ export const locatePlayingList = async (attempt = 0, forcedKey?: string): Promis
         logLocateInfo(`switch_nav ${getActiveNavId()} -> ${navId} key=${listId}`)
         setNavActiveId(navId)
       }
-      logLocateInfo(`list_opened, relocate_and_scroll_in_ms=${REOPEN_DELAY} key=${listId} attempt=${attempt + 1}`)
+      logLocateInfo(
+        `list_opened, relocate_and_scroll_in_ms=${REOPEN_DELAY} key=${listId} attempt=${attempt + 1}`
+      )
       setTimeout(() => {
         void locatePlayingList(attempt + 1, forcedKey)
       }, REOPEN_DELAY)
@@ -378,7 +386,10 @@ export const locatePlayingList = async (attempt = 0, forcedKey?: string): Promis
       logLocateInfo(`locate_succeeded key=${listId} ${describeSong(playing)}`, true)
       return
     }
-    logLocateInfo(`scroll_dispatched (page did not report hit) key=${listId} ${describeSong(playing)}`, true)
+    logLocateInfo(
+      `scroll_dispatched (page did not report hit) key=${listId} ${describeSong(playing)}`,
+      true
+    )
   }, delay)
   return true
 }

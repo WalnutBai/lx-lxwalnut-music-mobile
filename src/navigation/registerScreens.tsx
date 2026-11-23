@@ -93,11 +93,9 @@ export default () => {
   )
   Navigation.registerComponent(THEME_EDITOR_SCREEN, () => WrappedComponent(ThemeEditor))
   Navigation.registerComponent(COLOR_PICKER_MODAL, () => WrappedComponent(ColorPickerModal))
-  Navigation.registerComponent(ARTIST_SELECTOR_MODAL, () =>
-    WrappedComponent(ArtistSelectorOverlay)
-  )
+  Navigation.registerComponent(ARTIST_SELECTOR_MODAL, () => WrappedComponent(ArtistSelectorOverlay))
   Navigation.registerComponent(PLAY_STATS_SCREEN, () => WrappedComponent(PlayStatsScreen))
-Navigation.registerComponent(TOOL_PAGE_SCREEN, () => WrappedComponent(ToolPage))
+  Navigation.registerComponent(TOOL_PAGE_SCREEN, () => WrappedComponent(ToolPage))
 
   console.info('All screens have been registered...')
 }

@@ -29,10 +29,7 @@ export default function MusicFreeBackground(props: IBackgroundProps) {
   const { width: windowWidth } = useWindowDimensions()
 
   const artworkSource = useMemo(
-    () =>
-      /^https?:/i.test(pic)
-        ? { uri: pic, headers: defaultHeaders }
-        : { uri: pic },
+    () => (/^https?:/i.test(pic) ? { uri: pic, headers: defaultHeaders } : { uri: pic }),
     [pic]
   )
 
@@ -80,11 +77,7 @@ export default function MusicFreeBackground(props: IBackgroundProps) {
         />
       ) : null}
       {shouldRenderImmersiveCover ? (
-        <View
-          pointerEvents="none"
-          style={style.immersiveLayer}
-          collapsable={false}
-        >
+        <View pointerEvents="none" style={style.immersiveLayer} collapsable={false}>
           <MaskedView
             style={[
               style.immersiveArtworkMask,

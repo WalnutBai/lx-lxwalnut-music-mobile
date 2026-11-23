@@ -12,7 +12,6 @@ export {
 
 const picCachePath = privateStorageDirectoryPath + '/local-media-covers'
 
-
 export const scanAudioFiles = async (dirPath: string) => {
   console.log(`[LOCAL][scan] dir=${dirPath}`)
   const files = await readDir(dirPath)

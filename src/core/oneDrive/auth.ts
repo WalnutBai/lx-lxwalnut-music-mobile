@@ -167,8 +167,6 @@ export const pollOneDriveDeviceCode = async (deviceInfo: LX.OneDrive.DeviceCodeI
   throw new Error('设备码已过期，请重新生成')
 }
 
-
-
 const refreshOneDriveAuth = async () => {
   const auth = await getOneDriveAuth()
   if (!auth?.refreshToken) throw new Error('OneDrive 未登录')

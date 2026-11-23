@@ -66,10 +66,10 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
       keyboardAware = false,
       keepMounted = false,
     },
-    ref,
+    ref
   ) => {
     const { height: windowHeight } = useWindowSize()
-    
+
     const bottomInset = useBottomInset()
     const { keyboardShown, keyboardHeight } = useKeyboard()
     const keyboardOffset = keyboardAware && keyboardShown ? keyboardHeight : 0
@@ -170,7 +170,15 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
         if (!pendingOpenRef.current || !openedRef.current) return
         startOpenAnimation()
       }, PREHEAT_FALLBACK_MS)
-    }, [clearFallback, hiddenOffset, hideNavigationBar, hideStatusBar, keepAlive, offset, startOpenAnimation])
+    }, [
+      clearFallback,
+      hiddenOffset,
+      hideNavigationBar,
+      hideStatusBar,
+      keepAlive,
+      offset,
+      startOpenAnimation,
+    ])
 
     const hide = useCallback(() => {
       if (!openedRef.current) return
@@ -264,8 +272,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     )
     const backdropAnimatedStyle = useAnimatedStyle(
       () => ({
-        opacity:
-          interpolate(offset.value, [0, hiddenOffset], [1, 0], Extrapolation.CLAMP) * 0.5,
+        opacity: interpolate(offset.value, [0, hiddenOffset], [1, 0], Extrapolation.CLAMP) * 0.5,
       }),
       [hiddenOffset]
     )
@@ -329,7 +336,6 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
 
     if (content == null) return null
 
-    
     if (inline) return portal ? null : content
 
     return (
@@ -358,10 +364,10 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 1,
   },
-  
+
   panelAuto: { maxHeight: '90%' },
   backdrop: { backgroundColor: 'transparent' },
-  
+
   overlay: { ...StyleSheet.absoluteFillObject, zIndex: 200 },
   // Hidden state of keepMounted: the tree stays, but draws nothing and takes no touches
   // (the panel itself has already been moved off screen by translateY).

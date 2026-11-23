@@ -39,7 +39,7 @@ export default memo(
     onRemove: (id: string) => void
   }) => {
     const theme = useTheme()
-    
+
     const surface = useSurface()
     const [task, setTask] = useState(initialTask)
     const errorColor = theme['c-600']
@@ -211,7 +211,6 @@ export default memo(
         style={[
           styles.card,
           {
-            
             backgroundColor: surface.surface,
             borderColor: surface.border,
           },

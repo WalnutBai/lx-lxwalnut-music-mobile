@@ -26,7 +26,7 @@ export interface SelectionApi<T> {
   prune: (orderedIds: T[]) => void
 }
 
-const emptyState = <T,>(): SelectionState<T> => ({
+const emptyState = <T>(): SelectionState<T> => ({
   mode: false,
   ids: [],
   anchor: null,
@@ -127,7 +127,10 @@ export default function useSelection<T>(): SelectionApi<T> {
       if (anchorIndex < 0 || targetIndex < 0 || anchorIndex === targetIndex) return
       const range = Array.from(
         new Set(
-          orderedIds.slice(Math.min(anchorIndex, targetIndex), Math.max(anchorIndex, targetIndex) + 1)
+          orderedIds.slice(
+            Math.min(anchorIndex, targetIndex),
+            Math.max(anchorIndex, targetIndex) + 1
+          )
         )
       )
       const rangeSet = new Set(range)

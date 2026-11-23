@@ -357,8 +357,6 @@ const musicUrlQualities = [
   'master',
 ] as const
 
-
-
 export const getMusicUrl = async (musicInfo: LX.Music.MusicInfo, type: LX.Quality) =>
   getData<string>(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`).then((url) => url ?? '')
 export const saveMusicUrl = async (
@@ -562,8 +560,6 @@ export const getUserApiList = async (): Promise<LX.UserApi.UserApiInfo[]> => {
       updated = true
     }
   }
-  // ⚠️ 必须 await：原来是 fire-and-forget，若紧跟着 removeUserApi 落盘，
-  // 这次「清理 script 字段」的旧快照可能后写覆盖，把已删除的插件又写回磁盘。
   if (updated) await saveData(userApiPrefix, userApis)
   return [...userApis]
 }
@@ -639,11 +635,6 @@ export const removeUserApi = async (ids: string[]) => {
 
   let removedKeys = removeMatched()
   if (!removedKeys.length) {
-    /*
-      缓存可能已被外部写入改过而没同步到这里（例如 WebDAV 恢复设置直接写存储）。
-      此时按缓存会「一个都删不到」，却又把旧列表当成功结果返回 —— 表现为删除后
-      插件列表整体回退。这里重读一次磁盘列表再删，避免静默失败。
-    */
     await getUserApiList()
     removedKeys = removeMatched()
   }
@@ -665,7 +656,6 @@ export const setUserApiIgnoredUpdate = async (id: string, signature: string | nu
   await saveData(userApiPrefix, userApis)
 }
 
-/** 老备份的 list 项可能内联了 script 字段（类型里已废弃），入缓存/落盘前统一剥掉 */
 const stripLegacyScript = (list: LX.UserApi.UserApiInfo[]): LX.UserApi.UserApiInfo[] =>
   list.map((api) => {
     const { script, ...rest } = api as LX.UserApi.UserApiInfo & { script?: string }
@@ -673,11 +663,6 @@ const stripLegacyScript = (list: LX.UserApi.UserApiInfo[]): LX.UserApi.UserApiIn
     return rest as LX.UserApi.UserApiInfo
   })
 
-/**
- * 只刷新内存缓存、不落盘。
- * 给「已经在别处把列表写进存储」的调用方用（如 WebDAV 恢复时的 overwriteUserApis，
- * 它要和插件脚本放在同一个 multiSet 里保证原子性），避免二次写盘。
- */
 export const replaceUserApiListCache = (list: LX.UserApi.UserApiInfo[]) => {
   userApis = stripLegacyScript(list)
   userApisLoaded = true
@@ -685,7 +670,6 @@ export const replaceUserApiListCache = (list: LX.UserApi.UserApiInfo[]) => {
 }
 
 export const setUserApiList = async (list: LX.UserApi.UserApiInfo[]) => {
-  // 先落盘再改缓存：写失败时抛错，缓存/存储不会出现「一个已改、一个没改」的分裂状态
   const next = stripLegacyScript(list)
   await saveData(userApiPrefix, next)
   userApis = next
@@ -727,8 +711,6 @@ interface DailyRecCache {
 export const getDailyRecCache = async (): Promise<DailyRecCache | null> => {
   return getData<DailyRecCache>(similarSongsCacheKey)
 }
-
-
 
 const playlistTypeKey = storageDataPrefix.playlistType
 let playlistType: 'local' | 'wy' | 'tx'

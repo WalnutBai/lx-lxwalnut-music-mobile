@@ -37,7 +37,16 @@ interface Props {
 }
 
 export default memo(
-  ({ settingKey, label, helpTitle, helpDesc, disabled = false, invert = false, right, onChange }: Props) => {
+  ({
+    settingKey,
+    label,
+    helpTitle,
+    helpDesc,
+    disabled = false,
+    invert = false,
+    right,
+    onChange,
+  }: Props) => {
     const t = useI18n()
     const value = useSettingValue(settingKey)
 

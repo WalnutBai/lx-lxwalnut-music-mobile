@@ -582,7 +582,6 @@ const startDownload = async (task: DownloadTask) => {
 }
 
 const handleMetadata = async (task: DownloadTask, filePath: string) => {
-
   const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
 
   if (settingState.setting['download.writeMetadata']) {

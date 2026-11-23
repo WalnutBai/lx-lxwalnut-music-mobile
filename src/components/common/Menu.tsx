@@ -107,7 +107,7 @@ const Menu = ({
     const bottomHeight = windowSize.height - buttonPosition.y - buttonPosition.h - 20
     if (menuHeight > topHeight && menuHeight > bottomHeight)
       menuHeight = Math.max(48, Math.max(topHeight, bottomHeight))
-    
+
     menuHeight = Math.min(menuHeight, windowSize.height - 16)
 
     const menuWidth = menuItemStyle.width
@@ -325,13 +325,6 @@ const Component = <M extends Menus>(
         ref={sheetRef}
         onHide={onHide}
         height={Math.min(calculatedSheetHeight, maxSheetHeight)}
-        /*
-          `inline` 必须保留（2026-11-05 用户要求：面板要**完全盖住底部小白条**）。
-          它之所以以前会被播放器挡住，是因为覆盖层宿主没挂到根上（`zIndex` 只有 200）。
-          现在 `WrappedComponent` 给每个 screen 都包了 `OverlayHostProvider`
-          （宿主 `zIndex 9999`），`inline` 面板会 portal 到根级容器：
-          既盖住导航条，也不会被播放器遮挡 —— 与播放器里的操作菜单同一套层级。
-        */
         inline
         showBackdrop={false}
       >

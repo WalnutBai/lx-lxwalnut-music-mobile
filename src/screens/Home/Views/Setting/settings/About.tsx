@@ -20,6 +20,7 @@ import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useVersionInfo } from '@/store/version/hook'
+import { useAboutConfig } from '@/core/aboutConfig'
 import { setSettingDetailTitle, updateSetting } from '@/core/common'
 import { checkUpdate, showModal as showVersionModal } from '@/core/version'
 import { openAnnouncement } from '@/core/announcement'
@@ -41,7 +42,6 @@ const REPO = 'https://github.com/WalnutBai/lx-lxwalnut-music-mobile'
 const ORIGINAL_REPO = 'https://github.com/souvenp/lx-netease-music-mobile'
 const UPSTREAM_REPO = 'https://github.com/lyswhut/lx-music-mobile'
 const REFERENCE_REPO = 'https://github.com/Toskysun/MusicFree'
-const COMMUNITY_GROUP = '739539492'
 
 const CONTRIBUTORS = [
   { name: 'WalnutBai', handle: '@WalnutBai' },
@@ -115,10 +115,7 @@ const useEnterStyle = (index: number) => {
 
   return useAnimatedStyle(() => ({
     opacity: enter.value,
-    transform: [
-      { translateY: (1 - enter.value) * 14 },
-      { scale: 0.94 + enter.value * 0.06 },
-    ],
+    transform: [{ translateY: (1 - enter.value) * 14 }, { scale: 0.94 + enter.value * 0.06 }],
   }))
 }
 
@@ -292,6 +289,9 @@ export default memo(() => {
   const versionInfo = useVersionInfo()
   const version = versionInfo.version || process.versions.app
   const autoCheckUpdate = useSettingValue('version.autoCheckUpdate')
+  const aboutConfig = useAboutConfig()
+  const communityGroup = aboutConfig?.communityGroup ?? null
+  const showSponsor = aboutConfig?.showSponsor === true
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false)
   const [isLoadingAnnouncement, setIsLoadingAnnouncement] = useState(false)
   const [subPage, setSubPage] = useState<SubPage>(null)
@@ -311,7 +311,8 @@ export default memo(() => {
   }
 
   const handleCopyCommunityGroup = () => {
-    void Clipboard.setString(COMMUNITY_GROUP)
+    if (!communityGroup) return
+    void Clipboard.setString(communityGroup.groupId)
     toast(t('copied_to_clipboard'))
   }
 
@@ -416,23 +417,25 @@ export default memo(() => {
             更新
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          style={entryStyle}
-          onPress={() => {
-            sponsorRef.current?.setVisible(true)
-          }}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="赞助"
-        >
-          <Icon name="love" rawSize={s(13)} color={theme['c-primary']} />
-          <Text size={12} color={theme['c-primary-font']} style={labelStyle} numberOfLines={1}>
-            赞助
-          </Text>
-        </TouchableOpacity>
+        {showSponsor ? (
+          <TouchableOpacity
+            style={entryStyle}
+            onPress={() => {
+              sponsorRef.current?.setVisible(true)
+            }}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="赞助"
+          >
+            <Icon name="love" rawSize={s(13)} color={theme['c-primary']} />
+            <Text size={12} color={theme['c-primary-font']} style={labelStyle} numberOfLines={1}>
+              赞助
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     )
-  }, [handleOpenAnnouncement, s, surface.border, surface.surface, theme])
+  }, [handleOpenAnnouncement, showSponsor, s, surface.border, surface.surface, theme])
 
   useEffect(() => {
     setHeaderActions(HEADER_ACTIONS_NAV_ID, headerEntries)
@@ -486,7 +489,12 @@ export default memo(() => {
               <Text size={16} style={{ fontWeight: '600' }} numberOfLines={1}>
                 {item.name}
               </Text>
-              <Text size={13} color={theme['c-font-label']} style={{ marginTop: s(4) }} numberOfLines={2}>
+              <Text
+                size={13}
+                color={theme['c-font-label']}
+                style={{ marginTop: s(4) }}
+                numberOfLines={2}
+              >
                 {item.author} | {item.license}
               </Text>
             </Card>
@@ -538,16 +546,18 @@ export default memo(() => {
             <Text size={14}>查看引用仓库</Text>
           </Card>
 
-          <Card
-            title="交流群"
-            index={6}
-            height={cardHeight}
-            onPress={handleCopyCommunityGroup}
-          >
-            <Text size={14} color={theme['c-primary-font']}>
-              点击复制群号
-            </Text>
-          </Card>
+          {communityGroup ? (
+            <Card
+              title={communityGroup.label ?? '交流群'}
+              index={6}
+              height={cardHeight}
+              onPress={handleCopyCommunityGroup}
+            >
+              <Text size={14} color={theme['c-primary-font']}>
+                点击复制群号
+              </Text>
+            </Card>
+          ) : null}
         </>
       )}
 
@@ -597,7 +607,8 @@ export default memo(() => {
             {'\n\n'}
             5.
             本软件完全免费，不存在任何付费功能，也不会通过付费、充值、会员等方式限制软件功能；本项目仅在
-            GitHub 以及内部测试群聊进行开发、测试与信息交流，未在其他任何频道、群组、公众号、网站或平台进行官方推广、宣传或发布。
+            GitHub
+            以及内部测试群聊进行开发、测试与信息交流，未在其他任何频道、群组、公众号、网站或平台进行官方推广、宣传或发布。
           </Text>
         </ScrollView>
       </Dialog>

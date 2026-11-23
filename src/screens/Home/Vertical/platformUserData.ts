@@ -159,7 +159,8 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
     }
     if (source === 'kg') {
       const created = kgPlaylists.filter((p) => !p.isCollected)
-      const favorites = created.find((p) => (p as { isFavorites?: boolean }).isFavorites) ?? created[0]
+      const favorites =
+        created.find((p) => (p as { isFavorites?: boolean }).isFavorites) ?? created[0]
       const favCount = toSongCount(favorites)
       return {
         favCount,

@@ -115,7 +115,6 @@ export const resolveTuneColor = (
 
 export const stopBaseColor = (stop: BgTuneStop): string => stop.src ?? stop.color
 
-
 const ORIGINAL_TUNE: BgTuneParams = {
   enabled: true,
   blur: 20,
@@ -241,7 +240,6 @@ export const normalizeBgTune = (raw: unknown): BgTuneParams => {
     softOverlayAlpha: clampNumber(o.softOverlayAlpha, 0, 1, d.softOverlayAlpha),
   }
 }
-
 
 export const formatBgTune = (tune: BgTuneParams): string => JSON.stringify(tune, null, 2)
 

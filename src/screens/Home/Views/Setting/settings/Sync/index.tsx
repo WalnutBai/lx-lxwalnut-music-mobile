@@ -6,6 +6,7 @@ import SubTitle from '../../components/SubTitle'
 import InputItem from '../../components/InputItem'
 import Button from '../../components/Button'
 import CheckBoxItem from '../../components/CheckBoxItem'
+import SelectRow from '../../components/SelectRow'
 import History from './History'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
@@ -113,21 +114,18 @@ export default memo(() => {
               onChange={setSyncOption('sync.webdav.autoSync')}
             />
           </View>
-          <View style={styles.syncOptionFull}>
-            <Text style={styles.frequencyTitle}>{t('setting_sync_webdav_frequency')}</Text>
-            <View style={styles.frequencyOptions}>
-              {frequencyOptions.map(([value, label]) => (
-                <CheckBoxItem
-                  key={value}
-                  check={autoSyncFrequency === value}
-                  onChange={() => updateSetting({ 'sync.webdav.autoSyncFrequency': value })}
-                >
-                  <Text numberOfLines={1} style={styles.syncOptionLabel}>
-                    {label}
-                  </Text>
-                </CheckBoxItem>
-              ))}
-            </View>
+          <View style={styles.frequencyRow}>
+            <SelectRow
+              label={t('setting_sync_webdav_frequency')}
+              options={frequencyOptions.map(([id, label]) => ({ id, label }))}
+              activeId={autoSyncFrequency}
+              onSelect={(id) => {
+                updateSetting({
+                  'sync.webdav.autoSyncFrequency':
+                    id as LX.AppSetting['sync.webdav.autoSyncFrequency'],
+                })
+              }}
+            />
           </View>
           <View style={styles.syncOption}>
             <CheckBoxItem check={isSyncLists} onChange={setSyncOption('sync.webdav.syncLists')}>
@@ -269,13 +267,9 @@ const styles = createStyle({
     width: '70%',
     marginLeft: '-20%',
   },
-  frequencyTitle: {
-    marginLeft: 25,
-    marginBottom: 4,
-  },
-  frequencyOptions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  frequencyRow: {
+    width: '100%',
+    paddingLeft: 16,
   },
   syncOptionLabel: {
     flexShrink: 1,

@@ -6,7 +6,6 @@ export type ListOperation = LX.Sync.List.ActionList
 let operationQueue: ListOperation[] = []
 const STORAGE_KEY = storageDataPrefix.sync + 'op_queue_v2'
 
-
 /**
  * Log a new operation to the queue
  * @param operation the operation object

@@ -321,7 +321,10 @@ export default {
         list: await this.filterList({ ...body, forceQualityDetail }),
       }
     } catch (error) {
-      console.log(`[WY][detail] get_song_detail_failed, retry_attempt=${retryNum + 1}...`, error.message)
+      console.log(
+        `[WY][detail] get_song_detail_failed, retry_attempt=${retryNum + 1}...`,
+        error.message
+      )
       /*
         2026-11-05: retries used to fire IMMEDIATELY after a failure, but NetEase is usually rate
         limiting or risk-controlling at that point, so an immediate retry just fails again and the

@@ -1,8 +1,6 @@
 import { Animated } from 'react-native'
 
-
 export const homePageTransitionProgress = new Animated.Value(0)
-
 
 let settleHandler: (() => void) | null = null
 

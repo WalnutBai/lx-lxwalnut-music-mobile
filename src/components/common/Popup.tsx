@@ -16,7 +16,6 @@ const styles = createStyle({
     // alignItems: 'center',
   },
   modalView: {
-
     flexGrow: 0,
     flexShrink: 1,
   },

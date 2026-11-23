@@ -100,7 +100,6 @@ export default ({ componentId }: { componentId: string }) => {
       allowDynamicBackground
       forceDynamicBg={forceDynamicBg}
       plainBlurBackground={plainBlurBackground}
-      /* 沉浸封面（顶部清晰封面带）是「样式 3」的设计，样式 2 不要这一层 */
       immersiveCover={style === 'v3'}
       glassSourceNativeId={PLAY_DETAIL_GLASS_SOURCE_ID}
     >

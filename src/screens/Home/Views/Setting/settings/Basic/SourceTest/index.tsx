@@ -82,8 +82,7 @@ export default memo(({ standalone = false }: Props) => {
   const supportedSourcesText = useMemo(() => {
     return (
       sources
-        
-        
+
         .filter((s) => (global.lx.qualityList?.[s.id]?.length ?? 0) > 0)
         .map((s) => s.name)
         .join('、') || t('setting_basic_source_test_none')
@@ -272,306 +271,322 @@ export default memo(({ standalone = false }: Props) => {
         <>
           {}
           <Card style={localStyles.cardSpacing}>
-          <View style={styles.keywordsSection}>
-            <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>
-              {searchMode === 'id'
-                ? t('setting_basic_source_test_ids_title')
-                : t('setting_basic_source_test_keywords_title')}
-            </Text>
-            {sources.map((source) => {
-              const idUnsupported = searchMode === 'id' && !supportsIdMode(source.id)
-              return (
-                <View key={source.id} style={styles.keywordRow}>
-                  <Text style={[styles.sourceLabel, { color: theme['c-font'] }]}>
-                    {source.name}
-                  </Text>
-                  <View style={styles.keywordContainer}>
-                    <TextInput
-                      style={[
-                        styles.keywordInput,
-                        {
-                          color: theme['c-font'],
-                          
-              backgroundColor: theme['c-primary-input-background'],
-                          textAlign: 'center',
-                        },
-                        customFontFamily ? { fontFamily: customFontFamily } : null,
-                      ]}
-                      placeholder={
-                        searchMode === 'id'
-                          ? t('setting_basic_source_test_id_placeholder', {
-                              name: source.name,
-                            })
-                          : t('setting_basic_source_test_keyword_placeholder', {
-                              name: source.name,
-                            })
-                      }
-                      placeholderTextColor={theme['c-font-label']}
-                      placeholderTextStyle={
-                        customFontFamily ? { fontFamily: customFontFamily } : undefined
-                      }
-                      value={activeKeywords[source.id as keyof SourceKeywords]}
-                      onChangeText={(value) => handleKeywordChange(source.id, value)}
-                      editable={!isTesting && !idUnsupported}
-                      clearButtonMode="while-editing"
-                    />
-                  </View>
-                  <View style={styles.singleTestBtnContainer}>
-                    <Button
-                      onPress={() => handleTestSingleSource(source)}
-                      disabled={
-                        testingSourceId === source.id ||
-                        idUnsupported ||
-                        !activeKeywords[source.id as keyof SourceKeywords].trim()
-                      }
-                      ripple={{ borderless: true, radius: 20 }}
-                      style={[
-                        styles.singleTestBtn,
-                        (testingSourceId === source.id || idUnsupported) &&
-                          styles.singleTestBtnDisabled,
-                      ]}
-                    >
-                      {t('setting_basic_source_test_single_btn')}
-                    </Button>
-                  </View>
-                </View>
-              )
-            })}
-            {searchMode === 'id' && (
-              <Text
-                style={[styles.desc, { color: theme['c-font'], fontSize: 12, marginBottom: 0 }]}
-              >
-                {t('setting_basic_source_test_id_hint', {
-                  tx: ID_MODE_HINTS.tx,
-                  wy: ID_MODE_HINTS.wy,
-                  kg: ID_MODE_HINTS.kg,
-                  mg: ID_MODE_HINTS.mg,
-                })}
+            <View style={styles.keywordsSection}>
+              <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>
+                {searchMode === 'id'
+                  ? t('setting_basic_source_test_ids_title')
+                  : t('setting_basic_source_test_keywords_title')}
               </Text>
-            )}
-          </View>
+              {sources.map((source) => {
+                const idUnsupported = searchMode === 'id' && !supportsIdMode(source.id)
+                return (
+                  <View key={source.id} style={styles.keywordRow}>
+                    <Text style={[styles.sourceLabel, { color: theme['c-font'] }]}>
+                      {source.name}
+                    </Text>
+                    <View style={styles.keywordContainer}>
+                      <TextInput
+                        style={[
+                          styles.keywordInput,
+                          {
+                            color: theme['c-font'],
 
-          <View style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]} />
-          <Text style={[styles.desc, { color: theme['c-font-label'], fontSize: 13, marginBottom: 0 }]}>
-            {t('setting_basic_source_test_supported_platforms', {
-              platforms: supportedSourcesText,
-            })}
-          </Text>
+                            backgroundColor: theme['c-primary-input-background'],
+                            textAlign: 'center',
+                          },
+                          customFontFamily ? { fontFamily: customFontFamily } : null,
+                        ]}
+                        placeholder={
+                          searchMode === 'id'
+                            ? t('setting_basic_source_test_id_placeholder', {
+                                name: source.name,
+                              })
+                            : t('setting_basic_source_test_keyword_placeholder', {
+                                name: source.name,
+                              })
+                        }
+                        placeholderTextColor={theme['c-font-label']}
+                        placeholderTextStyle={
+                          customFontFamily ? { fontFamily: customFontFamily } : undefined
+                        }
+                        value={activeKeywords[source.id as keyof SourceKeywords]}
+                        onChangeText={(value) => handleKeywordChange(source.id, value)}
+                        editable={!isTesting && !idUnsupported}
+                        clearButtonMode="while-editing"
+                      />
+                    </View>
+                    <View style={styles.singleTestBtnContainer}>
+                      <Button
+                        onPress={() => handleTestSingleSource(source)}
+                        disabled={
+                          testingSourceId === source.id ||
+                          idUnsupported ||
+                          !activeKeywords[source.id as keyof SourceKeywords].trim()
+                        }
+                        ripple={{ borderless: true, radius: 20 }}
+                        style={[
+                          styles.singleTestBtn,
+                          (testingSourceId === source.id || idUnsupported) &&
+                            styles.singleTestBtnDisabled,
+                        ]}
+                      >
+                        {t('setting_basic_source_test_single_btn')}
+                      </Button>
+                    </View>
+                  </View>
+                )
+              })}
+              {searchMode === 'id' && (
+                <Text
+                  style={[styles.desc, { color: theme['c-font'], fontSize: 12, marginBottom: 0 }]}
+                >
+                  {t('setting_basic_source_test_id_hint', {
+                    tx: ID_MODE_HINTS.tx,
+                    wy: ID_MODE_HINTS.wy,
+                    kg: ID_MODE_HINTS.kg,
+                    mg: ID_MODE_HINTS.mg,
+                  })}
+                </Text>
+              )}
+            </View>
+
+            <View
+              style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]}
+            />
+            <Text
+              style={[styles.desc, { color: theme['c-font-label'], fontSize: 13, marginBottom: 0 }]}
+            >
+              {t('setting_basic_source_test_supported_platforms', {
+                platforms: supportedSourcesText,
+              })}
+            </Text>
           </Card>
 
           <Card style={localStyles.cardSpacing}>
-          {}
-          <View style={styles.checkboxRow}>
-            <Text style={styles.optionGroupLabel}>
-              {t('setting_basic_source_test_search_group')}
-            </Text>
-            <View style={localStyles.optionCol}>
-              <CheckBox
-                check={searchMode === 'name'}
-                onChange={(check) => {
-                  if (check) setSearchMode('name')
-                }}
-                label={t('setting_basic_source_test_search_by_name')}
-                disabled={isTesting}
-                size={0.8}
-              />
+            {}
+            <View style={styles.checkboxRow}>
+              <Text style={styles.optionGroupLabel}>
+                {t('setting_basic_source_test_search_group')}
+              </Text>
+              <View style={localStyles.optionCol}>
+                <CheckBox
+                  check={searchMode === 'name'}
+                  onChange={(check) => {
+                    if (check) setSearchMode('name')
+                  }}
+                  label={t('setting_basic_source_test_search_by_name')}
+                  disabled={isTesting}
+                  size={0.8}
+                />
+              </View>
+              <View style={localStyles.optionCol}>
+                <CheckBox
+                  check={searchMode === 'id'}
+                  onChange={(check) => {
+                    if (check) setSearchMode('id')
+                  }}
+                  label={t('setting_basic_source_test_search_by_id')}
+                  disabled={isTesting}
+                  size={0.8}
+                />
+              </View>
             </View>
-            <View style={localStyles.optionCol}>
-              <CheckBox
-                check={searchMode === 'id'}
-                onChange={(check) => {
-                  if (check) setSearchMode('id')
-                }}
-                label={t('setting_basic_source_test_search_by_id')}
-                disabled={isTesting}
-                size={0.8}
-              />
-            </View>
-          </View>
 
-          <View style={[styles.checkboxRow, styles.checkboxRowTight]}>
-            <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_mode')}</Text>
-            <View style={localStyles.optionCol}>
-              <CheckBox
-                check={testMode === 'single'}
-                onChange={(check) => {
-                  if (check) handleTestModeChange('single')
-                }}
-                label={t('setting_basic_source_test_mode_highest_quality')}
-                disabled={isTesting}
-                size={0.8}
-              />
+            <View style={[styles.checkboxRow, styles.checkboxRowTight]}>
+              <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_mode')}</Text>
+              <View style={localStyles.optionCol}>
+                <CheckBox
+                  check={testMode === 'single'}
+                  onChange={(check) => {
+                    if (check) handleTestModeChange('single')
+                  }}
+                  label={t('setting_basic_source_test_mode_highest_quality')}
+                  disabled={isTesting}
+                  size={0.8}
+                />
+              </View>
+              <View style={localStyles.optionCol}>
+                <CheckBox
+                  check={testMode === 'full'}
+                  onChange={(check) => {
+                    if (check) handleTestModeChange('full')
+                  }}
+                  label={t('setting_basic_source_test_mode_global')}
+                  disabled={isTesting}
+                  size={0.8}
+                />
+              </View>
             </View>
-            <View style={localStyles.optionCol}>
-              <CheckBox
-                check={testMode === 'full'}
-                onChange={(check) => {
-                  if (check) handleTestModeChange('full')
-                }}
-                label={t('setting_basic_source_test_mode_global')}
-                disabled={isTesting}
-                size={0.8}
-              />
+
+            <View style={[styles.checkboxRow, styles.checkboxRowCompact]}>
+              <Text style={styles.optionGroupLabel}>
+                {t('setting_basic_source_test_speed_group')}
+              </Text>
+              <View style={localStyles.optionCol}>
+                <CheckBox
+                  check={testSpeed === 'serial'}
+                  onChange={(check) => {
+                    if (check) setTestSpeed('serial')
+                  }}
+                  label={t('setting_basic_source_test_speed_serial')}
+                  disabled={isTesting}
+                  size={0.8}
+                />
+              </View>
+              <View style={localStyles.optionCol}>
+                <CheckBox
+                  check={testSpeed === 'parallel'}
+                  onChange={(check) => {
+                    if (check) setTestSpeed('parallel')
+                  }}
+                  label={t('setting_basic_source_test_speed_parallel')}
+                  disabled={isTesting}
+                  size={0.8}
+                />
+              </View>
             </View>
-          </View>
 
-          <View style={[styles.checkboxRow, styles.checkboxRowCompact]}>
-            <Text style={styles.optionGroupLabel}>
-              {t('setting_basic_source_test_speed_group')}
-            </Text>
-            <View style={localStyles.optionCol}>
-              <CheckBox
-                check={testSpeed === 'serial'}
-                onChange={(check) => {
-                  if (check) setTestSpeed('serial')
-                }}
-                label={t('setting_basic_source_test_speed_serial')}
-                disabled={isTesting}
-                size={0.8}
-              />
+            {}
+            <View style={localStyles.actionRow}>
+              <Button
+                onPress={handleTest}
+                disabled={isTesting || !Object.values(activeKeywords).some((k) => k.trim())}
+                ripple={{ borderless: true, radius: 22 }}
+                style={[styles.startTestBtn, isTesting && styles.disabledBtn]}
+              >
+                {t('setting_basic_source_test_btn')}
+              </Button>
+              <Button
+                onPress={handleStop}
+                disabled={!isTesting}
+                ripple={{ borderless: true, radius: 22 }}
+                style={[styles.stopTestBtn, !isTesting && styles.disabledBtn]}
+              >
+                {t('setting_basic_source_test_stop_btn')}
+              </Button>
             </View>
-            <View style={localStyles.optionCol}>
-              <CheckBox
-                check={testSpeed === 'parallel'}
-                onChange={(check) => {
-                  if (check) setTestSpeed('parallel')
-                }}
-                label={t('setting_basic_source_test_speed_parallel')}
-                disabled={isTesting}
-                size={0.8}
-              />
-            </View>
-          </View>
 
-          {}
-          <View style={localStyles.actionRow}>
-            <Button
-              onPress={handleTest}
-              disabled={isTesting || !Object.values(activeKeywords).some((k) => k.trim())}
-              ripple={{ borderless: true, radius: 22 }}
-              style={[styles.startTestBtn, isTesting && styles.disabledBtn]}
-            >
-              {t('setting_basic_source_test_btn')}
-            </Button>
-            <Button
-              onPress={handleStop}
-              disabled={!isTesting}
-              ripple={{ borderless: true, radius: 22 }}
-              style={[styles.stopTestBtn, !isTesting && styles.disabledBtn]}
-            >
-              {t('setting_basic_source_test_stop_btn')}
-            </Button>
-          </View>
-
-          {}
-          <View style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]} />
-
-          <View style={styles.settingsRow}>
-            <Text style={styles.settingsLabel}>
-              {t('setting_basic_source_test_timeout_seconds')}
-            </Text>
-            <TextInput
-              style={[
-                styles.settingsInput,
-                {
-                  color: theme['c-font'],
-                  
-              backgroundColor: theme['c-primary-input-background'],
-                  textAlign: 'center',
-                },
-                customFontFamily ? { fontFamily: customFontFamily } : null,
-              ]}
-              placeholder="20"
-              placeholderTextColor={theme['c-font-label']}
-              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
-              value={testTimeoutSeconds}
-              onChangeText={handleNumericChange(setTestTimeoutSeconds)}
-              keyboardType="number-pad"
-              maxLength={5}
-              editable={!isTesting}
+            {}
+            <View
+              style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]}
             />
-          </View>
 
-          <View style={[styles.settingsRow, styles.settingsRowCompact]}>
-            <Text style={styles.settingsLabel}>
-              {t('setting_basic_source_test_quality_timeout_seconds')}
-            </Text>
-            <TextInput
-              style={[
-                styles.settingsInput,
-                {
-                  color: theme['c-font'],
-                  
-              backgroundColor: theme['c-primary-input-background'],
-                  textAlign: 'center',
-                },
-                customFontFamily ? { fontFamily: customFontFamily } : null,
-              ]}
-              placeholder="5"
-              placeholderTextColor={theme['c-font-label']}
-              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
-              value={qualityTimeoutSeconds}
-              onChangeText={handleNumericChange(setQualityTimeoutSeconds)}
-              keyboardType="number-pad"
-              maxLength={5}
-              editable={!isTesting}
+            <View style={styles.settingsRow}>
+              <Text style={styles.settingsLabel}>
+                {t('setting_basic_source_test_timeout_seconds')}
+              </Text>
+              <TextInput
+                style={[
+                  styles.settingsInput,
+                  {
+                    color: theme['c-font'],
+
+                    backgroundColor: theme['c-primary-input-background'],
+                    textAlign: 'center',
+                  },
+                  customFontFamily ? { fontFamily: customFontFamily } : null,
+                ]}
+                placeholder="20"
+                placeholderTextColor={theme['c-font-label']}
+                placeholderTextStyle={
+                  customFontFamily ? { fontFamily: customFontFamily } : undefined
+                }
+                value={testTimeoutSeconds}
+                onChangeText={handleNumericChange(setTestTimeoutSeconds)}
+                keyboardType="number-pad"
+                maxLength={5}
+                editable={!isTesting}
+              />
+            </View>
+
+            <View style={[styles.settingsRow, styles.settingsRowCompact]}>
+              <Text style={styles.settingsLabel}>
+                {t('setting_basic_source_test_quality_timeout_seconds')}
+              </Text>
+              <TextInput
+                style={[
+                  styles.settingsInput,
+                  {
+                    color: theme['c-font'],
+
+                    backgroundColor: theme['c-primary-input-background'],
+                    textAlign: 'center',
+                  },
+                  customFontFamily ? { fontFamily: customFontFamily } : null,
+                ]}
+                placeholder="5"
+                placeholderTextColor={theme['c-font-label']}
+                placeholderTextStyle={
+                  customFontFamily ? { fontFamily: customFontFamily } : undefined
+                }
+                value={qualityTimeoutSeconds}
+                onChangeText={handleNumericChange(setQualityTimeoutSeconds)}
+                keyboardType="number-pad"
+                maxLength={5}
+                editable={!isTesting}
+              />
+            </View>
+
+            <View style={[styles.settingsRow, styles.settingsRowCompact]}>
+              <Text style={styles.settingsLabel}>
+                {t('setting_basic_source_test_platform_interval_seconds')}
+              </Text>
+              <TextInput
+                style={[
+                  styles.settingsInput,
+                  {
+                    color: theme['c-font'],
+
+                    backgroundColor: theme['c-primary-input-background'],
+                    textAlign: 'center',
+                  },
+                  customFontFamily ? { fontFamily: customFontFamily } : null,
+                ]}
+                placeholder="0"
+                placeholderTextColor={theme['c-font-label']}
+                placeholderTextStyle={
+                  customFontFamily ? { fontFamily: customFontFamily } : undefined
+                }
+                value={intervalSeconds}
+                onChangeText={handleNumericChange(setIntervalSeconds)}
+                keyboardType="number-pad"
+                maxLength={5}
+                editable={!isTesting}
+              />
+            </View>
+
+            <View style={[styles.settingsRow, styles.settingsRowCompact]}>
+              <Text style={styles.settingsLabel}>
+                {t('setting_basic_source_test_quality_interval_seconds')}
+              </Text>
+              <TextInput
+                style={[
+                  styles.settingsInput,
+                  {
+                    color: theme['c-font'],
+
+                    backgroundColor: theme['c-primary-input-background'],
+                    textAlign: 'center',
+                  },
+                  customFontFamily ? { fontFamily: customFontFamily } : null,
+                ]}
+                placeholder="0"
+                placeholderTextColor={theme['c-font-label']}
+                placeholderTextStyle={
+                  customFontFamily ? { fontFamily: customFontFamily } : undefined
+                }
+                value={qualityIntervalSeconds}
+                onChangeText={handleNumericChange(setQualityIntervalSeconds)}
+                keyboardType="number-pad"
+                maxLength={5}
+                editable={!isTesting}
+              />
+            </View>
+
+            {}
+            <View
+              style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]}
             />
-          </View>
-
-          <View style={[styles.settingsRow, styles.settingsRowCompact]}>
-            <Text style={styles.settingsLabel}>
-              {t('setting_basic_source_test_platform_interval_seconds')}
-            </Text>
-            <TextInput
-              style={[
-                styles.settingsInput,
-                {
-                  color: theme['c-font'],
-                  
-              backgroundColor: theme['c-primary-input-background'],
-                  textAlign: 'center',
-                },
-                customFontFamily ? { fontFamily: customFontFamily } : null,
-              ]}
-              placeholder="0"
-              placeholderTextColor={theme['c-font-label']}
-              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
-              value={intervalSeconds}
-              onChangeText={handleNumericChange(setIntervalSeconds)}
-              keyboardType="number-pad"
-              maxLength={5}
-              editable={!isTesting}
-            />
-          </View>
-
-          <View style={[styles.settingsRow, styles.settingsRowCompact]}>
-            <Text style={styles.settingsLabel}>
-              {t('setting_basic_source_test_quality_interval_seconds')}
-            </Text>
-            <TextInput
-              style={[
-                styles.settingsInput,
-                {
-                  color: theme['c-font'],
-                  
-              backgroundColor: theme['c-primary-input-background'],
-                  textAlign: 'center',
-                },
-                customFontFamily ? { fontFamily: customFontFamily } : null,
-              ]}
-              placeholder="0"
-              placeholderTextColor={theme['c-font-label']}
-              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
-              value={qualityIntervalSeconds}
-              onChangeText={handleNumericChange(setQualityIntervalSeconds)}
-              keyboardType="number-pad"
-              maxLength={5}
-              editable={!isTesting}
-            />
-          </View>
-
-          {}
-          <View style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]} />
             <View style={localStyles.pillRow}>
               {[
                 {
@@ -629,9 +644,7 @@ export default memo(({ standalone = false }: Props) => {
   )
 })
 
-
 const localStyles = StyleSheet.create({
-  
   card: {
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
@@ -640,14 +653,14 @@ const localStyles = StyleSheet.create({
     marginBottom: 12,
   },
   cardSpacing: { marginTop: 0 },
-  
+
   divider: {
     height: StyleSheet.hairlineWidth,
     marginVertical: 12,
   },
-  
+
   optionCol: { flex: 1, minWidth: 0 },
-  
+
   actionRow: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -655,7 +668,7 @@ const localStyles = StyleSheet.create({
     gap: 10,
     marginTop: 10,
   },
-  
+
   pillRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -663,7 +676,7 @@ const localStyles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  
+
   pill: {
     paddingHorizontal: 10,
     paddingVertical: 6,

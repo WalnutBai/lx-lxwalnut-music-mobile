@@ -62,7 +62,9 @@ export default memo(({ kind }: QualitySettingProps) => {
   return (
     <View style={styles.container}>
       <SelectRow
-        label={kind === 'play' ? t('setting_quality_mode_play') : t('setting_quality_mode_download')}
+        label={
+          kind === 'play' ? t('setting_quality_mode_play') : t('setting_quality_mode_download')
+        }
         options={modeOptions}
         activeId={mode}
         onSelect={(id) => {

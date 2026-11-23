@@ -146,7 +146,6 @@ export const getSearchPlaceholder = (scope: ContextSearchScope) => {
     case 'onedrive':
       return '搜索 OneDrive 歌曲'
     case 'setting':
-      // 2026-11-05 用户要求：去掉「某个」二字，只留四个字
       return '搜索设置'
     default:
       return '搜索歌曲'

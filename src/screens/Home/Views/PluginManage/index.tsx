@@ -23,7 +23,7 @@ export default memo(({ onBack }: { onBack?: () => void } = {}) => {
   const t = useI18n()
   const bottomInset = useBottomInset()
   const bottomPlayerPadding = useBottomPlayerSafePadding()
-  
+
   const handleBack = onBack ?? backToEntityNav
   const padding = getIconSize(15)
   const sheetRef = useRef<PluginInstallSheetType>(null)
@@ -43,7 +43,7 @@ export default memo(({ onBack }: { onBack?: () => void } = {}) => {
         contentContainerStyle={{
           paddingHorizontal: padding,
           paddingTop: padding,
-          
+
           paddingBottom: CONTENT_BOTTOM + bottomInset + bottomPlayerPadding,
         }}
       >

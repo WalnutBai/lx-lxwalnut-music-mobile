@@ -107,9 +107,8 @@ export const DEFAULT_ROAM: RoamSelection = { mode: 'DEFAULT', submode: '' }
 export const roamLabelOf = (selection: RoamSelection): string => {
   const submode = selection.submode ?? ''
   const option =
-    ALL_OPTIONS.find(
-      (item) => item.mode === selection.mode && (item.submode ?? '') === submode
-    ) ?? (submode ? SCENE_OPTIONS.find((item) => item.submode === submode) : undefined)
+    ALL_OPTIONS.find((item) => item.mode === selection.mode && (item.submode ?? '') === submode) ??
+    (submode ? SCENE_OPTIONS.find((item) => item.submode === submode) : undefined)
   return option?.label ?? '默认'
 }
 

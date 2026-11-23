@@ -83,7 +83,6 @@ export default memo(
     }
 
     if (viewMode === 'list') {
-
       return (
         <View
           style={{
@@ -95,28 +94,28 @@ export default memo(
         >
           <RowCard>
             <TouchableOpacity style={listStyles.container} onPress={handlePress}>
-          <View style={listStyles.coverCol}>
-            <Image url={item.picUrl} style={listStyles.artwork} />
-          </View>
-          <View style={listStyles.info}>
-            <Text style={listStyles.name} numberOfLines={1}>
-              {item.name}
-            </Text>
-            <View style={listStyles.metaRow}>
-              <Text size={11} color={theme['c-font-label']}>
-                {item.size} 首
-              </Text>
-            </View>
-          </View>
-          {item.source === 'wy' && (
-            <TouchableOpacity style={listStyles.likeButton} onPress={toggleSubscribe}>
-              <Icon
-                name={isSubscribed ? 'love-filled' : 'love'}
-                color={isSubscribed ? theme['c-liked'] : theme['c-font-label']}
-                size={16}
-              />
-            </TouchableOpacity>
-          )}
+              <View style={listStyles.coverCol}>
+                <Image url={item.picUrl} style={listStyles.artwork} />
+              </View>
+              <View style={listStyles.info}>
+                <Text style={listStyles.name} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <View style={listStyles.metaRow}>
+                  <Text size={11} color={theme['c-font-label']}>
+                    {item.size} 首
+                  </Text>
+                </View>
+              </View>
+              {item.source === 'wy' && (
+                <TouchableOpacity style={listStyles.likeButton} onPress={toggleSubscribe}>
+                  <Icon
+                    name={isSubscribed ? 'love-filled' : 'love'}
+                    color={isSubscribed ? theme['c-liked'] : theme['c-font-label']}
+                    size={16}
+                  />
+                </TouchableOpacity>
+              )}
             </TouchableOpacity>
           </RowCard>
         </View>
@@ -127,31 +126,31 @@ export default memo(
     return (
       <View style={{ width, paddingHorizontal: ROW_CARD.gap / 2, marginBottom: ROW_CARD.gap }}>
         <RowCard style={gridStyles.card}>
-      <TouchableOpacity onPress={handlePress}>
-        <Image
-          url={item.picUrl}
-          style={{ ...gridStyles.artwork, width: innerWidth, height: innerWidth }}
-        />
-        <Text style={gridStyles.name} numberOfLines={1}>
-          {item.name}
-        </Text>
-        <View style={gridStyles.metaContainer}>
-          <View style={gridStyles.metaTextContainer}>
-            <Text style={gridStyles.time} size={10} color={theme['c-font-label']}>
-              {item.size} 首
+          <TouchableOpacity onPress={handlePress}>
+            <Image
+              url={item.picUrl}
+              style={{ ...gridStyles.artwork, width: innerWidth, height: innerWidth }}
+            />
+            <Text style={gridStyles.name} numberOfLines={1}>
+              {item.name}
             </Text>
-          </View>
-          {item.source === 'wy' && (
-            <TouchableOpacity style={gridStyles.likeButton} onPress={toggleSubscribe}>
-              <Icon
-                name={isSubscribed ? 'love-filled' : 'love'}
-                color={isSubscribed ? theme['c-liked'] : theme['c-font-label']}
-                size={18}
-              />
-            </TouchableOpacity>
-          )}
-        </View>
-      </TouchableOpacity>
+            <View style={gridStyles.metaContainer}>
+              <View style={gridStyles.metaTextContainer}>
+                <Text style={gridStyles.time} size={10} color={theme['c-font-label']}>
+                  {item.size} 首
+                </Text>
+              </View>
+              {item.source === 'wy' && (
+                <TouchableOpacity style={gridStyles.likeButton} onPress={toggleSubscribe}>
+                  <Icon
+                    name={isSubscribed ? 'love-filled' : 'love'}
+                    color={isSubscribed ? theme['c-liked'] : theme['c-font-label']}
+                    size={18}
+                  />
+                </TouchableOpacity>
+              )}
+            </View>
+          </TouchableOpacity>
         </RowCard>
       </View>
     )
@@ -159,7 +158,6 @@ export default memo(
 )
 
 const gridStyles = createStyle({
-
   card: {
     padding: 6,
   },

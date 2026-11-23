@@ -19,7 +19,6 @@ export const temporaryDirectoryPath = Dirs.CacheDir
 export const externalStorageDirectoryPath = Dirs.SDCardDir
 export const privateStorageDirectoryPath = Dirs.DocumentDir
 
-
 export const getExternalStoragePaths = async (is_removable?: boolean) =>
   _getExternalStoragePaths(is_removable)
 
@@ -30,7 +29,6 @@ export const selectFile = async (options: OpenDocumentOptions): Promise<FileType
 export const removeManagedFolder = async (path: string) =>
   AndroidScoped.releasePersistableUriPermission(path)
 export const getManagedFolders = async () => AndroidScoped.getPersistedUriPermissions()
-
 
 export const readDir = async (path: string) => FileSystem.ls(path)
 

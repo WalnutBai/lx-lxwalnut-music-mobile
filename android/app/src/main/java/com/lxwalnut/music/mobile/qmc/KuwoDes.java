@@ -1,12 +1,5 @@
 package com.lxwalnut.music.mobile.qmc;
 
-/**
- * 酷我 ekey 外层的自定义 DES-ECB 变体。
- *
- * <p>注意：这是「小端位编号」的非标准 DES（位序与标准 DES 相反），
- * 不能用 JCE 的标准 DES 替代。实现与 nonebot-plugin-kuwo / unlock-music 的
- * 酷我实现逐字节一致。
- */
 final class KuwoDes {
     private KuwoDes() {}
 
@@ -126,9 +119,6 @@ final class KuwoDes {
         return keySchedule;
     }
 
-    /**
-     * @param mode 0=加密（补零），1=解密（要求长度为 8 的倍数）
-     */
     static byte[] crypt(byte[] message, int mode, byte[] key) {
         byte[] input;
         if (mode == 0) {

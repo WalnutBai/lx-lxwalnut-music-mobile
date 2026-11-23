@@ -45,10 +45,7 @@ import songlistState from '@/store/songlist/state'
 import { useWySubscribedPlaylists } from '@/store/user/hook.ts'
 import { useSettingValue } from '@/store/setting/hook.ts'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
-import {
-  SelectionUiContext,
-  type SelectionUi,
-} from '@/components/Selection/SelectionContext'
+import { SelectionUiContext, type SelectionUi } from '@/components/Selection/SelectionContext'
 
 export interface OnlineListProps {
   onRefresh: ListProps['onRefresh']
@@ -72,9 +69,7 @@ export interface OnlineListProps {
   playListOnPress?: boolean
   onListUpdate?: ListProps['onListUpdate']
   isCreator?: boolean
-  /** 本地列表：调整歌曲位置（旧版列表菜单里的功能） */
   onChangePosition?: (info: SelectInfo) => void
-  /** 本地列表：换源 */
   onToggleSource?: (info: SelectInfo) => void
   componentId?: string
   useLocalData?: boolean
@@ -565,7 +560,6 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             onClearCache={(info) => {
               void handleClearMusicCache(info.musicInfo)
             }}
-            /* 本地列表专属：调整位置 / 换源（由调用方决定是否提供） */
             onChangePosition={onChangePosition}
             onToggleSource={onToggleSource}
           />

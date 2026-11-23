@@ -58,13 +58,7 @@ export const saveTheme = async (theme: LX.Theme) => {
   global.app_event.webdavSyncChanged('themes')
 }
 
-/**
- * 是不是**内置背景图键**（`landingMoon.png` 这种打包资源的名字）。
- * 编辑过的预设主题会把内置键留在 `extInfo` 里，它不是磁盘文件，
- * 任何"按文件路径处理"的地方（同步 / 导出 / 删除清理）都必须跳过它。
- */
-const isBuiltinBgKey = (val: unknown): boolean =>
-  typeof val === 'string' && val in BG_IMAGES
+const isBuiltinBgKey = (val: unknown): boolean => typeof val === 'string' && val in BG_IMAGES
 
 const collectThemeImageUris = (theme: LX.Theme): string[] => {
   const uris: string[] = []
@@ -389,7 +383,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
         `THEME_EXPORT event=asset_skipped label=${label} reason=empty_remote_or_builtin uri=`,
         uri
       )
-      // 内置图是打包资源，导出时不可能带上 → 置空，避免导入方出现死路径
       targetExtInfo[field] = ''
       return
     }
@@ -508,15 +501,6 @@ const resolveBgImage = (
   isCustom: boolean
 ): ImageSourcePropType | undefined => {
   if (!val) return undefined
-  /*
-    ⚠️ 2026-11-10 真正的坑在这里。
-    预设主题被编辑后会变成**用户主题**（`isCustom = true`），
-    而这里对用户主题一律当成"文件路径"解析：
-    `landingMoon.png` → `file://…/theme_images/landingMoon.png`（不存在）→ 白底。
-
-    先查内置表：只要是 `BG_IMAGES` 里的键，用户主题也照样能解析到内置图。
-    （2026-11-12「默认主题忽略自带图片」的方案已按要求回退，保持原行为。）
-  */
   const builtin = BG_IMAGES[val as keyof typeof BG_IMAGES]
   if (builtin) return builtin
   if (isCustom) {
@@ -637,7 +621,6 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     const n = Number(raw)
     return Number.isFinite(n) ? n : fallback
   }
-  // 系统自带主题（用户主题 id 统一以 `user_theme_` 开头）
   const isBuiltinTheme = !String(theme.id || '').startsWith('user_theme')
   const readBgNum = (key: 'bg-blur' | 'bg-opacity', fallback: number): number => {
     const pick = (raw: string | undefined): number | null => {
@@ -724,7 +707,7 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-surface-elevated': surfaceElevated,
     'c-popup-background': popupBackground,
     'c-page-base': pageBase,
-    
+
     'c-card': cardFace,
     'c-surface-border':
       (theme.config.extInfo['c-surface-border'] as string | undefined) ||
@@ -738,20 +721,6 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-backdrop': backdropColor,
     'c-root-background': rootBackground,
     'c-input-background': inputBackground,
-    /*
-      2026-11-08 修「歌单/专辑/歌手页背景图整块消失」：
-      `bg-opacity` 是**背景图不透明度**（0 = 图完全不可见），不是"透明度百分比"。
-      上一版给自带主题写 0，等于把所有页面的壁纸关掉了。
-
-      现在的口径：
-        · 系统自带主题：模糊 30、图 **完整显示**（100）
-        · 用户自定义主题：模糊 20、60
-    */
-    /*
-      2026-11-08 实测（模拟器 1080×2460，自带主题「暖陶晨光」+ 导入背景图 + 暗色）：
-      `bg-opacity = 0` 时首页**完全没有壁纸**（只剩底色），设成 100 后壁纸正常。
-      所以自带主题的默认值必须是 100，不是 0。
-    */
     'bg-blur': readBgNum('bg-blur', isBuiltinTheme ? 30 : 20),
     'bg-opacity': readBgNum('bg-opacity', isBuiltinTheme ? 100 : 60),
     'c-liked': theme.config.extInfo['c-liked']!,

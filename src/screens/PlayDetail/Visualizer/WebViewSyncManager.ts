@@ -232,7 +232,10 @@ export class WebViewSyncManager {
       }
       this.syncCallbacks.forEach((cb) => cb(data.type, data))
     } catch (e: any) {
-      webPlayerLog('web_to_rn', 'message_parse_failed', { error: e?.message, raw: event?.nativeEvent?.data })
+      webPlayerLog('web_to_rn', 'message_parse_failed', {
+        error: e?.message,
+        raw: event?.nativeEvent?.data,
+      })
     }
   }
 
@@ -258,7 +261,10 @@ export class WebViewSyncManager {
       }
       const uiId = pMusicInfo.id || ''
       if (this.expectedSongId && uiId !== this.expectedSongId) {
-        webPlayerLog('sync', 'track_id_mismatch, skip', { expected: this.expectedSongId, actual: uiId })
+        webPlayerLog('sync', 'track_id_mismatch, skip', {
+          expected: this.expectedSongId,
+          actual: uiId,
+        })
         return
       }
 

@@ -38,7 +38,6 @@ import type { ImageBackgroundProps as _ImageBackgroundProps } from 'react-native
  * ```
  */
 
-
 interface ImageBackgroundProps extends Omit<_ImageBackgroundProps, 'source'> {
   source?: _ImageBackgroundProps['source'] | null
 }

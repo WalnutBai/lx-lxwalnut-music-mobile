@@ -9,9 +9,7 @@ import { useI18n } from '@/lang'
 import PluginSort, {
   type PluginSortType,
 } from '@/screens/Home/Views/Setting/settings/Basic/PluginSort'
-import SourceTestPage, {
-  type SourceTestPageType,
-} from '@/screens/Home/Views/SourceTest'
+import SourceTestPage, { type SourceTestPageType } from '@/screens/Home/Views/SourceTest'
 
 const MENU_ITEM_WIDTH = 156
 const MENU_ITEM_HEIGHT = 46

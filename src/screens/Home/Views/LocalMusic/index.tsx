@@ -240,11 +240,6 @@ export default memo(
       refreshingRef.current = true
       setRefreshing(true)
       try {
-        /*
-          自身下载目录被扫描规则排除（「仅扫描的文件夹」开启 / 「排除文件夹」命中）时，
-          下拉不再扫下载目录，而是按规则整库扫一遍 —— 绝不把下载目录偷偷加回来
-          （2026-11-07 用户要求）。
-        */
         if (!isOwnDownloadDirScannable()) {
           toast(t('local_music_own_dir_excluded_tip'), 'long')
           const result = await startScan()

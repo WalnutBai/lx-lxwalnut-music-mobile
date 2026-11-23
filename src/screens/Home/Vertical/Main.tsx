@@ -99,22 +99,13 @@ const LOCAL_MUSIC_PAGE_ID = 'nav_local_music'
 
 const LocalMusicPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == LOCAL_MUSIC_PAGE_ID)
-  /**
-   * 语言切换后用来强制重建子树。
-   * `setLanguage` 是先发 `languageChanged`、再在 rAF 里 `applyLanguage` 真正换文案，
-   * 所以必须等落地之后再 bump，否则重建出来还是旧文案。
-   */
   const [epoch, setEpoch] = useState(0)
   const component = useMemo(() => <LocalMusic key={epoch} toolsTarget="header" />, [epoch])
   useEffect(() => {
-    /*
-      显隐决策统一走 `decideHomePageAction`（纯函数，见 ./localMusicPageState，有 Node 单测）：
-      · 当前就在本页时，主题事件**不卸载**（会整页空白：本页属于 isOwnHeaderPage，Main 不补画 Header，
-        且设置页是覆盖层不改 navActiveId，卸载后没有任何恢复路径）
-      · 当前在本页且切换语言 → 用 epoch 重建一次拿新文案，而不是卸载
-      · 不在本页 → 卸载，下次进入 navActiveIdUpdated 时重建
-    */
-    const runAction = (event: 'navActiveIdUpdated' | 'themeUpdated' | 'languageChanged', targetId?: string) => {
+    const runAction = (
+      event: 'navActiveIdUpdated' | 'themeUpdated' | 'languageChanged',
+      targetId?: string
+    ) => {
       const action = decideHomePageAction({
         event,
         pageId: LOCAL_MUSIC_PAGE_ID,
@@ -126,7 +117,6 @@ const LocalMusicPage = () => {
       } else if (action === 'hide') {
         setVisible(false)
       } else if (action === 'remount') {
-        // 双 rAF：等 setLanguage 里那次 applyLanguage 真正替换文案之后再重建
         requestAnimationFrame(() => {
           requestAnimationFrame(() => setEpoch((v) => v + 1))
         })
@@ -293,7 +283,8 @@ const Main = () => {
 
     if (toolPage) {
       if (toolPage === 'setting' && (settingDetailTitle || global.lx.settingDetailActive)) {
-        if (__DEV__) console.log('[UI][main_back] branch1 setting_detail_back (inside overlay) -> true')
+        if (__DEV__)
+          console.log('[UI][main_back] branch1 setting_detail_back (inside overlay) -> true')
         requestSettingDetailBack()
         return true
       }
@@ -303,7 +294,8 @@ const Main = () => {
     }
 
     if (!isEntityNav(commonState.navActiveId)) {
-      if (__DEV__) console.log('[UI][main_back] branch3 nav_leftover_tool_id, fallback_to_entity -> true')
+      if (__DEV__)
+        console.log('[UI][main_back] branch3 nav_leftover_tool_id, fallback_to_entity -> true')
       backToEntityNav()
       return true
     }
@@ -726,17 +718,6 @@ const Main = () => {
   }, [splitLeaderboard])
 
   return (
-    /*
-      ⚠️ 2026-11-10 「最左边一条 1px 白线」。
-      这个翻页容器承载的是**所有实体页**（首页 / 搜索 / 榜单 / 我的，以及歌单/云盘那几页），
-      而容器本身没有底色：页面层按 dp 换算后宽度会差出零点几像素，
-      缝隙里露出的就是 Activity 的底色（白）。
-
-      注意：用户反馈「榜单 / 本地 / 云盘没有这个问题」——说明这几页各自的根节点
-      已经铺了不透明底色，把缝盖住了；首页 / 搜索 / 我的 没有。
-      所以不去逐页补，直接在**最外层容器**垫一层不透明页面底，
-      四条边无论从哪一页露出来，看到的都是主题色。
-    */
     <View
       style={[styles.container, { backgroundColor: theme['c-page-base'] }]}
       {...panResponder.panHandlers}

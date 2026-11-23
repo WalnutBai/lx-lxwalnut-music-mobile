@@ -29,9 +29,3 @@ export const clearArtistCache = (artistId: string) => {
   }
   artistDetailCache.delete(artistId)
 }
-
-
-
-
-
-

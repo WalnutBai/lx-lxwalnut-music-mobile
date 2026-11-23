@@ -137,7 +137,7 @@ const startLyricListener = () => {
   if (isLyricListenerActive) return
   setSendLyricTextEvent(true)
   // The listener lives as long as the process (init runs once, isLyricListenerActive guards it),
-// so no unsubscribe handle is kept.
+  // so no unsubscribe handle is kept.
   onLyricLinePlay((lineInfo) => {
     if (targetIp) sendUdpPacket(lineInfo)
   })

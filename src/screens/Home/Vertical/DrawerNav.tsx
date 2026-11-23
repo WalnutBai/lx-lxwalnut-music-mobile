@@ -75,25 +75,18 @@ const styles = createStyle({
   },
   card: {
     marginHorizontal: 14,
-    // 卡片之间的缝 10 → 8（同一条"收紧间距"要求）
     marginBottom: 8,
     borderRadius: 11,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   cardTitle: {
-    // 分组标题上下留白也收一档（12/4 → 9/2），否则标题行本身就把节奏撑开
     paddingTop: 9,
     paddingBottom: 2,
     paddingHorizontal: 12,
     fontWeight: '700',
     letterSpacing: 0.8,
   },
-  /*
-    行高收紧（2026-11-05 用户："每个功能之间的间距太大，缩减"）：
-    paddingV 15 → **10**，行高 50 → 40dp（图标 20 + 10×2）。
-    40dp 是触摸下限，再小就难点准了，所以只压到这一档。
-  */
   menuItem: {
     flexDirection: 'row',
     paddingTop: 10,
@@ -135,8 +128,6 @@ const ActionRow = ({
 }
 
 const handleWebVisualizerPress = () => {
-  
-  
   navigations.pushVisualizerScreen(
     commonState.componentIds[commonState.componentIds.length - 1]?.id!
   )
@@ -262,11 +253,6 @@ export default memo(() => {
   const showExitBtn = useSettingValue('common.showExitBtn')
   const showSidebarFooter = useSettingValue('common.showSidebarFooter')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  /*
-    2026-11-07：「侧边栏渲染档位」（标准 / 流畅优先）整块功能废弃 ——
-    设置项、文案、设置键、类型、搜索索引都已删除，这里不再读 `common.sidebarPerf`，
-    侧边栏固定按主题设定完整渲染（原「标准」档）。
-  */
   const blur = theme['bg-blur'] ?? 0
   const picOpacity = theme['bg-opacity']
 
@@ -281,29 +267,12 @@ export default memo(() => {
     : themePortraitBg || themeLandscapeBg
   const globalBg =
     customBgPicPath || (isDynamicBg && dynamicBgGlobal ? dynamicPic : null) || themeBg
-  
+
   const sidebarBgSource =
     typeof globalBg === 'string' ? { uri: globalBg, headers: defaultHeaders } : globalBg
   const staticBgSource = sidebarBgSource
   const showSidebarBg = Boolean(staticBgSource)
-  /*
-    内置图（`require()` 进来的主题壁纸，如月里嫦娥那张）= number；
-    用户导入的背景 / 动态封面 = 字符串路径或 uri 对象。
-    两者在 `PageContent` 里走**不同分支**，侧栏之前一律按"外部图"画，所以糊成一片。
-  */
   const isPresetBg = typeof globalBg === 'number'
-  /*
-    2026-11-10 「默认主题没有导入图片，侧栏却是一块高模糊的大暗色」。
-    根因：侧栏直接拿 `bg-image` 铺图 + 套主题模糊（自带主题现在是 30），
-    而**页面**对「主题内置图」是另一套处理：不模糊，改用一层
-    `c-content-background` 蒙版把它压平（`opacity = 1 - 背景图不透明度`）。
-    侧栏漏了这层蒙版，于是同一张内置图在页面里几乎看不见，在侧栏却糊成一片暗色。
-
-    这里完全照抄页面的判定：
-      · 内置图（number/require）→ 不模糊 + 蒙版压平
-      · 外部图（文件/URL）      → 按主题透明度 + 模糊
-  */
-
 
   const handlePress = useCallback((id: IdType) => {
     if (__DEV__) console.log(`[Drawer] press id=${id}`)
@@ -345,15 +314,9 @@ export default memo(() => {
         : id === 'nav_onedrive'
           ? getLastDriveNavId()
           : id
-    
+
     if (targetId === commonState.navActiveId) {
       global.app_event.changeMenuVisible(false)
-      /*
-        点的是当前页：这里原本直接 return，不广播任何事件。
-        一旦某个页面因为主题/语言等事件被卸载（见 Main.tsx 的 LocalMusicPage），
-        用户就只能重启 App 才能把它找回来。补一次广播，让各页的
-        `handleNavIdUpdate` 有机会把自身恢复成可见状态（幂等）。
-      */
       global.state_event.navActiveIdUpdated(targetId as InitState['navActiveId'])
       return
     }
@@ -369,7 +332,6 @@ export default memo(() => {
 
   const { groups: navGroups } = useSidebarNav()
 
-  // 侧栏卡片 = 歌单行同款玻璃纱（`surface.surface`）
   const cardStyle = {
     backgroundColor: surface.surface,
     borderColor: surface.border,
@@ -379,21 +341,13 @@ export default memo(() => {
     <View
       style={{
         ...styles.container,
-        // 底板：根底 → 页面底 → 壁纸（外部图才画，内置图跳过）
         backgroundColor: theme['c-root-background'],
       }}
     >
-      {/* 页面底那层（与普通页面同序） */}
       <View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}
       />
-      {/*
-        壁纸层 —— 与 `PageContent` **同一套分支**：
-          · 内置图（月里嫦娥那张）：不模糊，用 `c-content-background` 整层压平
-            （主界面看到的"纯白带点花纹"就是这层，`opacity = 1 - 背景图不透明度`）
-          · 外部图（导入的背景 / 动态封面）：主题透明度 + 主题模糊
-      */}
       {showSidebarBg && !isPresetBg ? (
         <ImageBackground
           pointerEvents="none"
@@ -402,7 +356,6 @@ export default memo(() => {
           resizeMode="cover"
           blurRadius={blur}
         >
-          {/* 与页面逐行一致：不透明度靠这层内容底压，而不是压图片本身 */}
           <View
             style={{
               flex: 1,
@@ -412,7 +365,6 @@ export default memo(() => {
           />
         </ImageBackground>
       ) : null}
-      {/* 暗色蒙版只压在"外部图"上：内置图那支已经由上面的蒙版压平，再压一次就是死黑 */}
       {isDarkMode && !isPresetBg ? (
         <View
           pointerEvents="none"

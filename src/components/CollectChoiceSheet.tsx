@@ -17,14 +17,6 @@ export interface CollectChoiceSheetType {
   hide: () => void
 }
 
-/**
- * 收藏方向选择：收藏到本地副本 / 收藏到平台账号。
- *
- * ⚠️ 2026-11-07 用户定义的语义：
- * - 爱心（♡ / ♥）= **是否收藏到平台账号**，收藏到本地副本不会点亮爱心；
- * - 只有支持平台收藏的源（网易 / QQ）才弹这个选择框；
- * - 酷我 / 咪咕 / 酷狗 等不支持的直接走本地副本，不弹。
- */
 export default forwardRef<CollectChoiceSheetType, object>((_props, ref) => {
   const theme = useTheme()
   const surface = useSurface()

@@ -1,13 +1,5 @@
 import type { Message } from '@/lang'
 
-/**
- * 扫描时的音频后缀白名单（`scanTree` 用它筛文件，是**唯一判据**）。
- *
- * ⚠️ 2026-11-18 移除 `mp4`：用户报「扫描完直接崩」，抓日志定位到
- * `/storage/emulated/0/Movies/MyMvs/周杰伦 - 晴天 [...].mp4` —— 就是靠这一项
- * 把 MV 视频当歌曲扫进曲库的（`.mp4` 后缀无法区分「视频」和「音频型 mp4」）。
- * 音频型 mp4 请用 `.m4a`（同一容器，后缀独立，不会混进 MV）。
- */
 const LOCAL_MUSIC_AUDIO_EXTS = [
   'mp3',
   'flac',

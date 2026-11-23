@@ -14,7 +14,6 @@ import TextPositionY from './TextPositionY'
 import { useI18n } from '@/lang'
 import Theme from './Theme'
 
-
 export default memo(({ embedded = false }: { embedded?: boolean }) => {
   const t = useI18n()
 

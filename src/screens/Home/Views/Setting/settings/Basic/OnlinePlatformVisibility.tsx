@@ -3,7 +3,10 @@ import { memo, useMemo, useRef } from 'react'
 import { TouchableOpacity, View } from 'react-native'
 
 import Text from '@/components/common/Text'
-import MultiSelect, { type MultiSelectOption, type MultiSelectType } from '../../components/MultiSelect'
+import MultiSelect, {
+  type MultiSelectOption,
+  type MultiSelectType,
+} from '../../components/MultiSelect'
 import { ONLINE_PLATFORMS, PLATFORM_MODULES } from '@/core/onlineVisibility'
 import { updateSetting } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
@@ -29,7 +32,6 @@ const MODULE_LABEL: Record<LX.OnlineModuleKey, keyof Message> = {
   search: 'setting_online_module_search',
 }
 
-
 const PlatformRow = memo(
   ({
     source,
@@ -54,10 +56,7 @@ const PlatformRow = memo(
         accessibilityRole="button"
         accessibilityLabel={`${t(PLATFORM_LABEL[source])} 显示设置`}
         onPress={() => selectRef.current?.show()}
-        style={[
-          styles.row,
-          { minHeight: s(44), paddingHorizontal: s(16), paddingVertical: s(8) },
-        ]}
+        style={[styles.row, { minHeight: s(44), paddingHorizontal: s(16), paddingVertical: s(8) }]}
       >
         <Text style={styles.label}>{t(PLATFORM_LABEL[source])}</Text>
         {}
@@ -92,7 +91,6 @@ export default memo(() => {
     updateSetting({ 'online.platformVisibility': next })
   }
 
-  
   const rows = useMemo(
     () =>
       ONLINE_PLATFORMS.map((source) => {

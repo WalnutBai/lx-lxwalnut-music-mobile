@@ -16,7 +16,7 @@ export default memo(
   }: {
     name: string
     cover?: string
-    
+
     playCount?: string
     width: number
     onPress: () => void

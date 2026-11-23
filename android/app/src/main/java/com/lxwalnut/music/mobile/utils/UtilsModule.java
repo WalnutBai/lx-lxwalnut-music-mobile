@@ -1603,7 +1603,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     promise.resolve(params);
   }
 
-
   @ReactMethod
   public void getCutoutLeftPx(Promise promise) {
     try {
@@ -1663,7 +1662,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       promise.resolve(1); // Configuration.UI_MODE_TYPE_NORMAL
     }
   }
-
 
   @ReactMethod
   public void adjustSystemMediaVolume(String direction, Promise promise) {

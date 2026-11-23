@@ -2,7 +2,6 @@ import { memo, type ReactNode } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useSurface } from '@/store/theme/hook'
 
-
 export const ROW_CARD = {
   radius: 7,
   gap: 7,
@@ -11,7 +10,7 @@ export const ROW_CARD = {
 
 export interface RowCardProps {
   children?: ReactNode
-  
+
   style?: StyleProp<ViewStyle>
 }
 

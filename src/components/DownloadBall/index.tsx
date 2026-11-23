@@ -29,9 +29,7 @@ export default memo(() => {
   const floatingBottomMargin = useSettingValue('player.floatingPlayerBottomMargin') ?? 0
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
 
-  const barHeight = isFixedBottomPlayer
-    ? PLAYER_BAR_SAFE_HEIGHT
-    : Math.max(measuredPlayerHeight, 0)
+  const barHeight = isFixedBottomPlayer ? PLAYER_BAR_SAFE_HEIGHT : Math.max(measuredPlayerHeight, 0)
   const bottomOffset = barHeight + Math.max(floatingBottomMargin, 0) + 12
 
   const animatedStyle = useAnimatedStyle(() => ({

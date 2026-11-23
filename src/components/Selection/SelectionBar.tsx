@@ -41,10 +41,7 @@ export const SelectionChip = ({
       activeOpacity={0.8}
       disabled={!enabled}
       onPress={onPress}
-      style={[
-        styles.chip,
-        { backgroundColor: theme['c-primary'], opacity: enabled ? 1 : 0.45 },
-      ]}
+      style={[styles.chip, { backgroundColor: theme['c-primary'], opacity: enabled ? 1 : 0.45 }]}
     >
       <Text size={14} color={theme['c-on-primary']} style={styles.chipText}>
         {text}
@@ -110,20 +107,12 @@ export default memo(
         {visibleActions.length ? (
           <View style={styles.actionsRow} pointerEvents="box-none">
             {visibleActions.map((action) => (
-              <SelectionChip
-                key={action.key}
-                text={action.label}
-                onPress={action.onPress}
-              />
+              <SelectionChip key={action.key} text={action.label} onPress={action.onPress} />
             ))}
           </View>
         ) : null}
         <View style={styles.chips} pointerEvents="box-none">
-          <SelectionChip
-            text={t('list_select_range')}
-            enabled={rangeEnabled}
-            onPress={onRange}
-          />
+          <SelectionChip text={t('list_select_range')} enabled={rangeEnabled} onPress={onRange} />
           <SelectionChip text={t('list_select_unall')} onPress={onInvert} />
           <SelectionChip
             text={t(allSelected ? 'list_unselect_all' : 'list_select_all')}

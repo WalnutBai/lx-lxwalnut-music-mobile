@@ -5,14 +5,12 @@ const MAX_CONSECUTIVE_FAILED_SKIP = 5
 let consecutiveFailedSkip = 0
 let lastCountedSongId = ''
 
-
 export const resetFailedSkipCount = () => {
   if (consecutiveFailedSkip === 0) return
   console.log(`PLAY_GUARD event=reset previous_count=${consecutiveFailedSkip}`)
   consecutiveFailedSkip = 0
   lastCountedSongId = ''
 }
-
 
 export const guardFailedSkip = async (songId?: string): Promise<boolean> => {
   if (songId && songId === lastCountedSongId) {
@@ -31,7 +29,7 @@ export const guardFailedSkip = async (songId?: string): Promise<boolean> => {
   lastCountedSongId = ''
   console.log('PLAY_GUARD event=tripped action=toast_and_pause')
   toast(global.i18n.t('player__failure_guard_toast'), 'long')
-  
+
   const { pause } = await import('./player')
   await pause()
   return true

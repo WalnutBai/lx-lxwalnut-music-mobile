@@ -19,7 +19,9 @@ export function useBackHandler(handler: () => boolean, name = 'unknown') {
     const fn = () => {
       const result = handlerRef.current()
       if (__DEV__) {
-        console.log(`[UI][back_handler] ${label} triggered -> result=${result} active_subs=${activeCount}`)
+        console.log(
+          `[UI][back_handler] ${label} triggered -> result=${result} active_subs=${activeCount}`
+        )
       }
       return result
     }

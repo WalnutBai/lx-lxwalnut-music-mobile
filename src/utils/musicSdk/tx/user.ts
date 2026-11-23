@@ -1336,7 +1336,9 @@ export default {
             `[TX][batch_add] id_zero_detail_snapshot | mid=${songmid} | trackInfo=${JSON.stringify(trackInfo)}`
           )
         }
-        console.log(`[TX][batch_add] get_song_id_by_mid songId_invalid | mid=${songmid} | songId=${songId}`)
+        console.log(
+          `[TX][batch_add] get_song_id_by_mid songId_invalid | mid=${songmid} | songId=${songId}`
+        )
         return null
       }
       return songId

@@ -15,7 +15,7 @@ import { getIconSize } from '@/utils/pixelRatio'
 
 export default memo(({ onBack }: { onBack?: () => void } = {}) => {
   const t = useI18n()
-  
+
   const handleBack = onBack ?? backToEntityNav
   const padding = getIconSize(15)
 

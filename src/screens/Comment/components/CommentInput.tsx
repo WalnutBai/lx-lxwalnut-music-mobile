@@ -79,7 +79,6 @@ const CommentInput = forwardRef<CommentInputType, CommentInputProps>(
               color: theme['c-font'],
               backgroundColor: theme['c-primary-background-hover'],
               borderColor: theme['c-border-background'],
-              // 评论输入框也跟随主题自定义字体
               ...(theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : null),
             }}
             placeholderTextStyle={

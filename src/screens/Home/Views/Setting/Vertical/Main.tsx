@@ -196,11 +196,10 @@ export default memo(() => {
     setGroupId(null)
     const wasSolo = soloGroup != null
     setSoloGroup(null)
-    
+
     if (wasSolo) {
       global.app_event.settingSoloBack()
-      
-      
+
       setNavActiveId(commonState.lastNavActiveId)
     }
     return true
@@ -251,10 +250,7 @@ export default memo(() => {
           {groups.map((item) => (
             <View
               key={item.id}
-              style={[
-                { width: `${100 / columns}%` },
-                columns > 1 && { paddingHorizontal: s(5) },
-              ]}
+              style={[{ width: `${100 / columns}%` }, columns > 1 && { paddingHorizontal: s(5) }]}
             >
               <GroupRow group={item} scale={cardScale} onPress={() => openGroup(item.id)} />
             </View>

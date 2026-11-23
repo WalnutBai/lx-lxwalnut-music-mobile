@@ -111,8 +111,8 @@ const MiniLyric = ({
       handoff,
       Object.assign(
         { toValue: 1, useNativeDriver: true },
-        Math.abs(delta) === 1 ? HANDOFF_TIMING : SEEK_HANDOFF_TIMING,
-      ),
+        Math.abs(delta) === 1 ? HANDOFF_TIMING : SEEK_HANDOFF_TIMING
+      )
     ).start(({ finished }) => {
       if (!finished || transitionId !== transitionIdRef.current) return
       transitionRunningRef.current = false
@@ -165,7 +165,7 @@ const MiniLyric = ({
             inputRange: [0, 0.4, 1],
             outputRange: [0, SLIDE_OUT, SLIDE_OUT],
             extrapolate: 'clamp',
-          }),
+          })
         ),
       },
     ],
@@ -185,7 +185,7 @@ const MiniLyric = ({
             inputRange: [0, 0.25, 1],
             outputRange: [SLIDE_IN, SLIDE_IN, 0],
             extrapolate: 'clamp',
-          }),
+          })
         ),
       },
     ],

@@ -2,12 +2,6 @@ package com.lxwalnut.music.mobile.qmc;
 
 import java.util.Arrays;
 
-/**
- * 腾讯改造版 TEA（oi_symmetry_decrypt2 / tc_tea 的 CBC 帧格式）。
- *
- * <p>帧结构：PadLen(1B) + Padding(0~7B) + Salt(2B) + Body(变长) + Zero(7B)。
- * 与标准 TEA 的差异：16 轮、大端、自定义的 CBC 链接方式。
- */
 final class TencentTea {
     private TencentTea() {}
 
@@ -35,7 +29,6 @@ final class TencentTea {
         int inPos = 8;
         int destIdx = 1 + padLen;
 
-        // 跳过 Salt
         for (int i = 1; i <= SALT_LEN; ) {
             if (destIdx < 8) {
                 destIdx++;
@@ -67,9 +60,8 @@ final class TencentTea {
             }
         }
 
-        // 尾部 7 字节零校验
         for (int i = 1; i <= ZERO_LEN; i++) {
-            if (destIdx >= 8) break; // 理论不会发生，防御式处理
+            if (destIdx >= 8) break;
             if (dest[destIdx] != ivPrev[destIdx]) {
                 throw new QmcCrypto.QmcException("TEA 尾部校验失败");
             }

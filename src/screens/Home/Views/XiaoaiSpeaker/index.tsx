@@ -288,207 +288,207 @@ const XiaoaiSpeakerView = memo(() => {
         showsVerticalScrollIndicator={false}
       >
         <EnterAnimProvider key={`xiaoai-enter-${enterEpoch}`}>
-        <Section title={t('nav_xiaoai')}>
-          <SwitchItem
-            label={t('xiaomusic_cast_mode')}
-            value={castEnabled}
-            onChange={handleToggleCast}
-          />
-          <SwitchItem
-            label={t('xiaomusic_voice_order')}
-            value={enabled}
-            onChange={handleToggleService}
-          />
-          <SwitchItem
-            label={t('xiaomusic_keep_alive')}
-            value={keepAlive}
-            onChange={handleToggleKeepAlive}
-          />
-          <View style={styles.divider} />
-          <View style={styles.volumeRow}>
-            <Text style={styles.settingRowLabel}>{t('xiaomusic_speaker_volume')}</Text>
-            <Text size={13} color={theme['c-font-label']}>
-              {volumePreview}
-            </Text>
-          </View>
-          <View style={styles.volumeSlider}>
-            <Slider
-              minimumValue={0}
-              maximumValue={100}
-              step={1}
-              value={speakerVolume}
-              onValueChange={handleVolumeChange}
-              onSlidingComplete={handleVolumeComplete}
+          <Section title={t('nav_xiaoai')}>
+            <SwitchItem
+              label={t('xiaomusic_cast_mode')}
+              value={castEnabled}
+              onChange={handleToggleCast}
             />
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.settingRow}>
-            <Text style={styles.settingRowLabel}>{t('xiaomusic_buffer_speed')}</Text>
-            <View
-              style={[
-                styles.numberBox,
-                { backgroundColor: surface.surface, borderColor: surface.border },
-              ]}
-            >
-              <TextInput
-                style={[styles.numberInput, { color: theme['c-font'] }]}
-                value={bufferText}
-                onChangeText={handleBufferChanged}
-                placeholder="2"
-                placeholderTextColor={theme['c-font-label']}
-                keyboardType="number-pad"
-                returnKeyType="done"
+            <SwitchItem
+              label={t('xiaomusic_voice_order')}
+              value={enabled}
+              onChange={handleToggleService}
+            />
+            <SwitchItem
+              label={t('xiaomusic_keep_alive')}
+              value={keepAlive}
+              onChange={handleToggleKeepAlive}
+            />
+            <View style={styles.divider} />
+            <View style={styles.volumeRow}>
+              <Text style={styles.settingRowLabel}>{t('xiaomusic_speaker_volume')}</Text>
+              <Text size={13} color={theme['c-font-label']}>
+                {volumePreview}
+              </Text>
+            </View>
+            <View style={styles.volumeSlider}>
+              <Slider
+                minimumValue={0}
+                maximumValue={100}
+                step={1}
+                value={speakerVolume}
+                onValueChange={handleVolumeChange}
+                onSlidingComplete={handleVolumeComplete}
               />
             </View>
-            <Text size={13} color={theme['c-font-label']}>
-              {t('xiaomusic_seconds')}
+            <View style={styles.divider} />
+            <View style={styles.settingRow}>
+              <Text style={styles.settingRowLabel}>{t('xiaomusic_buffer_speed')}</Text>
+              <View
+                style={[
+                  styles.numberBox,
+                  { backgroundColor: surface.surface, borderColor: surface.border },
+                ]}
+              >
+                <TextInput
+                  style={[styles.numberInput, { color: theme['c-font'] }]}
+                  value={bufferText}
+                  onChangeText={handleBufferChanged}
+                  placeholder="2"
+                  placeholderTextColor={theme['c-font-label']}
+                  keyboardType="number-pad"
+                  returnKeyType="done"
+                />
+              </View>
+              <Text size={13} color={theme['c-font-label']}>
+                {t('xiaomusic_seconds')}
+              </Text>
+            </View>
+          </Section>
+
+          <Section title="语音点播">
+            <Text style={styles.fieldLabel} color={theme['c-font-label']} size={12}>
+              {t('xiaomusic_default_source')}
             </Text>
-          </View>
-        </Section>
+            <PlatformPills value={defaultSource || 'wy'} onChange={handleSourceChange} />
+          </Section>
 
-        <Section title="语音点播">
-          <Text style={styles.fieldLabel} color={theme['c-font-label']} size={12}>
-            {t('xiaomusic_default_source')}
-          </Text>
-          <PlatformPills value={defaultSource || 'wy'} onChange={handleSourceChange} />
-        </Section>
-
-        <Section title="小米账号">
-          <Text style={styles.fieldLabel} color={theme['c-font-label']} size={12}>
-            {t('setting_basic_xiaomi_cookie')}
-          </Text>
-          <View
-            style={[
-              styles.field,
-              { backgroundColor: surface.surface, borderColor: surface.border },
-            ]}
-          >
-            <Input
-              value={xiaomiCookie}
-              onChangeText={handleXiaomiCookieChanged}
-              placeholder={t('setting_basic_xiaomi_cookie_placeholder')}
-            />
-          </View>
-          <Text style={styles.fieldLabel} color={theme['c-font-label']} size={12}>
-            {t('xiaomusic_did')}
-          </Text>
-          <View
-            style={[
-              styles.field,
-              { backgroundColor: surface.surface, borderColor: surface.border },
-            ]}
-          >
-            <Input
-              value={did}
-              onChangeText={handleDidChanged}
-              placeholder={t('xiaomusic_did_placeholder')}
-            />
-          </View>
-          <View style={styles.actionRow}>
-            <Button onPress={handleXiaomiLogin}>小米登录</Button>
-            <Button onPress={handleFetchDevices}>{t('xiaomusic_fetch_devices')}</Button>
-            <Button onPress={handleShowHelp}>{t('xiaomusic_help')}</Button>
-          </View>
-        </Section>
-
-        <Section title="指令与日志">
-          <View style={styles.chatRow}>
+          <Section title="小米账号">
+            <Text style={styles.fieldLabel} color={theme['c-font-label']} size={12}>
+              {t('setting_basic_xiaomi_cookie')}
+            </Text>
             <View
               style={[
-                styles.chatField,
+                styles.field,
                 { backgroundColor: surface.surface, borderColor: surface.border },
               ]}
             >
               <Input
-                value={inputText}
-                onChangeText={setInputText}
-                placeholder={t('xiaomusic_cmd_placeholder')}
-                returnKeyType="send"
-                onSubmitEditing={handleSend}
-                editable={!busy}
+                value={xiaomiCookie}
+                onChangeText={handleXiaomiCookieChanged}
+                placeholder={t('setting_basic_xiaomi_cookie_placeholder')}
               />
             </View>
-            <TouchableOpacity
+            <Text style={styles.fieldLabel} color={theme['c-font-label']} size={12}>
+              {t('xiaomusic_did')}
+            </Text>
+            <View
               style={[
-                styles.sendBtn,
-                {
-                  backgroundColor: theme['c-button-background'],
-                  opacity: busy || !inputText.trim() ? 0.5 : 1,
-                },
+                styles.field,
+                { backgroundColor: surface.surface, borderColor: surface.border },
               ]}
-              onPress={handleSend}
-              disabled={busy || !inputText.trim()}
-              activeOpacity={0.6}
             >
-              <Text size={14} color={theme['c-button-font']}>
-                {t('xiaomusic_send')}
-              </Text>
-            </TouchableOpacity>
-          </View>
+              <Input
+                value={did}
+                onChangeText={handleDidChanged}
+                placeholder={t('xiaomusic_did_placeholder')}
+              />
+            </View>
+            <View style={styles.actionRow}>
+              <Button onPress={handleXiaomiLogin}>小米登录</Button>
+              <Button onPress={handleFetchDevices}>{t('xiaomusic_fetch_devices')}</Button>
+              <Button onPress={handleShowHelp}>{t('xiaomusic_help')}</Button>
+            </View>
+          </Section>
 
-          <View style={[styles.logShell, { backgroundColor: theme['c-surface-elevated'] }]}>
-            <View style={styles.logHeader}>
-              <Text size={12} color={theme['c-font-label']}>
-                {t('xiaomusic_log_title')}
-              </Text>
-              <TouchableOpacity onPress={() => setDetailLogs([])} activeOpacity={0.5}>
-                <Text size={12} color={theme['c-primary']}>
-                  {t('xiaomusic_clear')}
+          <Section title="指令与日志">
+            <View style={styles.chatRow}>
+              <View
+                style={[
+                  styles.chatField,
+                  { backgroundColor: surface.surface, borderColor: surface.border },
+                ]}
+              >
+                <Input
+                  value={inputText}
+                  onChangeText={setInputText}
+                  placeholder={t('xiaomusic_cmd_placeholder')}
+                  returnKeyType="send"
+                  onSubmitEditing={handleSend}
+                  editable={!busy}
+                />
+              </View>
+              <TouchableOpacity
+                style={[
+                  styles.sendBtn,
+                  {
+                    backgroundColor: theme['c-button-background'],
+                    opacity: busy || !inputText.trim() ? 0.5 : 1,
+                  },
+                ]}
+                onPress={handleSend}
+                disabled={busy || !inputText.trim()}
+                activeOpacity={0.6}
+              >
+                <Text size={14} color={theme['c-button-font']}>
+                  {t('xiaomusic_send')}
                 </Text>
               </TouchableOpacity>
             </View>
-            <ScrollView style={styles.logScroll} nestedScrollEnabled>
-              {detailLogs.length === 0 ? (
-                <Text style={styles.logEmpty} size={12}>
-                  {t('xiaomusic_log_empty')}
+
+            <View style={[styles.logShell, { backgroundColor: theme['c-surface-elevated'] }]}>
+              <View style={styles.logHeader}>
+                <Text size={12} color={theme['c-font-label']}>
+                  {t('xiaomusic_log_title')}
                 </Text>
-              ) : (
-                detailLogs
-                  .slice()
-                  .reverse()
-                  .map((entry) => (
-                    <View key={entry.id} style={styles.logEntry}>
-                      <Text
-                        selectable
-                        style={[
-                          styles.logEntryTime,
-                          {
-                            color:
-                              entry.type === 'error'
-                                ? '#e74c3c'
-                                : entry.type === 'push'
-                                  ? '#27ae60'
-                                  : entry.type === 'search'
-                                    ? '#2980b9'
-                                    : entry.type === 'cmd'
-                                      ? '#8e44ad'
-                                      : theme['c-font-label'],
-                          },
-                        ]}
-                      >
-                        [{entry.time}]
-                      </Text>
-                      {entry.message.split('\n').map((line, i) => (
+                <TouchableOpacity onPress={() => setDetailLogs([])} activeOpacity={0.5}>
+                  <Text size={12} color={theme['c-primary']}>
+                    {t('xiaomusic_clear')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView style={styles.logScroll} nestedScrollEnabled>
+                {detailLogs.length === 0 ? (
+                  <Text style={styles.logEmpty} size={12}>
+                    {t('xiaomusic_log_empty')}
+                  </Text>
+                ) : (
+                  detailLogs
+                    .slice()
+                    .reverse()
+                    .map((entry) => (
+                      <View key={entry.id} style={styles.logEntry}>
                         <Text
-                          key={i}
                           selectable
-                          color={theme['c-font-label']}
                           style={[
-                            styles.logEntryMsg,
-                            line.startsWith('URL:') && styles.logEntryUrl,
+                            styles.logEntryTime,
+                            {
+                              color:
+                                entry.type === 'error'
+                                  ? '#e74c3c'
+                                  : entry.type === 'push'
+                                    ? '#27ae60'
+                                    : entry.type === 'search'
+                                      ? '#2980b9'
+                                      : entry.type === 'cmd'
+                                        ? '#8e44ad'
+                                        : theme['c-font-label'],
+                            },
                           ]}
                         >
-                          {line}
+                          [{entry.time}]
                         </Text>
-                      ))}
-                    </View>
-                  ))
-              )}
-            </ScrollView>
-          </View>
-        </Section>
+                        {entry.message.split('\n').map((line, i) => (
+                          <Text
+                            key={i}
+                            selectable
+                            color={theme['c-font-label']}
+                            style={[
+                              styles.logEntryMsg,
+                              line.startsWith('URL:') && styles.logEntryUrl,
+                            ]}
+                          >
+                            {line}
+                          </Text>
+                        ))}
+                      </View>
+                    ))
+                )}
+              </ScrollView>
+            </View>
+          </Section>
 
-        <View style={{ height: s(40) }} />
+          <View style={{ height: s(40) }} />
         </EnterAnimProvider>
       </ScrollView>
     </View>

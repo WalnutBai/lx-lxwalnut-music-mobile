@@ -173,7 +173,6 @@ export const parseSizeToMB = (sizeStr: string): number => {
   return num
 }
 
-
 // Only report an actual quality when the complete file size matches exactly
 // after the two-decimal precision used by source metadata. The nearest quality
 // and a percentage tolerance are not evidence.
@@ -276,10 +275,6 @@ export const validateAudioUrl = async (
     return { valid: true, actualQuality: requestedQuality }
   }
 
-  // QMC 本地流式解密地址：数据源是 127.0.0.1 的中继，探测它只会白白把密文拉一遍，
-  // 而且冷启动（解析 ekey + 探测源站大小）很容易超过这里的超时时间，
-  // 一旦误判成失效，上层会把本来能播的歌判成死链并触发切源。
-  // 中继自己会在真正取流时把错误以 HTTP 状态码返回，交给播放失败流程处理即可。
   if (isQmcRelayUrl(url)) {
     logger('QMC 本地解密流，跳过远端探测')
     return { valid: true, actualQuality: requestedQuality }
@@ -450,7 +445,9 @@ export const validateAudioUrl = async (
         // Unknown extension (e.g. NetEase cloud-drive `.data`) is not proof of a bad file;
         // the response Content-Type is. Trust it only when it says audio.
         if (contentTypeExt) {
-          logger(`URL 后缀 ${urlExt} 不在白名单，但 Content-Type=${contentType}，按 ${contentTypeExt} 处理`)
+          logger(
+            `URL 后缀 ${urlExt} 不在白名单，但 Content-Type=${contentType}，按 ${contentTypeExt} 处理`
+          )
           urlExt = contentTypeExt
           extSource = 'Content-Type'
         } else {

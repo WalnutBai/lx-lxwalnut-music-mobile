@@ -19,10 +19,9 @@ import wyMusicDetail from '@/utils/musicSdk/wy/musicDetail'
 let isListening = false
 
 export const syncKgCookieToNative = async () => {
-  await musicRecognition.setRecognitionCookie(
-    'kg',
-    settingState.setting['common.kg_cookie'] || ''
-  ).catch(() => {})
+  await musicRecognition
+    .setRecognitionCookie('kg', settingState.setting['common.kg_cookie'] || '')
+    .catch(() => {})
 }
 
 export const startMusicRecognition = async () => {
@@ -64,7 +63,6 @@ export const startMusicRecognition = async () => {
     startRecognitionListener(handleRecognitionEvent)
   }
 }
-
 
 const handleRecognitionEvent = (event: RecognitionResult) => {
   console.log('[MusicRecognition] event:', event)

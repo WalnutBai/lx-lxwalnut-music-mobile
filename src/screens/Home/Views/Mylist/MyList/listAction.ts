@@ -30,15 +30,6 @@ export const handleRemove = (listInfo: LX.List.UserListInfo) => {
     dead path again.
   */
   const source = (listInfo as unknown as { source?: string }).source
-  /*
-    ⚠️ 2026-11-07 修「删除本地收藏副本时提示『平台歌单请在对应平台里取消收藏』」：
-    上面的 guard 本意是挡住**平台在线歌单**（远端、本地没有对应列表），但它只看 `source`。
-    而「收藏来的歌单」是**本地镜像副本**，本身也带 `source`（wy / tx / kg），于是被一起挡住，
-    本地副本根本无法删除。
-
-    正确判据是「这个 id 在不在本地列表里」：本地列表（自建 / 收藏副本）一定存在于
-    `listState.userList`，平台歌单不在。只有「不在本地 + 有平台来源」才挡。
-  */
   const existsLocally = listState.userList.some((item) => item.id === listInfo.id)
   if (!existsLocally && source && source !== 'local') {
     // No localized entry covers this case yet, so say it plainly rather than showing a raw key.
@@ -316,7 +307,6 @@ const handleUpdateMusics = async (
   }
 }
 export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: string) => {
-
   setFetchingListStatus(listInfo.id, true)
   let importSuccess = false
   let importError = ''

@@ -18,39 +18,11 @@ import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 
-/**
- * 读取本地音频文件参数（mime / 码率 / 采样率 / 位深 / 声道）。
- *
- * ## 2026-11-18 第二次重写：先别猜了，全部打日志 + 尽量不碰平台 API
- *
- * 崩溃栈（两次完全一致）：
- * ```
- * libstagefright_foundation.so  __cfi_check_fail
- * ← NuMediaExtractor::getTrackFormat
- * ← android.media.MediaExtractor.getTrackFormat
- * ← AudioQualityModule.readAudioQuality
- * ```
- * 是 **native 层 CFI 校验 trap（SIGTRAP）**，Java try/catch 拦不住，进程直接死。
- * 触发条件是 MediaExtractor 去解某些「残文件 / 伪造容器」。既然不能保证它一定安全，这里：
- *
- * 1. **FLAC / MP3 / WAV / MP4(m4a) 四种容器自己做头解析，完全不调 MediaExtractor**
- *    （2026-11-18 第二次现场实锤：崩的是 `/Movies/MyMvs/周杰伦 - 晴天 [...].mp4`，
- *      `getTrackFormat(0)` 直接踩 trap，所以 MP4 也必须自解析）；
- * 2. 只剩 ogg / ape / asf / content:// 才走 MediaExtractor，且先用体积 + 魔数体检；
- * 3. **每一步都打 `Log.i("LX_AUDIOQ", ...)`**：`adb logcat -s LX_AUDIOQ` 就能看到
- *    每个文件的路径、体积、容器类型、走的哪条解析分支、跳过原因。
- *    万一还是崩，logcat 里最后一条 `LX_AUDIOQ` 就是元凶文件 —— 不用再猜。
- *
- * 日志标签：`LX_AUDIOQ`。常用过滤：
- * `adb logcat -s LX_AUDIOQ:* | findstr /i "skip fail"
- */
 public class AudioQualityModule extends ReactContextBaseJavaModule {
 
   private static final String TAG = "LX_AUDIOQ";
 
-  /** 小于这个体积基本是占位/残文件，交给 MediaExtractor 只会白跑（甚至崩） */
   private static final long MIN_PARSE_SIZE = 8 * 1024;
-  /** FLAC / MP3 头读取上限 */
   private static final int HEAD_BUF = 4096;
 
   public AudioQualityModule(ReactApplicationContext reactContext) {
@@ -74,7 +46,6 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
         return;
       }
 
-      // content:// 拿不到随机读的文件句柄：只能走 MediaExtractor，但要先看头
       if (path.startsWith("content://")) {
         Log.i(TAG, "branch=content_uri path=" + path);
         fillByExtractor(result, path, true);
@@ -110,7 +81,6 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
       Log.i(TAG, "classify kind=" + kindName(kind) + " path=" + plain);
 
       if (kind == KIND_FLAC) {
-        // 自解析 STREAMINFO，绝不进 MediaExtractor
         boolean ok = parseFlac(result, file, plain);
         if (!ok) Log.i(TAG, "skip reason=flac_parse_failed path=" + plain);
       } else if (kind == KIND_MP3) {
@@ -120,14 +90,11 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
         boolean ok = parseWav(result, file, plain);
         if (!ok) Log.i(TAG, "skip reason=wav_parse_failed path=" + plain);
       } else if (kind == KIND_MP4) {
-        // 2026-11-18 第二次现场：崩的是 /storage/emulated/0/Movies/MyMvs/周杰伦 - 晴天 [...].mp4，
-        // 崩在 getTrackFormat(0)（视频轨）。MP4/M4A 也必须自解析，绝不再碰 MediaExtractor。
         boolean ok = parseMp4(result, file, plain);
         if (!ok) Log.i(TAG, "skip reason=mp4_parse_failed path=" + plain);
       } else if (kind == KIND_UNKNOWN) {
         Log.i(TAG, "skip reason=unknown_container path=" + plain);
       } else {
-        // 只剩 ogg / ape / asf 这类少见容器才借 MediaExtractor（前面已过魔数体检）
         fillByExtractor(result, plain, false);
       }
 
@@ -139,19 +106,11 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
           + " channels=" + num(result, "channels"));
       promise.resolve(result);
     } catch (Throwable e) {
-      // 注意：CFI trap 是 native abort，catch 不到；这里只兜 Java 层异常
       Log.i(TAG, "exception path=" + path + " err=" + e);
       promise.resolve(result);
     }
   }
 
-  /* ───────────────────────── 分支 1：FLAC 自解析 ───────────────────────── */
-
-  /**
-   * FLAC 头：`fLaC` + 若干 METADATA_BLOCK，第一块必是 STREAMINFO(34 字节)。
-   * STREAMINFO 尾部 8 字节打包了 sampleRate(20) / channels-1(3) / bps-1(5) / totalSamples(36)，
-   * 码率用 体积 ÷ 时长 估。**全程只读头，不碰任何平台解析器。**
-   */
   private boolean parseFlac(WritableMap out, File file, String path) {
     try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
       byte[] magic = new byte[4];
@@ -198,8 +157,6 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
     }
   }
 
-  /* ───────────────────────── 分支 2：MP3 自解析 ───────────────────────── */
-
   private static final int[] MP3_BITRATE_V1_L3 =
       {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0};
   private static final int[] MP3_BITRATE_V2_L3 =
@@ -215,7 +172,6 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
       raf.readFully(buf);
 
       int offset = 0;
-      // 跳过 ID3v2
       if (limit > 10 && buf[0] == 'I' && buf[1] == 'D' && buf[2] == '3') {
         int tagSize = ((buf[6] & 0x7F) << 21) | ((buf[7] & 0x7F) << 14)
             | ((buf[8] & 0x7F) << 7) | (buf[9] & 0x7F);
@@ -257,13 +213,11 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
     }
   }
 
-  /* ───────────────────────── 分支 3：WAV 自解析 ───────────────────────── */
-
   private boolean parseWav(WritableMap out, File file, String path) {
     try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
       byte[] buf = new byte[(int) Math.min(file.length(), HEAD_BUF)];
       raf.readFully(buf);
-      int i = 12; // 跳过 RIFF + size + WAVE
+      int i = 12;
       while (i + 8 <= buf.length) {
         String id = new String(buf, i, 4, StandardCharsets.ISO_8859_1);
         int size = (buf[i + 4] & 0xFF) | ((buf[i + 5] & 0xFF) << 8)
@@ -296,18 +250,6 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
     }
   }
 
-  /* ───────────────────────── 分支 4：MP4 / M4A 自解析 ───────────────────────── */
-
-  /**
-   * MP4 家族（含 .m4a / .mp4 视频）：只按 box 结构读 `moov`，**绝不调 MediaExtractor**。
-   *
-   * 现场（2026-11-18 13:26）崩的就是：
-   * `/storage/emulated/0/Movies/MyMvs/周杰伦 - 晴天 [mv-tx-k0034oyg4ni].mp4`
-   * → `trackCount=2` → `getTrackFormat(0)`（视频轨）→ 平台 CFI trap。
-   * 这里改成：找 `mdia/hdlr == soun` 的轨，从 `stsd` 的音频 sample entry 直接拿
-   * 声道 / 位深 / 采样率（`AudioSampleEntry` 布局是公开固定的），时长从 `mvhd` 取。
-   * 找不到音频轨（纯视频）就返回 false，音质留空。
-   */
   private boolean parseMp4(WritableMap out, File file, String path) {
     try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
       long fileLen = raf.length();
@@ -380,7 +322,6 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
     return new String(t, StandardCharsets.ISO_8859_1);
   }
 
-  /** `stsd` 里第一条 sample entry：AudioSampleEntry 的字段偏移是固定的 */
   private boolean fillMp4AudioEntry(RandomAccessFile raf, Box stsd, WritableMap out,
       long fileLen, double durationSec, String path) throws Exception {
     long entryOff = stsd.content + 8; // version/flags(4) + entry_count(4)
@@ -412,7 +353,7 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
       mime = "audio/flac";
       bitDepth = sampleSize;
     } else {
-      mime = "audio/mp4a-latm"; // AAC 系
+      mime = "audio/mp4a-latm";
     }
     int bitRate = durationSec > 0 ? (int) (fileLen * 8 / durationSec) : 0;
     out.putString("mime", mime);
@@ -457,7 +398,6 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
     return box;
   }
 
-  /** 只在 [from,to) 这一层里找（MP4 层级明确，不递归遍历整棵树） */
   private static Box findBox(RandomAccessFile raf, long from, long to, String type)
       throws Exception {
     long off = from;
@@ -479,8 +419,6 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
         | ((long) (raf.read() & 0xFF) << 8)
         | (raf.read() & 0xFFL);
   }
-
-  /* ───────────────────────── 分支 5：MediaExtractor（仅余下少见容器） ───────────────────────── */
 
   private void fillByExtractor(WritableMap out, String filePath, boolean contentUri) {
     Log.i(TAG, "extractor begin path=" + filePath + " contentUri=" + contentUri);
@@ -516,8 +454,6 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
       }
     }
   }
-
-  /* ───────────────────────── 容器识别 ───────────────────────── */
 
   private static final int KIND_UNKNOWN = 0;
   private static final int KIND_OTHER = 1;
@@ -564,7 +500,6 @@ public class AudioQualityModule extends ReactContextBaseJavaModule {
     }
   }
 
-  /** WritableMap 缺 key 时 getXxx 会抛异常，日志里统一走这两个安全读取 */
   private static String str(WritableMap map, String key) {
     try {
       if (map.hasKey(key)) {

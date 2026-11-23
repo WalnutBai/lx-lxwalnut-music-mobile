@@ -128,7 +128,7 @@ export default memo(() => {
 
 const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 60 },
-  
+
   panel: { maxHeight: '80%', borderRadius: 14, overflow: 'hidden' },
   header: {
     minHeight: 52,

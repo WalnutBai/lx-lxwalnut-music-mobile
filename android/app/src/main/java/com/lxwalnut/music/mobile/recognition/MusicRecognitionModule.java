@@ -545,8 +545,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         }
     }
 
-
-
     private FrameLayout createFloatingView() {
         FrameLayout container = new FrameLayout(reactContext);
 
@@ -1351,7 +1349,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 getRecognitionThemeColor()
         );
     }
-
 
     private int getRecognitionThemeColor() {
         return "wy".equals(recognitionSource) ? NETEASE_THEME_COLOR : KUGOU_THEME_COLOR;

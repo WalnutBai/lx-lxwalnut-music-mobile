@@ -22,7 +22,6 @@ import { useEnterAnimStyle } from './EnterAnim'
 
 export const SectionFlatContext = createContext(false)
 
-
 export const SectionDefaultExpandedContext = createContext(false)
 
 interface Props {
@@ -40,7 +39,7 @@ interface SectionCardProps {
 }
 export const SectionCard = ({ children, contentStyle, containerStyle }: SectionCardProps) => {
   const surface = useSurface()
-  
+
   const flat = useContext(SectionFlatContext)
   const enterAnim = useEnterAnimStyle()
 
@@ -56,21 +55,20 @@ export const SectionCard = ({ children, contentStyle, containerStyle }: SectionC
 
   return (
     <Animated.View style={enterAnim}>
-    <View style={[styles.container, containerStyle]}>
-      <View
-        style={[
-          styles.contentContainer,
-          {
-            
-            backgroundColor: surface.surface,
-            borderColor: surface.border,
-          },
-          contentStyle,
-        ]}
-      >
-        {children}
+      <View style={[styles.container, containerStyle]}>
+        <View
+          style={[
+            styles.contentContainer,
+            {
+              backgroundColor: surface.surface,
+              borderColor: surface.border,
+            },
+            contentStyle,
+          ]}
+        >
+          {children}
+        </View>
       </View>
-    </View>
     </Animated.View>
   )
 }
@@ -83,7 +81,7 @@ export default ({ title, children, showTitle = true, sectionId }: Props) => {
 
   const expandedStatus = useSettingValue('common.sectionExpandedStatus')
   const collapsible = sectionId != null
-  
+
   const forceExpanded = useContext(SectionDefaultExpandedContext)
   const [expanded, setExpanded] = useState(() =>
     forceExpanded ? true : sectionId ? (expandedStatus[sectionId] ?? true) : true
@@ -163,7 +161,7 @@ const styles = createStyle({
     paddingVertical: getIconSize(14),
     overflow: 'hidden',
   },
-  
+
   contentFlat: {
     paddingHorizontal: 0,
     paddingVertical: 0,

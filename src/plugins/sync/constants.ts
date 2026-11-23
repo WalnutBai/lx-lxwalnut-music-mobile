@@ -1,4 +1,3 @@
-
 export const LIST_IDS = {
   DEFAULT: 'default',
   LOVE: 'love',
@@ -30,7 +29,6 @@ export const SYNC_CLOSE_CODE = {
   failed: 4100,
 } as const
 
-
 export const File = {
   serverInfoJSON: 'serverInfo.json',
   userDir: 'users',
@@ -42,4 +40,3 @@ export const File = {
   dislikeSnapshotDir: 'snapshot',
   dislikeSnapshotInfoJSON: 'snapshotInfo.json',
 } as const
-

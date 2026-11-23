@@ -1,6 +1,12 @@
 import { memo, useCallback, useEffect, useRef } from 'react'
 import { Navigation } from 'react-native-navigation'
-import { ScrollView, StyleSheet, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native'
+import {
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View,
+} from 'react-native'
 
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,

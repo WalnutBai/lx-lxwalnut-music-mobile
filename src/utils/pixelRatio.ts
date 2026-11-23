@@ -102,5 +102,3 @@ export function scaleSizeW(size: number) {
 export const scaleSizeWR = (size: number) => {
   return size * 2 - scaleSizeW(size)
 }
-
-

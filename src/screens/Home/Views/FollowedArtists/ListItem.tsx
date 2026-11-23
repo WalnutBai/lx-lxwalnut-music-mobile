@@ -67,7 +67,6 @@ export default memo(
           <Image url={artist.picUrl || artist.img1v1Url} style={styles.avatar} />
         ) : (
           <View style={[styles.avatar, styles.avatarPlaceholder]}>
-            {/* SVG 版歌手图标（用户选定）；原 IcoMoon 无此字形，原来渲染的是空白 */}
             <SvgIcon name="artist" size={30} color={theme['c-font-label']} />
           </View>
         )}

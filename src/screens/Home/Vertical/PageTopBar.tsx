@@ -10,7 +10,6 @@ import { useHorizontalMode } from '@/utils/hooks'
 import DrawerMenuButton from './DrawerMenuButton'
 import { pageTopBarHeight } from './topBar'
 
-
 const BAR_PADDING_LEFT = 12
 const TITLE_GAP = 7
 

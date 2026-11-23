@@ -9,7 +9,6 @@ import DownloadPage from '@/screens/Home/Views/Download'
 export type ToolPageKey = 'plugin' | 'theme' | 'download'
 
 export default memo(({ page, componentId }: { page: ToolPageKey; componentId: string }) => {
-  
   const back = () => {
     void Navigation.pop(componentId)
   }

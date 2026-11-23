@@ -28,7 +28,6 @@ export const useStatusbarHeight = () => {
   return value
 }
 
-
 const hasVisible = (visibleNames: COMPONENT_IDS[], ids: InitState['componentIds']) => {
   const names = ids.map((item) => item.name)
   return names.length == visibleNames.length ? visibleNames.every((n) => names.includes(n)) : false
@@ -120,7 +119,6 @@ export const useBgPic = () => {
 
   return value
 }
-
 
 export const useFullscreenDetailCounts = () => {
   const [value, update] = useState(state.fullscreenDetailCounts)

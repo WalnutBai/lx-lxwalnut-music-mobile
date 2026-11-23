@@ -41,8 +41,7 @@ const batchSizeOf = (kind: RecommendStreamKind): number =>
   kind === 'kgGuess' ? 1 : RECOMMEND_STREAM_BATCH
 const prefetchTargetOf = (kind: RecommendStreamKind): number =>
   kind === 'kgGuess' ? 1 : PREFETCH_TARGET
-const maxEmptyOf = (kind: RecommendStreamKind): number =>
-  kind === 'kgGuess' ? 3 : MAX_EMPTY_FETCH
+const maxEmptyOf = (kind: RecommendStreamKind): number => (kind === 'kgGuess' ? 3 : MAX_EMPTY_FETCH)
 
 interface RecommendStream {
   kind: RecommendStreamKind
@@ -123,9 +122,7 @@ const tryRadar = async (stream: RecommendStream): Promise<LX.Music.MusicInfoOnli
   }
 }
 
-const fetchGuessBatch = async (
-  stream: RecommendStream
-): Promise<LX.Music.MusicInfoOnline[]> => {
+const fetchGuessBatch = async (stream: RecommendStream): Promise<LX.Music.MusicInfoOnline[]> => {
   if (stream.kind === 'radar') return await tryRadar(stream)
 
   const from = stream.guessOffset
@@ -183,7 +180,7 @@ const fetchBatch = async (stream: RecommendStream): Promise<LX.Music.MusicInfoOn
       case 'wyRoam': {
         const { scene, mode } = stream.context
         const res: any = await wyExtended.getRoamSongs({
-          mode: scene ? 'SCENE_RCMD' : mode ?? 'DEFAULT',
+          mode: scene ? 'SCENE_RCMD' : (mode ?? 'DEFAULT'),
           submode: scene ?? '',
           limit: FETCH_SIZE,
         })
@@ -197,11 +194,12 @@ const fetchBatch = async (stream: RecommendStream): Promise<LX.Music.MusicInfoOn
           Rotating the seed song is more productive: the seed pool is the
           current queue / card songs, which keeps load-more useful.
         */
-        const pool = (stream.context.seedIds?.length
-          ? stream.context.seedIds
-          : stream.context.songId
-            ? [stream.context.songId]
-            : []
+        const pool = (
+          stream.context.seedIds?.length
+            ? stream.context.seedIds
+            : stream.context.songId
+              ? [stream.context.songId]
+              : []
         ).filter(Boolean)
         if (!pool.length) return []
 

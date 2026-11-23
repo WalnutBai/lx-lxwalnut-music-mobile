@@ -150,7 +150,6 @@ export const getBottomInsetPx = async (): Promise<number> => {
   return UtilsModule.getBottomInsetPx()
 }
 
-
 export const onBottomInsetChange = (handler: (px: number) => void): (() => void) => {
   const eventEmitter = new NativeEventEmitter(UtilsModule)
   const eventListener = eventEmitter.addListener('bottom-inset-changed', (event) => {

@@ -1,7 +1,6 @@
 import { playSonglist } from './playSonglist'
 import { dataVerify, sourceVerify } from './utils'
 
-
 const handlePlaySonglist = async ({ paths, data }) => {
   let songlistInfo = {
     source: null,

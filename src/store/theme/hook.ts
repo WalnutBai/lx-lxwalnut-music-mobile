@@ -35,8 +35,7 @@ export const useSurface = () => {
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const bgImage = theme['bg-image']
   const bgImageLandscape = theme['bg-image-landscape']
-  const hasWallpaper =
-    Boolean(customBgPicPath) || bgImage != null || bgImageLandscape != null
+  const hasWallpaper = Boolean(customBgPicPath) || bgImage != null || bgImageLandscape != null
 
   return useMemo(() => {
     const surfaceIsExplicit = theme['c-surface-explicit'] === '1'

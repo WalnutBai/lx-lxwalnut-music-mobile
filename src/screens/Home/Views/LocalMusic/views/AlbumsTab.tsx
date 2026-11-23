@@ -214,9 +214,7 @@ export default ({
       </View>
       {detail ? (
         <SlideInFromRight onClosed={() => setDetail(null)}>
-          {(close) => (
-            <DetailSongList title={detail.title} songs={detailSongs} onBack={close} />
-          )}
+          {(close) => <DetailSongList title={detail.title} songs={detailSongs} onBack={close} />}
         </SlideInFromRight>
       ) : null}
     </View>

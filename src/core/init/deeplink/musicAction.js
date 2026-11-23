@@ -6,7 +6,6 @@ import { playNext } from '@/core/player/player'
 import { getOtherSource } from '@/core/music/utils'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 
-
 const filterInfoByPlayMusic = (musicInfo) => {
   switch (musicInfo.source) {
     case 'kw':

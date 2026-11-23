@@ -542,7 +542,8 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
         const castCur = xiaoaiCast.getAppPlayerNowPlaying()
         const current = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
         if (castCur) toast(`下一首: ${castCur.name} (${castCur.index + 1}/${castCur.total})`)
-        else if (current) toast(`下一首: ${current.song.name} (${current.index + 1}/${current.total})`)
+        else if (current)
+          toast(`下一首: ${current.song.name} (${current.index + 1}/${current.total})`)
       } catch (err: any) {
         log.warn(`XIAOAI play_next_failed reason=${err?.message} action=skip`)
         toast(err?.message || '已经是最后一首')
@@ -556,7 +557,8 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
         const castCur = xiaoaiCast.getAppPlayerNowPlaying()
         const current = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
         if (castCur) toast(`上一首: ${castCur.name} (${castCur.index + 1}/${castCur.total})`)
-        else if (current) toast(`上一首: ${current.song.name} (${current.index + 1}/${current.total})`)
+        else if (current)
+          toast(`上一首: ${current.song.name} (${current.index + 1}/${current.total})`)
       } catch (err: any) {
         log.warn(`XIAOAI play_prev_failed reason=${err?.message} action=skip`)
         toast(err?.message || '已经是第一首')
@@ -708,9 +710,7 @@ export function startPolling(): void {
   const nowSeconds = Math.floor(Date.now() / 1000)
   const savedRecordTime = toSeconds(settingState.setting['common.xiaomusic_last_time'])
   const resumable =
-    savedRecordTime > 0 &&
-    savedRecordTime <= nowSeconds + 60 &&
-    nowSeconds - savedRecordTime <= 60
+    savedRecordTime > 0 && savedRecordTime <= nowSeconds + 60 && nowSeconds - savedRecordTime <= 60
   latestRecordTime = resumable ? savedRecordTime : nowSeconds
   skippedHistoryLogged = false
 

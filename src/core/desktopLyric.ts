@@ -40,7 +40,8 @@ const FALLBACK_SHADOW_COLOR = 'rgba(0, 0, 0, 0.6)'
 const MIN_TEXT_ALPHA = 0.1
 
 const HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
-const FUNC_COLOR_RE = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)$/i
+const FUNC_COLOR_RE =
+  /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)$/i
 
 const readColorAlpha = (color: string): number => {
   const fn = FUNC_COLOR_RE.exec(color)

@@ -15,7 +15,7 @@ export default memo(
   }: {
     bottom: number
     onPress: () => void
-    
+
     hidden?: boolean
   }) => {
     const theme = useTheme()
@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  
+
   fabHidden: {
     display: 'none',
   },

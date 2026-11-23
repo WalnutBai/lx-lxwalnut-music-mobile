@@ -355,10 +355,7 @@ const Layer = memo(
     }, [item.id, onFailed])
 
     return (
-      <Animated.View
-        style={[styles.absolute, { opacity }]}
-        pointerEvents="none"
-      >
+      <Animated.View style={[styles.absolute, { opacity }]} pointerEvents="none">
         <BlurBackdropView
           blurRadius={blur}
           trueGaussian={trueGaussian}

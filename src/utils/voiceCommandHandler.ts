@@ -142,7 +142,9 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
     }
   }
 
-  const indexMatch = text.match(/^(?:听|聽|切换|切換)?第([零一二两兩三四五六七八九十百千万萬\d]+)首$/)
+  const indexMatch = text.match(
+    /^(?:听|聽|切换|切換)?第([零一二两兩三四五六七八九十百千万萬\d]+)首$/
+  )
   if (indexMatch) {
     const index = parseChsNumber(indexMatch[1]) - 1
     if (index >= 0) {

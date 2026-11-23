@@ -154,7 +154,7 @@ export const normalizeOnlineMusicInfo = <T>(list: T[]): T[] =>
   list.map((item) => {
     const music = item as any
     if (music?.meta?.songId) return item
-    return ((toNewMusicInfo(music) as T | null) ?? item)
+    return (toNewMusicInfo(music) as T | null) ?? item
   })
 
 export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {

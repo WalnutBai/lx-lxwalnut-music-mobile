@@ -14,11 +14,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Locale;
 
-/**
- * QMC 本地流式解密模块。
- *
- * <p>JS 侧只需要：start() 拿端口、拼出 http://127.0.0.1:port/qmc/... 给播放器 / 下载器。
- */
 public class QmcModule extends ReactContextBaseJavaModule {
     private static final int PROBE_BYTES = 64;
 
@@ -62,10 +57,6 @@ public class QmcModule extends ReactContextBaseJavaModule {
         promise.resolve(server == null ? -1 : server.getPort());
     }
 
-    /**
-     * 诊断接口：解密原文件头部若干字节，判断 ekey 是否真的匹配。
-     * 返回 { ok, size, format, headerHex, headerAscii }。
-     */
     @ReactMethod
     public void probe(String url, String ekey, Promise promise) {
         HttpURLConnection conn = null;

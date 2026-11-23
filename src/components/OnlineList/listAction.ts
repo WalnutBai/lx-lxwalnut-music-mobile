@@ -69,7 +69,9 @@ const resolveArtistByName = async (
     source === 'kg' ? 8 : 3
   )
   if (!searchResult?.list?.length) {
-    console.log(`[ARTIST_MODAL][search_by_name] source=${source} keyword="${singerName}" no_match reason=empty_result`)
+    console.log(
+      `[ARTIST_MODAL][search_by_name] source=${source} keyword="${singerName}" no_match reason=empty_result`
+    )
     return null
   }
   console.log(
@@ -229,7 +231,9 @@ export const handleShowArtistDetail = async (
   }
 
   if (!artists?.length) {
-    console.log(`[ARTIST_MODAL] aborted reason=no_usable_artist (native artists and search fallback both failed)`)
+    console.log(
+      `[ARTIST_MODAL] aborted reason=no_usable_artist (native artists and search fallback both failed)`
+    )
     toast(global.i18n.t('artist_info_not_found'))
     return
   }
@@ -243,7 +247,9 @@ export const handleShowArtistDetail = async (
     }>) {
       if (!a.picUrl && a.mid) {
         a.picUrl = `https://y.gtimg.cn/music/photo_new/T001R500x500M000${a.mid}.jpg`
-        console.log(`[ARTIST_MODAL][avatar] tx_build_direct_url_by_mid name="${a.name}" url=${a.picUrl}`)
+        console.log(
+          `[ARTIST_MODAL][avatar] tx_build_direct_url_by_mid name="${a.name}" url=${a.picUrl}`
+        )
       } else if (!a.picUrl && !a.mid) {
         console.log(`[ARTIST_MODAL][avatar] tx_failed name="${a.name}" reason=no_picUrl_no_mid`)
       }
@@ -367,7 +373,12 @@ export const handleShowArtistDetail = async (
           : 'single_artist_direct_jump'
     } avatars=${JSON.stringify(
       (artists as Array<{ id: string | number; mid?: string; name: string; picUrl?: string }>).map(
-        (a) => ({ id: a.id, mid: a.mid, name: a.name, picUrl: a.picUrl ?? '(none, modal fallback)' })
+        (a) => ({
+          id: a.id,
+          mid: a.mid,
+          name: a.name,
+          picUrl: a.picUrl ?? '(none, modal fallback)',
+        })
       )
     )}`
   )
@@ -520,7 +531,10 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
       const meta = musicInfo.meta as any
       const songHash = (meta.hash || '').toString().toLowerCase()
       if (global.lx.isEnableLog)
-        console.log('[KUGOU][like] find_song:', { songHash, totalSongs: songsResult.data.list.length })
+        console.log('[KUGOU][like] find_song:', {
+          songHash,
+          totalSongs: songsResult.data.list.length,
+        })
 
       const targetSong = songsResult.data.list.find((s: any) => {
         const sHash = (s.hash || '').toString().toLowerCase()

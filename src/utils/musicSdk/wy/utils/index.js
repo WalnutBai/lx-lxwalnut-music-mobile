@@ -23,7 +23,9 @@ export const buildEapiHeader = (cookie) => {
   const header = {
     osver: readCookieField(cookie, 'osver') || '14',
     deviceId:
-      readCookieField(cookie, 'deviceId') || readCookieField(cookie, 'sDeviceId') || `${Date.now()}`,
+      readCookieField(cookie, 'deviceId') ||
+      readCookieField(cookie, 'sDeviceId') ||
+      `${Date.now()}`,
     os: readCookieField(cookie, 'os') || 'android',
     appver: readCookieField(cookie, 'appver') || '8.20.20.231215173437',
     versioncode: readCookieField(cookie, 'versioncode') || '140',

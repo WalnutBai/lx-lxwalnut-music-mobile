@@ -34,7 +34,6 @@ interface ActionBarProps {
    * its collected state does not live in the local list, so the caller has to pass it in.
    */
   isCollectedOverride?: boolean
-  /** 是否显示 ♡ 图标（不支持平台收藏时为 false） */
   collectIcon?: boolean
   onBatchOperate?: () => void
   onSearchPress?: () => void
@@ -62,13 +61,6 @@ export default memo(
     const info = useListInfo()
     const myList = useMyList()
 
-    /*
-      ⚠️ 2026-11-07 修「本地已收藏的歌单仍显示『继续收藏』」：
-      打开本地收藏歌单时，`info.id` 是**本地列表 id**（`wy_<md5>`），
-       而 `findCollectedList` 拿它去和「在线源歌单 id」比，永远不会命中 ⇒ 按钮一直是「继续收藏」，
-      点下去还会再生成一个重复的本地列表。
-      现在先看当前 id 是不是「本地收藏歌单」（`origin === 'collected'`），是就直接算已收藏（文案→更新）。
-    */
     const ownedCollected = useMemo(
       () => listState.userList.find((l) => l.id === info.id && l.origin === 'collected'),
       [info.id, myList]
@@ -93,7 +85,6 @@ export default memo(
     }
 
     const handleCollection = () => {
-      // 本地收藏歌单：「更新」= 回源拉最新歌曲覆盖本地（与更多菜单里的『更新』同一个）
       if (ownedCollected) {
         toast('正在更新歌单…')
         void syncSourceList(ownedCollected)

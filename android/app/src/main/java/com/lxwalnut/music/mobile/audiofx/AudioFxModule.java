@@ -98,7 +98,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
         return "AudioFxModule";
     }
 
-
     private void ensureKeepAlive() {
         if (keepAliveTrack != null) return;
         try {
@@ -249,8 +248,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
             + " | 绑定会话=" + boundSession);
     }
 
-
-
     @ReactMethod
     public void setBassEnabled(boolean enabled) {
         bassEnabled = enabled;
@@ -280,7 +277,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
                 + " strength=" + bassBoost.getRoundedStrength() + "/1000" + " 绑定会话=" + boundSession);
         } catch (Exception e) { Log.e(TAG, "applyBass 失败", e); }
     }
-
 
     @ReactMethod
     public void setVirtualizerEnabled(boolean enabled) {
@@ -312,7 +308,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
         } catch (Exception e) { Log.e(TAG, "applyVirtualizer 失败", e); }
     }
 
-
     @ReactMethod
     public void setLoudnessEnabled(boolean enabled) {
         loudnessEnabled = enabled;
@@ -342,7 +337,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
                 + " targetGain=" + loudnessEnhancer.getTargetGain() + "mB" + " 绑定会话=" + boundSession);
         } catch (Exception e) { Log.e(TAG, "applyLoudness 失败", e); }
     }
-
 
     @ReactMethod
     public void setReverbEnabled(boolean enabled) {
@@ -388,7 +382,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
                 + " preset=" + presetReverb.getPreset() + " 绑定会话=" + boundSession);
         } catch (Exception e) { Log.e(TAG, "applyReverb 失败", e); }
     }
-
 
     @ReactMethod
     public void setTrebleEnabled(boolean enabled) {
@@ -522,7 +515,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
         return null;
     }
 
-
     private int resolveKeepAliveSession() {
         ensureKeepAlive();
         return keepAliveSession;
@@ -560,7 +552,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
             retryRunnable = null;
         }
     }
-
 
     private static int clamp(int v, int lo, int hi) {
         return Math.max(lo, Math.min(hi, v));

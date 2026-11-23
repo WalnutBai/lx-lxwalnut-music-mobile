@@ -8,18 +8,11 @@ const require = createRequire(import.meta.url)
 const root = path.resolve(process.cwd(), 'src')
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
 
-/**
- * 「接线」检查：纯逻辑模块本身有单测，但如果真实调用点绕过它们（回到手写判定），
- * 那些单测就形同虚设。这里直接对源码做结构断言，防止后人回退。
- */
-
 test('scan.ts 必须调用 planScan / canScanOwnDownloadDir（不能再手写扫描根判定）', () => {
   const src = read('screens/Home/Views/LocalMusic/scan.ts')
   assert.match(src, /planScan\(/)
   assert.match(src, /canScanOwnDownloadDir\(/)
-  // 旧 bug 的写法：白名单一律排除下载目录
   assert.doesNotMatch(src, /!!onlyScanFolders \|\|/)
-  // 旧回归：全盘模式下把排除列表置空
   assert.doesNotMatch(src, /treeBlockFolders = onlyScanFolders && !whitelistEmpty/)
 })
 
@@ -41,7 +34,6 @@ test('overwriteUserApis 必须同步插件缓存，并校正音源设置', () =>
   assert.match(src, /replaceUserApiListCache\(data\.list\)/)
   assert.match(src, /reconcileApiSourceSettings\(data\.list\)/)
   assert.match(src, /planApiSourceReconcile\(/)
-  // 列表要和脚本同批落盘（原子性）
   assert.match(src, /saveTasks[\s\S]{0,200}storageDataPrefix\.userApi, data\.list/)
 })
 

@@ -354,8 +354,9 @@ export default memo(
     const [playlistDetail, setPlaylistDetail] = useState<ListInfoItem | null>(null)
     /** Set when the detail was opened by long-press locating (auto scroll target). */
     const [boardScrollInfo, setBoardScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
-    const [playlistScrollInfo, setPlaylistScrollInfo] =
-      useState<LX.Music.MusicInfoOnline | null>(null)
+    const [playlistScrollInfo, setPlaylistScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(
+      null
+    )
     const openListModalRef = useRef<OpenListModalType>(null)
 
     const [containerWidth, setContainerWidth] = useState(0)
@@ -572,9 +573,7 @@ export default memo(
         }
 
         const keep =
-          skipSnapshot && refreshKeepRef.current.source === source
-            ? refreshKeepRef.current
-            : null
+          skipSnapshot && refreshKeepRef.current.source === source ? refreshKeepRef.current : null
         const sortId = keep?.sortId || sortList[0]?.id || ''
         setPlazaSortId(sortId)
 
@@ -839,7 +838,11 @@ export default memo(
         boardSource: SourceId = source
       ) => {
         setBoardScrollInfo(scrollInfo)
-        setBoardDetail({ source: boardSource, id: `${boardSource}__${board.bangid}`, name: board.name })
+        setBoardDetail({
+          source: boardSource,
+          id: `${boardSource}__${board.bangid}`,
+          name: board.name,
+        })
       },
       [source]
     )

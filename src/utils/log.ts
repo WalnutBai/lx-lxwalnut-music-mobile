@@ -192,12 +192,7 @@ const readBracket = (text: string): [string, string] | null => {
   return [text.slice(0, end + 1), text.slice(end + 1).trim()]
 }
 
-const resolveHead = (
-  raw: string,
-  source: LogSource,
-  tag: string,
-  deriveTag: boolean
-): LogHead => {
+const resolveHead = (raw: string, source: LogSource, tag: string, deriveTag: boolean): LogHead => {
   let text = raw.trim()
   let src = source
   let tg = tag
@@ -279,10 +274,7 @@ const emit = (type: LogType, source: LogSource, msgs: unknown[], fallbackTag = D
   const resolved = resolveHead(raw, source, isTag ? head.trim() : fallbackTag, !isTag)
   if (!isOptionalLogEnabled(resolved.source)) return
   if (type === 'INFO' && !isEvidenceInfo(resolved.text)) return
-  append(
-    type,
-    `[${resolved.source}][${resolved.tag}]${resolved.text ? ' ' + resolved.text : ''}`
-  )
+  append(type, `[${resolved.source}][${resolved.tag}]${resolved.text ? ' ' + resolved.text : ''}`)
 }
 
 export interface LogWriter {

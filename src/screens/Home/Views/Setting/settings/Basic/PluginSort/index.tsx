@@ -62,7 +62,7 @@ const SortRow = ({
   onDragEnd,
 }: RowProps) => {
   const theme = useTheme()
-  
+
   const surface = useSurface()
 
   const panResponder = useMemo(
@@ -85,9 +85,7 @@ const SortRow = ({
       style={[
         styles.row,
         {
-          backgroundColor: isDragSource
-            ? theme['c-primary-background-active']
-            : surface.surface,
+          backgroundColor: isDragSource ? theme['c-primary-background-active'] : surface.surface,
           borderColor: surface.border,
           opacity: anim.opacity,
           zIndex,
@@ -100,13 +98,7 @@ const SortRow = ({
         {name}
       </Text>
       {version ? (
-        <Text
-          size={12}
-          color={theme['c-font-label']}
-          
-          numberOfLines={1}
-          style={styles.version}
-        >
+        <Text size={12} color={theme['c-font-label']} numberOfLines={1} style={styles.version}>
           {version}
         </Text>
       ) : null}
@@ -121,7 +113,7 @@ export default forwardRef<PluginSortType, {}>((props, ref) => {
   const t = useI18n()
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
-  
+
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const plugins = useUserApiList()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
@@ -137,7 +129,6 @@ export default forwardRef<PluginSortType, {}>((props, ref) => {
     : typeof themeBg === 'string' && themeBg
       ? { uri: themeBg, headers: defaultHeaders }
       : themeBg
-  // 主题内置图（require）不参与浮层/工具页渲染，与底部面板同一条规则
   const bgSource = typeof rawBgSource === 'number' ? null : rawBgSource
   const picOpacity = theme['bg-opacity']
   const blur = theme['bg-blur']
@@ -296,7 +287,6 @@ export default forwardRef<PluginSortType, {}>((props, ref) => {
         style={[
           styles.page,
           {
-            
             backgroundColor: theme['c-root-background'],
             paddingTop: statusBarHeight + 8,
           },
@@ -389,7 +379,7 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 11,
-    
+
     borderWidth: StyleSheet.hairlineWidth,
     paddingVertical: 14,
     paddingHorizontal: 8,
@@ -398,19 +388,19 @@ const styles = createStyle({
   handle: {
     paddingHorizontal: 8,
     paddingVertical: 4,
-    
+
     flexShrink: 0,
   },
   name: {
     flex: 1,
-    
+
     minWidth: 0,
     paddingLeft: 10,
     paddingRight: 10,
   },
   version: {
     marginRight: 4,
-    
+
     maxWidth: '45%',
     flexShrink: 1,
     minWidth: 0,

@@ -56,7 +56,10 @@ export default {
         source: 'wy',
       }
     } catch (error) {
-      console.log(`[WY][daily_rec] get_daily_recommend_failed, retry_attempt=${retryNum + 1}...`, error.message)
+      console.log(
+        `[WY][daily_rec] get_daily_recommend_failed, retry_attempt=${retryNum + 1}...`,
+        error.message
+      )
       return this.getList(cookie, retryNum + 1)
     }
   },
@@ -274,7 +277,10 @@ export default {
       if (!ids.length) return { list: [], source: 'wy' }
       return await musicDetailApi.getList(ids, 0, true)
     } catch (error) {
-      console.log(`[WY][heart_mode] get_list_failed, retry_attempt=${retryNum + 1}...`, error.message)
+      console.log(
+        `[WY][heart_mode] get_list_failed, retry_attempt=${retryNum + 1}...`,
+        error.message
+      )
       return this.getHeartbeatModeList(cookie, playlistId, songId, retryNum + 1)
     }
   },

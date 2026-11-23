@@ -72,7 +72,9 @@ const fetchLyric = (songId) => {
         dr = data.roma ? qrcDecrypt(data.roma) : ''
       } catch (err) {
         if (!isShortEncrypted) throw err
-        console.log(`[LYRIC][parse] tx short_lyric_decrypt_failed action=use_pure_music msg=${err?.message ?? err}`)
+        console.log(
+          `[LYRIC][parse] tx short_lyric_decrypt_failed action=use_pure_music msg=${err?.message ?? err}`
+        )
       }
 
       if (!dl.trim() && !isEncrypted) dl = l
@@ -100,7 +102,9 @@ const fetchLyric = (songId) => {
         parsed = parse(dl, dt, dr)
       } catch (err) {
         if (!isShortEncrypted) throw err
-        console.log(`[LYRIC][parse] tx short_lyric_parse_failed action=use_pure_music msg=${err?.message ?? err}`)
+        console.log(
+          `[LYRIC][parse] tx short_lyric_parse_failed action=use_pure_music msg=${err?.message ?? err}`
+        )
         return pureMusicLyric
       }
 

@@ -112,7 +112,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     [columnCount, isLandscape]
   )
 
-
   useImperativeHandle(ref, () => ({
     show() {
       const current = playlistRef.current
@@ -373,9 +372,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
           <PanelSheetBackground />
           <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
             <View style={styles.headerTitleContainer}>
-              <Text style={styles.panelTitle}>
-                {customTitle || t('list_name_temp')}
-              </Text>
+              <Text style={styles.panelTitle}>{customTitle || t('list_name_temp')}</Text>
               {activeIndex > -1 && (
                 <Text style={styles.countText} size={12} color={theme['c-font-label']}>
                   {activeIndex + 1} / {totalCount}
@@ -487,12 +484,11 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
 const styles = createStyle({
   panelContent: {
     flex: 1,
-    
+
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
     overflow: 'hidden',
-    
-    
+
     paddingBottom: 16,
   },
   header: {

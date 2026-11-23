@@ -6,15 +6,7 @@ import { scaleSizeW } from '@/utils/pixelRatio'
 import { createStyle } from '@/utils/tools'
 
 export default memo(
-  ({
-    selected,
-    size = 22,
-    rawSize,
-  }: {
-    selected: boolean
-    size?: number
-    rawSize?: number
-  }) => {
+  ({ selected, size = 22, rawSize }: { selected: boolean; size?: number; rawSize?: number }) => {
     const theme = useTheme()
     const boxSize = rawSize ?? scaleSizeW(size)
     return (

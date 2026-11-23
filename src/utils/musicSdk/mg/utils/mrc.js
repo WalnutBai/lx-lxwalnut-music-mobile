@@ -97,4 +97,3 @@ export const decrypt = (data) => {
     ? data
     : longArrToString(teaDecrypt(toBigintArray(data), keyArr))
 }
-

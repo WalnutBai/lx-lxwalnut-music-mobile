@@ -23,7 +23,6 @@ Dimensions.addEventListener('change', ({ window }) => {
   setOrientation(window.width < window.height ? 'vertical' : 'horizontal')
 })
 
-
 export default function useOrientation(): Orientation {
   const [value, setValue] = useState(orientation)
 

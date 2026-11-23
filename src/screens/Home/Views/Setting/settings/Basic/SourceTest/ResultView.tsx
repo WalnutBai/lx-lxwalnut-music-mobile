@@ -37,20 +37,12 @@ const parseRgb = (color: string): [number, number, number] | null => {
   const hex = /^#([0-9a-f]{6})$/i.exec(c)
   if (hex) {
     const h = hex[1]
-    return [
-      parseInt(h.slice(0, 2), 16),
-      parseInt(h.slice(2, 4), 16),
-      parseInt(h.slice(4, 6), 16),
-    ]
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]
   }
   const hex3 = /^#([0-9a-f]{3})$/i.exec(c)
   if (hex3) {
     const h = hex3[1]
-    return [
-      parseInt(h[0] + h[0], 16),
-      parseInt(h[1] + h[1], 16),
-      parseInt(h[2] + h[2], 16),
-    ]
+    return [parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16)]
   }
   const rgb = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(c)
   if (rgb) return [Math.round(+rgb[1]), Math.round(+rgb[2]), Math.round(+rgb[3])]
@@ -73,7 +65,7 @@ const SourceResultCard = ({ result }: CardProps) => {
   const t = useI18n()
   const theme = useTheme()
   if (__DEV__) console.log('[TEST][result_card] left_quality_block_loaded')
-  
+
   const surface = useSurface()
   const [bucket, setBucket] = useState<ResultBucket | null>(null)
 
@@ -103,7 +95,7 @@ const SourceResultCard = ({ result }: CardProps) => {
     : entries
 
   const activeColor = bucket ? BUCKET_COLORS[bucket] : null
-  
+
   const pageBase = theme['c-page-base']
 
   return (
@@ -112,7 +104,6 @@ const SourceResultCard = ({ result }: CardProps) => {
         styles.resultItem,
         localStyles.card,
         {
-          
           backgroundColor: surface.surface,
           borderColor: surface.border,
         },
@@ -142,11 +133,7 @@ const SourceResultCard = ({ result }: CardProps) => {
       )}
       {result.status === 'failed' && !result.maxQuality && (
         <View
-          style={[
-            styles.errorContainer,
-            
-            { backgroundColor: solidTint('#E74C3C', 0.18, pageBase) },
-          ]}
+          style={[styles.errorContainer, { backgroundColor: solidTint('#E74C3C', 0.18, pageBase) }]}
         >
           <Text style={styles.errorText}>
             {result.message || t('setting_basic_source_test_not_supported')}
@@ -191,7 +178,7 @@ const SourceResultCard = ({ result }: CardProps) => {
             activeColor
               ? {
                   borderLeftColor: activeColor,
-                  
+
                   backgroundColor: solidTint(activeColor, 0.2, pageBase),
                 }
               : {
@@ -213,8 +200,7 @@ const SourceResultCard = ({ result }: CardProps) => {
                   style={[
                     styles.bucketCell,
                     { borderColor: count > 0 ? color : 'rgba(128,128,128,0.3)' },
-                    
-                    
+
                     active
                       ? { backgroundColor: solidTint(color, 0.32, pageBase) }
                       : { backgroundColor: solidTint(color, 0.16, pageBase) },
@@ -264,7 +250,6 @@ const SourceResultCard = ({ result }: CardProps) => {
                   style={[
                     styles.qualityChip,
                     {
-                      
                       backgroundColor: solidTint(
                         QUALITY_COLORS[quality] || '#888888',
                         0.26,
@@ -286,7 +271,6 @@ const SourceResultCard = ({ result }: CardProps) => {
                   style={[
                     styles.tierBadge,
                     {
-                      
                       backgroundColor: solidTint(color, 0.18, pageBase),
                       borderColor: color,
                     },
@@ -335,10 +319,9 @@ const ResultView = ({ results, isTesting = false, elapsedTime = 0, onClear }: Re
 }
 
 const localStyles = StyleSheet.create({
-  
   card: {
     borderWidth: StyleSheet.hairlineWidth,
-    
+
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
     marginBottom: 10,
@@ -346,7 +329,7 @@ const localStyles = StyleSheet.create({
     paddingHorizontal: 12,
     overflow: 'hidden',
   },
-  
+
   listPlain: {
     backgroundColor: 'transparent',
     padding: 0,

@@ -40,5 +40,3 @@ export const useBgTune = (): BgTuneParams => {
   const rev = useSettingValue('playDetail.bgTuneRev')
   return useMemo(() => resolveBgTune(stored, rev), [stored, rev])
 }
-
-

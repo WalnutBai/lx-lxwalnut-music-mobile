@@ -48,8 +48,7 @@ export const isCollectedWyPlaylist = (
   uid: string | null
 ): boolean => {
   const creatorId = (item as { userId?: number | string }).userId
-  const hasCreator =
-    creatorId != null && String(creatorId) !== '' && String(creatorId) !== '0'
+  const hasCreator = creatorId != null && String(creatorId) !== '' && String(creatorId) !== '0'
   if (uid && hasCreator) return String(creatorId) !== String(uid)
   return item.subscribed === true
 }
@@ -221,18 +220,15 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
   }, [playlists, openPlaylist])
 
   useEffect(() => {
-    return registerListLocator(
-      (listId) => listId.startsWith('wy__'),
-      {
-        navId: () => {
-          const current = getActiveNavId()
-          return isOnlinePlaylistNav(current) ? current : 'nav_my_playlist'
-        },
-        isActive: () => isOnlinePlaylistNav(getActiveNavId()),
-        activate: openPlayingPlaylist,
-        scroll: () => {},
-      }
-    )
+    return registerListLocator((listId) => listId.startsWith('wy__'), {
+      navId: () => {
+        const current = getActiveNavId()
+        return isOnlinePlaylistNav(current) ? current : 'nav_my_playlist'
+      },
+      isActive: () => isOnlinePlaylistNav(getActiveNavId()),
+      activate: openPlayingPlaylist,
+      scroll: () => {},
+    })
   }, [openPlayingPlaylist])
 
   if (!cookie) return null

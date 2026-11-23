@@ -7,11 +7,7 @@
 //        at FastImageViewWithUrl.onAfterUpdate(FastImageViewWithUrl.java:156)
 //
 
-
-
-
 //
-
 
 //
 const fs = require('fs')

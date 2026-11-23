@@ -257,7 +257,10 @@ export const useTestRunner = ({
     const runTest = async () => {
       commitResults(() => sources.map((source) => emptyResult(source)))
 
-      sourceTestLog.event('========== source_test_start ==========', '========== source_test_start ==========')
+      sourceTestLog.event(
+        '========== source_test_start ==========',
+        '========== source_test_start =========='
+      )
       sources.forEach((s) => {
         sourceTestLog.event(
           `[${s.name}] 关键词: "${keywords[s.id as keyof SourceKeywords]}"`,
@@ -352,7 +355,10 @@ export const useTestRunner = ({
           '========== 测试被用户停止 =========='
         )
       } else {
-        sourceTestLog.event('========== source_test_done ==========', '========== source_test_done ==========')
+        sourceTestLog.event(
+          '========== source_test_done ==========',
+          '========== source_test_done =========='
+        )
       }
       stopElapsedTimer()
       setIsTesting(false)

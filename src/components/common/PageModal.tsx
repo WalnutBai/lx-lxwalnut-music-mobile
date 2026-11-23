@@ -9,24 +9,24 @@ import { createStyle } from '@/utils/tools'
 
 export interface PageModalButton {
   text: string
-  
+
   primary?: boolean
   disabled?: boolean
   onPress?: () => void
-  
+
   action?: 'prev' | 'next' | 'close'
 }
 
 interface Props {
   visible: boolean
   onClose: () => void
-  
+
   title?: string
-  
+
   pages?: ReactNode[]
-  
+
   children?: ReactNode
-  
+
   buttons?: PageModalButton[]
 }
 
@@ -37,7 +37,6 @@ export default ({ visible, onClose, title, pages, children, buttons }: Props) =>
   const isMultiPage = total > 1
   const [page, setPage] = useState(0)
 
-  
   useEffect(() => {
     if (visible) setPage(0)
   }, [visible])
@@ -67,9 +66,7 @@ export default ({ visible, onClose, title, pages, children, buttons }: Props) =>
         style={[
           styles.actionBtn,
           {
-            backgroundColor: btn.primary
-              ? theme['c-primary']
-              : theme['c-button-background'],
+            backgroundColor: btn.primary ? theme['c-primary'] : theme['c-button-background'],
             opacity: disabled ? 0.45 : 1,
           },
         ]}
@@ -94,7 +91,7 @@ export default ({ visible, onClose, title, pages, children, buttons }: Props) =>
     )
   }
 
-  const body = isMultiPage ? pages?.[page] ?? null : children
+  const body = isMultiPage ? (pages?.[page] ?? null) : children
 
   return (
     <Modal
@@ -106,9 +103,7 @@ export default ({ visible, onClose, title, pages, children, buttons }: Props) =>
     >
       <ModalContent>
         <View style={styles.main}>
-          {title ? (
-            <Text style={[styles.title, { color: theme['c-font'] }]}>{title}</Text>
-          ) : null}
+          {title ? <Text style={[styles.title, { color: theme['c-font'] }]}>{title}</Text> : null}
           <ScrollView style={styles.content} keyboardShouldPersistTaps="always">
             {body}
           </ScrollView>

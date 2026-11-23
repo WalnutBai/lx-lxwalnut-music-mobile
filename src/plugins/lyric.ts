@@ -93,7 +93,6 @@ const lrcTools = {
   },
 }
 
-
 export const isCurrentWordLyricForced = () => lrcTools.wordText.startsWith('[lx:force-word]')
 
 export const init = async () => {

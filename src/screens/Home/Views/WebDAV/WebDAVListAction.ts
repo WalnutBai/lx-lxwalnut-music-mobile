@@ -244,4 +244,3 @@ export const handleWebDAVRemove = async (musicInfo: LX.WebDAV.MusicInfo): Promis
     toast(global.i18n.t('remove_failed_colon', { message: error.message }), 'long')
   }
 }
-

@@ -7,25 +7,6 @@ import {
 } from './index'
 import { fetchTxEkey } from './txEkey'
 
-/**
- * 第三方音源的「裸加密地址」补钥。
- *
- * lx-music 插件协议只要求 actions.musicUrl 返回一个字符串，
- * 大量插件（例如 ikun 音源）服务端其实已经拿到了 `ekey`，
- * 但脚本里只 `return body.url`，把 ekey 丢掉了。
- *
- * 于是 App 拿到的是 `xxx.mflac / xxx.mgg` 的密文地址，
- * 本地中继没有密钥，播出来全是噪声。
- *
- * 这里按音源补一次取址：
- * - 酷我：`nmobi.kuwo.cn/mobi.s?type=convert_url_with_sign`
- *   同一个 rid + 同一档 br 返回同一个文件名，用它给的 ekey 即可解密。
- * - QQ：`music.vkey.GetVkey` 的 `midurlinfo[].ekey`，需要 App 内已登录
- *   QQ 音乐（`common.tx_cookie`）；没登录就退回原地址（不阻断播放）。
- *
- * 只在「地址是 QMC 容器且没有 ekey」时才会发起网络请求。
- */
-
 export interface QmcEkeyResult {
   url: string
   ekey: string
@@ -47,7 +28,6 @@ const KUWO_API = 'http://nmobi.kuwo.cn/mobi.s'
 const REQUEST_TIMEOUT_MS = 6000
 const CACHE_TTL_MS = 10 * 60 * 1000
 
-/** 按扩展名优先的 br 候选：先猜同一档，拿不到再降级比对文件名。 */
 const KUWO_BR_CANDIDATES: Record<string, string[]> = {
   mgg: ['22000kmgg', '24000kmgg', '4000kflac'],
   mflac: ['20900kmflac', '20501kmflac', '20201kmflac', '23000kflac', '4000kflac'],
@@ -108,13 +88,6 @@ const requestKuwoLink = async (rid: string, br: string): Promise<KuwoLinkResult 
   return { url: trackUrl, ekey, format: trim(data.format).toLowerCase() }
 }
 
-/**
- * 酷我：按 rid 反查 ekey。
- *
- * 关键在于文件名比对：同一首歌不同音质是不同密文、不同 ekey，
- * 只有 trackmedia 文件名完全一致时 ekey 才能用。
- * 比对失败时退而求其次，取同格式（mgg/mflac）的一档，连地址一起替换。
- */
 export const fetchKuwoEkey = async (url: string, rid: string): Promise<QmcEkeyResult | null> => {
   const trackName = basenameOf(url)
   const ext = extensionOfUrl(url)
@@ -155,14 +128,11 @@ export const fetchKuwoEkey = async (url: string, rid: string): Promise<QmcEkeyRe
   return task
 }
 
-/** 按音源补 ekey：酷我走 trackmedia 反查，QQ 走官方 vkey 接口（需登录态）。 */
 export const resolveQmcEkey = async (
   url: string,
   context?: QmcSourceContext
 ): Promise<QmcEkeyResult | null> => {
   if (!url) return null
-  // 与 toOldMusicInfo 同序：插件拿到的 songmid 就是这个值，
-  // 两种必须一致，否则补回来的 ekey 对不上文件。
   const raw =
     trim(context?.meta?.songmid) ||
     trim(context?.meta?.songId) ||
@@ -173,7 +143,6 @@ export const resolveQmcEkey = async (
 
   if (context?.source === 'kw') {
     const rid = raw.replace(/^kw[_-]/i, '')
-    // 酷我 rid 是纯数字；拿到 hash / 其它平台的 id 时不要瞎请求
     if (!/^\d+$/.test(rid)) return null
     return fetchKuwoEkey(url, rid)
   }
@@ -185,12 +154,6 @@ export const resolveQmcEkey = async (
   return null
 }
 
-/**
- * `toQmcRefIfNeeded` 的异步版：没带 ekey 的加密地址会尝试按音源补取。
- *
- * 只有「地址确实是 mflac/mgg 且插件没给 ekey」才走网络，
- * 普通 mp3/flac 地址是同步返回的。
- */
 export const toQmcRefResolved = async (
   result: { url: string; ekey?: string; format?: string },
   context?: QmcSourceContext
@@ -200,7 +163,6 @@ export const toQmcRefResolved = async (
   if (!result.url) return result.url
 
   const urlExt = extensionOfUrl(result.url)
-  // 插件声明的 format 不可信（常见把 mflac 写成 flac），地址后缀优先。
   const format = isQmcFormat(urlExt) ? urlExt : trim(result.format).toLowerCase()
   if (!isEncryptedAudio(result.url, format)) return result.url
 

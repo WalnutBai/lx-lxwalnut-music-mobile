@@ -605,7 +605,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
                   <TextInput
                     style={[
                       styles.input,
-                      // 跟随主题自定义字体
                       theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : null,
                     ]}
                     value={newName}

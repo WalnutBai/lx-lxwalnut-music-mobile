@@ -8,14 +8,13 @@ import { useI18n } from '@/lang'
 
 export default memo(({ onBack }: { onBack?: () => void } = {}) => {
   const t = useI18n()
-  
+
   const handleBack = onBack ?? backToEntityNav
 
   return (
     <DownloadManager
       embedded
       renderTopBar={(api) => (
-        
         <PageTopBar
           title={t('nav_download')}
           right={<HeaderActions {...api} />}

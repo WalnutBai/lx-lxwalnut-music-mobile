@@ -62,7 +62,6 @@ export function setAppDelegated(value: boolean) {
   }
 }
 
-
 async function delegatePlayIndex(index: number) {
   const listId = playerState.playInfo.playerListId
   const songs = listId ? getListMusicSync(listId) : []
@@ -86,8 +85,6 @@ function parseInterval(v: unknown): number {
 // Update listeners for real-time UI sync
 type UpdateListener = () => void
 let _updateListeners: UpdateListener[] = []
-
-
 
 function notifyUpdate() {
   for (const fn of _updateListeners) {
@@ -124,8 +121,6 @@ function decodeHtmlEntities(s: string): string {
     .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(parseInt(code, 10)))
     .replace(/&#x([0-9a-fA-F]+);/g, (_, code) => String.fromCodePoint(parseInt(code, 16)))
 }
-
-
 
 export function setPlayMode(mode: PlayMode) {
   currentPlayMode = mode
@@ -202,8 +197,6 @@ export function getDisplaySong(): {
   }
   return null
 }
-
-
 
 function buildRandomOrder(pinIndex: number): number[] {
   const n = playlist.length
@@ -485,12 +478,9 @@ export function resumeAdvanceTimer() {
   }
 }
 
-
 export function getPlaylistSongs(): SongItem[] {
   return playlist
 }
-
-
 
 export async function loadPlaylistSilent(list: LX.Music.MusicInfo[], name = '') {
   if (!list.length) throw new Error('歌单为空')

@@ -28,6 +28,7 @@ import { refreshQQCredential } from '@/utils/musicSdk/tx/login'
 import { getPlayStatsList, flushPlayStats } from '@/core/player/playStatsStore'
 import { COMPONENT_IDS } from '@/config/constant'
 import announcementActions from '@/store/announcement/action'
+import { loadAboutConfigOverride, saveAboutConfigOverride } from '@/core/aboutConfig'
 import { recheckAnnouncement } from '@/core/announcement'
 import { checkUpdate } from '@/core/version'
 import { getRealAndroidApi, getFakeAndroidApi, setFakeAndroidApi } from '@/utils/androidVersion'
@@ -105,6 +106,8 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const [customVersion, setCustomVersion] = useState('')
   const [customAnnouncementId, setCustomAnnouncementId] = useState('')
   const [currentLocalId, setCurrentLocalId] = useState<string | null>(null)
+  const [aboutGroupId, setAboutGroupId] = useState('')
+  const [aboutShowSponsor, setAboutShowSponsor] = useState(false)
   const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false)
   const [fakeApi, setFakeApi] = useState('')
   const [realApi, setRealApi] = useState(0)
@@ -146,6 +149,11 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
         setPlayerDebugEnabled(playerDebug === 'true')
         setFakeApi(fake == null ? '' : String(fake))
         setRealApi(getRealAndroidApi())
+        const aboutOverride = await loadAboutConfigOverride()
+        if (aboutOverride) {
+          setAboutGroupId(aboutOverride.communityGroup?.groupId ?? '')
+          setAboutShowSponsor(aboutOverride.showSponsor)
+        }
       } catch (error) {
         console.warn('[UI][debug_panel] data_load_failed', error)
       } finally {
@@ -209,6 +217,36 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
     await recheckAnnouncement()
     const id = await getLocalAnnouncementId()
     setCurrentLocalId(id)
+  }, [])
+
+  const saveAboutOverride = useCallback((groupId: string, showSponsor: boolean) => {
+    void saveAboutConfigOverride({ groupId, showSponsor })
+  }, [])
+
+  const handleSaveAboutGroupId = useCallback(
+    (text: string, callback: (value: string) => void) => {
+      const groupId = text.trim()
+      callback(groupId)
+      if (groupId === aboutGroupId) return
+      setAboutGroupId(groupId)
+      saveAboutOverride(groupId, aboutShowSponsor)
+    },
+    [aboutGroupId, aboutShowSponsor, saveAboutOverride]
+  )
+
+  const handleAboutSponsorToggle = useCallback(
+    (value: boolean) => {
+      setAboutShowSponsor(value)
+      saveAboutOverride(aboutGroupId, value)
+    },
+    [aboutGroupId, saveAboutOverride]
+  )
+
+  const handleClearAboutOverride = useCallback(async () => {
+    await saveAboutConfigOverride(null)
+    setAboutGroupId('')
+    setAboutShowSponsor(false)
+    toast('已清除本地覆盖，重新进入关于页将拉取云端配置')
   }, [])
 
   const handlePlayerDebugToggle = useCallback((value: boolean) => {
@@ -303,7 +341,10 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
       byMode[m] = (byMode[m] || 0) + 1
       bySource[i.source] = (bySource[i.source] || 0) + 1
     }
-    console.log('[PLAYER][stats] summary:', JSON.stringify({ total: list.length, byMode, bySource }))
+    console.log(
+      '[PLAYER][stats] summary:',
+      JSON.stringify({ total: list.length, byMode, bySource })
+    )
     await flushPlayStats()
     toast('摘要已输出到控制台')
   }, [])
@@ -367,6 +408,29 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                   onChanged={handleSaveFakeApi}
                 />
                 <SettingRow label="模拟说明" desc="重启应用后生效，示例：29 对应 Android 10" />
+              </Section>
+
+              <Section title="关于页配置" sectionId="debug_about">
+                <SettingRow
+                  label="本地覆盖"
+                  desc="只在本机生效，优先于云端 publish/about.json；群号留空即不显示交流群"
+                />
+                <InputRowItem
+                  value={aboutGroupId}
+                  label="交流群 QQ 号"
+                  placeholder="留空表示不显示"
+                  keyboardType="number-pad"
+                  onChanged={handleSaveAboutGroupId}
+                />
+                <SwitchItem
+                  label="显示赞助入口"
+                  desc="关于页顶部「赞助」按钮"
+                  value={aboutShowSponsor}
+                  onChange={handleAboutSponsorToggle}
+                />
+                <View style={btnRowStyle}>
+                  <Button onPress={handleClearAboutOverride}>清除本地覆盖并重新拉取</Button>
+                </View>
               </Section>
 
               <Section title="播放器与缓存" sectionId="debug_player">

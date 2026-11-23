@@ -97,7 +97,10 @@ export default memo(({ visible, value, onClose, onConfirm }: Props) => {
               })}
             </ScrollView>
 
-            <ScrollView style={styles.optionScroll} contentContainerStyle={styles.optionScrollContent}>
+            <ScrollView
+              style={styles.optionScroll}
+              contentContainerStyle={styles.optionScrollContent}
+            >
               <View style={styles.options}>
                 {currentGroup.options.map((option) => {
                   const active = keyOf(option) === selectedKey
@@ -105,7 +108,9 @@ export default memo(({ visible, value, onClose, onConfirm }: Props) => {
                     <TouchableOpacity
                       key={keyOf(option)}
                       activeOpacity={0.7}
-                      onPress={() => setSelected({ mode: option.mode, submode: option.submode ?? '' })}
+                      onPress={() =>
+                        setSelected({ mode: option.mode, submode: option.submode ?? '' })
+                      }
                       style={[
                         styles.option,
                         {

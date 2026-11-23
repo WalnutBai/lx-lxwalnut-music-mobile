@@ -789,7 +789,9 @@ const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.Ly
     if (placeholderApplied) {
       console.log(`[LYRIC][apply] no_visible_content action=use_placeholder: ${lrc}`)
     } else if (untimedConverted) {
-      console.log(`[LYRIC][apply] untimed_lyric action=spread_by_duration lines=${getLyricPlainLines(lrc).length}`)
+      console.log(
+        `[LYRIC][apply] untimed_lyric action=spread_by_duration lines=${getLyricPlainLines(lrc).length}`
+      )
     }
   }
   return {
@@ -980,9 +982,7 @@ export const playList = async (listId: string, index: number) => {
     tap. Keep the request as-is but make the cause visible in the log.
   */
   if (!list[index]) {
-    console.warn(
-      `[PLAYER][play_list] no_song listId=${listId} index=${index} total=${list.length}`
-    )
+    console.warn(`[PLAYER][play_list] no_song listId=${listId} index=${index} total=${list.length}`)
   }
   setPlayListId(listId)
   setPlayMusicInfo(listId, list[index])
@@ -1361,7 +1361,9 @@ export const play = () => {
   const loadedMusicId = loadedTrackId.split('__//')[0]
   const resolvedMusicId = global.lx.playerResolvedMusicId
   const songSource =
-    'progress' in currentMusicInfo ? currentMusicInfo.metadata.musicInfo.source : currentMusicInfo.source
+    'progress' in currentMusicInfo
+      ? currentMusicInfo.metadata.musicInfo.source
+      : currentMusicInfo.source
   const actualSource = playerState.playMusicInfo.actualSource
   /*
     After a failure-strategy switch (other platform or user plugin) the native track carries

@@ -17,7 +17,6 @@ interface ListControlPanelProps {
   onCollect?: () => void
   collectLabel?: string
   isCollected?: boolean
-  /** 是否显示 ♡ 图标。不支持平台收藏时为 false（按钮变纯文字「收藏本地」） */
   collectIcon?: boolean
   onAddToSheet?: () => void
   onBatchOperate?: () => void

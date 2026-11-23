@@ -97,12 +97,10 @@ export const requestStoragePermission = async () => {
   if (isGranted) return isGranted
 
   try {
-    const granted = await PermissionsAndroid.requestMultiple(
-      [
-        PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
-        PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
-      ]
-    )
+    const granted = await PermissionsAndroid.requestMultiple([
+      PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
+      PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
+    ])
     console.log(granted)
     console.log(Object.values(granted).every((r) => r === PermissionsAndroid.RESULTS.GRANTED))
     console.log(PermissionsAndroid.RESULTS)
@@ -171,7 +169,6 @@ export const openAccelUrl = async (url: string): Promise<void> => {
 export const assertApiSupport = (source: LX.Source): boolean => {
   return source == 'local' || source == 'bilibili' || global.lx.qualityList[source] != null
 }
-
 
 export const exitApp = () => {
   BackHandler.exitApp()
@@ -429,7 +426,6 @@ export const shareMusic = (
   }
 }
 
-
 export const getAppearance = () => {
   return Appearance.getColorScheme() ?? 'light'
 }
@@ -508,7 +504,6 @@ export function throttleBackgroundTimer<Args extends any[]>(
     }, delay)
   }
 }
-
 
 type Styles = StyleSheet.NamedStyles<Record<string, {}>>
 type Style = Styles[keyof Styles]

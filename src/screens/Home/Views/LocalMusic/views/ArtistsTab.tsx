@@ -210,11 +210,7 @@ export default ({
       </View>
       {detail ? (
         <View style={StyleSheet.absoluteFill}>
-          <DetailSongList
-            title={detail.title}
-            songs={detailSongs}
-            onBack={() => setDetail(null)}
-          />
+          <DetailSongList title={detail.title} songs={detailSongs} onBack={() => setDetail(null)} />
         </View>
       ) : null}
     </View>

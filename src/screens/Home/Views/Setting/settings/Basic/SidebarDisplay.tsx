@@ -39,10 +39,7 @@ const GroupRow = memo(
         accessibilityRole="button"
         accessibilityLabel={title}
         onPress={() => selectRef.current?.show()}
-        style={[
-          styles.row,
-          { minHeight: s(44), paddingHorizontal: s(16), paddingVertical: s(8) },
-        ]}
+        style={[styles.row, { minHeight: s(44), paddingHorizontal: s(16), paddingVertical: s(8) }]}
       >
         <Text style={styles.label}>{title}</Text>
         <View pointerEvents="none">
@@ -97,13 +94,7 @@ export default memo(() => {
     <View>
       <SubSectionHeading title={t('setting_basic_sidebar_display')} />
       {rows.map(({ key, title, options, summary }) => (
-        <GroupRow
-          key={key}
-          title={title}
-          options={options}
-          summary={summary}
-          onToggle={toggle}
-        />
+        <GroupRow key={key} title={title} options={options} summary={summary} onToggle={toggle} />
       ))}
     </View>
   )

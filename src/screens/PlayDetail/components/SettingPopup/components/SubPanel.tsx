@@ -29,7 +29,7 @@ import { defaultHeaders } from '@/components/common/Image'
 
 export interface SubPanelType {
   show: () => void
-  
+
   hide: () => void
 }
 
@@ -44,7 +44,6 @@ export const bindSubPanelParent = (hide: () => void, show: () => void) => {
     parentShow = null
   }
 }
-
 
 export const hideSubPanelParent = () => {
   parentHide?.()
@@ -63,7 +62,7 @@ interface Props {
 
 const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, ref) => {
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
-  
+
   const hostContext = useContext(SubPanelHostContext)
   const theme = useTheme()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
@@ -72,14 +71,12 @@ const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, r
   const windowH = windowHeight || Dimensions.get('window').height
   const panelHeight = Math.min(height, Math.floor(windowH * 0.8))
 
-
   const hide = () => panelRef.current?.setVisible(false)
 
   useImperativeHandle(
     ref,
     () => ({
       show() {
-        
         ;(hostContext ? hostContext.hide : parentHide)?.()
         panelRef.current?.setVisible(true)
       },
@@ -94,7 +91,6 @@ const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, r
       ref={panelRef}
       height={panelHeight}
       inline
-      
       onHide={() => (hostContext ? hostContext.show : parentShow)?.()}
     >
       <View style={[styles.container, { backgroundColor: theme['c-root-background'] }]}>
@@ -135,12 +131,12 @@ SubPanel.displayName = 'SubPanel'
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    
+
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
     overflow: 'hidden',
   },
-  
+
   handle: {
     alignSelf: 'center',
     width: 38,
@@ -156,7 +152,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  
+
   closeBtn: {
     width: 40,
     height: 40,

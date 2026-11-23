@@ -1,10 +1,5 @@
 import { getData, saveData } from '@/plugins/storage'
-import {
-  RELEASE_OWNER,
-  RELEASE_REPO,
-  RELEASE_BRANCH,
-  storageDataPrefix,
-} from '@/config/constant'
+import { RELEASE_OWNER, RELEASE_REPO, RELEASE_BRANCH, storageDataPrefix } from '@/config/constant'
 import { httpGet } from '@/utils/request'
 import { log } from '@/utils/log'
 
@@ -344,7 +339,9 @@ export const fetchViaAccel = async <T>(
     }
   }
 
-  log.info(`APP github_accel_failed tested=${Math.min(ranked.length, MAX_META_TRIES)} reason=all_failed`)
+  log.info(
+    `APP github_accel_failed tested=${Math.min(ranked.length, MAX_META_TRIES)} reason=all_failed`
+  )
   throw lastError ?? new Error('all accelerators failed')
 }
 

@@ -211,7 +211,6 @@ const buildTracks = (
   // console.log('buildTrack', musicInfo.name, url)
 }
 
-
 const isTempTrack = (trackId: string) => /\/\/default$/.test(trackId)
 
 export const getCurrentTrackId = async () => {
@@ -416,4 +415,3 @@ const debounceUpdateMetaInfoTools = {
 }
 
 export const delayUpdateMusicInfo = debounceUpdateMetaInfoTools.init()
-

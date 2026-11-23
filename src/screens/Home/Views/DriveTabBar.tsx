@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
     height: S.pillShellH,
     borderRadius: S.chipRadiusFull,
     paddingHorizontal: S.pillShellPad,
-    
+
     overflow: 'hidden',
   },
   pillShellHidden: {
@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
     gap: S.chipGap,
     alignItems: 'center',
     zIndex: 10,
-    
+
     overflow: 'hidden',
   },
 })

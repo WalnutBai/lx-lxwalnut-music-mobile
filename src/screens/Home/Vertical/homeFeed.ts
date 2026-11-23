@@ -12,11 +12,7 @@ import kgDailyRec from '@/utils/musicSdk/kg/dailyRec'
 import wyHomeFeed from '@/utils/musicSdk/wy/homeFeed'
 import { fetchBoardCovers, type BoardSourceId } from './boardCovers'
 import type { StylizedSelection } from './stylizedRec'
-import {
-  loadRoamSelection,
-  randomRoamSelection,
-  type RoamSelection,
-} from './roamRec'
+import { loadRoamSelection, randomRoamSelection, type RoamSelection } from './roamRec'
 
 export type FeedSource = 'tx' | 'wy' | 'kg' | 'kw' | 'mg'
 
@@ -234,9 +230,7 @@ export const loadForFirstFrame = async (source: FeedSource): Promise<HomeFeedSna
  * read, so boot pays for one snapshot instead of five.
  */
 export const preloadHomeFeeds = async (only?: FeedSource): Promise<void> => {
-  const pending = FEED_SOURCES.filter(
-    ({ id }) => (!only || id === only) && !memory.has(id)
-  )
+  const pending = FEED_SOURCES.filter(({ id }) => (!only || id === only) && !memory.has(id))
   if (!pending.length) return
   try {
     const rows = (await getDataMultiple(
@@ -268,7 +262,6 @@ const mergeFeed = (prev: HomeFeedSnapshot, next: HomeFeedSnapshot): HomeFeedSnap
   newAlbums: next.newAlbums.length ? next.newAlbums : prev.newAlbums,
 })
 
-
 const BLOCK_KEYS = [
   'featureCards',
   'playlists',
@@ -296,7 +289,9 @@ const blockSignature = (key: (typeof BLOCK_KEYS)[number], list: any[]): string =
   }
   return (list as Array<{ id?: unknown; name?: unknown; cover?: unknown; img?: unknown }>)
     .map((item) =>
-      [item?.id, item?.name ?? '', item?.cover ?? item?.img ?? ''].map((v) => String(v ?? '')).join('#')
+      [item?.id, item?.name ?? '', item?.cover ?? item?.img ?? '']
+        .map((v) => String(v ?? ''))
+        .join('#')
     )
     .join('|')
 }
@@ -409,7 +404,17 @@ const settle = async <T>(label: string, task: () => Promise<T>, fallback: T): Pr
 }
 
 const BLOCK_LABEL_PREFIXES: Record<FeedBlock, string[]> = {
-  feature: ['每日推荐', '猜你喜欢', '雷达推荐', '推荐新歌', '相似歌曲', '漫游', '推荐歌单', '相似艺人', 'recommendCards'],
+  feature: [
+    '每日推荐',
+    '猜你喜欢',
+    '雷达推荐',
+    '推荐新歌',
+    '相似歌曲',
+    '漫游',
+    '推荐歌单',
+    '相似艺人',
+    'recommendCards',
+  ],
   playlists: ['plaza ', 'recommendPlaylists'],
   boards: ['boards ', 'boardCovers ', 'boardCoverFallback '],
   newSongs: ['newSongs', 'newSongBoard '],
@@ -434,7 +439,8 @@ const asSongList = (res: any): OnlineSong[] =>
   (Array.isArray(res) ? res : (res?.list ?? [])) as OnlineSong[]
 
 const warnIfEmpty = <T>(label: string, list: T[], hint: string): T[] => {
-  if (!list.length) console.warn(`[UI][home_feed] ${label} is empty (${hint}) -> this block will not render`)
+  if (!list.length)
+    console.warn(`[UI][home_feed] ${label} is empty (${hint}) -> this block will not render`)
   return list
 }
 
@@ -547,7 +553,9 @@ const fetchNewSongs = async (source: FeedSource): Promise<OnlineSong[]> => {
   if (source === 'kw' || source === 'mg') {
     const boardId = NEW_SONG_BOARD_ID[source]
     if (!boardId) {
-      console.warn(`[UI][home_feed] new_song_board ${source} no_board_id -> new song feed will not render`)
+      console.warn(
+        `[UI][home_feed] new_song_board ${source} no_board_id -> new song feed will not render`
+      )
       return []
     }
     return warnIfEmpty(
@@ -615,7 +623,10 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
       const list = uniqByKey(songs, songKey)
       if (!list.length) return
       const cover = firstCover(list)
-      if (!cover) console.warn(`[UI][home_feed] tx_card "${label}" no cover in the whole column -> solid color block`)
+      if (!cover)
+        console.warn(
+          `[UI][home_feed] tx_card "${label}" no cover in the whole column -> solid color block`
+        )
       cards.push({
         id: `${source}:${label}`,
         label,
@@ -845,7 +856,10 @@ const fetchNeteaseExtraCards = async (
     const list = uniqByKey(guardSongs(`wy ${label}`, songs), songKey)
     if (!list.length) return
     const resolved = cover || firstCover(list)
-    if (!resolved) console.warn(`[UI][home_feed] wy_card "${label}" no cover in the whole column -> solid color block`)
+    if (!resolved)
+      console.warn(
+        `[UI][home_feed] wy_card "${label}" no cover in the whole column -> solid color block`
+      )
     cards.push({
       id: `wy:${label}`,
       label,
@@ -976,9 +990,7 @@ export const fetchWyDailySongs = async (): Promise<OnlineSong[]> => {
   return uniqByKey(normalizeSongs(songs), songKey)
 }
 
-export const fetchWyStylizedSongs = async (
-  selection: StylizedSelection
-): Promise<OnlineSong[]> => {
+export const fetchWyStylizedSongs = async (selection: StylizedSelection): Promise<OnlineSong[]> => {
   const cookie = cookieOf('wy')
   if (!cookie) return []
   await wyDailyRec.saveStylizedTag(cookie, selection.categoryId, selection.tagIds)

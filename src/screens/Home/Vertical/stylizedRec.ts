@@ -120,7 +120,10 @@ export const loadStylizedSelection = async (): Promise<StylizedSelection | null>
   try {
     const data = await getData<StylizedSelection>(STORAGE_KEY)
     if (!data || typeof data.categoryId !== 'number' || !Array.isArray(data.tagIds)) return null
-    return { categoryId: data.categoryId, tagIds: data.tagIds.filter((id) => typeof id === 'number') }
+    return {
+      categoryId: data.categoryId,
+      tagIds: data.tagIds.filter((id) => typeof id === 'number'),
+    }
   } catch {
     return null
   }

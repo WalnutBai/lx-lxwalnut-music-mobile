@@ -70,7 +70,7 @@ const SettingGroup = ({
   children: ReactNode
 }) => {
   const theme = useTheme()
-  
+
   const surface = useSurface()
   const { width: windowWidth } = useWindowSize()
   const styles = useMemo(() => createStyles(getPageScaleSoft(windowWidth)), [windowWidth])
@@ -137,13 +137,12 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
     setExpandedGroups((current) => ({ ...current, [group]: !current[group] }))
   }, [])
 
-  
   const hostApi = useMemo(
     () => ({
       hide: () => panelRef.current?.setVisible(false),
       show: () => panelRef.current?.setVisible(true),
     }),
-    [],
+    []
   )
 
   useImperativeHandle(
@@ -175,69 +174,69 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
       */}
       <AnimatedSlideUpPanel ref={panelRef} height={panelHeight} inline keepMounted>
         <SubPanelHostContext.Provider value={hostApi}>
-        <View
-          style={{
-            ...styles.panelContent,
-            
-            backgroundColor: theme['c-root-background'],
-          }}
-        >
-          {}
-          <PanelSheetBackground />
-          <View style={styles.handle} />
-          <View style={[styles.sheetHeader, { borderBottomColor: theme['c-border-background'] }]}>
-            <View style={styles.sheetHeaderInfo}>
-              <SongInfoCard />
+          <View
+            style={{
+              ...styles.panelContent,
+
+              backgroundColor: theme['c-root-background'],
+            }}
+          >
+            {}
+            <PanelSheetBackground />
+            <View style={styles.handle} />
+            <View style={[styles.sheetHeader, { borderBottomColor: theme['c-border-background'] }]}>
+              <View style={styles.sheetHeaderInfo}>
+                <SongInfoCard />
+              </View>
+              <TouchableOpacity
+                onPress={() => panelRef.current?.setVisible(false)}
+                style={styles.sheetClose}
+                accessibilityRole="button"
+                accessibilityLabel={t('play_detail_setting_title')}
+                hitSlop={8}
+              >
+                <Icon
+                  name="close"
+                  rawSize={Math.round(20 * popupScale)}
+                  color={theme['c-font-label']}
+                />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              onPress={() => panelRef.current?.setVisible(false)}
-              style={styles.sheetClose}
-              accessibilityRole="button"
-              accessibilityLabel={t('play_detail_setting_title')}
-              hitSlop={8}
-            >
-              <Icon
-                name="close"
-                rawSize={Math.round(20 * popupScale)}
-                color={theme['c-font-label']}
-              />
-            </TouchableOpacity>
+            <ScrollView contentContainerStyle={styles.contentContainer}>
+              <View style={styles.quickArea}>
+                <QuickActions />
+              </View>
+              <View onStartShouldSetResponder={() => true}>
+                <SettingGroup
+                  title="播放控制"
+                  expanded={expandedGroups.playback}
+                  onToggle={() => toggleGroup('playback')}
+                >
+                  <SettingLyricProgress />
+                </SettingGroup>
+                <SettingGroup
+                  title="歌词显示"
+                  expanded={expandedGroups.lyrics}
+                  onToggle={() => toggleGroup('lyrics')}
+                >
+                  <SettingLrcFontSize direction={direction} />
+                  <SettingMiniLyricFontSize />
+                  <SettingLrcAlign />
+                  <SettingMiniLyricAlign />
+                  <SettingShowPlayerOnLyric />
+                </SettingGroup>
+                <SettingGroup
+                  title="封面显示"
+                  expanded={expandedGroups.cover}
+                  onToggle={() => toggleGroup('cover')}
+                >
+                  <SettingCoverSize />
+                  <SettingCoverRadius />
+                  <SettingCoverSpin />
+                </SettingGroup>
+              </View>
+            </ScrollView>
           </View>
-          <ScrollView contentContainerStyle={styles.contentContainer}>
-            <View style={styles.quickArea}>
-              <QuickActions />
-            </View>
-            <View onStartShouldSetResponder={() => true}>
-              <SettingGroup
-                title="播放控制"
-                expanded={expandedGroups.playback}
-                onToggle={() => toggleGroup('playback')}
-              >
-                <SettingLyricProgress />
-              </SettingGroup>
-              <SettingGroup
-                title="歌词显示"
-                expanded={expandedGroups.lyrics}
-                onToggle={() => toggleGroup('lyrics')}
-              >
-                <SettingLrcFontSize direction={direction} />
-                <SettingMiniLyricFontSize />
-                <SettingLrcAlign />
-                <SettingMiniLyricAlign />
-                <SettingShowPlayerOnLyric />
-              </SettingGroup>
-              <SettingGroup
-                title="封面显示"
-                expanded={expandedGroups.cover}
-                onToggle={() => toggleGroup('cover')}
-              >
-                <SettingCoverSize />
-                <SettingCoverRadius />
-                <SettingCoverSpin />
-              </SettingGroup>
-            </View>
-          </ScrollView>
-        </View>
         </SubPanelHostContext.Provider>
       </AnimatedSlideUpPanel>
     </>
@@ -251,11 +250,11 @@ const createStyles = (k: number) => {
     panelContent: {
       flex: 1,
       overflow: 'hidden',
-      
+
       borderTopLeftRadius: 14,
       borderTopRightRadius: 14,
     },
-    
+
     handle: {
       alignSelf: 'center',
       width: 38,
@@ -265,7 +264,7 @@ const createStyles = (k: number) => {
       marginBottom: 8,
       backgroundColor: '#a8a8a8',
     },
-    
+
     sheetHeader: {
       minHeight: 84,
       flexDirection: 'row',

@@ -31,7 +31,10 @@ export const handlePlay = async (
     try {
       list = (await getListDetail(id, source, 1)).list
     } catch (err) {
-      console.error('[LIST][handle_play] get_playlist_detail_failed:', err instanceof Error ? err.message : err)
+      console.error(
+        '[LIST][handle_play] get_playlist_detail_failed:',
+        err instanceof Error ? err.message : err
+      )
       toast(global.i18n.t('songlist_fetch_failed_retry'))
       return
     }
@@ -53,7 +56,10 @@ export const handlePlay = async (
       void playList(LIST_IDS.TEMP, index)
     }
   } catch (err) {
-    console.error('[LIST][handle_play] get_full_playlist_failed:', err instanceof Error ? err.message : err)
+    console.error(
+      '[LIST][handle_play] get_full_playlist_failed:',
+      err instanceof Error ? err.message : err
+    )
     if (!isPlayingList) {
       toast(global.i18n.t('songlist_fetch_failed_retry'))
     }
@@ -68,11 +74,7 @@ export const handlePlay = async (
  * registry never knows about: playing that key directly found no song and did
  * nothing, so it has to go through the temp list like an online list does.
  */
-export const playLocalList = async (
-  id: string,
-  list: LX.Music.MusicInfoOnline[],
-  index = 0
-) => {
+export const playLocalList = async (id: string, list: LX.Music.MusicInfoOnline[], index = 0) => {
   const stored = await getListMusics(id)
   if (stored.length) {
     void playList(id, index)

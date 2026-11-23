@@ -83,7 +83,6 @@ export default memo(
         style={[
           styles.card,
           {
-
             backgroundColor: surface.surface,
             borderColor: surface.border,
           },
@@ -136,7 +135,6 @@ export default memo(
             label={t('plugin_card_uninstall')}
             onPress={onUninstall}
           />
-          {/* 2026-11-05 用户反馈：插件卡「导出」与「分享」同用 share 冲突，导出改回下载样图标 */}
           <ActionBtn icon="arrow-down-tray" label={t('plugin_card_export')} onPress={onExport} />
           {homepage ? (
             <ActionBtn icon="share" label={t('plugin_card_share')} onPress={onShare} />

@@ -307,7 +307,9 @@ export const blurStateProbe = (event: {
 
 export const bgPicProbe = (pic: string | null, deduped: boolean): void => {
   if (!__DEV__) return
-  drawerLog('bg_pic', deduped ? 'same_value_blocked (not broadcast)' : 'new_value_broadcast', { pic })
+  drawerLog('bg_pic', deduped ? 'same_value_blocked (not broadcast)' : 'new_value_broadcast', {
+    pic,
+  })
 }
 
 const renderCounts = new Map<string, number>()

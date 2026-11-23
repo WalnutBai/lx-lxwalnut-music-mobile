@@ -26,7 +26,6 @@ export type UserApiAdapter = {
       type: LX.Quality
       url: string
       isQualityFallback: boolean
-      /** QMC 加密音质：插件返回的 ekey 与加密格式，缺一不可解密 */
       ekey?: string
       format?: string
     }>
@@ -145,7 +144,9 @@ export const waitUserApiSourceReady = async (
     console.log(`[PLAYER][gate] ${source} plugin_ready waited_ms=${Date.now() - waitStartAt}`)
     return true
   } catch {
-    console.log(`[PLAYER][gate] ${source} plugin_wait_failed reason=init_failed_or_timeout action=delegate_failure_policy`)
+    console.log(
+      `[PLAYER][gate] ${source} plugin_wait_failed reason=init_failed_or_timeout action=delegate_failure_policy`
+    )
     return false
   }
 }
@@ -227,13 +228,7 @@ export const importUserApi = async (script: string) => {
   global.app_event.webdavSyncChanged('settings')
 }
 
-/**
- * 让「音源相关设置」与当前可用的插件列表保持一致。
- * 删除插件、WebDAV 恢复覆盖插件列表后都必须调用，否则 `common.apiSource` /
- * `common.apiSourceBySource` 可能指向已经不存在的插件 → 全平台音源静默失效。
- */
 const reconcileApiSourceSettings = (list: LX.UserApi.UserApiInfo[]) => {
-  // 规则在 `./apiSourceReconcile`（纯函数，有 Node 单测），这里只负责落地
   const plan = planApiSourceReconcile({
     list,
     sources: ONLINE_SOURCES as unknown as string[],
@@ -247,7 +242,6 @@ const reconcileApiSourceSettings = (list: LX.UserApi.UserApiInfo[]) => {
     updateSetting({ 'common.apiSourceBySource': plan.nextApiSourceBySource })
   }
   if (plan.nextApiSource !== undefined) {
-    // core/apiSource.ts 反过来 import 了本文件，顶层 import 会成环，这里用运行时 require
     const { setApiSource } = require('./apiSource') as typeof import('./apiSource')
     setApiSource(plan.nextApiSource)
   }
@@ -257,7 +251,6 @@ export const removeUserApi = async (ids: string[]) => {
   const removedIds = [...ids]
   const list = await removeUserApiFromStore(ids)
   for (const id of removedIds) destroyUserApi(id)
-  // 先把新列表同步到 store，再校正音源（setApiSource 依赖 store 里的列表挑兜底插件）
   action.setUserApiList(list)
   reconcileApiSourceSettings(list)
   refreshUserApiRoutes()
@@ -296,23 +289,15 @@ export const overwriteUserApis = async (data: {
   })
   if (keysToRemove.length) await removeDataMultiple(keysToRemove)
 
-  // 列表与脚本放进同一次 multiSet：中途失败也不会留下「旧列表 + 已删脚本」的半截状态
   const saveTasks: Array<[string, unknown]> = [[storageDataPrefix.userApi, data.list]]
   for (const [id, script] of Object.entries(data.scripts ?? {})) {
     saveTasks.push([`${storageDataPrefix.userApi}${id}`, script])
   }
   await saveDataMultiple(saveTasks)
-  /*
-    ⚠️ 必须同步 `utils/data.ts` 里的 `userApis` 内存缓存（这里只刷缓存，列表已在上面落盘）。
-    只写存储 + action.setUserApiList 会造成「存储/store 是新列表，data 层缓存还是旧列表」，
-    之后删除插件时在旧缓存里找不到目标 id → 删不掉、还把旧列表当结果返回 →
-    UI 列表与当前音源整体回退到恢复前的状态（2026-11-18 用户报的 bug）。
-  */
   replaceUserApiListCache(data.list)
   destroyUserApi()
   action.setUserApiList(data.list)
   await Promise.allSettled(data.list.map((api) => setUserApi(api.id)))
-  // 恢复来的设置里 apiSource 可能指向备份设备上有、本机并没有的插件 → 会全平台静默失效
   reconcileApiSourceSettings(data.list)
   global.app_event.webdavSyncChanged('settings')
 }

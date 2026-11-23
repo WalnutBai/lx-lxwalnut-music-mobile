@@ -235,9 +235,7 @@ const parseTools = {
         }
 
         const timeRxp = /^\[[\d:.]+\]/
-        const headers = lines
-          .filter((line) => line.trim() && !timeRxp.test(line))
-          .join('\n')
+        const headers = lines.filter((line) => line.trim() && !timeRxp.test(line)).join('\n')
         info.lyric = headers ? `${headers}\n${result.lyric}` : result.lyric
         info.lxlyric = result.lxlyric
         return info
@@ -336,7 +334,10 @@ const getLyricWithRetry = (songmid, retryNum = 0) => {
         })
         .catch((error) => {
           if (num >= 2) {
-            console.error(`[LYRIC][parse] wy get_lyric_failed max_retries_reached: ${songmid}`, error)
+            console.error(
+              `[LYRIC][parse] wy get_lyric_failed max_retries_reached: ${songmid}`,
+              error
+            )
             reject(new Error('Get lyric failed'))
           } else {
             console.log(`[LYRIC][parse] wy get_lyric_failed, retry_in_200ms attempt=${num + 2}...`)

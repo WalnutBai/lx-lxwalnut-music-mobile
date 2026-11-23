@@ -137,11 +137,7 @@ export default memo(
 
     return (
       <View style={styles.container}>
-        <View
-          /* 顶部固定条（返回键/搜索框）由 `DetailTopBar` 占位，高度取共用常量 */
-          style={[styles.content, { paddingTop: 12 }]}
-          pointerEvents="box-none"
-        >
+        <View style={[styles.content, { paddingTop: 12 }]} pointerEvents="box-none">
           <View
             style={[
               styles.mainRow,

@@ -159,7 +159,6 @@ export const httpGet = (url, options, callback) => {
   }
 }
 
-
 const handleDeflateRaw = (data) =>
   new Promise((resolve, reject) => {
     resolve(Buffer.from(deflateRaw(data)))

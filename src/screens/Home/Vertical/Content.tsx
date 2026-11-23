@@ -125,17 +125,17 @@ const Content = ({
   useEffect(
     () =>
       registerHomePageSettle(() => {
-              drawer.current?.closeDrawerInstant()
+        drawer.current?.closeDrawerInstant()
       }),
-      []
-      )
-      useEffect(
-      () =>
-        registerHomePageOpenInstant(() => {
-          drawer.current?.openDrawerInstant()
-        }),
-      []
-      )
+    []
+  )
+  useEffect(
+    () =>
+      registerHomePageOpenInstant(() => {
+        drawer.current?.openDrawerInstant()
+      }),
+    []
+  )
 
   return (
     <View style={styles.transitionHost}>

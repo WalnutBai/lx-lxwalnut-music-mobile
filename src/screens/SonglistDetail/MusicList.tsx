@@ -42,9 +42,7 @@ export interface MusicListProps {
   playListContext?: 'playlist' | 'leaderboard'
   /** Rendered as an in-page overlay, so the host nav page owns it. */
   isOverlay?: boolean
-  /** 本地列表：调整歌曲位置（旧版列表菜单功能，共用列表后需要重新接回） */
   onChangePosition?: OnlineListProps['onChangePosition']
-  /** 本地列表：换源 */
   onToggleSource?: OnlineListProps['onToggleSource']
 }
 
@@ -99,24 +97,22 @@ export default forwardRef<MusicListType, MusicListProps>(
     const [txIsUserCreated, setTxIsUserCreated] = useState(false)
     const [kgIsUserCreated, setKgIsUserCreated] = useState(false)
     const fullListRef = useRef<LX.Music.MusicInfoOnline[]>([])
-    
+
     const fullLoadRef = useRef<Promise<LX.Music.MusicInfoOnline[]> | null>(null)
-    
+
     const fullLoadedRef = useRef(false)
-    
+
     const searchTextRef = useRef(searchText)
     searchTextRef.current = searchText
 
     const filterList = filterOnlineList
 
-    
     const isFullLoaded = useCallback(() => {
       if (useLocalData || fullLoadedRef.current) return true
       const total = songlistState.listDetailInfo.total
       return total > 0 && fullListRef.current.length >= total
     }, [useLocalData])
 
-    
     const ensureFullList = useCallback(() => {
       if (isFullLoaded()) return Promise.resolve(fullListRef.current)
       if (fullLoadRef.current) return fullLoadRef.current
@@ -145,7 +141,6 @@ export default forwardRef<MusicListType, MusicListProps>(
       return task
     }, [isFullLoaded, fetchAll])
 
-    
     useEffect(() => {
       if (!fullListRef.current.length) return
       const text = searchText.trim()
@@ -158,13 +153,10 @@ export default forwardRef<MusicListType, MusicListProps>(
       if (isFullLoaded()) return
       void ensureFullList()
         .then((all) => {
-          
           if (searchTextRef.current.trim() !== text) return
           listRef.current?.setList(filterList(all, text, isFuzzySearch))
         })
-        .catch(() => {
-          
-        })
+        .catch(() => {})
     }, [searchText, isFuzzySearch, filterList, isFullLoaded, ensureFullList])
 
     useEffect(() => {
@@ -321,7 +313,7 @@ export default forwardRef<MusicListType, MusicListProps>(
 
           listRef.current?.setStatus('loading')
           const page = 1
-          
+
           fullLoadedRef.current = false
           fullLoadRef.current = null
           setListDetailInfo(info.source, info.id)

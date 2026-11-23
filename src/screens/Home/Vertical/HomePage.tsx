@@ -1072,7 +1072,12 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
             </View>
           ) : (
             <View style={S.featureCover}>
-              <Cover url={card.cover} w={PX.rowTallW} h={PX.rowTallH} radius={RADIUS.playlistCard} />
+              <Cover
+                url={card.cover}
+                w={PX.rowTallW}
+                h={PX.rowTallH}
+                radius={RADIUS.playlistCard}
+              />
             </View>
           )}
           <View style={S.featureLabelBg}>
@@ -1336,15 +1341,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         </TouchableOpacity>
       </View>
     ),
-    [
-      handleBackToDefault,
-      handleRefreshDaily,
-      recBusy,
-      stylizedActive,
-      surface.border,
-      t,
-      theme,
-    ]
+    [handleBackToDefault, handleRefreshDaily, recBusy, stylizedActive, surface.border, t, theme]
   )
 
   const renderSection: ListRenderItem<Section> = useCallback(

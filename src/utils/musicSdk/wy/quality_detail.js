@@ -75,7 +75,10 @@ export const getBatchMusicQualityInfo = async (idList) => {
   const qualityPromises = ids.map((id) => {
     const result = getMusicQualityInfo(id)
     return result.requestObj.promise.catch((err) => {
-      console.error(`[WY][quality] get_song_quality_info_failed id=${id}:`, err instanceof Error ? err.message : err)
+      console.error(
+        `[WY][quality] get_song_quality_info_failed id=${id}:`,
+        err instanceof Error ? err.message : err
+      )
       return { types: [], _types: {} }
     })
   })

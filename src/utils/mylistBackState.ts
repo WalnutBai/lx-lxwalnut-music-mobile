@@ -15,4 +15,3 @@ export function setMylistBackHandler(h: (() => void) | null) {
 export function getMylistBackHandler() {
   return handler
 }
-

@@ -96,15 +96,6 @@ const PlaylistRowMoreBtn = memo(
     const theme = useTheme()
     const btnRef = useRef<TouchableOpacity>(null)
 
-    /**
-     * 打开行菜单。
-     *
-     * ⚠️ 2026-11-05 修「更多按钮点了没反应」：
-     * 原来只调 `measure()`。新架构（Fabric）下 `TouchableOpacity` 实例的 `measure`
-     * 回调可能不触发 → `onShowMenu` 永远不被调用 → 菜单打不开（`⋮` 看着能点）。
-     * 现在换成 `measureInWindow`（回调参数就是屏幕坐标，正好是菜单需要的那套），
-     * 并保留 `measure` 兜底；两个都没回调时用按钮附近的固定点，至少让菜单能弹出来。
-     */
     const handleShow = () => {
       const node = btnRef.current as any
       if (!node) {
@@ -116,7 +107,9 @@ const PlaylistRowMoreBtn = memo(
         if (called) return
         called = true
         if (__DEV__) {
-          console.log(`[UI][playlist_row_more] position x=${x} y=${y} w=${w} h=${h} item=${item.id}`)
+          console.log(
+            `[UI][playlist_row_more] position x=${x} y=${y} w=${w} h=${h} item=${item.id}`
+          )
         }
         onShowMenu(item, {
           x: Math.ceil(x),
@@ -129,16 +122,15 @@ const PlaylistRowMoreBtn = memo(
       if (typeof node.measureInWindow === 'function') {
         node.measureInWindow(apply)
       }
-      // 兜底 1：老 API（页面坐标在 5、6 位）
       if (typeof node.measure === 'function') {
         node.measure((_fx: number, _fy: number, w: number, h: number, px: number, py: number) =>
           apply(px, py, w, h)
         )
       }
-      // 兜底 2：两个都不回调（Fabric 下偶发）→ 退一个合理位置，至少能弹菜单
       setTimeout(() => {
         if (called) return
-        if (__DEV__) console.log('[UI][playlist_row_more] measure_no_callback, use fallback position')
+        if (__DEV__)
+          console.log('[UI][playlist_row_more] measure_no_callback, use fallback position')
         const { width, height } = Dimensions.get('window')
         apply(width - 80, height * 0.5, 24, 24)
       }, 60)
@@ -504,11 +496,11 @@ export const PlaylistTabs = memo(
                 style={[
                   styles.playlistTabBtn,
                   index > 0 && styles.tabGap,
-              {
-                backgroundColor: selected
-                  ? theme['c-primary-light-700-alpha-600']
-                  : surface.elevated,
-              },
+                  {
+                    backgroundColor: selected
+                      ? theme['c-primary-light-700-alpha-600']
+                      : surface.elevated,
+                  },
                 ]}
                 activeOpacity={0.72}
                 onPress={() => setTab(key)}
@@ -599,7 +591,7 @@ export const PlaylistRowItem = memo(
     onDragCancel?: () => void
   }) => {
     const theme = useTheme()
-    
+
     const surface = useSurface()
     const t = useI18n()
 
@@ -676,7 +668,7 @@ export const PlaylistRowItem = memo(
           styles.playlistCard,
           {
             height: ROW_CARD_HEIGHT,
-            
+
             backgroundColor: surface.surface,
             borderColor: surface.border,
           },
@@ -701,16 +693,20 @@ export const PlaylistRowItem = memo(
               : onOpenPlaylist(item.id)
           }
         >
-          {isOnline
-            ? item.cover
-              ? <Image url={item.cover} style={styles.playlistCover} />
-              : <View
-                  style={[
-                    styles.playlistCover,
-                    { backgroundColor: theme['c-primary-light-700-alpha-500'] },
-                  ]}
-                />
-            : renderCover(item.covers)}
+          {isOnline ? (
+            item.cover ? (
+              <Image url={item.cover} style={styles.playlistCover} />
+            ) : (
+              <View
+                style={[
+                  styles.playlistCover,
+                  { backgroundColor: theme['c-primary-light-700-alpha-500'] },
+                ]}
+              />
+            )
+          ) : (
+            renderCover(item.covers)
+          )}
           <View style={styles.playlistInfo}>
             <Text size={15} numberOfLines={1} style={styles.playlistTitle} color={theme['c-font']}>
               {item.name}

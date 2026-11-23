@@ -30,7 +30,6 @@ export const useHeaderActions = (navId: string): ReactNode | null =>
     () => slots[navId] ?? null
   )
 
-
 export const useHeaderCenter = (navId: string): ReactNode | null =>
   useSyncExternalStore(
     subscribe,

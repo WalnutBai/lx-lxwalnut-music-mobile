@@ -1,11 +1,4 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
   Easing,
@@ -169,10 +162,6 @@ export default memo(
     const [auditionCount, setAuditionCount] = useState(() => auditionCountCache ?? 0)
 
     const source = useSettingValue('common.myPageSource') as MyPageSource
-    /*
-      本地用户的自定义名称 / 头像（2026-11-08 用户要求）。
-      留空 = 用默认文案（`my_page_user_name`）与 App 图标。
-    */
     const localUserName = useSettingValue('my_page.localUserName')
     const localUserAvatar = useSettingValue('my_page.localUserAvatar')
     const avatarPickerRef = useRef<FileSelectType>(null)
@@ -210,17 +199,12 @@ export default memo(
     // Logged from an effect: in the render body this ran on every render of a page that
     // lives inside the pager, and fired an extra copy per switch.
     useEffect(() => {
-      if (__DEV__) console.log(`[UI][my_page] current_user=${source} (from setting common.myPageSource)`)
+      if (__DEV__)
+        console.log(`[UI][my_page] current_user=${source} (from setting common.myPageSource)`)
     }, [source])
     const [configSource, setConfigSource] = useState<MyPageSource | null>(null)
     const [platformSheetOpen, setPlatformSheetOpen] = useState(false)
 
-    /*
-      ⚠️ 2026-11-08 修「用户选择弹窗不跟随切页关闭」：
-      这个弹窗是**原生 Modal**（独立窗口），pager 的左右滑动在它下面发生，
-      所以拖动页面时它会一直浮在上面，必须额外点一下空白处才消失。
-      这里监听当前可见页：一旦切页（`navActiveId` 变化）就主动收起。
-    */
     const navActiveId = useNavActiveId()
     useEffect(() => {
       setPlatformSheetOpen(false)
@@ -363,8 +347,7 @@ export default memo(
       memory, and gets patched by runtime like actions. Keep songCount first and fall
       back to the set size only when the API gives no number.
     */
-    const favCardSongs =
-      source === 'local' ? loveCount : (favRow?.songCount ?? likedIdCount ?? 0)
+    const favCardSongs = source === 'local' ? loveCount : (favRow?.songCount ?? likedIdCount ?? 0)
     const favCardLists =
       source === 'local'
         ? playlistCount
@@ -805,7 +788,6 @@ export default memo(
                     accessibilityState={{ expanded: platformSheetOpen }}
                   >
                     {source === 'local' ? (
-                      /* 本地用户：点一下头像 → 选图；没设过就还是 App 图标 */
                       <TouchableOpacity activeOpacity={0.8} onPress={pickAvatar}>
                         {localUserAvatar ? (
                           <Image url={localUserAvatar} style={styles.avatar} />
@@ -837,7 +819,6 @@ export default memo(
                       </View>
                     )}
                     <View style={styles.userMeta}>
-                      {/* 本地用户：点头像改图，点名字改名（2026-11-08） */}
                       <TouchableOpacity
                         activeOpacity={source === 'local' ? 0.7 : 1}
                         disabled={source !== 'local'}
@@ -1154,10 +1135,8 @@ export default memo(
         </Modal>
         <PlatformPlaylistDialogs state={manage} />
 
-        {/* 本地用户：选头像 */}
         <FileSelect ref={avatarPickerRef} />
 
-        {/* 本地用户：改名称 */}
         <Modal
           transparent
           visible={renameOpen}
@@ -1189,7 +1168,10 @@ export default memo(
                 placeholder={t('my_page_user_name')}
                 autoFocus
                 maxLength={20}
-                style={[styles.renameInput, { backgroundColor: theme['c-primary-input-background'] }]}
+                style={[
+                  styles.renameInput,
+                  { backgroundColor: theme['c-primary-input-background'] },
+                ]}
               />
               <View style={styles.sheetConfigActions}>
                 <TouchableOpacity
@@ -1226,7 +1208,6 @@ export default memo(
                 onBack={close}
                 initialScrollToInfo={null}
                 showSubscribe
-                /* ⚠️ 2026-11-07：「我的」里的歌单都是平台数据，按钮固定「更新歌单」 */
                 collectedView
               />
             )}
@@ -1310,7 +1291,6 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  /** 改名称弹窗：标题 / 输入框 */
   renameTitle: {
     marginBottom: 12,
   },

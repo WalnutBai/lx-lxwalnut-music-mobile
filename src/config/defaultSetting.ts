@@ -157,9 +157,6 @@ const defaultSetting: LX.AppSetting = {
   'player.debugInjectFakeUrl': false,
   'player.isEnableSoundSetting': false,
   'player.isEnableAudioFxLog': false,
-  // 液态玻璃（Dock 底部播放器玻璃）是**测试功能**：2026-11-07 用户要求「永远不启用」，
-  // 默认值从 true 改成 false。存量设备/备份里的 true 由 `config/setting.ts` 的 2.14 迁移压回 false；
-  // 想再测只能到「调试面板 → 液态玻璃效果」里手动打开（调试面板该项现在默认显示）。
   'player.liquidGlassEnabled': false,
   'player.liquidGlassOpacity': 100,
   'player.liquidGlassShadow': 100,
@@ -271,7 +268,6 @@ const defaultSetting: LX.AppSetting = {
   'sync.webdav.uploadPath': '/LX_Music/',
   'sync.webdav.lastSyncTimeLists': 0,
 
-  /* 「我的」本地用户：自定义名称与头像（2026-11-08 用户要求） */
   'my_page.localUserName': '',
   'my_page.localUserAvatar': '',
   'theme.id': 'editorial',

@@ -252,7 +252,6 @@ let hotCache: string[] = []
 const SearchPage = memo(() => {
   const theme = useTheme()
   const surface = useSurface()
-  // 2026-11-08：搜索框文字要跟随主题自定义字体
   const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
@@ -505,9 +504,7 @@ const SearchPage = memo(() => {
               ]}
               placeholder={`${t('bottom_nav_search')}${t('search_type_music')}、${t('search_type_singer')}、${t('search_type_songlist')}`}
               placeholderTextColor={theme['c-font-label']}
-              placeholderTextStyle={
-                customFontFamily ? { fontFamily: customFontFamily } : undefined
-              }
+              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
               value={keyword}
               returnKeyType="search"
               onChangeText={(text) => {

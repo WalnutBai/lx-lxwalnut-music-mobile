@@ -543,8 +543,3 @@ export async function manualDownloadBackup() {
 const resetClientAfterRestore = (selection: LX.ConfigFile.BackupSelection) => {
   if (selection.webAccounts) webdav.resetClient()
 }
-
-
-
-
-

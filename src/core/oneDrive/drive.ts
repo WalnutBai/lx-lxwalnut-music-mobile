@@ -149,7 +149,6 @@ export const getOneDriveDownloadFolder = (config: LX.OneDrive.Config) => {
     : (config.downloadFolder ?? null)
 }
 
-
 const toMusicInfo = (item: LX.OneDrive.DriveFile, path: string): LX.OneDrive.MusicInfo => {
   const ext = getExt(item.name)
   const title = parseFileName(item.name)

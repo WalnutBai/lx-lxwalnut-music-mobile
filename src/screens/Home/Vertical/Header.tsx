@@ -42,11 +42,6 @@ const useNavTitle = (id: CommonState['navActiveId']) => {
   return t(id)
 }
 
-/**
- * @param onBack 显式返回。用于「工具页覆盖层」（`ToolOverlay`）：
- *   那种场景下页面不在 pager 里，`backToEntityNav()` 不会关掉覆盖层，必须由宿主告诉它怎么退。
- *   设置子页仍然优先退子页（`isSettingDetail` 分支在前）。
- */
 const LeftHeader = ({
   navId,
   onBack,
@@ -71,7 +66,7 @@ const LeftHeader = ({
   const isSearchPage = id === 'nav_search'
   const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = true
-  
+
   const isToolPage = TOOL_NAV_IDS.includes(id)
   const showBackButton = isSettingDetail || isToolPage
   const openMenu = () => {
@@ -149,7 +144,7 @@ const RightHeader = ({
   const isSearchPage = id === 'nav_search'
   const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = true
-  
+
   const isToolPage = TOOL_NAV_IDS.includes(id)
   const showBackButton = isSettingDetail || isToolPage
   const openMenu = () => {
@@ -225,7 +220,7 @@ export default ({
   onBack,
 }: {
   navId?: CommonState['navActiveId']
-  
+
   onBack?: () => void
 }) => {
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')

@@ -5,7 +5,6 @@ const { execSync } = require('child_process')
 
 const pkg = require('../package.json')
 
-// versionCode 必须与 26.09.28 正式版一致，用户才能覆盖安装回去
 const ROLLBACK_PINS = {
   '26.11.06': 260928,
 }

@@ -29,7 +29,6 @@ interface SongListProps {
   songs: { list: any[]; hasMore: boolean; page: number; loading: boolean; sort: string }
   albums: { list: any[]; hasMore: boolean; page: number; loading: boolean }
   activeTab: 'songs' | 'albums'
-  /** 页面底色：顶部条整块实底要跟它一致 */
   pageBaseColor?: string
   albumViewMode: 'grid' | 'list'
   playingId: string | null
@@ -259,11 +258,6 @@ const SongList = forwardRef<SongListRef, SongListProps>(
 
     return (
       <View style={{ flex: 1 }}>
-        {/*
-          ⚠️ 2026-11-12 用户要求「套用首页顶栏的代码」：顶部条参与布局（不悬浮），
-          列表在它下面独立滚动。歌手页的返回键与搜索框都由这一条 `DetailTopBar` 渲染
-          （外层 `DetailPageShell` 不再渲染返回键，避免出现两条）。
-        */}
         <DetailTopBar
           statusBarHeight={statusBarHeight}
           onBack={() => void pop(componentId)}
@@ -274,42 +268,42 @@ const SongList = forwardRef<SongListRef, SongListProps>(
               activeTab === 'albums' ? setAlbumSearchText : handleSongsSearchTextChanged,
           }}
         />
-      <PagerView
-        ref={pagerViewRef}
-        style={{ flex: 1 }}
-        initialPage={0}
-        onPageSelected={onPageSelected}
-      >
-        <View key="1" style={{ flex: 1 }}>
-          <OnlineList
-            ref={songListRef}
-            listId="search"
-            locateListId={`artist_detail_${artistId}`}
-            playListOnPress={true}
-            onPlayList={onPlayList}
-            onRefresh={onRefresh}
-            onLoadMore={onLoadMoreSongs}
-            onListUpdate={handleListUpdate}
-            playingId={playingId}
-            ListHeaderComponent={songsHeader}
-            selectionActionsInHeader
-            variant="card"
-            showIndex
-          />
-        </View>
-        <View key="2" style={{ flex: 1 }}>
-          <AlbumList
-            componentId={componentId}
-            albums={displayedAlbums}
-            loading={albums.loading}
-            hasMore={albums.hasMore}
-            onRefresh={onRefresh}
-            viewMode={albumViewMode}
-            onLoadMore={onLoadMoreAlbums}
-            ListHeaderComponent={albumsHeader}
-          />
-        </View>
-      </PagerView>
+        <PagerView
+          ref={pagerViewRef}
+          style={{ flex: 1 }}
+          initialPage={0}
+          onPageSelected={onPageSelected}
+        >
+          <View key="1" style={{ flex: 1 }}>
+            <OnlineList
+              ref={songListRef}
+              listId="search"
+              locateListId={`artist_detail_${artistId}`}
+              playListOnPress={true}
+              onPlayList={onPlayList}
+              onRefresh={onRefresh}
+              onLoadMore={onLoadMoreSongs}
+              onListUpdate={handleListUpdate}
+              playingId={playingId}
+              ListHeaderComponent={songsHeader}
+              selectionActionsInHeader
+              variant="card"
+              showIndex
+            />
+          </View>
+          <View key="2" style={{ flex: 1 }}>
+            <AlbumList
+              componentId={componentId}
+              albums={displayedAlbums}
+              loading={albums.loading}
+              hasMore={albums.hasMore}
+              onRefresh={onRefresh}
+              viewMode={albumViewMode}
+              onLoadMore={onLoadMoreAlbums}
+              ListHeaderComponent={albumsHeader}
+            />
+          </View>
+        </PagerView>
       </View>
     )
   }

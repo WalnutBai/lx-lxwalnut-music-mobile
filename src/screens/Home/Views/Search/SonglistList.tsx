@@ -9,7 +9,6 @@ import searchSonglistState, { ListInfoItem, type Source } from '@/store/search/s
 import { SEARCH_SONGLIST_SCROLL_POSITION_KEY } from '@/config/constant'
 import { saveListPosition } from '@/utils/data'
 
-
 export interface MusicListType {
   loadList: (text: string, source: Source) => void
 }

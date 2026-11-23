@@ -4,7 +4,12 @@ import {
   isRecommendStreamNearEnd,
   loadMoreRecommendStream,
 } from '@/core/recommendStream'
-import { pause, playNext, getTrackChangeStartedAt, clearTrackChangeStart } from '@/core/player/player'
+import {
+  pause,
+  playNext,
+  getTrackChangeStartedAt,
+  clearTrackChangeStart,
+} from '@/core/player/player'
 import { setStatusText, setIsPlay } from '@/core/player/playStatus'
 import { setStop, updateOptions } from '@/plugins/player'
 import { delayUpdateMusicInfo } from '@/plugins/player/playList'

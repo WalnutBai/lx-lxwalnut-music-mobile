@@ -51,7 +51,6 @@ const QuickActions = () => {
         volumeRef.current?.show()
         break
       case 'equalizer':
-
         hideSubPanelParent()
         showEqualizerPopup()
         break

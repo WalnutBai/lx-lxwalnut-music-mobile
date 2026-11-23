@@ -426,169 +426,171 @@ export default memo(
 
     const renderConfig = () => (
       <EnterAnimPage active={activeTab === 'config'}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        onScrollBeginDrag={Keyboard.dismiss}
-        style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingBottom: bottomSafePadding }]}
-      >
-        <SectionCard contentStyle={styles.configCard}>
-          <Text style={styles.label}>{global.i18n.t('onedrive_login_status')}</Text>
-          <Text color={authInfo ? theme['c-primary-font'] : theme['c-font']}>
-            {authInfo
-              ? accountName
-                ? global.i18n.t('onedrive_logged_in_with', { name: accountName })
-                : global.i18n.t('onedrive_logged_in')
-              : global.i18n.t('onedrive_not_logged_in')}
-          </Text>
-          {authInfo ? (
-            <Text style={styles.meta} color={theme['c-font']}>
-              {global.i18n.t('onedrive_token_expiry', { time: formatTime(authInfo.expiresAt) })}
-            </Text>
-          ) : null}
-        </SectionCard>
-
-        <SectionCard contentStyle={styles.configCard}>
-          <Text style={styles.label}>{global.i18n.t('onedrive_client_id')}</Text>
-          <TextInput
-            value={clientId}
-            editable={!loading}
-            placeholder="client_id"
-            autoCapitalize="none"
-            autoCorrect={false}
-            onChangeText={setClientId}
-            placeholderTextColor={theme['c-font']}
-            selectionColor={theme['c-primary-light-100-alpha-300']}
-            style={{
-              ...styles.input,
-              borderColor: theme['c-border-background'],
-              color: theme['c-font'],
-            }}
-          />
-          <Text style={styles.tip} color={theme['c-font']}>
-            {global.i18n.t('onedrive_permissions')}
-          </Text>
-          <View style={styles.buttonRow}>
-            <Button
-              style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
-              disabled={loading || !clientId.trim()}
-              onPress={handleDeviceLogin}
-            >
-              <Text color={theme['c-button-font']}>{global.i18n.t('onedrive_device_login')}</Text>
-            </Button>
-            <Button
-              style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
-              disabled={loading || !authInfo}
-              onPress={handleLogout}
-            >
-              <Text color={theme['c-button-font']}>{global.i18n.t('onedrive_logout')}</Text>
-            </Button>
-          </View>
-        </SectionCard>
-
-        <SectionCard contentStyle={styles.configCard}>
-          <Text style={styles.label}>{global.i18n.t('onedrive_config_guide')}</Text>
-          <Text style={styles.tip} color={theme['c-font']}>
-            {global.i18n.t('onedrive_step1')}
-          </Text>
-          <Text style={styles.tip} color={theme['c-font']}>
-            {global.i18n.t('onedrive_step2')}
-          </Text>
-          <Text style={styles.tip} color={theme['c-font']}>
-            {global.i18n.t('onedrive_step3')}
-          </Text>
-          <Text style={styles.tip} color={theme['c-font']}>
-            {global.i18n.t('onedrive_step4')}
-          </Text>
-          <Text style={styles.tip} color={theme['c-font']}>
-            {global.i18n.t('onedrive_step5')}
-          </Text>
-        </SectionCard>
-
-        <SectionCard contentStyle={styles.configCard}>
-          <Text style={styles.label}>{global.i18n.t('onedrive_device_code')}</Text>
-          {deviceInfo ? (
-            <>
-              <Text selectable size={22} color={theme['c-primary-font']} style={styles.codeText}>
-                {deviceInfo.userCode}
-              </Text>
-              <Text selectable style={styles.tip} color={theme['c-font']}>
-                {deviceInfo.message ??
-                  global.i18n.t('onedrive_open_uri_hint', { uri: deviceInfo.verificationUri })}
-              </Text>
-            </>
-          ) : (
-            <Text style={styles.tip} color={theme['c-font']}>
-              {global.i18n.t('onedrive_device_code_hint')}
-            </Text>
-          )}
-          {statusText ? (
-            <Text style={styles.meta} color={theme['c-font']}>
-              {statusText}
-            </Text>
-          ) : null}
-        </SectionCard>
-
-        <SectionCard contentStyle={styles.configCard}>
-          <Text style={styles.label}>{global.i18n.t('webdav_folder')}</Text>
-          <Text color={theme['c-font']} style={styles.meta}>
-            {global.i18n.t('webdav_current')}
-            {getFolderName(currentFolder)}
-          </Text>
-          <Text color={theme['c-font']} style={styles.meta}>
-            {global.i18n.t('onedrive_selected_short')}
-            {getFolderName(selectedFolder)}
-          </Text>
-          <View style={styles.buttonRow}>
-            <Button
-              style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
-              disabled={!authInfo || folderLoading || !folderStack.length}
-              onPress={() => setFolderStack((prev) => prev.slice(0, -1))}
-            >
-              <Text color={theme['c-button-font']}>{global.i18n.t('webdav_back_parent')}</Text>
-            </Button>
-            <Button
-              style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
-              disabled={!authInfo || loading}
-              onPress={handleSelectCurrentFolder}
-            >
-              <Text color={theme['c-button-font']}>{global.i18n.t('webdav_select_current')}</Text>
-            </Button>
-            <Button
-              style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
-              disabled={!authInfo || loading}
-              onPress={handleScan}
-            >
-              <Text color={theme['c-button-font']}>{global.i18n.t('onedrive_scan_selected')}</Text>
-            </Button>
-          </View>
-
-          {folderLoading ? (
-            <Text style={styles.tip} color={theme['c-font']}>
-              {global.i18n.t('webdav_reading_dir')}
-            </Text>
-          ) : folders.length ? (
-            folders.map((folder) => (
-              <TouchableOpacity
-                key={folder.id}
-                style={{ ...styles.folderItem, borderBottomColor: theme['c-border-background'] }}
-                onPress={() => setFolderStack((prev) => [...prev, folder])}
-              >
-                <Text numberOfLines={1}>{folder.name}</Text>
-                <Text size={11} color={theme['c-font']} numberOfLines={1}>
-                  {folder.path}
-                </Text>
-              </TouchableOpacity>
-            ))
-          ) : (
-            <Text style={styles.tip} color={theme['c-font']}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          onScrollBeginDrag={Keyboard.dismiss}
+          style={styles.scroll}
+          contentContainerStyle={[styles.content, { paddingBottom: bottomSafePadding }]}
+        >
+          <SectionCard contentStyle={styles.configCard}>
+            <Text style={styles.label}>{global.i18n.t('onedrive_login_status')}</Text>
+            <Text color={authInfo ? theme['c-primary-font'] : theme['c-font']}>
               {authInfo
-                ? global.i18n.t('webdav_no_subdir')
-                : global.i18n.t('onedrive_login_to_browse')}
+                ? accountName
+                  ? global.i18n.t('onedrive_logged_in_with', { name: accountName })
+                  : global.i18n.t('onedrive_logged_in')
+                : global.i18n.t('onedrive_not_logged_in')}
             </Text>
-          )}
-        </SectionCard>
-      </ScrollView>
+            {authInfo ? (
+              <Text style={styles.meta} color={theme['c-font']}>
+                {global.i18n.t('onedrive_token_expiry', { time: formatTime(authInfo.expiresAt) })}
+              </Text>
+            ) : null}
+          </SectionCard>
+
+          <SectionCard contentStyle={styles.configCard}>
+            <Text style={styles.label}>{global.i18n.t('onedrive_client_id')}</Text>
+            <TextInput
+              value={clientId}
+              editable={!loading}
+              placeholder="client_id"
+              autoCapitalize="none"
+              autoCorrect={false}
+              onChangeText={setClientId}
+              placeholderTextColor={theme['c-font']}
+              selectionColor={theme['c-primary-light-100-alpha-300']}
+              style={{
+                ...styles.input,
+                borderColor: theme['c-border-background'],
+                color: theme['c-font'],
+              }}
+            />
+            <Text style={styles.tip} color={theme['c-font']}>
+              {global.i18n.t('onedrive_permissions')}
+            </Text>
+            <View style={styles.buttonRow}>
+              <Button
+                style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+                disabled={loading || !clientId.trim()}
+                onPress={handleDeviceLogin}
+              >
+                <Text color={theme['c-button-font']}>{global.i18n.t('onedrive_device_login')}</Text>
+              </Button>
+              <Button
+                style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+                disabled={loading || !authInfo}
+                onPress={handleLogout}
+              >
+                <Text color={theme['c-button-font']}>{global.i18n.t('onedrive_logout')}</Text>
+              </Button>
+            </View>
+          </SectionCard>
+
+          <SectionCard contentStyle={styles.configCard}>
+            <Text style={styles.label}>{global.i18n.t('onedrive_config_guide')}</Text>
+            <Text style={styles.tip} color={theme['c-font']}>
+              {global.i18n.t('onedrive_step1')}
+            </Text>
+            <Text style={styles.tip} color={theme['c-font']}>
+              {global.i18n.t('onedrive_step2')}
+            </Text>
+            <Text style={styles.tip} color={theme['c-font']}>
+              {global.i18n.t('onedrive_step3')}
+            </Text>
+            <Text style={styles.tip} color={theme['c-font']}>
+              {global.i18n.t('onedrive_step4')}
+            </Text>
+            <Text style={styles.tip} color={theme['c-font']}>
+              {global.i18n.t('onedrive_step5')}
+            </Text>
+          </SectionCard>
+
+          <SectionCard contentStyle={styles.configCard}>
+            <Text style={styles.label}>{global.i18n.t('onedrive_device_code')}</Text>
+            {deviceInfo ? (
+              <>
+                <Text selectable size={22} color={theme['c-primary-font']} style={styles.codeText}>
+                  {deviceInfo.userCode}
+                </Text>
+                <Text selectable style={styles.tip} color={theme['c-font']}>
+                  {deviceInfo.message ??
+                    global.i18n.t('onedrive_open_uri_hint', { uri: deviceInfo.verificationUri })}
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.tip} color={theme['c-font']}>
+                {global.i18n.t('onedrive_device_code_hint')}
+              </Text>
+            )}
+            {statusText ? (
+              <Text style={styles.meta} color={theme['c-font']}>
+                {statusText}
+              </Text>
+            ) : null}
+          </SectionCard>
+
+          <SectionCard contentStyle={styles.configCard}>
+            <Text style={styles.label}>{global.i18n.t('webdav_folder')}</Text>
+            <Text color={theme['c-font']} style={styles.meta}>
+              {global.i18n.t('webdav_current')}
+              {getFolderName(currentFolder)}
+            </Text>
+            <Text color={theme['c-font']} style={styles.meta}>
+              {global.i18n.t('onedrive_selected_short')}
+              {getFolderName(selectedFolder)}
+            </Text>
+            <View style={styles.buttonRow}>
+              <Button
+                style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+                disabled={!authInfo || folderLoading || !folderStack.length}
+                onPress={() => setFolderStack((prev) => prev.slice(0, -1))}
+              >
+                <Text color={theme['c-button-font']}>{global.i18n.t('webdav_back_parent')}</Text>
+              </Button>
+              <Button
+                style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+                disabled={!authInfo || loading}
+                onPress={handleSelectCurrentFolder}
+              >
+                <Text color={theme['c-button-font']}>{global.i18n.t('webdav_select_current')}</Text>
+              </Button>
+              <Button
+                style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+                disabled={!authInfo || loading}
+                onPress={handleScan}
+              >
+                <Text color={theme['c-button-font']}>
+                  {global.i18n.t('onedrive_scan_selected')}
+                </Text>
+              </Button>
+            </View>
+
+            {folderLoading ? (
+              <Text style={styles.tip} color={theme['c-font']}>
+                {global.i18n.t('webdav_reading_dir')}
+              </Text>
+            ) : folders.length ? (
+              folders.map((folder) => (
+                <TouchableOpacity
+                  key={folder.id}
+                  style={{ ...styles.folderItem, borderBottomColor: theme['c-border-background'] }}
+                  onPress={() => setFolderStack((prev) => [...prev, folder])}
+                >
+                  <Text numberOfLines={1}>{folder.name}</Text>
+                  <Text size={11} color={theme['c-font']} numberOfLines={1}>
+                    {folder.path}
+                  </Text>
+                </TouchableOpacity>
+              ))
+            ) : (
+              <Text style={styles.tip} color={theme['c-font']}>
+                {authInfo
+                  ? global.i18n.t('webdav_no_subdir')
+                  : global.i18n.t('onedrive_login_to_browse')}
+              </Text>
+            )}
+          </SectionCard>
+        </ScrollView>
       </EnterAnimPage>
     )
 

@@ -13,13 +13,11 @@ type EqualizerPopupType = {
   show: () => void
 }
 
-
 let popupInstance: { show: () => void } | null = null
 
 export const showEqualizerPopup = () => {
   popupInstance?.show()
 }
-
 
 const EqualizerPopup = forwardRef<EqualizerPopupType>((_props, ref) => {
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
@@ -33,7 +31,7 @@ const EqualizerPopup = forwardRef<EqualizerPopupType>((_props, ref) => {
     () => ({
       show: () => panelRef.current?.setVisible(true),
     }),
-    [],
+    []
   )
 
   useEffect(() => {

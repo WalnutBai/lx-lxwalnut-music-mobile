@@ -33,7 +33,6 @@ export const styles = StyleSheet.create({
     lineHeight: 18,
   },
   keywordsSection: {
-    
     marginBottom: 0,
   },
   sectionTitle: {
@@ -80,7 +79,6 @@ export const styles = StyleSheet.create({
   },
 
   singleTestBtn: {
-    
     width: 56,
     height: 40,
     backgroundColor: '#4A90D9',
@@ -102,7 +100,6 @@ export const styles = StyleSheet.create({
   },
 
   startTestBtn: {
-    
     minWidth: 104,
     height: 40,
     backgroundColor: '#4A90D9',
@@ -130,7 +127,6 @@ export const styles = StyleSheet.create({
   },
 
   settingsRowCompact: {
-    
     marginTop: 8,
   },
 
@@ -139,9 +135,9 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: 8,
     rowGap: 6,
-    
+
     marginTop: 10,
-    
+
     flexWrap: 'wrap',
   },
 
@@ -164,7 +160,7 @@ export const styles = StyleSheet.create({
   settingsLabel: {
     fontSize: 13,
     color: '#666666',
-    
+
     flex: 1,
     minWidth: 0,
     marginRight: 12,
@@ -262,7 +258,7 @@ export const styles = StyleSheet.create({
     paddingBottom: 8,
     paddingLeft: 10,
     paddingRight: 10,
-    
+
     borderRadius: 8,
     borderLeftWidth: 4,
     borderLeftColor: 'transparent',
@@ -349,14 +345,14 @@ export const styles = StyleSheet.create({
     paddingVertical: 6,
     marginBottom: 4,
   },
-  
+
   historyLogActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     marginTop: 12,
   },
-  
+
   logPill: {
     paddingHorizontal: 10,
     paddingVertical: 6,

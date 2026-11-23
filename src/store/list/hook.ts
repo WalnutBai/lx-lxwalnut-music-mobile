@@ -41,8 +41,6 @@ export const useActiveListId = () => {
   return id
 }
 
-
-
 export const useMusicExistsList = (list: LX.List.MyListInfo, musicInfo: LX.Music.MusicInfo) => {
   const [isExists, setExists] = useState(false)
 

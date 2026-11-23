@@ -44,12 +44,6 @@ const getApi = (source: string) => {
 
 export default memo(({ componentId, albumInfo }: { componentId: string; albumInfo: any }) => {
   const theme = useTheme()
-  /**
-   * ⚠️ 2026-11-10 用户：专辑页的返回键颜色和歌单页不一致。
-   * 歌单页（`DetailPageShell`）用的是 `useSurface()` 的 `surface.surface / surface.border`
-   * （按页面底色算出来的面板色）；专辑页这里原来直接用 `theme['c-surface']`，
-   * 两者在深色主题下不是同一个值，所以一个偏亮、一个偏暗。统一到 `useSurface()`。
-   */
   const surface = useSurface()
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
@@ -96,22 +90,9 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
     })
   }, [playListId])
 
-  /**
-   * 边加载边显示：先请求第 1 页立刻上屏，然后后台逐页追加。
-   *
-   * ⚠️ 2026-11-08 用户：酷狗 692 首的专辑一次性循环拉全要等很久，要求“边加载边显示”。
-   * 支持分页的平台（有 `getAlbumDetail(id, page, limit)`，目前是酷狗）走渐进式；
-   * 其它平台（网易 / QQ 一次返回全部）直接一次性显示。
-   */
   const loadAlbumProgressive = useCallback(
     async (refresh: boolean) => {
       const api: any = getApi(source)
-      /*
-        ⚠️ 只能用平台自己声明的 `supportsPaging` 判断。
-        原来按 `typeof api.getAlbumDetail === 'function'` 判断，QQ 的
-        `getAlbumDetail(albumMid, retryNum)` 名字一样但签名不同 → 被误判成分页接口 →
-        返回的是专辑信息对象（没有 list）→ 列表为空、直接显示“到底啦”。
-      */
       const supportsPaging = api.supportsPaging === true
 
       const applyFirst = (data: any) => {
@@ -132,7 +113,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
 
         const PAGE_SIZE = 200
         const first = await api.getAlbumDetail(albumParam, 1, PAGE_SIZE)
-        // 兜底：分页接口没给出数组（平台改过签名 / 返回异常）→ 退回一次性取全
         if (!Array.isArray(first?.list)) {
           const data = await api.getAlbum(albumParam)
           applyFirst(data)
@@ -151,11 +131,9 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
         })
         listRef.current?.setStatus(total > all.length ? 'idle' : 'end')
 
-        // 后台继续拉剩余页，每页拿到就追加显示
         let page = 2
         while (total > 0 ? all.length < total : true) {
           if (page > 50) break
-          // 后续页不需要再拉专辑信息，少一半请求
           const data = await api.getAlbumDetail(albumParam, page, PAGE_SIZE, false)
           const list = data.list ?? []
           if (!list.length) break
@@ -178,7 +156,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
           toast(refresh ? '刷新专辑信息失败' : '获取专辑信息失败')
           listRef.current?.setStatus('error')
         } else {
-          // 已经显示了部分内容：保留现状，只提示后续失败
           listRef.current?.setStatus('end')
           toast('部分歌曲加载失败')
         }
@@ -347,10 +324,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
       ...albumInfo,
       ...(albumDetail.info || {}),
       publishTime: albumDetail.info?.publishTime || albumInfo.publishTime || '',
-      /*
-        ⚠️ 2026-11-08：原来优先用 `list.length`，等于把“已加载数量”当成“专辑总曲目数”，
-        692 首的专辑只加载到 100 首时标题就显示 100。改为以接口给的总数为准。
-      */
       total: albumDetail.info?.total || albumDetail.info?.size || albumDetail.list.length,
     }
     return info
@@ -427,17 +400,12 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
     ]
   )
 
-  // 与歌单/歌手详情统一：页面底只跟主题走，不用封面色/半透明页底
   return (
     <View style={[styles.page, { backgroundColor: theme['c-page-base'] }]}>
       <HeroWashBackground pic={detailInfo.picUrl} />
       <View style={styles.container}>
         {isLandscape ? <Aside onNavigate={() => void pop(componentId)} /> : null}
         <View style={styles.contentCol}>
-          {/*
-            ⚠️ 2026-11-10：返回键 + 搜索框统一由 `DetailTopBar` 渲染，
-            与歌单页完全同一份（尺寸 34、间距 8、配色 `surface`、绝对定位不随列表滚动）。
-          */}
           <DetailTopBar
             statusBarHeight={statusBarHeight}
             onBack={() => void pop(componentId)}

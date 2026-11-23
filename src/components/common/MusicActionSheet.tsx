@@ -39,7 +39,6 @@ const ACTION_ICONS: Record<string, string> = {
   similarSongs: 'music_time',
   dislike: 'remove',
   clearCache: 'remove',
-  // 2026-11-05 用户选定：删除/移除统一上游垃圾桶 trash-outline（经 Icon.tsx 的 UPSTREAM_ICON_MAP 渲染）
   remove: 'trash-outline',
   playMv: 'play',
   fileInfo: 'music_time',
@@ -47,8 +46,7 @@ const ACTION_ICONS: Record<string, string> = {
   new: 'add-music',
   edit: 'edit',
   rename: 'edit',
-  
-  
+
   sort: 'sort-outline',
   duplicateMusic: 'add-music',
   local_file: 'add_folder',
@@ -76,11 +74,9 @@ const ACTION_SVG_ICONS: Record<string, string> = {
   import: 'action-import',
   remove: 'action-remove',
   playbackIdentity: 'action-file-info',
-  // 2026-11-05 用户选定：专辑统一 album-disc（SVG）、文件夹统一 folder（SVG）
   fetchPicFromOnline: 'album-disc',
   move: 'folder',
   local_file: 'folder',
-  // 修复：IcoMoon 字体里没有 `edit` 字形，纯 `edit` action（网易云歌单菜单「编辑」）原来渲染空白
   edit: 'action-edit-metadata',
 }
 
@@ -105,12 +101,7 @@ const MusicActionSheet = <M extends Menus>({
       : undefined
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: theme['c-root-background'] },
-      ]}
-    >
+    <View style={[styles.container, { backgroundColor: theme['c-root-background'] }]}>
       {}
       <PanelSheetBackground />
       <View style={styles.content}>
@@ -180,7 +171,7 @@ const MusicActionSheet = <M extends Menus>({
 const styles = createStyle({
   container: {
     flex: 1,
-    
+
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
     overflow: 'hidden',

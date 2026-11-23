@@ -273,7 +273,6 @@ export default memo(
     return (
       <View style={styles.container}>
         <DetailHeader
-          /* 顶部条（返回键 + 搜索框）由 `SongList` 的 `DetailTopBar` 在布局里占位，这里只需常规上边距 */
           paddingTop={12}
           isLandscape={isLandscape}
           showSearchBar={showSearchBar}

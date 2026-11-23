@@ -66,7 +66,6 @@ export const removePlayStatsItem = (id: string) => {
   void flushPlayStats()
 }
 
-
 export const clearPlayStats = () => {
   list.splice(0, list.length)
   scheduleSave()
@@ -98,7 +97,9 @@ export const flushPlayStats = async () => {
     await savePlayStats(list)
     global.app_event.playStatsUpdated()
   } catch (err: any) {
-    console.log(`[PLAYER][stats] persist_failed: ${err?.message ?? err}, memory data kept, retry later`)
+    console.log(
+      `[PLAYER][stats] persist_failed: ${err?.message ?? err}, memory data kept, retry later`
+    )
     dirty = true
   }
 }

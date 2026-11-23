@@ -148,7 +148,6 @@ export const getDataMultiple = async <T extends readonly string[]>(keys: T) => {
   })
 }
 
-
 export const importDataSnapshot = async (
   snapshot: Record<string, unknown>,
   exclude: (key: string) => boolean = () => false
@@ -222,6 +221,5 @@ export const removeDataMultiple = async (keys: string[]) => {
     throw e
   }
 }
-
 
 export { useAsyncStorage } from '@react-native-async-storage/async-storage'

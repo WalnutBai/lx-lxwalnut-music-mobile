@@ -251,7 +251,6 @@ const LyricPage = ({
   activeIndex: number
   lyricPageIndex: number
 }) => {
-  
   return <Lyric active={activeIndex === lyricPageIndex} />
 }
 
@@ -281,11 +280,11 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     top: number
     left: number
     width: number
-    
+
     height: number
   } | null>(null)
   const [placeholderHeight, setPlaceholderHeight] = useState(0)
-  
+
   const [playerHeight, setPlayerHeight] = useState(0)
 
   const updateOverlayOpacity = useCallback((value: number) => {
@@ -452,9 +451,9 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     const sub = Navigation.events().registerComponentDidAppearListener(
       ({ componentId: appearedId }) => {
         if (appearedId !== componentId) return
-        
+
         const timers = [16, 120, 320, 600].map((delay) =>
-          setTimeout(() => measureLyricOverlay(), delay),
+          setTimeout(() => measureLyricOverlay(), delay)
         )
         return () => timers.forEach(clearTimeout)
       }
@@ -561,7 +560,6 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
               style={[styles.miniLyricContainerNew, miniLyricAlignStyle]}
               labelPrefix="浮层"
               availableHeight={
-                
                 isStyleThree && overlayLayout && playerHeight > 0
                   ? Math.max(0, overlayLayout.height - playerHeight)
                   : undefined

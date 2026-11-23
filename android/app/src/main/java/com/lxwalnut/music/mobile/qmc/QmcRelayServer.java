@@ -23,17 +23,6 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-/**
- * QMC 本地流式中继。
- *
- * <p>播放器 / 下载器访问：
- * {@code http://127.0.0.1:<port>/qmc/audio.<真实扩展名>?url=<密文地址>&ekey=<密钥>&fmt=<加密格式>}
- *
- * <p>服务按 HTTP Range 回源，边下边解，支持任意位置拖动和并发 Range。
- * 磁盘上不会落加密文件，也不会落明文文件。
- *
- * <p>只依赖 java.*，同一份实现既能在 Android 跑，也能在桌面 JVM 做端到端测试。
- */
 public final class QmcRelayServer {
     public static final String PATH_PREFIX = "/qmc/";
 
@@ -49,8 +38,7 @@ public final class QmcRelayServer {
     private volatile int port = -1;
     private ThreadPoolExecutor executor;
 
-    /** 同一首歌（同一密文地址 + 同一 ekey）只解析一次 ekey、只探测一次大小。 */
-    private final Map<String, Track> tracks = Collections.synchronizedMap(
+        private final Map<String, Track> tracks = Collections.synchronizedMap(
             new LinkedHashMap<String, Track>(16, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, Track> eldest) {
@@ -202,7 +190,7 @@ public final class QmcRelayServer {
                 sendError(out, 400, "ekey too large");
                 return;
             }
-            // 部分客户端可能把 base64 里的 '+' 当成空格传过来
+
             ekey = ekey.replace(' ', '+');
 
             String ext = extensionOf(path);
@@ -265,7 +253,7 @@ public final class QmcRelayServer {
                 } catch (Exception ignored) {
                 }
             }
-            // 响应头已经发出时只能断流，绝不能再往 body 里写 HTTP 报文
+
             if (headersSent) {
                 System.err.println("[QmcRelay] stream aborted: " + e.getMessage());
             }
@@ -281,7 +269,7 @@ public final class QmcRelayServer {
         HttpURLConnection conn = null;
         InputStream in = null;
         try {
-            // 每个请求独立构造 cipher：解密器虽然是纯函数式的，但这样能彻底避免共享状态
+
             QmcCrypto.StreamCipher cipher;
             try {
                 cipher = QmcCrypto.createCipher(track.masterKey);
@@ -294,9 +282,7 @@ public final class QmcRelayServer {
             if (code != 200 && code != 206) {
                 throw new IOException("origin HTTP " + code);
             }
-            // 少数 CDN 会把 Range 收敛到自己的边界（返回的起点与我们请求的不一致）。
-            // 解密是位置相关的流密码，起点错一个字节整段就全是噪声，
-            // 所以必须按 Content-Range 的真实起点对齐，而不是想当然地从 start 开始。
+
             long bodyStart = 0L;
             if (code == 206) {
                 long parsed = parseContentRangeStart(conn.getHeaderField("Content-Range"));
@@ -339,11 +325,7 @@ public final class QmcRelayServer {
         }
     }
 
-    /**
-     * 解析 {@code Content-Range: bytes 123-456/789} 的起始偏移。
-     * 解析不出来返回 -1，调用方按“服务器按请求返回”处理。
-     */
-    private static long parseContentRangeStart(String header) {
+        private static long parseContentRangeStart(String header) {
         if (header == null) return -1;
         String value = header.trim();
         int space = value.indexOf(' ');
@@ -399,10 +381,10 @@ public final class QmcRelayServer {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
-            // 必须在 connect 之前设置，否则会抛 "Method cannot be reset"
+
             conn.setRequestMethod(method);
             conn.setRequestProperty("Accept", "*/*");
-            // 必须禁用压缩：压缩后的 Content-Length 与密文偏移不再对应
+
             conn.setRequestProperty("Accept-Encoding", "identity");
             if (extraHeaders != null) {
                 for (Map.Entry<String, String> entry : extraHeaders.entrySet()) {
@@ -436,7 +418,7 @@ public final class QmcRelayServer {
             w2 = w1;
             w1 = w0;
             w0 = b;
-            // 同时兼容标准 CRLF 与只发 LF 的客户端
+
             if (w0 == '\n' && w1 == '\n') break;
             if (w0 == '\n' && w1 == '\r' && w2 == '\n' && w3 == '\r') break;
             if (buffer.size() > MAX_HEAD_BYTES) break;
@@ -518,8 +500,7 @@ public final class QmcRelayServer {
         }
     }
 
-    /** 一首加密音轨：复用 master key 与已探测的大小。 */
-    private static final class Track {
+        private static final class Track {
         final String url;
         final byte[] masterKey;
         final String contentType;
@@ -541,7 +522,6 @@ public final class QmcRelayServer {
             synchronized (this) {
                 if (size > 0) return size;
 
-                // 先试 HEAD：大多数 CDN 支持，且不会拉数据
                 long detected = probeSize(true);
                 if (detected <= 0) detected = probeSize(false);
                 if (detected <= 0) throw new IOException("cannot determine remote size");

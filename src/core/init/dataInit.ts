@@ -23,7 +23,11 @@ import {
   setKgLikedSongs,
 } from '@/store/user/action.ts'
 import { getDownloadTasks } from '@/utils/data/download.ts'
-import { preloadHomeFeeds, visibleFeedSources, type FeedSource } from '@/screens/Home/Vertical/homeFeed'
+import {
+  preloadHomeFeeds,
+  visibleFeedSources,
+  type FeedSource,
+} from '@/screens/Home/Vertical/homeFeed'
 import downloadActions from '@/store/download/action'
 import { userLists } from '@/utils/listManage'
 import { saveUserList } from '@/utils/data'
@@ -57,9 +61,7 @@ export default async (appSetting: LX.AppSetting) => {
   const savedFeedSource = appSetting['common.homeFeedSource'] as FeedSource
   const initialFeedSource = (() => {
     const visible = visibleFeedSources()
-    return visible.some((item) => item.id === savedFeedSource)
-      ? savedFeedSource
-      : visible[0]?.id
+    return visible.some((item) => item.id === savedFeedSource) ? savedFeedSource : visible[0]?.id
   })()
   const homeFeedPreload = preloadHomeFeeds(initialFeedSource)
   bootLog('User list init...')

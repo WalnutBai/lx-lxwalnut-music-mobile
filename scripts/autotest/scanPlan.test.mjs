@@ -26,9 +26,7 @@ test('白名单 + 列表为空 → 下载目录就是默认扫描根（原 bug �
   assert.deepEqual(plan.baseRoots, [DOWNLOAD])
   assert.equal(plan.whitelistEmpty, true)
   assert.equal(plan.ownExcluded, false)
-  // 已在 baseRoots 里，不能再补扫一次
   assert.equal(plan.ownNeedForced, false)
-  // 不能把自己扣掉
   assert.deepEqual(plan.treeBlockFolders, [])
   assert.equal(plan.treeSkipBlocked, true)
 })
@@ -54,7 +52,6 @@ test('全盘模式 + 排除列表命中下载目录 → 排除列表必须传进
   const plan = planScan({ ...base, blockEnabled: true, blockFolders: [DOWNLOAD] })
   assert.deepEqual(plan.baseRoots, [EXT])
   assert.equal(plan.ownExcluded, true)
-  // 关键：不是空数组
   assert.deepEqual(plan.treeBlockFolders, [DOWNLOAD])
   assert.equal(plan.treeSkipBlocked, true)
   assert.equal(plan.skipBlocked, true)

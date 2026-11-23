@@ -66,7 +66,6 @@ public class LiquidGlassView extends ReactViewGroup {
   private float lastBlurRadius = Float.NaN;
   private long lastBlurAt;
 
-
   private static final float MAX_BLUR_RADIUS = 50f;
   private static final float MIN_BLUR_RADIUS = 0.01f;
 

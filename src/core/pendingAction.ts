@@ -8,4 +8,3 @@ let pendingAction: PendingAction | null = null
 export const setPendingAction = (action: PendingAction) => {
   pendingAction = action
 }
-

@@ -10,22 +10,6 @@ import {
   type QQQimei,
 } from '@/utils/musicSdk/tx/login'
 
-/**
- * QQ 音乐 ekey 兜底获取。
- *
- * 背景：`music.vkey.GetVkey` 的 `midurlinfo[].purl` 只给加密地址，
- * 真正的 QMC 密钥在同一条记录的 `ekey` 字段里。第三方音源脚本
- * 常常只 `return body.url`，ekey 就丢了；没有 ekey 的 mflac / mgg
- * 解出来全是噪声。
- *
- * 这里用 App 内已登录的 QQ 音乐 Cookie 走官方接口补一次 ekey：
- * 请求体与 `musicSdk/tx/user` 一致（comm + sign），filename 按
- * 地址里的媒体文件名与 songmid 拼出来，最后用 purl 文件名比对，
- * 确保拿到的 ekey 对得上当前这份密文。
- *
- * 没登录 / 取不到时返回 null，调用方保持原地址不变，不阻断播放。
- */
-
 const TX_VKEY_API = 'https://u.y.qq.com/cgi-bin/musicu.fcg'
 const REQUEST_TIMEOUT_MS = 6000
 const CACHE_TTL_MS = 10 * 60 * 1000
@@ -84,12 +68,6 @@ const getQimei = (target: QQDevice): Promise<QQQimei> => {
   return qimeiTask
 }
 
-/**
- * 拼 filename 候选。
- *
- * QQ 的 filename 形如 `AIM{songmid}{songmid}.mflac`（mgg 前缀是 O8M），
- * 但接口也接受地址里自带的媒体文件名，所以两条都试。
- */
 const buildFilenames = (url: string, songmid: string, ext: string): string[] => {
   const list: string[] = []
   const trackName = basenameOf(url)
@@ -103,10 +81,7 @@ const buildFilenames = (url: string, songmid: string, ext: string): string[] => 
   return list
 }
 
-const pickEkey = (
-  infos: unknown,
-  trackName: string
-): { ekey: string; matched: boolean } | null => {
+const pickEkey = (infos: unknown, trackName: string): { ekey: string; matched: boolean } | null => {
   if (!Array.isArray(infos)) return null
   let fallback: string | null = null
   for (const info of infos) {
@@ -133,7 +108,6 @@ const requestTxEkey = async (
   if (!credential || !credential.musicid || !credential.musickey) return null
 
   const target = getDevice()
-  // QIMEI 只是风控指纹，取不到时用空值继续，别让一次超时把补钥整条链路掐死。
   const qimei = (await withTimeout(getQimei(target), REQUEST_TIMEOUT_MS)) ?? { q16: '', q36: '' }
 
   const filenames = buildFilenames(url, songmid, ext)
@@ -182,7 +156,6 @@ const requestTxEkey = async (
   return { url, ekey: picked.ekey }
 }
 
-/** 按 QQ 密文地址 + songmid 补 ekey；需要 App 内已设置 QQ 音乐 Cookie。 */
 export const fetchTxEkey = async (url: string, songmid: string): Promise<TxEkeyResult | null> => {
   if (!url || !songmid) return null
   const trackName = basenameOf(url)

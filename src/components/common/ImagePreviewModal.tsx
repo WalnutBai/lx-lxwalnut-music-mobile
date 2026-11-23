@@ -115,7 +115,6 @@ const styles = createStyle({
     right: 40,
     padding: 8,
     borderRadius: 8,
-
   },
   saveButton: {
     height: 44,

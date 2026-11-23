@@ -11,5 +11,3 @@ const SEARCH_BAR_EXTRA = 46
 export const COVER_SIZE = 130
 
 export const COVER_RADIUS = 12
-
-

@@ -1,10 +1,3 @@
-/**
- * 一键自动测试（无需 jest / 无需真机）：
- *   1. 把 3 个「纯逻辑」模块用项目自带的 tsc 编译到 .tmp/autotest
- *   2. 用 Node 内置 test runner 跑 scripts/autotest/*.test.mjs
- *
- * 用法：npm run test:unit
- */
 const { execFileSync } = require('child_process')
 const fs = require('fs')
 const path = require('path')

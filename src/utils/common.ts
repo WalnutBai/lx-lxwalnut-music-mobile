@@ -76,7 +76,6 @@ export const formatPlayTime2 = (time: number) => {
 
 export const isUrl = (path: string) => /https?:\/\//.test(path)
 
-
 /**
  * Generate a throttle function
  * @param fn Callback
@@ -243,4 +242,3 @@ export const arrShuffle = <T>(array: T[]) => {
 
 //     Object.freeze(list[i])
 //   }
-

@@ -24,7 +24,6 @@ const MediaStoreModule: {
   getAlbumArt?: (albumId: string) => Promise<string | null>
 } = (NativeModules as any).MediaStoreModule
 
-// 与 `config.ts` 的 `LOCAL_MUSIC_AUDIO_EXTS` 保持一致（2026-11-18 去掉了 mp4，MV 不再当歌曲）
 const nameWithoutExt = (filePath: string) =>
   nameOf(filePath).replace(/\.(mp3|flac|wav|m4a|aac|ogg|opus|ape|wma)$/i, '')
 
@@ -32,8 +31,6 @@ const nameOf = (filePath: string) => {
   const s = filePath.split('/')
   return s[s.length - 1] ?? ''
 }
-
-// 路径判定/扫描根规划统一放在 `./scanPlan`（纯函数，可被 Node 单测覆盖）
 
 const parseAudioFile = async (
   path: string,
@@ -43,15 +40,6 @@ const parseAudioFile = async (
   minDuration: number
 ): Promise<LocalSong | null> => {
   try {
-    /*
-      ⚠️ 扫描阶段**不再抽取封面**（2026-11-18：用户报「扫描完直接崩」）。
-      原来这里对每个文件都调 `readPic(path)`：原生把内嵌封面解出来再写一张 jpg 到
-      `files/local-media-covers/`，8 个 worker 并发跑几千首 —— 解码几千张 512×512 位图，
-      原生内存/磁盘双爆，正是「扫完就崩」最可能的源头；而且这份工作时序上没必要：
-      列表/详情/网格三种封面渲染（`LocalSongRow`、`LocalGridCard`、`LocalCover`）都走
-      `useLocalCover()`，它在 `picUrl` 为空时自己 `readPic(path)` 懒加载，滚动到哪张取哪张。
-      所以这里只留 `picUrl: ''`，封面按需提取。
-    */
     const [metadata, quality] = await Promise.all([readMetadata(path), readAudioQuality(path)])
     if (!metadata) return null
     const duration = metadata.interval ?? 0
@@ -90,7 +78,6 @@ const parseAudioFile = async (
       duration,
       size,
       ctime: fileTime,
-      // 封面留空：由 `useLocalCover` 在列表渲染时按需 `readPic` 提取（见上方注释）
       picUrl: '',
       source: 'scan',
       ...qualityInfo,
@@ -241,19 +228,8 @@ export const scanFolderTree = (
     minDuration: opts.minDuration ?? LOCAL_MUSIC_DEFAULT_MIN_DURATION,
   })
 
-/**
- * 自身下载目录当前是否允许参与扫描。
- *
- * 与 `scanLibrary` 里那段规则逐条同源（2026-11-07 用户要求）：
- * - 开启「仅扫描的文件夹」→ 不参与；
- * - 开启「排除文件夹」且排除列表命中下载目录 → 不参与。
- *
- * 给「下拉刷新」和「下载完成增量扫描」这两个只扫下载目录的入口用：
- * 它们以前无条件扫下载目录，等于把白名单/排除列表又绕过去了。
- */
 export const isOwnDownloadDirScannable = (): boolean => {
   const setting = settingState.setting
-  // 规则与 planScan 同源（见 ./scanPlan）：白名单为空 / 白名单显式含它 / 全盘模式未被排除
   return canScanOwnDownloadDir({
     onlyScanFolders: !!setting[LM_SETTING_KEYS.onlyScanFolders],
     scanFolders: setting[LM_SETTING_KEYS.scanFolders] || [],
@@ -278,12 +254,6 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
   const songs: LocalSong[] = []
   const countRef = { count: 0 }
 
-  /*
-    扫描根的规划全部交给 `planScan`（纯函数，见 ./scanPlan，有 Node 单测覆盖）：
-    · 勾「仅扫描的文件夹」+ 列表为空 → 下载目录就是默认根（UI 文案「为空默认下载路径」）
-    · 勾 + 列表非空 → 只扫白名单，下载目录被扣掉（除非用户显式列出它）
-    · 不勾 → 全盘根，仅按「排除文件夹」跳过
-  */
   const plan = planScan({
     onlyScanFolders: !!onlyScanFolders,
     scanFolders,
@@ -317,7 +287,6 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
     songs.push(
       ...(await scanTree(
         ownDownloadDir,
-        // 补扫自身目录时也要遵守用户的「排除文件夹」配置（原来写死 false，等于绕过）
         { blockFolders, skipBlocked, enableDurationFilter, minDuration },
         progress,
         countRef
@@ -336,10 +305,8 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
       for (const item of list) {
         if (!item || !item.path) continue
         if (scannedPaths.has(item.path)) continue
-        // 自身下载目录：白名单模式 / 被排除命中时一律跳过（规则同上，别再拼进白名单里）
         if (ownExcluded && isAncestorOrSelf(ownDownloadDir, item.path)) continue
         if (onlyScanFolders) {
-          // 白名单判定必须用「实际生效的根」（列表为空时是下载目录），否则 MediaStore 结果会被全过滤
           const inWhitelist = baseRoots.some((root) => isAncestorOrSelf(root, item.path))
           if (!inWhitelist) continue
         } else if (skipBlocked && isBlocked(item.path, blockFolders)) {
@@ -347,8 +314,6 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
         }
         const duration = item.duration ?? 0
         if (enableDurationFilter && duration > 0 && duration < minDuration) continue
-        // 封面同样不在这里取（理由见 `parseAudioFile` 顶部注释）：几千首逐个 `getAlbumArt`
-        // 是扫描尾段最重的一段原生调用，交给 `useLocalCover` 按需提取。
         const folder = item.path.includes('/')
           ? item.path.substring(0, item.path.lastIndexOf('/'))
           : item.path

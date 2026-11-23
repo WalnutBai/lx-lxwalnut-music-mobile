@@ -24,7 +24,6 @@ export const RADIUS = {
   skeleton: 10,
 } as const
 
-
 export const FONT = {
   sectionTitle: 15,
   sectionAction: 11,
@@ -55,11 +54,6 @@ export const MINE = {
   sectionTitle: { font: 13, paddingH: 4, paddingV: 2 },
   artistRow: { height: 76, radius: 14, paddingH: 16, paddingV: 8, avatar: 54 },
 } as const
-
-
-
-
-
 
 export const SEARCH = {
   board: {

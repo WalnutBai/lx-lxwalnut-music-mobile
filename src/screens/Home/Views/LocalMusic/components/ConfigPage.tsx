@@ -169,12 +169,16 @@ export default () => {
               {t('local_music_scan_done', { count: scanProgress.count })}
             </Text>
           ) : null}
-          {!isScanning && scanProgress?.phase === 'error' && scanProgress.error === SCAN_PERMISSION_DENIED ? (
+          {!isScanning &&
+          scanProgress?.phase === 'error' &&
+          scanProgress.error === SCAN_PERMISSION_DENIED ? (
             <Text size={12} color="#e5484d" style={{ marginTop: 8 }}>
               {t('local_music_need_storage_permission_tip')}
             </Text>
           ) : null}
-          {!isScanning && scanProgress?.phase === 'error' && scanProgress.error !== SCAN_PERMISSION_DENIED ? (
+          {!isScanning &&
+          scanProgress?.phase === 'error' &&
+          scanProgress.error !== SCAN_PERMISSION_DENIED ? (
             <Text size={12} color="#e5484d" style={{ marginTop: 8 }}>
               {t('local_music_scan_error')}
             </Text>

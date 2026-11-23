@@ -16,9 +16,7 @@ type RawMusic =
   | LX.Download.ListItem
   | { metadata: { musicInfo: LX.Music.MusicInfo } }
 
-export const unwrapMusicInfo = (
-  raw: RawMusic | null | undefined
-): LX.Music.MusicInfo | null => {
+export const unwrapMusicInfo = (raw: RawMusic | null | undefined): LX.Music.MusicInfo | null => {
   if (!raw) return null
   if ('metadata' in raw) {
     return (raw as { metadata?: { musicInfo?: LX.Music.MusicInfo } }).metadata?.musicInfo ?? null
@@ -76,5 +74,7 @@ export const logPlayback = (
     info
   )} locator=${describeRegisteredLocators(key)}`
   console.log(`${TAG} ${text}`)
-  writer.warn(`playback key=${key || 'none'} queue=${queueKey || 'none'} index=${playIndex} ${describeSong(info)}`)
+  writer.warn(
+    `playback key=${key || 'none'} queue=${queueKey || 'none'} index=${playIndex} ${describeSong(info)}`
+  )
 }

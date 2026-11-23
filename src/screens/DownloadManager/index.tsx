@@ -202,7 +202,6 @@ export default memo(
                 style={[
                   styles.searchInput,
                   { color: theme['c-font'] },
-                  // 下载页搜索框跟随主题自定义字体
                   theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : null,
                 ]}
                 placeholder={SEARCH_PLACEHOLDER}

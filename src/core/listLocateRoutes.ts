@@ -15,8 +15,7 @@ import { logLocateInfo } from './listLocateLog'
   skipped when that chain is evaluated while other modules are still initialising.
 */
 
-const currentComponentId = () =>
-  commonState.componentIds[commonState.componentIds.length - 1]?.id
+const currentComponentId = () => commonState.componentIds[commonState.componentIds.length - 1]?.id
 
 let registered = false
 
@@ -56,8 +55,7 @@ export const ensureListLocateOpeners = () => {
       if (!componentId) return false
       const albumId = listId.slice('album_'.length)
       if (!albumId) return false
-      const albumMid =
-        (musicInfo as any)?.meta?.albumMid || (musicInfo as any)?.albumMid || albumId
+      const albumMid = (musicInfo as any)?.meta?.albumMid || (musicInfo as any)?.albumMid || albumId
       void navigations.pushAlbumDetailScreen(componentId, {
         id: albumId,
         mid: albumMid,
@@ -85,9 +83,7 @@ export const ensureListLocateOpeners = () => {
       toast('找不到相似歌曲列表')
       return false
     }
-    const uniqueSongs = Array.from(
-      new Map(allSimilarSongs.map((song) => [song.id, song])).values()
-    )
+    const uniqueSongs = Array.from(new Map(allSimilarSongs.map((song) => [song.id, song])).values())
     void navigations.pushSimilarSongsScreen(componentId, uniqueSongs)
     return true
   })

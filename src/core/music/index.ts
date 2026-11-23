@@ -18,7 +18,12 @@ import {
   getPicUrl as getOneDrivePicUrl,
   getLyricInfo as getOneDriveLyricInfo,
 } from '@/core/oneDrive/music'
-import { handleGetOnlinePicUrl, findOnlineCoverUrl, logLyricInfo, NO_LYRIC_ERROR_MESSAGE } from './utils'
+import {
+  handleGetOnlinePicUrl,
+  findOnlineCoverUrl,
+  logLyricInfo,
+  NO_LYRIC_ERROR_MESSAGE,
+} from './utils'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { getLogFilter } from '@/utils/debugLog'
 import { convertAbsoluteWordLyric } from '@/plugins/lyricWord'
@@ -88,9 +93,6 @@ const qmcRequestContext = (musicInfo: GetMusicUrlParams['musicInfo']) => {
 export const getMusicUrl = async (params: GetMusicUrlParams): Promise<string> => {
   const url = await resolveRawMusicUrl(params)
   if (!url || (!isQmcRef(url) && !isQmcRelayUrl(url))) return url
-  // 所有取址链路（播放 / 预加载 / 下载 / 音源测试）都从这里出门，
-  // 统一换成本地流式解密地址，避免任何一处再把加密流交给播放器。
-  // 已经是中继地址的再走一遍，是为了补上音源对应的 Referer（QQ CDN 缺它会 403）。
   const playable = await resolvePlayableUrl(url, qmcRequestContext(params.musicInfo))
   return playable || url
 }

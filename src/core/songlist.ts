@@ -92,7 +92,9 @@ export const getList = async (
     }
   }
 
-  console.log(`[LIST][recommend] fetch_start source=${source} tagId=${tabId} sortId=${sortId} page=${page}`)
+  console.log(
+    `[LIST][recommend] fetch_start source=${source} tagId=${tabId} sortId=${sortId} page=${page}`
+  )
   try {
     const result = await musicSdk[source]?.songList.getList(sortId, tabId, page)
     cache.set(pageKey, result)
@@ -136,7 +138,9 @@ const getListDetailLimit = async (
     if (prevPageData) sourcePage = prevPageData.sourcePage
   }
 
-  console.log(`[LIST][detail] fetch_start source=${source} id=${id} page=${page} upstream_page=${sourcePage + 1}`)
+  console.log(
+    `[LIST][detail] fetch_start source=${source} id=${id} page=${page} upstream_page=${sourcePage + 1}`
+  )
 
   return (
     musicSdk[source]?.songList.getListDetail(id, sourcePage + 1).then((result: ListDetailInfo) => {
@@ -243,7 +247,11 @@ export const getListDetail = async (
     console.log(
       `[LIST][detail] local_cache_hit source=${source} id=${id} page=${page} count=${pageCache.data.list.length}`
     )
-    logListHead('local_page_cache_hit', pageCache.data.list, `source=${source} id=${id} page=${page}`)
+    logListHead(
+      'local_page_cache_hit',
+      pageCache.data.list,
+      `source=${source} id=${id} page=${page}`
+    )
     return pageCache.data
   }
 

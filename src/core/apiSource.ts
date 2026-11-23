@@ -46,9 +46,7 @@ export const setApiSource = (apiId: string) => {
         failedApiIds.add(apiId)
         const fallbackId = pickFallbackApiId(apiId)
         if (fallbackId) {
-          console.warn(
-            `[API] source_init_failed id=${apiId} action=fallback_to=${fallbackId}`
-          )
+          console.warn(`[API] source_init_failed id=${apiId} action=fallback_to=${fallbackId}`)
           setApiSource(fallbackId)
           return
         }

@@ -431,7 +431,6 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
   return null
 }
 
-
 const skipToNextOnFailure = async (songId?: string) => {
   if (await guardFailedSkip(songId)) {
     setStatusText(global.i18n.t('player__error'))

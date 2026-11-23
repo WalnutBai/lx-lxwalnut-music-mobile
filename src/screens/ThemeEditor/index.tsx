@@ -269,10 +269,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   const statusBarHeight = useStatusbarHeight()
   const surface = useSurface()
   const [editingTheme, setEditingTheme] = useState<LX.Theme | null>(null)
-  /*
-    正在编辑的是「默认自带主题」：只允许改 4 张背景图 + 模糊度 / 透明度。
-    颜色、模板、另存等一律不渲染（2026-11-07 用户要求）。
-  */
   const [isPresetEdit, setIsPresetEdit] = useState(false)
   const [themeName, setThemeName] = useState('')
   const [editMode, setEditMode] = useState<'light' | 'dark'>(() =>
@@ -289,13 +285,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     const other = editMode === 'dark' ? editingTheme?.config : editingTheme?.darkConfig
     return pick(current?.extInfo?.[key]) ?? pick(other?.extInfo?.[key]) ?? fallback
   }
-  
-  /*
-    默认值与主题层（`theme/themes/index.ts`）保持一致：
-      · 系统自带主题：模糊 30 / 透明度 0（用户 2026-11-07 要求）
-      · 自定义主题：  模糊 0  / 透明度 100
-    否则编辑器显示 0，实际生效却是 30，又会出现“参数不一致”。
-  */
+
   const themeBlur = pickBgNum('bg-blur', isPresetEdit ? 30 : 20)
   const themeOpacity = pickBgNum('bg-opacity', isPresetEdit ? 0 : 60)
   const [blurDraft, setBlurDraft] = useState<number | null>(null)
@@ -326,11 +316,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   const [showTemplatePicker, setShowTemplatePicker] = useState(false)
   const fileSelectRef = useRef<FileSelectType>(null)
   const originalThemeRef = useRef<LX.Theme | null>(null)
-  /**
-   * 编辑预设主题时，记住它**原始的背景图键**（如 `landingMoon.png`）。
-   * 长按删除某张图时用它回填 —— 删掉导入的图应该回落到主题自带背景，
-   * 而不是写空字符串导致整页变成纯底色（2026-11-10 用户报的 bug）。
-   */
   const presetBgRef = useRef<{
     light: { portrait: string; landscape: string }
     dark: { portrait: string; landscape: string }
@@ -373,15 +358,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     void getAllThemes().then(({ themes, userThemes }) => {
       let targetTheme: LX.Theme | null = null
       if (themeId) {
-        /*
-          ⚠️ 2026-11-10 「编辑默认主题时，十有八九进成了用户自定义主题」。
-          原因：第一次编辑预设后，当前生效的主题 id 已经变成**覆盖副本**
-          （`user_theme_<预设id>`）。下次点「编辑主题」传进来的就是这个副本 id，
-          而 `userThemes.find` 会命中它 —— 于是被判成“自定义主题”，
-          颜色/模板/另存那一整套又冒出来了。
-
-          先根据 id 形状判定：`user_theme_<某个预设id>` 就是“在编辑预设”。
-        */
         const overrideBase = themeId.startsWith('user_theme_')
           ? themeId.slice('user_theme_'.length)
           : ''
@@ -391,12 +367,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         if (!targetTheme) {
           const preset = themes.find((t) => t.id === themeId)
           if (preset) {
-            /*
-              2026-11-07 用户要求：**默认自带主题也可编辑**，但只能改
-              「4 张背景图 + 模糊度 + 透明度」，颜色一律不能动。
-              做法：给它建一份固定的覆盖副本（id = `user_theme_<预设id>`），
-              下次再编辑同一个预设时直接打开这份，不会越存越多。
-            */
             setIsPresetEdit(true)
             const existing = userThemes.find((t) => t.id === 'user_theme_' + preset.id)
             if (existing) {
@@ -410,7 +380,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           }
         }
       }
-      // 记录预设原始的 4 个背景键（只有编辑预设时才有）
       const presetId =
         themeId && themeId.startsWith('user_theme_')
           ? themeId.slice('user_theme_'.length)
@@ -554,7 +523,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       setEditingTheme((prev) => {
         if (!prev) return prev
         const newTheme = copyTheme(prev)
-        
+
         newTheme.config.extInfo['bg-opacity'] = String(Math.round(value))
         if (newTheme.darkConfig) {
           newTheme.darkConfig.extInfo['bg-opacity'] = String(Math.round(value))
@@ -640,7 +609,10 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
               return newTheme
             })
           } catch (error: any) {
-            console.error('[UI][theme_editor] pick_background_image_failed:', error instanceof Error ? error.message : error)
+            console.error(
+              '[UI][theme_editor] pick_background_image_failed:',
+              error instanceof Error ? error.message : error
+            )
             toast(t('theme_edit_modal__bg_image_error') || `设置背景图片失败: ${error.message}`)
           }
         }
@@ -662,11 +634,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         const newTheme = copyTheme(prev)
         const target =
           editMode === 'light' ? newTheme.config : newTheme.darkConfig || newTheme.config
-        /*
-          方案 A（2026-11-10）：删掉导入的图 → **回填预设原始的键**，
-          这样背景会回到「月里嫦娥」自带那张图，而不是变成纯底色。
-          没有预设键（纯自定义主题）时才写空。
-        */
         target.extInfo[BG_FIELD[orient]] = presetBgRef.current?.[editMode]?.[orient] ?? ''
         return newTheme
       })
@@ -740,11 +707,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       })
     })
     toast(t('theme_edit_modal__save_success'))
-    /*
-      编辑的是**预设主题**时，改动落在它对应的覆盖副本上。
-      为了让用户“点完成立刻看到效果”，这里顺手把当前主题切到这份副本；
-      不切的话他看到的还是原预设，会以为又没生效。
-    */
     if (isPresetEdit) updateSetting({ 'theme.id': savedTheme.id })
     void themeId
     void getTheme().then(applyTheme)
@@ -815,7 +777,13 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   if (!editingTheme) {
     return (
       <View
-        style={[styles.container, { backgroundColor: themeState.theme['c-content-background'] }]}
+        style={[
+          styles.container,
+          {
+            backgroundColor:
+              themeState.theme['c-page-base'] || themeState.theme['c-content-background'],
+          },
+        ]}
       >
         <View style={{ height: statusBarHeight }} />
         <View style={styles.loadingContainer}>
@@ -829,7 +797,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   const primary = getColorDisplay('primary')
   const secondaryFg = toRgba(fg, 0.62)
   const activeUri = previewUris[editMode][orient]
-  
+
   if (__DEV__) {
     console.log('[UI][theme_editor][dark_mask]', {
       editMode,
@@ -891,73 +859,69 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        {/* 预设主题：不显示「名称 / 字体」这两行（只让改图与滑杆） */}
         {isPresetEdit ? null : (
-        <View style={styles.topMeta}>
-          <View style={styles.row}>
-            <Text size={12} color={fg} style={styles.rowLabel}>
-              {t('theme_selector_modal__theme_name')}
-            </Text>
-            <TextInput
-              style={[
-                styles.textInput,
-                {
-                  color: themeState.theme['c-font'],
-                  backgroundColor: surface.surface,
-                  borderColor: surface.border,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  // 跟随主题自定义字体
-                  ...(themeState.theme['font-family']
-                    ? { fontFamily: CUSTOM_FONT_FAMILY }
-                    : null),
-                },
-              ]}
-              value={themeName}
-              onChangeText={setThemeName}
-              placeholder={t('theme_selector_modal__theme_name')}
-              placeholderTextColor={themeState.theme['c-font-label']}
-              placeholderTextStyle={
-                themeState.theme['font-family']
-                  ? { fontFamily: CUSTOM_FONT_FAMILY }
-                  : undefined
-              }
-              maxLength={20}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
+          <View style={styles.topMeta}>
+            <View style={styles.row}>
+              <Text size={12} color={fg} style={styles.rowLabel}>
+                {t('theme_selector_modal__theme_name')}
+              </Text>
+              <TextInput
+                style={[
+                  styles.textInput,
+                  {
+                    color: themeState.theme['c-font'],
+                    backgroundColor: surface.surface,
+                    borderColor: surface.border,
+                    borderWidth: StyleSheet.hairlineWidth,
+                    ...(themeState.theme['font-family']
+                      ? { fontFamily: CUSTOM_FONT_FAMILY }
+                      : null),
+                  },
+                ]}
+                value={themeName}
+                onChangeText={setThemeName}
+                placeholder={t('theme_selector_modal__theme_name')}
+                placeholderTextColor={themeState.theme['c-font-label']}
+                placeholderTextStyle={
+                  themeState.theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : undefined
+                }
+                maxLength={20}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
 
-          <View style={styles.row}>
-            <Text size={12} color={fg} style={styles.rowLabel}>
-              {t('theme_font_import')}
-            </Text>
-            <Text size={10} color={secondaryFg} numberOfLines={1} style={styles.rowValue}>
-              {editingTheme.config.extInfo['font-name']
-                ? `当前：${editingTheme.config.extInfo['font-name']}`
-                : t('theme_font_none')}
-            </Text>
-            {editingTheme.config.extInfo['font-family'] ? (
+            <View style={styles.row}>
+              <Text size={12} color={fg} style={styles.rowLabel}>
+                {t('theme_font_import')}
+              </Text>
+              <Text size={10} color={secondaryFg} numberOfLines={1} style={styles.rowValue}>
+                {editingTheme.config.extInfo['font-name']
+                  ? `当前：${editingTheme.config.extInfo['font-name']}`
+                  : t('theme_font_none')}
+              </Text>
+              {editingTheme.config.extInfo['font-family'] ? (
+                <TouchableOpacity
+                  onPress={() => void handleRemoveFont()}
+                  activeOpacity={0.8}
+                  style={styles.textBtn}
+                >
+                  <Text size={10} color="#e05c5c">
+                    {t('theme_font_remove')}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity
-                onPress={() => void handleRemoveFont()}
+                onPress={handleSelectFont}
                 activeOpacity={0.8}
-                style={styles.textBtn}
+                style={[styles.smallBtn, { borderColor: toRgba(fg, 0.28) }]}
               >
-                <Text size={10} color="#e05c5c">
-                  {t('theme_font_remove')}
+                <Text size={10} color={fg}>
+                  {t('theme_font_select')}
                 </Text>
               </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity
-              onPress={handleSelectFont}
-              activeOpacity={0.8}
-              style={[styles.smallBtn, { borderColor: toRgba(fg, 0.28) }]}
-            >
-              <Text size={10} color={fg}>
-                {t('theme_font_select')}
-              </Text>
-            </TouchableOpacity>
+            </View>
           </View>
-        </View>
         )}
 
         <TouchableOpacity
@@ -1078,73 +1042,54 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           </Text>
         </View>
 
-        {/* 预设主题：颜色一律不可编辑（连“亮色/暗色”这组颜色切换也不显示） */}
         {isPresetEdit ? null : (
-        <View style={styles.modeRow}>
-          <Text size={11} color={secondaryFg}>
-            {'颜色'}
-          </Text>
-          <View style={styles.modePills}>
-            {(['light', 'dark'] as const).map((mode) => {
-              const active = editMode === mode
-              return (
-                <TouchableOpacity
-                  key={mode}
-                  style={[
-                    styles.modePill,
-                    {
-                      borderColor: active ? primary : toRgba(fg, 0.2),
-                      backgroundColor: active ? toRgba(primary, 0.16) : 'transparent',
-                    },
-                  ]}
-                  activeOpacity={0.8}
-                  onPress={() => setEditMode(mode)}
-                >
-                  <Text size={10} color={active ? primary : secondaryFg}>
-                    {mode === 'light' ? '亮色' : '暗色'}
-                  </Text>
-                </TouchableOpacity>
-              )
-            })}
-          </View>
-        </View>
-        )}
-
-        {isPresetEdit ? null : (
-        <View style={styles.colorGrid}>
-          {COLOR_ITEMS.map((item) => (
-            <ColorItem
-              key={item.key}
-              label={t(item.labelKey as any)}
-              color={getColorDisplay(item.key)}
-              onPress={() => void handleColorEdit(item.key)}
-              textColor={fg}
-              subTextColor={secondaryFg}
-            />
-          ))}
-        </View>
-        )}
-
-        {/* 预设主题：模板 / 另存为新主题这些都不再提供 */}
-        {isPresetEdit ? null : (
-        <View style={styles.actionBtns}>
-          <TouchableOpacity
-            style={[
-              styles.ghostBtn,
-              {
-                backgroundColor: surface.surface,
-                borderColor: surface.border,
-                borderWidth: StyleSheet.hairlineWidth,
-              },
-            ]}
-            onPress={() => setShowTemplatePicker(true)}
-            activeOpacity={0.7}
-          >
-            <Text size={12} color={themeState.theme['c-primary']}>
-              选择模板
+          <View style={styles.modeRow}>
+            <Text size={11} color={secondaryFg}>
+              {'颜色'}
             </Text>
-          </TouchableOpacity>
-          {themeId ? (
+            <View style={styles.modePills}>
+              {(['light', 'dark'] as const).map((mode) => {
+                const active = editMode === mode
+                return (
+                  <TouchableOpacity
+                    key={mode}
+                    style={[
+                      styles.modePill,
+                      {
+                        borderColor: active ? primary : toRgba(fg, 0.2),
+                        backgroundColor: active ? toRgba(primary, 0.16) : 'transparent',
+                      },
+                    ]}
+                    activeOpacity={0.8}
+                    onPress={() => setEditMode(mode)}
+                  >
+                    <Text size={10} color={active ? primary : secondaryFg}>
+                      {mode === 'light' ? '亮色' : '暗色'}
+                    </Text>
+                  </TouchableOpacity>
+                )
+              })}
+            </View>
+          </View>
+        )}
+
+        {isPresetEdit ? null : (
+          <View style={styles.colorGrid}>
+            {COLOR_ITEMS.map((item) => (
+              <ColorItem
+                key={item.key}
+                label={t(item.labelKey as any)}
+                color={getColorDisplay(item.key)}
+                onPress={() => void handleColorEdit(item.key)}
+                textColor={fg}
+                subTextColor={secondaryFg}
+              />
+            ))}
+          </View>
+        )}
+
+        {isPresetEdit ? null : (
+          <View style={styles.actionBtns}>
             <TouchableOpacity
               style={[
                 styles.ghostBtn,
@@ -1154,15 +1099,32 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                   borderWidth: StyleSheet.hairlineWidth,
                 },
               ]}
-              onPress={() => void handleSaveNew()}
+              onPress={() => setShowTemplatePicker(true)}
               activeOpacity={0.7}
             >
               <Text size={12} color={themeState.theme['c-primary']}>
-                {t('theme_edit_modal__save_new')}
+                选择模板
               </Text>
             </TouchableOpacity>
-          ) : null}
-        </View>
+            {themeId ? (
+              <TouchableOpacity
+                style={[
+                  styles.ghostBtn,
+                  {
+                    backgroundColor: surface.surface,
+                    borderColor: surface.border,
+                    borderWidth: StyleSheet.hairlineWidth,
+                  },
+                ]}
+                onPress={() => void handleSaveNew()}
+                activeOpacity={0.7}
+              >
+                <Text size={12} color={themeState.theme['c-primary']}>
+                  {t('theme_edit_modal__save_new')}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         )}
       </ScrollView>
       <FileSelect ref={fileSelectRef} />
@@ -1697,7 +1659,7 @@ const styles = createStyle({
     paddingHorizontal: 16,
     marginBottom: 6,
   },
-  
+
   textInput: {
     flex: 1,
     minWidth: 0,

@@ -138,8 +138,6 @@ const readCloudUrl = (body) => {
 
 const EAPI_UA = 'NeteaseMusic/9.1.65.240927161425 (Linux; Android 14)'
 
-
-
 const requestCloudPlayerUrl = async (songId, cookie) => {
   const csrfToken = (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1]
   const { body, statusCode } = await httpFetch(

@@ -3,34 +3,15 @@ package com.lxwalnut.music.mobile.qmc;
 import java.nio.charset.Charset;
 import java.util.Arrays;
 
-/**
- * QMC（QQ 音乐 / 酷我 mflac、mgg 等）本地流式解密核心。
- *
- * <p>QMC 的解密是 1:1 的异或流，且密钥流只依赖「绝对文件偏移」，因此支持
- * 任意 offset 的随机访问 —— 这是边下边播、拖动进度条的基础。
- *
- * <p>整体链路：
- * <pre>
- *   ekey(字符串)
- *     ├─ 酷我：base64 → 自定义 DES-ECB("ylzsxkwm") → 去尾部零
- *     │        → 取尾部 704/364 字节（base64 文本）→ QMC raw ekey
- *     └─ QQ：直接的 base64 ekey（可能带 "QQMusic EncV2,Key:" 双层 TEA）
- *   raw ekey → TEA-CBC 解密 → master key（128 / 256 / 512 字节）
- *   master key → len ≤ 300 用 Map 密码；len > 300 用分段 RC4 密码
- * </pre>
- */
 public final class QmcCrypto {
     private QmcCrypto() {}
 
-    /** 静态密钥变换的周期（QMC v1 / Map 密码共用）。 */
     public static final int V1_KEY_SIZE = 128;
-    /** 历史边界：offset 超过 0x7FFF 时先对 0x7FFF 取模（与官方实现逐字节一致）。 */
     public static final int V1_OFFSET_BOUNDARY = 0x7FFF;
 
     private static final Charset ASCII = Charset.forName("US-ASCII");
 
     private static final String EKEY_V2_PREFIX = "QQMusic EncV2,Key:";
-    /** base64("QQMusic EncV2,Key:")，部分 ekey 采用「前缀单独 base64 + 密文 base64」的拼接形式。 */
     private static final String EKEY_V2_PREFIX_B64 = "UVFNdXNpcyBFbmNWMixLZXk6";
 
     private static final byte[] EKEY_V2_KEY1 = {
@@ -42,7 +23,6 @@ public final class QmcCrypto {
         0x26, 0x5E, 0x61, 0x31, 0x63, 0x5A, 0x2C, 0x54,
     };
 
-    /** 酷我 ekey 外层 DES-ECB 固定密钥。 */
     private static final byte[] KUWO_DES_KEY = "ylzsxkwm".getBytes(ASCII);
     private static final int[] KUWO_RAW_KEY_LENGTHS = {704, 364};
 
@@ -52,19 +32,13 @@ public final class QmcCrypto {
         }
     }
 
-    /** 流密码接口：就地解密 data[offset, offset+length)，absoluteOffset 为该段在完整文件中的绝对偏移。 */
     public interface StreamCipher {
         void decrypt(byte[] data, int offset, int length, long absoluteOffset);
     }
 
     // ------------------------------------------------------------------
-    // 对外入口
     // ------------------------------------------------------------------
 
-    /**
-     * 由 ekey 构造解密器。ekey 可以是酷我 ekey、QQ ekey（V1/V2），
-     * 也可以直接是 base64 的 raw key。
-     */
     public static StreamCipher createCipherFromEkey(String ekey) throws QmcException {
         byte[] masterKey = deriveMasterKey(ekey);
         if (masterKey.length == 0) throw new QmcException("ekey 解析后密钥为空");
@@ -78,15 +52,12 @@ public final class QmcCrypto {
         return new Rc4Cipher(masterKey);
     }
 
-    /** 由 ekey 推导 master key，兼容酷我 / QQ / 裸 key 三种来源。 */
     public static byte[] deriveMasterKey(String rawEkey) throws QmcException {
         if (rawEkey == null) throw new QmcException("ekey 为空");
         String ekey = rawEkey.trim();
-        // 兼容部分 API 把 "+" 直接放进 query 后被解码成空格的情况
         if (ekey.indexOf(' ') >= 0) ekey = ekey.replace(' ', '+');
         if (ekey.isEmpty()) throw new QmcException("ekey 为空");
 
-        // 1) 明确的 V2 前缀（base64 拼接或明文前缀两种形态），直接按 QQ V2 处理
         if (ekey.startsWith(EKEY_V2_PREFIX_B64)) {
             byte[] master = deriveQqMasterKey(ekey);
             if (master != null) return master;
@@ -99,7 +70,6 @@ public final class QmcCrypto {
 
         byte[] decoded = base64Decode(ekey);
 
-        // 2) 酷我：DES 解出容器，再从尾部提取 QMC raw ekey
         if (decoded != null && decoded.length >= 16 && decoded.length % 8 == 0) {
             byte[] master = tryDeriveKuwoMasterKey(decoded);
             if (isPlausibleMasterKey(master)) return master;
@@ -109,7 +79,6 @@ public final class QmcCrypto {
         byte[] master = deriveQqMasterKey(ekey);
         if (isPlausibleMasterKey(master)) return master;
 
-        // 4) 兜底：ekey 本身就是 raw key 的 base64（QMC 主密钥实际为 128/256/512 字节）
         if (decoded != null && decoded.length >= 64) return decoded;
 
         throw new QmcException("无法解析 ekey");
@@ -119,7 +88,6 @@ public final class QmcCrypto {
         return key != null && key.length >= 64 && key.length <= 4096;
     }
 
-    /** 酷我 ekey：base64 → DES-ECB 解密 → 去尾部零 → 尾部 704/364 字节的 base64 raw key。 */
     private static byte[] tryDeriveKuwoMasterKey(byte[] decodedEkey) {
         try {
             byte[] plain = KuwoDes.crypt(decodedEkey, 1, KUWO_DES_KEY);
@@ -136,14 +104,11 @@ public final class QmcCrypto {
                 if (isPlausibleMasterKey(master)) return master;
             }
         } catch (Exception ignored) {
-            // 不是酷我格式，交给 QQ 分支
         }
         return null;
     }
 
-    /** QQ ekey（base64 文本）→ master key。 */
     private static byte[] deriveQqMasterKey(String ekey) {
-        // V2 的另一种常见形态：整串 base64 解码后以明文前缀开头
         if (ekey.startsWith(EKEY_V2_PREFIX_B64)) {
             byte[] payload = base64Decode(ekey.substring(EKEY_V2_PREFIX_B64.length()));
             if (payload != null) {
@@ -172,7 +137,6 @@ public final class QmcCrypto {
             while (end < second.length && second[end] != 0) end++;
             if (end == 0) return null;
             byte[] trimmed = Arrays.copyOfRange(second, 0, end);
-            // 第二层解出来的通常是 base64 文本
             byte[] decoded = base64Decode(new String(trimmed, ASCII));
             byte[] inner = decoded != null ? decoded : trimmed;
             return deriveQqMasterKeyFromDecoded(inner);
@@ -181,7 +145,6 @@ public final class QmcCrypto {
         }
     }
 
-    /** V1：前 8 字节为 header，与固定 simple_key 交错成 TEA key，解密其余部分。 */
     private static byte[] deriveQqMasterKeyFromDecoded(byte[] decoded) {
         if (decoded == null || decoded.length < 16) return null;
         try {
@@ -212,7 +175,6 @@ public final class QmcCrypto {
     }
 
     // ------------------------------------------------------------------
-    // Map 密码（master key ≤ 300 字节）
     // ------------------------------------------------------------------
 
     static final class MapCipher implements StreamCipher {
@@ -228,7 +190,6 @@ public final class QmcCrypto {
         }
     }
 
-    /** 把任意长度密钥压缩成 128 字节（与官方 key_compress 一致）。 */
     static byte[] compressKey(byte[] longKey) {
         int n = longKey.length;
         byte[] result = new byte[V1_KEY_SIZE];
@@ -241,10 +202,6 @@ public final class QmcCrypto {
         return result;
     }
 
-    /**
-     * QMC1 变换：data 中第 i 字节的密钥流下标由「绝对偏移」决定。
-     * 注意 0x7FFF 边界（官方历史实现如此，改动会导致后半段全部错位）。
-     */
     static void transform(byte[] data, int start, int length, long offset, byte[] key) {
         int i = 0;
         long pos = offset;
@@ -269,7 +226,6 @@ public final class QmcCrypto {
     }
 
     // ------------------------------------------------------------------
-    // RC4 密码（master key > 300 字节）
     // ------------------------------------------------------------------
 
     static final class Rc4Cipher implements StreamCipher {
@@ -383,7 +339,6 @@ public final class QmcCrypto {
     }
 
     // ------------------------------------------------------------------
-    // 工具
     // ------------------------------------------------------------------
 
     private static boolean startsWith(byte[] data, byte[] prefix) {
@@ -394,7 +349,6 @@ public final class QmcCrypto {
         return true;
     }
 
-    /** 宽松的 base64 解码：忽略空白与换行，非法字符返回 null。 */
     public static byte[] base64Decode(String text) {
         if (text == null) return null;
         int len = text.length();

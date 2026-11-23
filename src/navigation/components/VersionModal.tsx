@@ -350,7 +350,6 @@ const Content = memo(
 )
 
 const VersionModal = ({ componentId }: { componentId: string }) => {
-  
   useBackHandler(() => {
     hideModal(componentId)
     return true

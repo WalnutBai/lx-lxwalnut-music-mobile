@@ -136,9 +136,7 @@ declare global {
       'common.lastOnlinePlaylistNavId': 'nav_my_playlist' | 'nav_tx_playlist' | 'nav_kg_playlist'
       'common.lastDriveNavId': 'nav_onedrive' | 'nav_webdav'
 
-      /** 「我的」本地用户自定义名称（空 = 用默认文案） */
       'my_page.localUserName': string
-      /** 「我的」本地用户自定义头像路径（空 = 用 App 图标） */
       'my_page.localUserAvatar': string
 
       'theme.id': string

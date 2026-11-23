@@ -42,4 +42,3 @@ export const useAnimateNumber = (
 
   return [animNumber, finished] as const
 }
-

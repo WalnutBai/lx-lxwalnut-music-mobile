@@ -49,18 +49,12 @@ uniform float chromaMultiplier;
 uniform float3 tintColor;
 uniform float tintAlpha;
 
-// 玻璃本体整体透明度（仅作用于玻璃矩形内；外投影由 shadowAlpha 独立控制，
-// 两者解耦：「整体不透明度」滑条不再影响阴影深浅）
 uniform float glassAlpha;
 
 // Kyant Highlight.Default（com.kyant.backdrop HighlightStyle.Default / DefaultHighlightShaderString）：
-// 沿圆角矩形边缘的细描边，亮度 = |dot(边缘法线, 45°光向)|，
-// abs 使对角两角（左上/右下）最亮、直边次之（0.707）、另外两角最暗
 uniform float highlightAlpha;
 uniform float highlightWidth;
 
-// 外投影（Kyant Shadow.Default：黑，radius 24dp，offset (0, radius/6)）。
-// 视图矩形四边向外扩 edgeMargin，玻璃矩形 = 视图内缩 edgeMargin，四周留白用来画投影
 uniform float shadowAlpha;
 uniform float shadowBlur;
 uniform float shadowOffsetY;
@@ -129,13 +123,11 @@ half4 saturateColor(half4 color, float amount) {
 }
 
 half4 main(float2 coord) {
-    // 玻璃矩形 = 视图矩形四边内缩 edgeMargin（等距内缩，中心不变）
     float2 halfSize = size * 0.5 - edgeMargin;
     float2 centeredCoord = coord + offset - size * 0.5;
     float radius = radiusAt(centeredCoord, cornerRadii);
 
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
-    // 玻璃外区域：画外投影（黑，形状整体下移 shadowOffsetY，smoothstep 近似高斯衰减）
     if (sd > 0.0) {
         if (shadowAlpha <= 0.0) return half4(0.0);
         float2 shadowCoord = centeredCoord - float2(0.0, shadowOffsetY);
@@ -209,17 +201,9 @@ half4 main(float2 coord) {
     result = half4(mix(color.rgb, tintColor, tintAlpha), color.a);
     }
 
-    // 边缘 1px 抗锯齿（视图不裁剪、由着色器自收边），
-    // 再整体乘玻璃本体透明度（rgb 与 a 同乘，premultiplied 语义下安全）
     result *= clamp(-sd, 0.0, 1.0) * glassAlpha;
 
-    // Highlight.Default 尾声：边缘高光必须放在「收边 × glassAlpha」之后叠加。
     //
-    // 修正的缺陷（2026-10-30）：原实现把高光加在 result 上、随后整体乘 clamp(-sd,0,1)，
-    // 而 highlightWidth = 0.5dp ≈ 1.4px 正好整条落在 1px 收边带内 ——
-    // 边缘处掩码趋 0、带内侧也只有 ~0.43，0.18（亮）/0.10（暗）的高光实际只剩 ~0.08 灰阶、
-    // 1.5 物理像素宽，肉眼等于没有「钻石边」。移到收边之后，高光只受自身 rimMask 衰减，
-    // 并按 glassAlpha 一起淡出（玻璃全透明时高光也不该留）。
     if (highlightAlpha > 0.0 && highlightWidth > 0.0) {
         float edgeDepth = -sd;
         float rimMask = 1.0 - smoothstep(0.0, highlightWidth, edgeDepth);
@@ -227,7 +211,6 @@ half4 main(float2 coord) {
             float gradRadiusH = min(radius * 1.5, min(halfSize.x, halfSize.y));
             float2 rimGrad = gradSdRoundedRect(centeredCoord, halfSize, gradRadiusH);
             float rimIntensity = abs(dot(rimGrad, float2(0.70710678, 0.70710678))) * rimMask * highlightAlpha * glassAlpha;
-            // premultiplied 下 rgb 与 a 同步加，等于在玻璃表面「加光」，不引入遮挡
             result.rgb += half3(rimIntensity);
             result.a = min(1.0, result.a + rimIntensity);
         }

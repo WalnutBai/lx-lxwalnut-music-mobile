@@ -17,7 +17,6 @@ export const NAV_GROUP_TITLE: Record<NavGroupKey, keyof Message> = {
 
 const NAV_GROUP_SEQUENCE: Record<NavGroupKey, ReadonlyArray<InitState['navActiveId']>> = {
   discover: ['nav_love', 'nav_search', 'nav_top', 'nav_plaza_songlist'],
-  // 「云盘」与「我的」对调（2026-11-05 用户要求）：本地音乐 → 云盘 → 我的
   library: ['nav_local_music', 'nav_onedrive', 'nav_my_playlist'],
   tools: [],
 }
@@ -76,7 +75,6 @@ const TOOLS_SEQUENCE: ReadonlyArray<SidebarToolRow> = [
   { id: 'nav_download' },
   { id: 'nav_plugin_manage' },
   { id: 'nav_theme' },
-  // 可视化排在「主题设置」下面（2026-11-05 用户要求）
   { id: 'visualizer', icon: 'svg:web-visualizer' },
   { id: 'nav_setting' },
 ]

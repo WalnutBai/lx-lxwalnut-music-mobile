@@ -36,10 +36,6 @@ import { privateStorageDirectoryPath } from '@/utils/fs'
 
 const useActive = (id: string) => {
   const activeThemeId = useSettingValue('theme.id')
-  /*
-    编辑过的预设主题，实际生效的是它的隐藏覆盖副本（`user_theme_<预设id>`）。
-    列表里只显示预设那一格，所以这里把副本也算作“这个预设被选中”。
-  */
   const isActive = useMemo(
     () => activeThemeId == id || activeThemeId === 'user_theme_' + id,
     [activeThemeId, id]
@@ -60,7 +56,7 @@ const ThemeItem = ({
   color: string
   image?: ImageSourcePropType
   setTheme: (id: string) => void
-  
+
   itemWidth?: number
 }) => {
   const theme = useTheme()
@@ -187,7 +183,6 @@ interface ThemeInfo {
 }
 const initInfo: ThemeInfo = { themes: [], userThemes: [], dataPath: '' }
 export default memo(() => {
-  
   const [listWidth, setListWidth] = useState(0)
   const t = useI18n()
   const [themeInfo, setThemeInfo] = useState(initInfo)
@@ -201,13 +196,6 @@ export default memo(() => {
     [themeInfo.userThemes, activeThemeId]
   )
 
-  /*
-    2026-11-07 用户：「编辑自带主题后，它自动多出一个自定义主题」。
-    编辑预设时我们建的是一份**隐藏的覆盖副本**（id = `user_theme_<预设id>`）。
-    列表里不该出现第二项，所以：
-      · 选中预设时，如果它已有覆盖副本，实际切到副本（用户看不到差别）；
-      · 副本本身在列表里被过滤掉（见下面的渲染）。
-  */
   const setThemeId = useCallback(
     (id: string) => {
       const overrideId = 'user_theme_' + id
@@ -219,7 +207,6 @@ export default memo(() => {
     [themeInfo.userThemes]
   )
 
-  /** 预设的覆盖副本：不在列表里单独显示 */
   const visibleUserThemes = useMemo(() => {
     const presetIds = new Set(themeInfo.themes.map((t) => t.id))
     return themeInfo.userThemes.filter((t) => {
@@ -264,16 +251,6 @@ export default memo(() => {
   }, [visibleUserThemes.length, t])
 
   const handleEditTheme = useCallback(() => {
-    /*
-      2026-11-07 用户要求：**默认自带主题也能编辑**（进去只让改图 + 模糊度/透明度）。
-      所以不再要求“当前选中的必须是自定义主题”：
-        · 自定义主题 → 直接编辑它自己；
-        · 预设主题   → 传它的 id，编辑器会建/复用一份固定覆盖副本。
-    */
-    /*
-      ⚠️ 2026-11-10：如果当前生效的是「预设主题的覆盖副本」（id = `user_theme_<预设id>`），
-      要把**预设 id** 传进编辑器，否则编辑器会把它当成普通自定义主题（进入全功能编辑）。
-    */
     const activeId = activeUserTheme?.id ?? activeThemeId
     const overrideBase =
       activeId && activeId.startsWith('user_theme_') ? activeId.slice('user_theme_'.length) : ''
@@ -469,15 +446,13 @@ const styles = createStyle({
   },
   actionRow: {
     flexDirection: 'row',
-    
+
     flexWrap: 'wrap',
     gap: scaleSizeW(8),
     marginTop: scaleSizeH(10),
     paddingLeft: scaleSizeW(5),
   },
-  actionBtn: {
-    
-  },
+  actionBtn: {},
   actionBtnInner: {
     flexDirection: 'row',
     alignItems: 'center',

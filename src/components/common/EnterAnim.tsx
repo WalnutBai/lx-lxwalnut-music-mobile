@@ -26,7 +26,6 @@ const MAX_DELAY_MS = 300
 const DURATION_MS = 320
 const SCALE_FROM = 0.94
 
-
 export const EnterAnimScope = ({
   children,
   replay,
@@ -53,9 +52,7 @@ export const EnterAnimScope = ({
   return <EnterAnimContext.Provider value={api}>{children}</EnterAnimContext.Provider>
 }
 
-
 export const EnterAnimProvider = EnterAnimScope
-
 
 export const useEnterAnimStyle = () => {
   const api = useContext(EnterAnimContext)
@@ -90,7 +87,6 @@ export const useEnterAnimStyle = () => {
   return { opacity: anim, transform: [{ scale }] }
 }
 
-
 export const EnterBlock = ({
   children,
   style,
@@ -101,7 +97,6 @@ export const EnterBlock = ({
   const enterAnim = useEnterAnimStyle()
   return <Animated.View style={[enterAnim, style]}>{children}</Animated.View>
 }
-
 
 export const EnterAnimPage = ({
   active = true,
