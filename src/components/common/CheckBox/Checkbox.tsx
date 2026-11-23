@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { Animated, type GestureResponderEvent, StyleSheet, View, Pressable } from 'react-native'
+import { type GestureResponderEvent, StyleSheet, View, Pressable } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import { Icon } from '../Icon'
 import { createStyle } from '@/utils/tools'
@@ -49,23 +50,20 @@ const Checkbox = ({ status, disabled, size = 1, onPress, tintColors, ...rest }: 
 
   const icon = indeterminate ? 'minus-box' : 'checkbox-marked'
 
-  const { current: scaleAnim } = React.useRef<Animated.Value>(new Animated.Value(checked ? 1 : 0))
+  const scale = useSharedValue(checked ? 1 : 0)
 
   const isFirstRendering = React.useRef<boolean>(true)
 
   React.useEffect(() => {
-    // Do not run animation on very first rendering
     if (isFirstRendering.current) {
       isFirstRendering.current = false
       return
     }
 
-    Animated.timing(scaleAnim, {
-      toValue: checked ? 1 : 0,
-      duration: ANIMATION_DURATION,
-      useNativeDriver: true,
-    }).start()
-  }, [checked, scaleAnim])
+    scale.value = withTiming(checked ? 1 : 0, { duration: ANIMATION_DURATION })
+  }, [checked, scale])
+
+  const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
 
   return (
     <Pressable
@@ -84,7 +82,7 @@ const Checkbox = ({ status, disabled, size = 1, onPress, tintColors, ...rest }: 
         color={tintColors.false}
       />
       <View style={[StyleSheet.absoluteFill, styles.fillContainer]}>
-        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+        <Animated.View style={iconStyle}>
           <Icon allowFontScaling={false} name={icon} rawSize={boxSize} color={tintColors.true} />
         </Animated.View>
       </View>
@@ -98,7 +96,6 @@ const styles = createStyle({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
-    // backgroundColor: 'rgba(0, 0, 0, 0.2)',
   },
   fillContainer: {
     alignItems: 'center',

@@ -10,12 +10,18 @@ import {
   type ReactNode,
 } from 'react'
 
-import { Animated, Easing, type StyleProp, type ViewStyle } from 'react-native'
+import { type StyleProp, type ViewStyle } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated'
 
 type EnterAnimApi = {
-  /** Allocates the next stagger index; stays fixed for the lifetime of one mount. */
   nextIndex: () => number
-  /** Incremented to replay the entrance in place, without remounting the blocks. */
   epoch: number
 }
 
@@ -26,24 +32,11 @@ const MAX_DELAY_MS = 300
 const DURATION_MS = 320
 const SCALE_FROM = 0.94
 
-export const EnterAnimScope = ({
-  children,
-  replay,
-}: {
-  children: ReactNode
-  /**
-   * Flip false -> true to replay every block's entrance **in place**. `EnterAnimPage`
-   * replays by remounting the scope; on a page that stays mounted inside the pager
-   * that recreates the whole subtree during the switch frame, which is the costly path.
-   */
-  replay?: boolean
-}) => {
+export const EnterAnimScope = ({ children, replay }: { children: ReactNode; replay?: boolean }) => {
   const counter = useRef(0)
   const nextIndex = useCallback(() => counter.current++, [])
   const [epoch, setEpoch] = useState(0)
   const prevReplay = useRef(replay)
-  // Layout effect, not effect: the epoch bump must land in the same commit as the page
-  // becoming active, otherwise one frame paints at the finished state before the restart.
   useLayoutEffect(() => {
     if (replay && !prevReplay.current) setEpoch((v) => v + 1)
     prevReplay.current = replay
@@ -56,35 +49,32 @@ export const EnterAnimProvider = EnterAnimScope
 
 export const useEnterAnimStyle = () => {
   const api = useContext(EnterAnimContext)
-  // Lazy allocation keeps the stagger index stable across re-renders and replays.
   const indexRef = useRef<number | null>(null)
   if (indexRef.current == null) indexRef.current = api ? api.nextIndex() : 0
   const index = indexRef.current
   const epoch = api ? api.epoch : 0
-  const anim = useRef(new Animated.Value(0)).current
+  const progress = useSharedValue(0)
 
-  // Reset before paint so a replay never shows one frame of the finished state.
   useLayoutEffect(() => {
-    anim.setValue(0)
-  }, [anim, epoch])
+    progress.value = 0
+  }, [progress, epoch])
 
   useEffect(() => {
     const delay = Math.min(index * STEP_MS, MAX_DELAY_MS)
-    const animation = Animated.sequence([
-      Animated.delay(delay),
-      Animated.timing(anim, {
-        toValue: 1,
-        duration: DURATION_MS,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ])
-    animation.start()
-    return () => animation.stop()
-  }, [anim, index, epoch])
+    progress.value = 0
+    progress.value = withDelay(
+      delay,
+      withTiming(1, { duration: DURATION_MS, easing: Easing.out(Easing.cubic) })
+    )
+    return () => {
+      cancelAnimation(progress)
+    }
+  }, [progress, index, epoch])
 
-  const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [SCALE_FROM, 1] })
-  return { opacity: anim, transform: [{ scale }] }
+  return useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ scale: SCALE_FROM + (1 - SCALE_FROM) * progress.value }],
+  }))
 }
 
 export const EnterBlock = ({

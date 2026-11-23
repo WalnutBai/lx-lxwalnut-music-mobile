@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
-import { Animated, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'

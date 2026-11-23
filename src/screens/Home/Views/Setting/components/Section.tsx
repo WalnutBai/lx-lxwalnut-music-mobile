@@ -1,14 +1,7 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
-import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import type { StyleProp, ViewStyle } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 
 import { createStyle } from '@/utils/tools'
 import { useSurface, useTheme } from '@/store/theme/hook'
@@ -86,25 +79,16 @@ export default ({ title, children, showTitle = true, sectionId }: Props) => {
   const [expanded, setExpanded] = useState(() =>
     forceExpanded ? true : sectionId ? (expandedStatus[sectionId] ?? true) : true
   )
-  const rotate = useRef(new Animated.Value(expanded ? 0 : 1)).current
-  const rotateInterpolate = useMemo(
-    () =>
-      rotate.interpolate({
-        inputRange: [0, 1],
-        outputRange: ['0deg', '180deg'],
-      }),
-    [rotate]
-  )
+  const rotate = useSharedValue(expanded ? 0 : 1)
 
   useEffect(() => {
     if (!collapsible) return
-    Animated.spring(rotate, {
-      toValue: expanded ? 0 : 1,
-      useNativeDriver: true,
-      friction: 7,
-      tension: 40,
-    }).start()
+    rotate.value = withSpring(expanded ? 0 : 1, { damping: 14, stiffness: 180 })
   }, [expanded, collapsible, rotate])
+
+  const arrowStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotate.value * 180}deg` }],
+  }))
 
   const toggleExpanded = () => {
     if (!sectionId) return
@@ -140,7 +124,7 @@ export default ({ title, children, showTitle = true, sectionId }: Props) => {
           {title}
         </Text>
         {collapsible ? (
-          <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
+          <Animated.View style={arrowStyle}>
             <SvgIcon name="collapse" rawSize={s(16)} color={theme['c-font-label']} />
           </Animated.View>
         ) : null}

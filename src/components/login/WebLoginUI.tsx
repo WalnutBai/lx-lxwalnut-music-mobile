@@ -6,7 +6,15 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react'
-import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { StyleSheet, TouchableOpacity, View } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated'
 import Modal, { type ModalType } from '@/components/common/Modal'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
@@ -35,28 +43,18 @@ interface WebLoginFrameProps {
 }
 
 const WebLoginSpinner = () => {
-  const spinAnim = useRef(new Animated.Value(0)).current
+  const spin = useSharedValue(0)
 
   useEffect(() => {
-    const anim = Animated.loop(
-      Animated.timing(spinAnim, {
-        toValue: 1,
-        duration: 1000,
-        useNativeDriver: true,
-      })
-    )
-    anim.start()
+    spin.value = withRepeat(withTiming(1, { duration: 1000, easing: Easing.linear }), -1)
     return () => {
-      anim.stop()
+      cancelAnimation(spin)
     }
-  }, [spinAnim])
+  }, [spin])
 
-  const spin = spinAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  })
+  const spinStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value * 360}deg` }] }))
 
-  return <Animated.View style={[styles.spinner, { transform: [{ rotate: spin }] }]} />
+  return <Animated.View style={[styles.spinner, spinStyle]} />
 }
 
 const WebLoginLoading = ({ text }: { text: string }) => {

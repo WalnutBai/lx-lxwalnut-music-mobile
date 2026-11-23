@@ -1,5 +1,12 @@
-import { memo, useRef } from 'react'
-import { Animated, Dimensions, PanResponder, type ViewStyle } from 'react-native'
+import { memo, useCallback, useRef } from 'react'
+import { Dimensions, PanResponder, type ViewStyle } from 'react-native'
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated'
 
 const EDGE_WIDTH = 36
 const POP_RATIO = 0.25
@@ -11,8 +18,14 @@ interface Props {
 }
 
 const SwipeBackView = memo(({ onBack, children, style }: Props) => {
-  const translateX = useRef(new Animated.Value(0)).current
-  const moving = useRef(false)
+  const translateX = useSharedValue(0)
+  const onBackRef = useRef(onBack)
+  onBackRef.current = onBack
+
+  const finishBack = useCallback(() => {
+    onBackRef.current()
+    translateX.value = 0
+  }, [translateX])
 
   const panResponder = useRef(
     PanResponder.create({
@@ -20,48 +33,32 @@ const SwipeBackView = memo(({ onBack, children, style }: Props) => {
       onMoveShouldSetPanResponder: (_e, g) => {
         return g.x0 < EDGE_WIDTH && g.dx > 12 && g.dx > Math.abs(g.dy) * 1.4
       },
-      onPanResponderGrant: () => {
-        moving.current = true
-      },
+      onPanResponderGrant: () => {},
       onPanResponderMove: (_e, g) => {
-        translateX.setValue(Math.max(0, g.dx))
+        translateX.value = Math.max(0, g.dx)
       },
       onPanResponderRelease: (_e, g) => {
-        moving.current = false
         const width = Dimensions.get('window').width
         if (g.dx > width * POP_RATIO) {
-          Animated.timing(translateX, {
-            toValue: width,
-            duration: 200,
-            useNativeDriver: true,
-          }).start(() => {
-            onBack()
-            translateX.setValue(0)
+          translateX.value = withTiming(width, { duration: 200 }, (finished) => {
+            if (finished) runOnJS(finishBack)()
           })
         } else {
-          Animated.spring(translateX, {
-            toValue: 0,
-            useNativeDriver: true,
-            friction: 9,
-            tension: 65,
-          }).start()
+          translateX.value = withSpring(0, { damping: 18, stiffness: 180 })
         }
       },
       onPanResponderTerminate: () => {
-        moving.current = false
-        Animated.spring(translateX, {
-          toValue: 0,
-          useNativeDriver: true,
-        }).start()
+        translateX.value = withSpring(0, { damping: 18, stiffness: 180 })
       },
     })
   ).current
 
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }))
+
   return (
-    <Animated.View
-      style={[{ flex: 1, transform: [{ translateX }] }, style]}
-      {...panResponder.panHandlers}
-    >
+    <Animated.View style={[{ flex: 1 }, animStyle, style]} {...panResponder.panHandlers}>
       {children}
     </Animated.View>
   )

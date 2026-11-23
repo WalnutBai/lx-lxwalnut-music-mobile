@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef } from 'react'
-import { Animated, TouchableOpacity, View } from 'react-native'
+import { TouchableOpacity, View } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
@@ -62,26 +63,27 @@ export default memo(
   }: SelectionBarProps) => {
     const t = useI18n()
     const bottomSafePadding = useBottomPlayerSafePadding()
-    const animFade = useRef(new Animated.Value(0)).current
-    const animTranslateY = useRef(new Animated.Value(12)).current
+    const fade = useSharedValue(0)
+    const translateY = useSharedValue(12)
     const visibleRef = useRef(false)
 
     useEffect(() => {
       if (visible && !visibleRef.current) {
         visibleRef.current = true
-        animTranslateY.setValue(12)
-        Animated.parallel([
-          Animated.timing(animFade, { toValue: 1, duration: 180, useNativeDriver: true }),
-          Animated.timing(animTranslateY, { toValue: 0, duration: 180, useNativeDriver: true }),
-        ]).start()
+        translateY.value = 12
+        fade.value = withTiming(1, { duration: 180 })
+        translateY.value = withTiming(0, { duration: 180 })
       } else if (!visible && visibleRef.current) {
         visibleRef.current = false
-        Animated.parallel([
-          Animated.timing(animFade, { toValue: 0, duration: 160, useNativeDriver: true }),
-          Animated.timing(animTranslateY, { toValue: 12, duration: 160, useNativeDriver: true }),
-        ]).start()
+        fade.value = withTiming(0, { duration: 160 })
+        translateY.value = withTiming(12, { duration: 160 })
       }
-    }, [visible, animFade, animTranslateY])
+    }, [visible, fade, translateY])
+
+    const wrapStyle = useAnimatedStyle(() => ({
+      opacity: fade.value,
+      transform: [{ translateY: translateY.value }],
+    }))
 
     const visibleActions = useMemo(
       () => (floatingActions ?? []).filter((action) => !action.hidden),
@@ -94,14 +96,7 @@ export default memo(
 
     return (
       <Animated.View
-        style={[
-          styles.wrap,
-          {
-            bottom: bottomPos,
-            opacity: animFade,
-            transform: [{ translateY: animTranslateY }],
-          },
-        ]}
+        style={[styles.wrap, { bottom: bottomPos }, wrapStyle]}
         pointerEvents={visible ? 'box-none' : 'none'}
       >
         {visibleActions.length ? (

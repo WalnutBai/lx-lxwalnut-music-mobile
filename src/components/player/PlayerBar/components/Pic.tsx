@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { Animated, Easing, StyleSheet, View } from 'react-native'
+import { useCallback, useEffect } from 'react'
+import { StyleSheet, View } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated'
 import { useIsPlay, usePlayerMusicInfo } from '@/store/player/hook'
 import { getIconSize, getPlayerBarScale } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
@@ -11,6 +19,7 @@ import { setLoadErrorPicUrl, setMusicInfo } from '@/core/player/playInfo'
 
 const PROGRESS_STROKE = 2
 const PROGRESS_GAP = 1
+const SPIN_DURATION = 25000
 
 const styles = StyleSheet.create({
   image: {
@@ -32,74 +41,37 @@ export default () => {
   const picHeight = Math.round(getIconSize(46) * getPlayerBarScale(width))
   const circularPic = picHeight - (PROGRESS_STROKE + PROGRESS_GAP) * 2
 
-  const spinValue = useRef(new Animated.Value(0)).current
-  const animationRef = useRef<Animated.CompositeAnimation | null>(null)
-  const isAnimating = useRef(false)
-
-  const createAnimation = useCallback(
-    (value: number) => {
-      return Animated.timing(spinValue, {
-        toValue: 1,
-        duration: 25000 * (1 - value),
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    },
-    [spinValue]
-  )
-
-  const startAnimation = useCallback(() => {
-    if (isAnimating.current || !isCoverCircular) return
-    isAnimating.current = true
-    spinValue.stopAnimation((value) => {
-      animationRef.current = createAnimation(value)
-      animationRef.current?.start(({ finished }) => {
-        if (finished && isAnimating.current) {
-          spinValue.setValue(0)
-          isAnimating.current = false
-          startAnimation()
-        }
-      })
-    })
-  }, [spinValue, createAnimation, isCoverCircular])
-
-  const stopAnimation = useCallback(() => {
-    if (!isAnimating.current) return
-    isAnimating.current = false
-    animationRef.current?.stop()
-    animationRef.current = null
-    spinValue.stopAnimation()
-  }, [spinValue])
+  const spin = useSharedValue(0)
 
   useEffect(() => {
     if (isPlay && isCoverCircular) {
-      startAnimation()
+      spin.value = withRepeat(withTiming(1, { duration: SPIN_DURATION, easing: Easing.linear }), -1)
     } else {
-      stopAnimation()
-      if (!isCoverCircular) {
-        spinValue.setValue(0)
-      }
+      cancelAnimation(spin)
+      if (!isCoverCircular) spin.value = 0
     }
-  }, [isPlay, isCoverCircular, startAnimation, stopAnimation, spinValue])
+  }, [isPlay, isCoverCircular, spin])
 
   useEffect(() => {
-    stopAnimation()
-    spinValue.setValue(0)
+    cancelAnimation(spin)
+    spin.value = 0
     if (isPlay && isCoverCircular) {
-      startAnimation()
+      spin.value = withRepeat(withTiming(1, { duration: SPIN_DURATION, easing: Easing.linear }), -1)
     }
-  }, [musicInfo.musicInfo?.id, isCoverCircular, startAnimation, stopAnimation, spinValue])
+  }, [musicInfo.musicInfo?.id, isCoverCircular])
 
   useEffect(() => {
     return () => {
-      stopAnimation()
+      cancelAnimation(spin)
     }
-  }, [stopAnimation])
+  }, [spin])
 
-  const spin = spinValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  })
+  const spinStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${spin.value * 360}deg` }],
+    borderRadius: circularPic / 2,
+    width: circularPic,
+    height: circularPic,
+  }))
 
   const handleError = useCallback((url: string | number) => {
     setLoadErrorPicUrl(url as string)
@@ -112,19 +84,9 @@ export default () => {
     ? [styles.image, { width: circularPic, height: circularPic, borderRadius: circularPic / 2 }]
     : [styles.image, { width: picHeight, height: picHeight }]
 
-  const animatedStyle = useMemo(
-    () => ({
-      transform: [{ rotate: spin }],
-      borderRadius: circularPic / 2,
-      width: circularPic,
-      height: circularPic,
-    }),
-    [spin, circularPic]
-  )
-
   return isCoverCircular ? (
     <View style={[styles.circularWrapper, { width: picHeight, height: picHeight }]}>
-      <Animated.View style={animatedStyle}>
+      <Animated.View style={spinStyle}>
         <Image
           url={musicInfo.pic}
           nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}

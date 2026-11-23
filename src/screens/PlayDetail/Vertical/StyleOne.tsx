@@ -1,7 +1,7 @@
 import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
 import { memo, useState, useRef, useMemo, useEffect, useCallback } from 'react'
-import { View, AppState, Animated } from 'react-native'
+import { View, AppState } from 'react-native'
 
 import Header from './components/Header'
 import Player from './Player'
@@ -144,7 +144,7 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
           ref={pagerViewRef}
         >
           <View collapsable={false} style={styles.pageContainer}>
-            <Animated.View collapsable={false} style={styles.picPageContainerOld}>
+            <View collapsable={false} style={styles.picPageContainerOld}>
               <Pic componentId={componentId} />
               <MiniLyric
                 onPress={handleSwitchToLyricPage}
@@ -156,7 +156,7 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
                   ],
                 ]}
               />
-            </Animated.View>
+            </View>
           </View>
           <View collapsable={false}>
             <LyricPage activeIndex={pageIndex} />

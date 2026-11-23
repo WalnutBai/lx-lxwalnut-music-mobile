@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { View, TouchableOpacity, Animated, type GestureResponderEvent } from 'react-native'
+import { View, TouchableOpacity, type GestureResponderEvent } from 'react-native'
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
 
@@ -9,7 +9,6 @@ import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
-import event = Animated.event
 import wyApi from '@/utils/musicSdk/wy/user'
 import { useIsWyArtistFollowed } from '@/store/user/hook'
 import { addWyFollowedArtist, removeWyFollowedArtist } from '@/store/user/action'

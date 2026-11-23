@@ -1,5 +1,5 @@
 import React, { useImperativeHandle, forwardRef, useMemo, useRef, useState, type Ref } from 'react'
-import { View, Animated, TouchableHighlight } from 'react-native'
+import { View, ScrollView, TouchableHighlight } from 'react-native'
 import { useWindowSize } from '@/utils/hooks'
 
 import Modal, { type ModalType } from './Modal'
@@ -151,7 +151,7 @@ const Menu = ({
       style={{ ...styles.menu, ...menuStyle, backgroundColor: theme['c-popup-background'] }}
       onStartShouldSetResponder={() => true}
     >
-      <Animated.ScrollView keyboardShouldPersistTaps={'always'}>
+      <ScrollView keyboardShouldPersistTaps={'always'}>
         {menus.map((menu, index) =>
           menu.disabled ? (
             <View
@@ -248,7 +248,7 @@ const Menu = ({
             </TouchableHighlight>
           )
         )}
-      </Animated.ScrollView>
+      </ScrollView>
     </View>
   )
 }

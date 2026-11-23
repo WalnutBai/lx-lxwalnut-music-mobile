@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from 'react'
 
-import { Animated, Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
@@ -28,26 +29,22 @@ export default memo(({ value, onChange, disabled = false }: SwitchProps) => {
   const thumbSize = s(THUMB_SIZE)
   const thumbMargin = s(THUMB_MARGIN)
 
-  const anim = useRef(new Animated.Value(value ? 1 : 0)).current
+  const progress = useSharedValue(value ? 1 : 0)
   const isFirstRef = useRef(true)
 
   useEffect(() => {
     if (isFirstRef.current) {
       isFirstRef.current = false
-      anim.setValue(value ? 1 : 0)
+      progress.value = value ? 1 : 0
       return
     }
-    Animated.timing(anim, {
-      toValue: value ? 1 : 0,
-      duration: 180,
-      useNativeDriver: true,
-    }).start()
-  }, [value, anim])
+    progress.value = withTiming(value ? 1 : 0, { duration: 180 })
+  }, [value, progress])
 
-  const translateX = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, trackWidth - thumbSize - thumbMargin * 2],
-  })
+  const trackStyle = useAnimatedStyle(() => ({ opacity: progress.value }))
+  const thumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: progress.value * (trackWidth - thumbSize - thumbMargin * 2) }],
+  }))
 
   return (
     <Pressable
@@ -75,21 +72,23 @@ export default memo(({ value, onChange, disabled = false }: SwitchProps) => {
             {
               borderRadius: trackHeight / 2,
               backgroundColor: theme['c-primary'],
-              opacity: anim,
             },
+            trackStyle,
           ]}
         />
         <Animated.View
-          style={{
-            width: thumbSize,
-            height: thumbSize,
-            marginLeft: thumbMargin,
-            borderRadius: thumbSize / 2,
-            backgroundColor: '#FFFFFF',
-            borderWidth: StyleSheet.hairlineWidth * 2,
-            borderColor: 'rgba(0,0,0,0.18)',
-            transform: [{ translateX }],
-          }}
+          style={[
+            {
+              width: thumbSize,
+              height: thumbSize,
+              marginLeft: thumbMargin,
+              borderRadius: thumbSize / 2,
+              backgroundColor: '#FFFFFF',
+              borderWidth: StyleSheet.hairlineWidth * 2,
+              borderColor: 'rgba(0,0,0,0.18)',
+            },
+            thumbStyle,
+          ]}
         />
       </View>
     </Pressable>

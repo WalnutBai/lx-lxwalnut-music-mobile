@@ -1,6 +1,7 @@
-import { memo, useEffect, useRef } from 'react'
-import { Animated, Easing, View } from 'react-native'
+import { memo, useEffect } from 'react'
+import { View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
+import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useProgress } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
@@ -15,25 +16,21 @@ interface Props {
 const CircularProgress = memo(({ size, strokeWidth = 3 }: Props) => {
   const theme = useTheme()
   const { progress } = useProgress()
-  const progressAnim = useRef(new Animated.Value(progress)).current
+  const progressValue = useSharedValue(progress)
   const radius = (size - strokeWidth) / 2
   const circumference = 2 * Math.PI * radius
 
   useEffect(() => {
-    const isJump = Math.abs(progress - (progressAnim as any)._value) > 0.05
-
-    Animated.timing(progressAnim, {
-      toValue: progress,
+    const isJump = Math.abs(progress - progressValue.value) > 0.05
+    progressValue.value = withTiming(progress, {
       duration: isJump ? 200 : 1000,
       easing: Easing.linear,
-      useNativeDriver: false,
-    }).start()
-  }, [progress, progressAnim])
+    })
+  }, [progress, progressValue])
 
-  const strokeDashoffset = progressAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [circumference, 0],
-  })
+  const animatedProps = useAnimatedProps(() => ({
+    strokeDashoffset: circumference * (1 - progressValue.value),
+  }))
 
   return (
     <View style={[styles.container, { width: size, height: size }]} pointerEvents="none">
@@ -55,9 +52,9 @@ const CircularProgress = memo(({ size, strokeWidth = 3 }: Props) => {
           strokeWidth={strokeWidth}
           fill="none"
           strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
           strokeLinecap="round"
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          animatedProps={animatedProps}
         />
       </Svg>
     </View>

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Animated,
   Dimensions,
   InteractionManager,
   useWindowDimensions,
@@ -115,7 +114,6 @@ const Content = ({
   }, [windowWidth])
 
   const hostWidth = Math.max(1, Math.round(windowWidth || Dimensions.get('window').width || 360))
-  const hostTranslateStyle = useMemo(() => ({}), [])
 
   useEffect(() => {
     homePageTransitionProgress.stopAnimation()
@@ -139,7 +137,7 @@ const Content = ({
 
   return (
     <View style={styles.transitionHost}>
-      <Animated.View style={[styles.transitionLayer, hostTranslateStyle]}>
+      <View style={styles.transitionLayer}>
         <DrawerLayoutFixed
           ref={drawer}
           widthPercentage={0.82}
@@ -166,7 +164,7 @@ const Content = ({
         >
           <Main />
         </DrawerLayoutFixed>
-      </Animated.View>
+      </View>
 
       <ToolOverlay />
     </View>
