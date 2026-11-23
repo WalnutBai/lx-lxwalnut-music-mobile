@@ -1,5 +1,6 @@
 import { memo, useRef, useEffect } from 'react'
-import { View, StyleSheet, Animated } from 'react-native'
+import { View, StyleSheet } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { Icon } from '@/components/common/Icon'
 import { pop } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
@@ -26,37 +27,30 @@ const DOT_HEIGHT = scaleSizeW(8)
 const DOT_BORDER_RADIUS = DOT_HEIGHT / 2
 
 const AnimatedIndicatorDot = ({ isActive, color }: { isActive: boolean; color: string }) => {
-  const animatedWidth = useRef(
-    new Animated.Value(isActive ? DOT_ACTIVE_WIDTH : DOT_INACTIVE_WIDTH)
-  ).current
-  const animatedOpacity = useRef(new Animated.Value(isActive ? 1 : 0.7)).current
+  const dotWidth = useSharedValue(isActive ? DOT_ACTIVE_WIDTH : DOT_INACTIVE_WIDTH)
+  const dotOpacity = useSharedValue(isActive ? 1 : 0.7)
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.spring(animatedWidth, {
-        toValue: isActive ? DOT_ACTIVE_WIDTH : DOT_INACTIVE_WIDTH,
-        useNativeDriver: false,
-        tension: 50,
-        friction: 7,
-      }),
-      Animated.spring(animatedOpacity, {
-        toValue: isActive ? 1 : 0.7,
-        useNativeDriver: false,
-        tension: 50,
-        friction: 7,
-      }),
-    ]).start()
-  }, [isActive])
+    const spring = { damping: 14, stiffness: 180 }
+    dotWidth.value = withSpring(isActive ? DOT_ACTIVE_WIDTH : DOT_INACTIVE_WIDTH, spring)
+    dotOpacity.value = withSpring(isActive ? 1 : 0.7, spring)
+  }, [isActive, dotWidth, dotOpacity])
+
+  const dotStyle = useAnimatedStyle(() => ({
+    width: dotWidth.value,
+    opacity: dotOpacity.value,
+  }))
 
   return (
     <Animated.View
-      style={{
-        width: animatedWidth,
-        height: DOT_HEIGHT,
-        borderRadius: DOT_BORDER_RADIUS,
-        backgroundColor: color,
-        opacity: animatedOpacity,
-      }}
+      style={[
+        {
+          height: DOT_HEIGHT,
+          borderRadius: DOT_BORDER_RADIUS,
+          backgroundColor: color,
+        },
+        dotStyle,
+      ]}
     />
   )
 }

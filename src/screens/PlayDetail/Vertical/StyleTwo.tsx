@@ -1,5 +1,6 @@
 import { memo, useState, useRef, useMemo, useEffect, useCallback } from 'react'
-import { View, AppState, Animated, TouchableOpacity, ScrollView } from 'react-native'
+import { View, AppState, TouchableOpacity, ScrollView } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { Navigation } from 'react-native-navigation'
 
 import Header, { HEADER_HEIGHT } from './components/Header'
@@ -274,7 +275,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   const playlistRef = useRef<PlayerPlaylistType>(null)
   const containerRef = useRef<View>(null)
   const lyricAnchorRef = useRef<View>(null)
-  const overlayOpacity = useRef(new Animated.Value(0)).current
+  const overlayOpacity = useSharedValue(0)
   const overlayMeasuredRef = useRef(false)
   const [overlayLayout, setOverlayLayout] = useState<{
     top: number
@@ -287,10 +288,15 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
 
   const [playerHeight, setPlayerHeight] = useState(0)
 
-  const updateOverlayOpacity = useCallback((value: number) => {
-    if (!overlayMeasuredRef.current) return
-    overlayOpacity.setValue(Math.min(1, Math.max(0, value)))
-  }, [])
+  const updateOverlayOpacity = useCallback(
+    (value: number) => {
+      if (!overlayMeasuredRef.current) return
+      overlayOpacity.value = Math.min(1, Math.max(0, value))
+    },
+    [overlayOpacity]
+  )
+
+  const overlayStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity.value }))
 
   const measureLyricOverlay = useCallback(() => {
     containerRef.current?.measureInWindow((cx, cy, cw, ch) => {
@@ -487,7 +493,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
               ? [<StyleTwoInfoPage key="info-page" componentId={componentId} />]
               : []),
             <View key="player-page" collapsable={false} style={styles.pageContainer}>
-              <Animated.View
+              <View
                 collapsable={false}
                 style={[styles.picPageContainerNew, { paddingTop: containerPaddingH }]}
               >
@@ -524,7 +530,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
                     ]}
                   />
                 </View>
-              </Animated.View>
+              </View>
             </View>,
             <View key="lyric-page" collapsable={false}>
               <LyricPage activeIndex={pageIndex} lyricPageIndex={lyricPageIndex} />
@@ -546,7 +552,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
         <Animated.View
           collapsable={false}
           pointerEvents="none"
-          style={[styles.lyricOverlay, overlayLayout, { opacity: overlayOpacity }]}
+          style={[styles.lyricOverlay, overlayLayout, overlayStyle]}
         >
           <View
             collapsable={false}

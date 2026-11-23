@@ -1,4 +1,5 @@
-import { ImageBackground, View, StyleSheet, Animated } from 'react-native'
+import { ImageBackground, View, StyleSheet } from 'react-native'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useTheme } from '@/store/theme/hook'
 import themeState from '@/store/theme/state'
 import { useWindowSize } from '@/utils/hooks'
@@ -13,7 +14,7 @@ import { useSettingValue } from '@/store/setting/hook'
 
 import { DARK_MASK_COLOR } from '@/theme'
 import MusicFreeBackground from '@/screens/PlayDetail/components/MusicFreeBackground'
-import { immersiveLayerOpacity } from '@/screens/PlayDetail/immersiveCoverFade'
+import { immersiveCoverFadeValue } from '@/screens/PlayDetail/immersiveCoverFade'
 
 interface Props {
   children: React.ReactNode
@@ -51,6 +52,10 @@ export default ({
         (dynamicBgGlobal ? dynamicPic : null) ||
         customBgPicPath ||
         (allowDynamicBackground ? dynamicPic : null)
+
+  const immersiveCoverStyle = useAnimatedStyle(() => ({
+    opacity: 1 - immersiveCoverFadeValue.value,
+  }))
 
   const themePicOpacity = theme['bg-opacity']
   const themeBlur = theme['bg-blur']
@@ -99,7 +104,7 @@ export default ({
           <MusicFreeBackground pic={pic} immersiveCoverEnabled showImmersiveCover={false} />
           {}
           {immersiveCover ? (
-            <Animated.View style={[StyleSheet.absoluteFill, { opacity: immersiveLayerOpacity }]}>
+            <Animated.View style={[StyleSheet.absoluteFill, immersiveCoverStyle]}>
               <MusicFreeBackground
                 pic={pic}
                 immersiveCoverEnabled

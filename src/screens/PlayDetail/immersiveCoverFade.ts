@@ -1,18 +1,8 @@
-//
-//
-//
-//
-//
-//
-import { Animated } from 'react-native'
+import { makeMutable } from 'react-native-reanimated'
 
-const immersiveCoverFadeProgress = new Animated.Value(0)
+const immersiveCoverFadeProgress = makeMutable(0)
 
-export const immersiveLayerOpacity = immersiveCoverFadeProgress.interpolate({
-  inputRange: [0, 1],
-  outputRange: [1, 0],
-  extrapolate: 'clamp',
-})
+export const immersiveCoverFadeValue = immersiveCoverFadeProgress
 
 let lastProgress = -1
 
@@ -21,7 +11,7 @@ export const setImmersiveCoverFadeProgress = (value: number) => {
   if (next === lastProgress) return
   lastProgress = next
   if (next > 0) activateSubBackground()
-  immersiveCoverFadeProgress.setValue(next)
+  immersiveCoverFadeProgress.value = next
 }
 
 let subBgActivated = false

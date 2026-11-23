@@ -1,5 +1,13 @@
-import { memo, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Animated, Easing, View, useWindowDimensions } from 'react-native'
+import { memo, useEffect, useMemo } from 'react'
+import { View, useWindowDimensions } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated'
 import { usePlayerMusicInfo, useIsPlay } from '@/store/player/hook'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { createStyle } from '@/utils/tools'
@@ -12,6 +20,8 @@ import { useStatusbarHeight } from '@/store/common/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import usePageScale from './usePageScale'
 
+const SPIN_DURATION = 25000
+
 export default memo(({ componentId }: { componentId: string }) => {
   const musicInfo = usePlayerMusicInfo()
   const { width: winWidth, height: winHeight } = useWindowDimensions()
@@ -22,77 +32,29 @@ export default memo(({ componentId }: { componentId: string }) => {
   const coverSizeRaw = usePlayDetailProfileValue('playDetail.style.coverSize')
   const coverSize = typeof coverSizeRaw === 'number' && !isNaN(coverSizeRaw) ? coverSizeRaw : 100
   const coverRadius = usePlayDetailProfileValue('playDetail.style.coverRadius')
-  const spinValue = useRef(new Animated.Value(0)).current
-  const animationRef = useRef<Animated.CompositeAnimation | null>(null)
-  const isAnimating = useRef(false)
-  const animTokenRef = useRef(0)
-  const isUnmounted = useRef(false)
-
-  const createAnimation = useCallback(
-    (value: number) => {
-      return Animated.timing(spinValue, {
-        toValue: 1,
-        duration: 25000 * (1 - value),
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    },
-    [spinValue]
-  )
-
-  const startAnimation = useCallback(() => {
-    if (isAnimating.current || !isCoverSpin || isUnmounted.current) return
-    isAnimating.current = true
-    const token = ++animTokenRef.current
-    spinValue.stopAnimation((value) => {
-      if (isUnmounted.current || token !== animTokenRef.current || !isAnimating.current) return
-      animationRef.current = createAnimation(value)
-      animationRef.current.start(({ finished }) => {
-        if (finished && isAnimating.current && !isUnmounted.current) {
-          spinValue.setValue(0)
-          isAnimating.current = false
-          startAnimation()
-        }
-      })
-    })
-  }, [spinValue, createAnimation, isCoverSpin])
-
-  const stopAnimation = useCallback(() => {
-    animTokenRef.current++
-    if (!isAnimating.current) return
-    isAnimating.current = false
-    animationRef.current?.stop()
-    animationRef.current = null
-    spinValue.stopAnimation()
-  }, [spinValue])
+  const spin = useSharedValue(0)
 
   useEffect(() => {
     if (isPlay && isCoverSpin) {
-      startAnimation()
+      spin.value = withRepeat(withTiming(1, { duration: SPIN_DURATION, easing: Easing.linear }), -1)
     } else {
-      stopAnimation()
+      cancelAnimation(spin)
     }
-  }, [isPlay, isCoverSpin, startAnimation, stopAnimation])
+  }, [isPlay, isCoverSpin, spin])
 
   useEffect(() => {
-    stopAnimation()
-    spinValue.setValue(0)
+    cancelAnimation(spin)
+    spin.value = 0
     if (isPlay && isCoverSpin) {
-      startAnimation()
+      spin.value = withRepeat(withTiming(1, { duration: SPIN_DURATION, easing: Easing.linear }), -1)
     }
-  }, [musicInfo.id, isCoverSpin, startAnimation, stopAnimation, spinValue])
+  }, [musicInfo.id, isCoverSpin])
 
   useEffect(() => {
     return () => {
-      isUnmounted.current = true
-      stopAnimation()
+      cancelAnimation(spin)
     }
-  }, [stopAnimation])
-
-  const spin = spinValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  })
+  }, [spin])
 
   const imageContainerStyle = useMemo(() => {
     const marginLeft = s(marginLeftRaw)
@@ -126,23 +88,23 @@ export default memo(({ componentId }: { componentId: string }) => {
     [imageContainerStyle.borderRadius]
   )
 
+  const spinStyle = useAnimatedStyle(() => ({
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: imageContainerStyle.borderRadius,
+    transform: [{ rotate: `${spin.value * 360}deg` }],
+  }))
+
   let contentHeight = (winHeight - statusBarHeight - s(HEADER_HEIGHT_RAW)) * 0.66
   contentHeight -= contentHeight * (global.lx.fontSize - 1) * 0.2
 
   return (
     <View style={{ ...styles.container, height: contentHeight }}>
       <View style={[styles.content, imageContainerStyle, { overflow: 'hidden' }]}>
-        <Animated.View
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            borderRadius: imageContainerStyle.borderRadius,
-            transform: [{ rotate: spin }],
-          }}
-        >
+        <Animated.View style={spinStyle}>
           <Image
             url={musicInfo.pic}
             nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}

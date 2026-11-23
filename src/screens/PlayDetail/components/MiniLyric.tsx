@@ -1,5 +1,15 @@
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Easing, TouchableOpacity, View } from 'react-native'
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { TouchableOpacity, View } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  Extrapolation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { isCurrentWordLyricForced, useLrcPlay, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeW, setSpText } from '@/utils/pixelRatio'
@@ -70,9 +80,15 @@ const MiniLyric = ({
   const displayIndexRef = useRef(activeLine)
   const transitionIdRef = useRef(0)
   const transitionRunningRef = useRef(false)
-  const handoff = useRef(new Animated.Value(1)).current
-  const directionRef = useRef(1)
-  const slideMotionRef = useRef(1)
+  const handoff = useSharedValue(1)
+  const direction = useSharedValue(1)
+  const slideMotion = useSharedValue(1)
+
+  const finishHandoff = useCallback((transitionId: number) => {
+    if (transitionId !== transitionIdRef.current) return
+    transitionRunningRef.current = false
+    setOutgoingIndex(null)
+  }, [])
 
   useEffect(() => {
     const prev = displayIndexRef.current
@@ -80,7 +96,7 @@ const MiniLyric = ({
 
     transitionIdRef.current += 1
     const transitionId = transitionIdRef.current
-    handoff.stopAnimation()
+    cancelAnimation(handoff)
 
     // First paint, no current line, or an update before the previous handoff
     // settled: latest state wins without flashing an intermediate line.
@@ -95,30 +111,26 @@ const MiniLyric = ({
       displayIndexRef.current = activeLine
       setOutgoingIndex(null)
       setDisplayIndex(activeLine)
-      handoff.setValue(1)
+      handoff.value = 1
       return
     }
 
     const delta = activeLine - prev
-    directionRef.current = delta >= 0 ? 1 : -1
-    slideMotionRef.current = Math.abs(delta) === 1 ? 1 : 0
+    direction.value = delta >= 0 ? 1 : -1
+    slideMotion.value = Math.abs(delta) === 1 ? 1 : 0
     transitionRunningRef.current = true
     displayIndexRef.current = activeLine
     setOutgoingIndex(prev)
     setDisplayIndex(activeLine)
-    handoff.setValue(0)
-    Animated.timing(
-      handoff,
-      Object.assign(
-        { toValue: 1, useNativeDriver: true },
-        Math.abs(delta) === 1 ? HANDOFF_TIMING : SEEK_HANDOFF_TIMING
-      )
-    ).start(({ finished }) => {
-      if (!finished || transitionId !== transitionIdRef.current) return
-      transitionRunningRef.current = false
-      setOutgoingIndex(null)
-    })
-  }, [activeLine, lyricLines, handoff])
+    handoff.value = 0
+    handoff.value = withTiming(
+      1,
+      Math.abs(delta) === 1 ? HANDOFF_TIMING : SEEK_HANDOFF_TIMING,
+      (finished) => {
+        if (finished) runOnJS(finishHandoff)(transitionId)
+      }
+    )
+  }, [activeLine, lyricLines, handoff, direction, slideMotion, finishHandoff])
 
   /* ---- rows ---- */
   const rows: MiniRow[] | null = useMemo(() => {
@@ -151,45 +163,29 @@ const MiniLyric = ({
     return { lineTime: line?.time ?? 0, total: total > 0 ? total : 4000 }
   }
 
-  const outgoingStyle = {
-    opacity: handoff.interpolate({
-      inputRange: [0, 0.4, 1],
-      outputRange: [1, 0, 0],
-      extrapolate: 'clamp',
-    }),
+  const outgoingStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(handoff.value, [0, 0.4, 1], [1, 0, 0], Extrapolation.CLAMP),
     transform: [
       {
-        translateY: Animated.multiply(
-          -directionRef.current * slideMotionRef.current,
-          handoff.interpolate({
-            inputRange: [0, 0.4, 1],
-            outputRange: [0, SLIDE_OUT, SLIDE_OUT],
-            extrapolate: 'clamp',
-          })
-        ),
+        translateY:
+          -direction.value *
+          slideMotion.value *
+          interpolate(handoff.value, [0, 0.4, 1], [0, SLIDE_OUT, SLIDE_OUT], Extrapolation.CLAMP),
       },
     ],
-  }
+  }))
 
-  const incomingStyle = {
-    opacity: handoff.interpolate({
-      inputRange: [0, 0.25, 0.8, 1],
-      outputRange: [0, 0, 1, 1],
-      extrapolate: 'clamp',
-    }),
+  const incomingStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(handoff.value, [0, 0.25, 0.8, 1], [0, 0, 1, 1], Extrapolation.CLAMP),
     transform: [
       {
-        translateY: Animated.multiply(
-          directionRef.current * slideMotionRef.current,
-          handoff.interpolate({
-            inputRange: [0, 0.25, 1],
-            outputRange: [SLIDE_IN, SLIDE_IN, 0],
-            extrapolate: 'clamp',
-          })
-        ),
+        translateY:
+          direction.value *
+          slideMotion.value *
+          interpolate(handoff.value, [0, 0.25, 1], [SLIDE_IN, SLIDE_IN, 0], Extrapolation.CLAMP),
       },
     ],
-  }
+  }))
 
   const renderLine = (index: number, opts: { karaoke: boolean; dim: boolean }) => {
     const line = lyricLines[index]

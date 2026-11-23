@@ -8,7 +8,6 @@ import {
   useState,
 } from 'react'
 import {
-  Animated,
   Dimensions,
   ImageBackground,
   ScrollView,
@@ -16,6 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import type { ReactNode } from 'react'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
@@ -74,21 +74,15 @@ const SettingGroup = ({
   const surface = useSurface()
   const { width: windowWidth } = useWindowSize()
   const styles = useMemo(() => createStyles(getPageScaleSoft(windowWidth)), [windowWidth])
-  const rotate = useRef(new Animated.Value(expanded ? 0 : 1)).current
+  const rotate = useSharedValue(expanded ? 0 : 1)
 
   useEffect(() => {
-    Animated.spring(rotate, {
-      toValue: expanded ? 0 : 1,
-      useNativeDriver: true,
-      friction: 7,
-      tension: 40,
-    }).start()
+    rotate.value = withSpring(expanded ? 0 : 1, { damping: 14, stiffness: 180 })
   }, [expanded, rotate])
 
-  const rotateInterpolate = rotate.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '180deg'],
-  })
+  const arrowStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotate.value * 180}deg` }],
+  }))
 
   return (
     <View style={styles.group}>
@@ -103,7 +97,7 @@ const SettingGroup = ({
           <View style={styles.headerText}>
             <Text style={[styles.groupTitle, { color: theme['c-font'] }]}>{title}</Text>
           </View>
-          <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
+          <Animated.View style={arrowStyle}>
             <SvgIcon
               name="collapse"
               rawSize={Math.round(18 * getPageScaleSoft(windowWidth))}

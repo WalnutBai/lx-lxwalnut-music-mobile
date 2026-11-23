@@ -1,12 +1,12 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   View,
-  Animated,
   type LayoutChangeEvent,
   type NativeSyntheticEvent,
   type TextLayoutEventData,
   type TextStyle,
 } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { lyricAnimDriver } from './LyricAnimDriver'
 import SkiaWordLine from './SkiaWordLine'
@@ -206,7 +206,8 @@ const MeasuredLyricWord = ({
   const [textLines, setTextLines] = useState<TextLine[]>([])
   const [measured, setMeasured] = useState(false)
   const [textWidth, setTextWidth] = useState(0)
-  const scrollX = useRef(new Animated.Value(0)).current
+  const scrollX = useSharedValue(0)
+  const scrollStyle = useAnimatedStyle(() => ({ transform: [{ translateX: scrollX.value }] }))
   const measureTextRef = useRef('')
   const usedPlayedColor = isActive ? playedColor : unplayedColor
   const isPlay = useIsPlay()
@@ -307,7 +308,7 @@ const MeasuredLyricWord = ({
   useEffect(() => {
     if (!scrollWhenOverflow || !isActive || !isPlay) return
     if (boxWidth <= 0 || textWidth <= boxWidth) {
-      scrollX.setValue(0)
+      scrollX.value = 0
       return
     }
     const clock = () =>
@@ -340,7 +341,7 @@ const MeasuredLyricWord = ({
               0,
               Math.min(1, (relMs - scrollStartMs) / Math.max(1, scrollEndMs - scrollStartMs))
             )
-      scrollX.setValue(-distance * sp)
+      scrollX.value = -distance * sp
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -554,11 +555,7 @@ const MeasuredLyricWord = ({
           </View>
           <View style={{ overflow: 'hidden', width: boxWidth > 0 ? boxWidth : '100%' }}>
             <Animated.View
-              style={{
-                flexDirection: 'row',
-                justifyContent: scrollJustify,
-                transform: [{ translateX: scrollX }],
-              }}
+              style={[{ flexDirection: 'row', justifyContent: scrollJustify }, scrollStyle]}
             >
               {textLines.length > 0 ? (
                 <View style={{ width: textWidth > 0 ? textWidth : 99999 }}>

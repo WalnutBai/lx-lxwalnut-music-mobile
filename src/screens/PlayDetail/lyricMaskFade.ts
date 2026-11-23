@@ -1,9 +1,6 @@
-//
-//
-//
-import { Animated } from 'react-native'
+import { makeMutable } from 'react-native-reanimated'
 
-export const lyricMaskFadeProgress = new Animated.Value(0)
+export const lyricMaskFadeProgress = makeMutable(0)
 
 let lastProgress = 0
 
@@ -11,7 +8,7 @@ export const setLyricMaskFadeProgress = (value: number) => {
   const next = value <= 0 ? 0 : value >= 1 ? 1 : value
   if (next === lastProgress) return
   lastProgress = next
-  lyricMaskFadeProgress.setValue(next)
+  lyricMaskFadeProgress.value = next
 }
 
 export const lyricMaskProgressFromScroll = (

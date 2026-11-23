@@ -1,5 +1,13 @@
-import { memo, useEffect, useMemo, useRef, useCallback, useState } from 'react'
-import { View, Animated, Easing, TouchableWithoutFeedback, Platform } from 'react-native'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { View, TouchableWithoutFeedback, Platform } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated'
 import { useIsPlay, usePlayMusicInfo, usePlayerMusicInfo } from '@/store/player/hook'
 import { useWindowDimensions } from 'react-native'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
@@ -62,85 +70,35 @@ export default memo(
     const coverRadius = usePlayDetailProfileValue('playDetail.style.coverRadius')
     const style = useSettingValue('playDetail.style.newUI')
     const isNewUI = style !== 'v1' && style !== false
-    const spinValue = useRef(new Animated.Value(0)).current
-    const animationRef = useRef<Animated.CompositeAnimation | null>(null)
-    const isAnimating = useRef(false)
-    const animTokenRef = useRef(0)
+    const spin = useSharedValue(0)
     const menuRef = useRef<MenuType>(null)
     const coverRef = useRef<View>(null)
     const [menuVisible, setMenuVisible] = useState(false)
     const shouldForceLayerComposition =
       Platform.OS === 'android' && global.lx.isCarMode && isCoverSpin
-    const isUnmounted = useRef(false)
-
-    const createAnimation = useCallback(
-      (value: number) => {
-        return Animated.timing(spinValue, {
-          toValue: 1,
-          duration: 25000 * (1 - value),
-          easing: Easing.linear,
-          useNativeDriver: true,
-        })
-      },
-      [spinValue]
-    )
-
-    const startAnimation = useCallback(() => {
-      if (isAnimating.current || !isCoverSpin || isUnmounted.current) return
-      isAnimating.current = true
-      const token = ++animTokenRef.current
-      spinValue.stopAnimation((value) => {
-        if (isUnmounted.current || token !== animTokenRef.current || !isAnimating.current) return
-        animationRef.current = createAnimation(value)
-        animationRef.current.start(({ finished }) => {
-          if (finished && isAnimating.current && !isUnmounted.current) {
-            spinValue.setValue(0)
-            isAnimating.current = false
-            startAnimation()
-          }
-        })
-      })
-    }, [spinValue, createAnimation, isCoverSpin])
-
-    const stopAnimation = useCallback(() => {
-      animTokenRef.current++
-      if (!isAnimating.current) return
-      isAnimating.current = false
-      animationRef.current?.stop()
-      animationRef.current = null
-      spinValue.stopAnimation()
-    }, [spinValue])
 
     useEffect(() => {
       if (isPlay && isCoverSpin) {
-        startAnimation()
+        spin.value = withRepeat(withTiming(1, { duration: 25000, easing: Easing.linear }), -1)
       } else {
-        stopAnimation()
-        if (!isCoverSpin) {
-          spinValue.setValue(0)
-        }
+        cancelAnimation(spin)
+        if (!isCoverSpin) spin.value = 0
       }
-    }, [isPlay, isCoverSpin, startAnimation, stopAnimation, spinValue])
+    }, [isPlay, isCoverSpin, spin])
 
     useEffect(() => {
-      stopAnimation()
-      spinValue.setValue(0)
+      cancelAnimation(spin)
+      spin.value = 0
       if (isPlay && isCoverSpin) {
-        startAnimation()
+        spin.value = withRepeat(withTiming(1, { duration: 25000, easing: Easing.linear }), -1)
       }
-    }, [musicInfo.musicInfo?.id, isCoverSpin, startAnimation, stopAnimation, spinValue])
+    }, [musicInfo.musicInfo?.id, isCoverSpin])
 
     useEffect(() => {
       return () => {
-        isUnmounted.current = true
-        stopAnimation()
+        cancelAnimation(spin)
       }
-    }, [stopAnimation])
-
-    const spin = spinValue.interpolate({
-      inputRange: [0, 1],
-      outputRange: ['0deg', '360deg'],
-    })
+    }, [spin])
 
     const imageContainerStyle = useMemo(() => {
       const imgWidth = getCoverSideSize({
@@ -182,20 +140,16 @@ export default memo(
       [imageContainerStyle.borderRadius]
     )
 
-    const animatedCoverStyle = useMemo(
-      () =>
-        ({
-          position: 'absolute' as const,
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backfaceVisibility: 'hidden' as const,
-          transform: [{ rotate: spin }],
-          borderRadius: imageContainerStyle.borderRadius,
-        }) as any,
-      [spin, imageContainerStyle.borderRadius]
-    )
+    const animatedCoverStyle = useAnimatedStyle(() => ({
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backfaceVisibility: 'hidden',
+      transform: [{ rotate: `${spin.value * 360}deg` }],
+      borderRadius: imageContainerStyle.borderRadius,
+    }))
 
     const menus = useMemo(
       (): Menus => [

@@ -1,11 +1,16 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react'
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   View,
   TouchableOpacity,
-  Animated,
 } from 'react-native'
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
@@ -43,15 +48,15 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   }>({ spaceHeight: 0, lineHeights: [] })
   const [lyricLines, setLyricLines] = useState<Lines>([])
   const [visible, setVisible] = useState(false)
-  const opsAnim = useRef<Animated.Value>(new Animated.Value(0)).current
+  const ops = useSharedValue(0)
+
+  const hide = useCallback(() => {
+    setVisible(false)
+  }, [])
 
   const setShow = (visible: boolean) => {
-    Animated.timing(opsAnim, {
-      toValue: visible ? 1 : 0,
-      duration: ANIMATION_DURATION,
-      useNativeDriver: true,
-    }).start(() => {
-      if (!visible) setVisible(false)
+    ops.value = withTiming(visible ? 1 : 0, { duration: ANIMATION_DURATION }, (finished) => {
+      if (finished && !visible) runOnJS(hide)()
     })
   }
 
@@ -72,9 +77,10 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
       requestAnimationFrame(() => {
         setShow(visible)
       })
-      // setVisible()
     },
   }))
+
+  const opsStyle = useAnimatedStyle(() => ({ opacity: ops.value }))
 
   const handlePlayLine = () => {
     onPlayLine(time / 1000)
@@ -94,7 +100,7 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   const time = lyricLines[targetLineNum]?.time ?? 0
   const timeLabel = formatPlayTime2(time / 1000)
   return (
-    <Animated.View style={{ ...styles.playLine, opacity: opsAnim }}>
+    <Animated.View style={[styles.playLine, opsStyle]}>
       <Text style={styles.label} color={dynamicInk ?? theme['c-primary-font']} size={13}>
         {timeLabel}
       </Text>
@@ -123,9 +129,6 @@ const styles = createStyle({
     top: '40%',
     left: 0,
     height: 2,
-    // paddingTop: 5,
-    // paddingBottom: 5,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
   },
   label: {
     position: 'absolute',
@@ -136,7 +139,6 @@ const styles = createStyle({
     gap: 5,
   },
   lineContent: {
-    // backgroundColor: 'rgba(0,0,0,0.1)',
     position: 'absolute',
     width: '100%',
     height: 20,
