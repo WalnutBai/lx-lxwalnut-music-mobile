@@ -305,8 +305,12 @@ const AnnouncementModal = ({ componentId }: { componentId: string }) => {
 
   const enabledButtons = useMemo(() => {
     if (!announcementInfo?.buttons) return []
-    return announcementInfo.buttons.filter((btn) => btn.enabled !== false)
-  }, [announcementInfo])
+    return announcementInfo.buttons.filter((btn) => {
+      // single page announcements have nothing to page through
+      if (!isMultiPage && (btn.action === 'prevPage' || btn.action === 'nextPage')) return false
+      return btn.enabled !== false
+    })
+  }, [announcementInfo, isMultiPage])
 
   const handleClose = async () => {
     await dismissAnnouncement()

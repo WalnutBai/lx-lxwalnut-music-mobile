@@ -9,18 +9,6 @@
   ],
   "buttons": [
     {
-      "text": "上一页",
-      "enabled": true,
-      "url": "",
-      "action": "prevPage"
-    },
-    {
-      "text": "下一页",
-      "enabled": true,
-      "url": "",
-      "action": "nextPage"
-    },
-    {
       "text": "关闭",
       "enabled": true,
       "url": "",
