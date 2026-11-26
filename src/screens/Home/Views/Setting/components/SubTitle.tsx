@@ -1,6 +1,7 @@
-import { memo, useCallback, useState, useEffect, useRef, useMemo } from 'react'
+import { memo, useCallback, useState, useEffect, useRef } from 'react'
 
-import { View, TouchableOpacity, Animated } from 'react-native'
+import { View, TouchableOpacity } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { SvgIcon } from '@/components/common/SvgIcon'
@@ -27,15 +28,7 @@ export default memo(({ title, children, collapsible = false, sectionId, right }:
 
   const initialExpanded = sectionId ? (expandedStatus[sectionId] ?? true) : true
 
-  const rotateAnimRef = useRef(new Animated.Value(initialExpanded ? 0 : 1))
-  const rotateInterpolate = useMemo(
-    () =>
-      rotateAnimRef.current.interpolate({
-        inputRange: [0, 1],
-        outputRange: ['0deg', '180deg'],
-      }),
-    []
-  )
+  const rotate = useSharedValue(initialExpanded ? 0 : 1)
 
   const isInitializedRef = useRef(false)
 
@@ -53,13 +46,12 @@ export default memo(({ title, children, collapsible = false, sectionId, right }:
 
   useEffect(() => {
     if (!collapsible) return
-    Animated.spring(rotateAnimRef.current, {
-      toValue: expanded ? 0 : 1,
-      useNativeDriver: true,
-      friction: 7,
-      tension: 40,
-    }).start()
-  }, [expanded, collapsible])
+    rotate.value = withSpring(expanded ? 0 : 1, { damping: 14, stiffness: 180 })
+  }, [expanded, collapsible, rotate])
+
+  const arrowStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotate.value * 180}deg` }],
+  }))
 
   const toggleExpanded = useCallback(() => {
     if (!sectionId) return
@@ -90,7 +82,7 @@ export default memo(({ title, children, collapsible = false, sectionId, right }:
       <TouchableOpacity style={styles.titleRow} onPress={toggleExpanded} activeOpacity={0.7}>
         <Text style={styles.title}>{title}</Text>
         <View style={styles.iconContainer}>
-          <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
+          <Animated.View style={arrowStyle}>
             <SvgIcon
               name="collapse"
               rawSize={Math.round(getIconSize(16) * k)}

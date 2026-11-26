@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Animated,
-  Easing,
+  Animated as RNAnimated,
   FlatList,
   Modal,
   RefreshControl,
@@ -12,6 +11,14 @@ import {
   View,
   type ListRenderItem,
 } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated'
 import { useI18n } from '@/lang'
 import SlideInFromRight from '@/components/common/SlideInFromRight'
 import { useSurface, useTheme } from '@/store/theme/hook'
@@ -109,35 +116,25 @@ let auditionCountCache: number | null = null
 const ROW_ENTER_MAX_STAGGER = 6
 
 const MineRowEnter = memo(({ index, children }: { index: number; children: ReactNode }) => {
-  const progress = useRef(new Animated.Value(0)).current
+  const progress = useSharedValue(0)
 
   useEffect(() => {
-    const animation = Animated.sequence([
-      Animated.delay(index < ROW_ENTER_MAX_STAGGER ? index * 60 : 0),
-      Animated.timing(progress, {
-        toValue: 1,
-        duration: 320,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ])
-    animation.start()
-    return () => animation.stop()
+    progress.value = 0
+    progress.value = withDelay(
+      index < ROW_ENTER_MAX_STAGGER ? index * 60 : 0,
+      withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) })
+    )
+    return () => {
+      cancelAnimation(progress)
+    }
   }, [index, progress])
 
-  return (
-    <Animated.View
-      style={{
-        opacity: progress,
-        transform: [
-          { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
-          { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
-        ],
-      }}
-    >
-      {children}
-    </Animated.View>
-  )
+  const enterStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateY: 12 * (1 - progress.value) }, { scale: 0.94 + 0.06 * progress.value }],
+  }))
+
+  return <Animated.View style={enterStyle}>{children}</Animated.View>
 })
 
 export default memo(
@@ -456,11 +453,11 @@ export default memo(
 
     const keyExtractor = useCallback((item: MineListRow) => item.key, [])
 
-    const dragAnimsRef = useRef(new Map<string, Animated.Value>())
+    const dragAnimsRef = useRef(new Map<string, RNAnimated.Value>())
     const animOf = useCallback((key: string) => {
       let v = dragAnimsRef.current.get(key)
       if (!v) {
-        v = new Animated.Value(0)
+        v = new RNAnimated.Value(0)
         dragAnimsRef.current.set(key, v)
       }
       return v
@@ -521,7 +518,7 @@ export default memo(
         let target = 0
         if (from < to && i > from && i <= to) target = -ROW_STEP
         else if (from > to && i >= to && i < from) target = ROW_STEP
-        Animated.spring(anim, {
+        RNAnimated.spring(anim, {
           toValue: target,
           useNativeDriver: true,
           friction: 9,

@@ -10,7 +10,6 @@ import {
   type SetStateAction,
 } from 'react'
 import {
-  Animated,
   StyleSheet,
   TextInput,
   TouchableOpacity,
@@ -18,6 +17,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import Button from '../../../components/Button'
 import CheckBox from '@/components/common/CheckBox'
@@ -107,24 +107,14 @@ export default memo(({ standalone = false }: Props) => {
   const expandedStatus = useSettingValue('common.sectionExpandedStatus')
   const initialExpanded = expandedStatus['setting_source_test'] ?? true
   const [expanded, setExpanded] = useState(initialExpanded)
-  const rotateAnimRef = useRef(new Animated.Value(initialExpanded ? 0 : 1))
-  const rotateInterpolate = useMemo(
-    () =>
-      rotateAnimRef.current.interpolate({
-        inputRange: [0, 1],
-        outputRange: ['0deg', '180deg'],
-      }),
-    []
-  )
+  const rotate = useSharedValue(initialExpanded ? 0 : 1)
+  const arrowStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotate.value * 180}deg` }],
+  }))
 
   useEffect(() => {
-    Animated.spring(rotateAnimRef.current, {
-      toValue: expanded ? 0 : 1,
-      useNativeDriver: true,
-      friction: 7,
-      tension: 40,
-    }).start()
-  }, [expanded])
+    rotate.value = withSpring(expanded ? 0 : 1, { damping: 14, stiffness: 180 })
+  }, [expanded, rotate])
 
   useEffect(() => {
     const load = async () => {
@@ -260,7 +250,7 @@ export default memo(({ standalone = false }: Props) => {
             {t('setting_basic_source_test_title')}
           </Text>
           <View style={styles.iconContainer}>
-            <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
+            <Animated.View style={arrowStyle}>
               <SvgIcon name="collapse" size={16} color={theme['c-font-label']} />
             </Animated.View>
           </View>

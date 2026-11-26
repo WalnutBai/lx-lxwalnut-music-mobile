@@ -1,5 +1,13 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
-import { View, Animated, PanResponder, StyleSheet } from 'react-native'
+import { View, PanResponder, StyleSheet } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  makeMutable,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
@@ -16,15 +24,15 @@ const LONG_PRESS_MS = 350
 const DRAG_CANCEL_THRESHOLD = 6
 
 interface DragAnim {
-  translateY: Animated.Value
-  scale: Animated.Value
-  opacity: Animated.Value
+  translateY: SharedValue<number>
+  scale: SharedValue<number>
+  opacity: SharedValue<number>
 }
 
 const createAnim = (): DragAnim => ({
-  translateY: new Animated.Value(0),
-  scale: new Animated.Value(1),
-  opacity: new Animated.Value(1),
+  translateY: makeMutable(0),
+  scale: makeMutable(1),
+  opacity: makeMutable(1),
 })
 
 const StrategyItem = memo(
@@ -48,9 +56,9 @@ const StrategyItem = memo(
     index: number
     isDragging: boolean
     isDragSource: boolean
-    translateY: Animated.Value
-    scale: Animated.Value
-    opacity: Animated.Value
+    translateY: SharedValue<number>
+    scale: SharedValue<number>
+    opacity: SharedValue<number>
     zIndex: number
     isDisabled: boolean
     onLayoutHeight: (index: number, height: number) => void
@@ -132,7 +140,12 @@ const StrategyItem = memo(
       [index]
     )
 
-    const transform = isDragSource ? [{ translateY }, { scale }] : [{ translateY }]
+    const itemStyle = useAnimatedStyle(() => ({
+      opacity: opacity.value,
+      transform: isDragSource
+        ? [{ translateY: translateY.value }, { scale: scale.value }]
+        : [{ translateY: translateY.value }],
+    }))
     const elevation = isDragSource ? 8 : 0
     const shadowOpacity = isDragSource ? 0.25 : 0
 
@@ -143,8 +156,6 @@ const StrategyItem = memo(
           styles.item,
           {
             backgroundColor: isDragSource ? theme['c-primary-background-active'] : 'transparent',
-            opacity,
-            transform,
             zIndex,
             elevation,
             shadowOpacity,
@@ -152,6 +163,7 @@ const StrategyItem = memo(
             shadowOffset: { width: 0, height: 2 },
             shadowRadius: 4,
           },
+          itemStyle,
         ]}
       >
         <View style={styles.itemInfo}>
@@ -228,12 +240,12 @@ export default memo(() => {
 
   const resetAllAnims = useCallback(() => {
     for (const anim of animsRef.current) {
-      anim.translateY.stopAnimation()
-      anim.scale.stopAnimation()
-      anim.opacity.stopAnimation()
-      anim.translateY.setValue(0)
-      anim.scale.setValue(1)
-      anim.opacity.setValue(1)
+      cancelAnimation(anim.translateY)
+      cancelAnimation(anim.scale)
+      cancelAnimation(anim.opacity)
+      anim.translateY.value = 0
+      anim.scale.value = 1
+      anim.opacity.value = 1
     }
   }, [])
 
@@ -244,10 +256,8 @@ export default memo(() => {
     setDraggingIndex(index)
     const anim = animsRef.current[index]
     if (!anim) return
-    Animated.parallel([
-      Animated.spring(anim.scale, { toValue: 1.03, useNativeDriver: true, friction: 7 }),
-      Animated.timing(anim.opacity, { toValue: 0.92, duration: 120, useNativeDriver: true }),
-    ]).start()
+    anim.scale.value = withSpring(1.03, { damping: 14, stiffness: 200 })
+    anim.opacity.value = withTiming(0.92, { duration: 120 })
   }, [])
 
   const computeTargetIndex = useCallback((from: number, dy: number) => {
@@ -291,12 +301,7 @@ export default memo(() => {
       } else if (from > to) {
         if (i >= to && i < from) target = draggedHeight
       }
-      Animated.spring(anim.translateY, {
-        toValue: target,
-        useNativeDriver: true,
-        friction: 9,
-        tension: 70,
-      }).start()
+      anim.translateY.value = withSpring(target, { damping: 18, stiffness: 220 })
     }
   }, [])
 
@@ -305,7 +310,7 @@ export default memo(() => {
       const from = draggingIndexRef.current
       if (from == null) return
       const anim = animsRef.current[from]
-      if (anim) anim.translateY.setValue(dy)
+      if (anim) anim.translateY.value = dy
       const target = computeTargetIndex(from, dy)
       targetIndexRef.current = target
       if (target !== lastTargetRef.current) {

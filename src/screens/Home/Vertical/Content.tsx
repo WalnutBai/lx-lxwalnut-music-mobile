@@ -31,12 +31,10 @@ const Content = ({
   componentId,
   floatingPlayerSlot,
   fixedPlayerSlot,
-  downloadBallSlot,
 }: {
   componentId: string
   floatingPlayerSlot?: React.ReactNode
   fixedPlayerSlot?: React.ReactNode
-  downloadBallSlot?: React.ReactNode
 }) => {
   const drawer = useRef<DrawerLayoutFixedType>(null)
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
@@ -149,7 +147,7 @@ const Content = ({
           sourceNativeId={LIQUID_GLASS_SOURCE_ID}
           edgeBottomInset={fixedPlayerSlot ? fixedBarHeight : 0}
           overlayContent={
-            floatingPlayerSlot || fixedPlayerSlot || downloadBallSlot ? (
+            floatingPlayerSlot || fixedPlayerSlot ? (
               <>
                 {floatingPlayerSlot}
                 {fixedPlayerSlot ? (
@@ -157,7 +155,6 @@ const Content = ({
                     {fixedPlayerSlot}
                   </View>
                 ) : null}
-                {downloadBallSlot}
               </>
             ) : null
           }

@@ -159,7 +159,7 @@ const MiniLyric = ({
       ? words[words.length - 1].startTime + words[words.length - 1].time
       : 4000
     const nextTime = lyricLines[index + 1]?.time ?? Infinity
-    const total = Math.min(wordTotal, nextTime - line?.time ?? 4000)
+    const total = Math.min(wordTotal, nextTime - (line?.time ?? 0))
     return { lineTime: line?.time ?? 0, total: total > 0 ? total : 4000 }
   }
 

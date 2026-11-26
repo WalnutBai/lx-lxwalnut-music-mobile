@@ -1,6 +1,5 @@
 import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import {
-  Animated,
   ImageBackground,
   PanResponder,
   ScrollView,
@@ -8,6 +7,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  makeMutable,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
 
 import Modal, { type ModalType } from '@/components/common/Modal'
 import Text from '@/components/common/Text'
@@ -23,13 +30,13 @@ import { createStyle } from '@/utils/tools'
 import { useWindowSize } from '@/utils/hooks'
 
 interface DragAnim {
-  translateY: Animated.Value
-  opacity: Animated.Value
+  translateY: SharedValue<number>
+  opacity: SharedValue<number>
 }
 
 const createAnim = (): DragAnim => ({
-  translateY: new Animated.Value(0),
-  opacity: new Animated.Value(1),
+  translateY: makeMutable(0),
+  opacity: makeMutable(1),
 })
 
 export interface PluginSortType {
@@ -79,6 +86,11 @@ const SortRow = ({
     [index, onDragStart, onDragMove, onDragEnd]
   )
 
+  const rowStyle = useAnimatedStyle(() => ({
+    opacity: anim.opacity.value,
+    transform: [{ translateY: anim.translateY.value }],
+  }))
+
   return (
     <Animated.View
       onLayout={(e) => onHeight(index, e.nativeEvent.layout.height)}
@@ -87,11 +99,10 @@ const SortRow = ({
         {
           backgroundColor: isDragSource ? theme['c-primary-background-active'] : surface.surface,
           borderColor: surface.border,
-          opacity: anim.opacity,
           zIndex,
           elevation: isDragSource ? 4 : 0,
-          transform: [{ translateY: anim.translateY }],
         },
+        rowStyle,
       ]}
     >
       <Text size={15} numberOfLines={1} style={styles.name}>
@@ -169,10 +180,10 @@ export default forwardRef<PluginSortType, {}>((props, ref) => {
 
   const resetAllAnims = useCallback(() => {
     for (const anim of animsRef.current) {
-      anim.translateY.stopAnimation()
-      anim.opacity.stopAnimation()
-      anim.translateY.setValue(0)
-      anim.opacity.setValue(1)
+      cancelAnimation(anim.translateY)
+      cancelAnimation(anim.opacity)
+      anim.translateY.value = 0
+      anim.opacity.value = 1
     }
   }, [])
 
@@ -183,7 +194,7 @@ export default forwardRef<PluginSortType, {}>((props, ref) => {
     setDraggingIndex(index)
     const anim = animsRef.current[index]
     if (anim) {
-      Animated.timing(anim.opacity, { toValue: 0.92, duration: 120, useNativeDriver: true }).start()
+      anim.opacity.value = withTiming(0.92, { duration: 120 })
     }
   }, [])
 
@@ -226,12 +237,7 @@ export default forwardRef<PluginSortType, {}>((props, ref) => {
       } else if (from > to) {
         if (i >= to && i < from) target = draggedHeight
       }
-      Animated.spring(anim.translateY, {
-        toValue: target,
-        useNativeDriver: true,
-        friction: 9,
-        tension: 70,
-      }).start()
+      anim.translateY.value = withSpring(target, { damping: 18, stiffness: 220 })
     }
   }, [])
 
@@ -239,7 +245,7 @@ export default forwardRef<PluginSortType, {}>((props, ref) => {
     (from: number, dy: number) => {
       if (draggingRef.current == null) return
       const anim = animsRef.current[from]
-      if (anim) anim.translateY.setValue(dy)
+      if (anim) anim.translateY.value = dy
       const target = computeTargetIndex(from, dy)
       targetRef.current = target
       if (target !== lastTargetRef.current) {

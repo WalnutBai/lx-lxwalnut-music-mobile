@@ -33,7 +33,6 @@ import QQPhoneLoginManager from '@/components/QQPhoneLoginManager.tsx'
 import QQWebLoginManager from '@/components/QQWebLoginManager.tsx'
 import KgWebLoginManager from '@/components/KgWebLoginManager.tsx'
 import XiaomiWebLoginManager from '@/components/XiaomiWebLoginManager.tsx'
-import DownloadBall from '@/components/DownloadBall'
 import ContextSearchManager from '@/components/ContextSearchManager'
 import VideoPlayerManager from '@/components/VideoPlayerManager.tsx'
 import { isHomeOnTop } from './Vertical/v3BackNav'
@@ -274,11 +273,9 @@ export default ({ componentId }: Props) => {
               componentId={componentId}
               floatingPlayerSlot={floatingPlayerBar}
               fixedPlayerSlot={fixedPlayerBar}
-              downloadBallSlot={<DownloadBall />}
             />
           )}
           {isHorizontalMode ? floatingPlayerBar : null}
-          {isHorizontalMode ? <DownloadBall /> : null}
         </View>
       </PageContent>
       <ArtistSelectorManager />
