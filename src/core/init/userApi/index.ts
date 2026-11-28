@@ -18,6 +18,7 @@ import {
   setUserApiStatus,
   type UserApiAdapter,
   type UserApiRuntimeApis,
+  type UserApiSource,
 } from '@/core/userApi'
 import { state as userApiState } from '@/store/userApi'
 import BackgroundTimer from 'react-native-background-timer'
@@ -131,7 +132,7 @@ export default async (setting: LX.AppSetting) => {
 
   const createAdapter = (
     apiId: string,
-    source: LX.Source,
+    source: UserApiSource,
     actions: LX.UserApi.UserApiSourceInfoActions[]
   ): UserApiAdapter => {
     const adapter: UserApiAdapter = {}
@@ -235,7 +236,11 @@ export default async (setting: LX.AppSetting) => {
     const qualityList: LX.QualityList = {}
     for (const [source, sourceInfo] of Object.entries(info.sources)) {
       if (sourceInfo.type !== 'music') continue
-      apis[source as LX.Source] = createAdapter(apiId, source as LX.Source, sourceInfo.actions)
+      apis[source as UserApiSource] = createAdapter(
+        apiId,
+        source as UserApiSource,
+        sourceInfo.actions
+      )
       qualityList[source as LX.Source] = sourceInfo.qualitys
     }
     registerUserApiRuntime(apiId, apis, qualityList)

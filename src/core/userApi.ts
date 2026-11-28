@@ -40,7 +40,15 @@ export type UserApiAdapter = {
   }
 }
 
-export type UserApiRuntimeApis = Partial<Record<LX.Source, UserApiAdapter>>
+/**
+ * 能被插件接管的平台。
+ *
+ * 汽水音乐（qs）比较特殊：它本身有内置取流实现，插件只是可选加速/补全，
+ * 所以 qs 允许出现在插件源列表里，但调用方必须保留内置回退。
+ */
+export type UserApiSource = LX.OnlineSource | 'qs'
+
+export type UserApiRuntimeApis = Partial<Record<UserApiSource, UserApiAdapter>>
 
 type Runtime = {
   apis: UserApiRuntimeApis
@@ -56,17 +64,18 @@ const runtimes = new Map<string, Runtime>()
 const readyWaiters = new Map<string, ReadyWaiter[]>()
 const loadingIds = new Set<string>()
 
-const ONLINE_SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'mg']
+const ONLINE_SOURCES: UserApiSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs']
 
-export const getConfiguredUserApiId = (source: LX.OnlineSource): string => {
+export const getConfiguredUserApiId = (source: UserApiSource): string => {
   const setting = settingState.setting
   const globalId = setting['common.apiSource']
   if (setting['common.apiSourceMode'] !== 'platform') return globalId
-  return setting['common.apiSourceBySource'][source] || globalId
+  const bySource = setting['common.apiSourceBySource']
+  return bySource[source] || globalId
 }
 
 export const resolveUserApiAdapter = (
-  source: LX.OnlineSource
+  source: UserApiSource
 ): { id: string; adapter?: UserApiAdapter; isFallback: boolean } => {
   const setting = settingState.setting
   const globalId = setting['common.apiSource']
@@ -110,16 +119,19 @@ export const refreshUserApiRoutes = () => {
       if (qualities) qualityList[source] = qualities
     }
   }
-  global.lx.apis = apis as typeof global.lx.apis
+  // qs 即使没有插件也要有音质表，否则 qs 歌曲存进列表后会显示成“不支持”
+  if (!qualityList.qs) qualityList.qs = ['320k', '128k']
+
+  global.lx.apis = apis as unknown as typeof global.lx.apis
   global.lx.qualityList = qualityList
 }
 
-export const getUserApiAdapter = (source: LX.OnlineSource): UserApiAdapter | undefined => {
+export const getUserApiAdapter = (source: UserApiSource): UserApiAdapter | undefined => {
   return runtimes.get(getConfiguredUserApiId(source))?.apis[source]
 }
 export const getUserApiAdapterById = (
   apiId: string,
-  source: LX.OnlineSource
+  source: UserApiSource
 ): UserApiAdapter | undefined => {
   return runtimes.get(apiId)?.apis[source]
 }
@@ -127,13 +139,18 @@ export const getUserApiAdapterById = (
 const PLAY_READY_TIMEOUT = 8_000
 
 export const waitUserApiSourceReady = async (
-  source: LX.OnlineSource,
+  source: UserApiSource,
   timeoutMs = PLAY_READY_TIMEOUT
 ): Promise<boolean> => {
-  if (source === 'bilibili') return true
+  // 哔哩哔哩没有插件概念，内置实现直接取流
+  if ((source as string) === 'bilibili') return true
+  // 汽水有内置取流兜底：插件没就绪/初始化失败时可以退回内置实现，不能拦播放
+  const hasBuiltinFallback = source === 'qs'
   if (!/^user_api/.test(getConfiguredUserApiId(source))) return true
   const resolved = resolveUserApiAdapter(source)
   if (resolved.adapter) return true
+  // 汽水：插件已经加载完却没声明 qs，说明它本来就不支持，直接走内置，不要白等 8 秒
+  if (hasBuiltinFallback && !loadingIds.has(resolved.id)) return true
   if (!state.list.some((api) => api.id === resolved.id)) return true
   try {
     console.log(
@@ -145,9 +162,11 @@ export const waitUserApiSourceReady = async (
     return true
   } catch {
     console.log(
-      `[PLAYER][gate] ${source} plugin_wait_failed reason=init_failed_or_timeout action=delegate_failure_policy`
+      `[PLAYER][gate] ${source} plugin_wait_failed reason=init_failed_or_timeout action=${
+        hasBuiltinFallback ? 'use_builtin' : 'delegate_failure_policy'
+      }`
     )
-    return false
+    return hasBuiltinFallback
   }
 }
 

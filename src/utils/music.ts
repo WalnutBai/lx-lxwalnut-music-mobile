@@ -29,6 +29,7 @@ const SOURCE_LABELS: Record<string, string> = {
   kg: '酷狗音乐',
   kw: '酷我音乐',
   mg: '咪咕音乐',
+  qs: '汽水音乐',
   bilibili: '哔哩哔哩',
   local: '本地',
 }

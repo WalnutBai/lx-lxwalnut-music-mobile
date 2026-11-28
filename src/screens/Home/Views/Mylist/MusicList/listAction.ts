@@ -248,7 +248,7 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
         quality,
         isRefresh: true,
       })
-      const extension = getFileExtension(quality)
+      const extension = getFileExtension(quality, musicInfo.source)
       let fileName = settingState.setting['download.fileName']
         .replace('歌名', musicInfo.name)
         .replace('歌手', musicInfo.singer)
