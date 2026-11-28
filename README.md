@@ -11,7 +11,7 @@
 
 <p align="center">一个基于 React Native 开发的 Android 音乐软件</p>
 
-本项目在 lx-music-mobile 与 lx-netease-music-mobile 的基础上继续改造，接入多音源，重做了界面与主题系统，并补充云盘、推送、统计等模块。
+本项目在 lx-music-mobile 与 lx-netease-music-mobile 的基础上继续改造，接入少量功能。
 
 - https://github.com/lyswhut/lx-music-mobile
 - https://github.com/souvenp/lx-netease-music-mobile
@@ -26,7 +26,7 @@
 只列本仓库在上游之上新增或重做的部分。
 
 1. **平台拓展**：在 LX-N 原有的基础上扩展到 QQ音乐与酷狗。
-2. **插件**：插件数量上限提高到 100，支持按单平台单独选择插件，支持导出插件，插件可用于音源测试。
+2. **插件**：插件数量上限提高到 100，支持按单平台单独选择插件，支持导出插件，插件音源测试。
 3. **WebDAV**：支持 WebDAV 播放功能。
 4. **小爱音箱**：支持把播放链接推送到小爱音箱进行播放。
 5. **界面风格**：界面主要参照 Toskysun/MusicFree 进行优化。
@@ -37,8 +37,8 @@
 
 ```text
 lyswhut/lx-music-mobile                  原版，仅网易云单平台
-   └── souvenp/lx-netease-music-mobile   三方修改版，本仓库的直接上游
-          └── WalnutBai/lx-x             本仓库，多音源改造
+   └── souvenp/lx-netease-music-mobile   Fork，本仓库的直接上游
+          └── WalnutBai/lx-x             本仓库
 ```
 
 - **源码、Issue、PR、安装包都在本仓库**：`main` 分支推送后由 Actions 自动构建并发布到 [Releases](https://github.com/WalnutBai/lx-x/releases)
@@ -85,7 +85,7 @@ android/          Android 工程    scripts/        构建期补丁脚本
 
 ## 参与贡献
 
-修 bug、优化交互、补繁体文案、改文档都可以直接提 PR，不必事先征求许可。
+修 bug、优化交互、补繁体文案、改文档，可以直接提 PR。想加新功能或调整架构，建议先在 Issue 里说下思路，省得做完方向不对。
 
 1. Fork 仓库，**基于 `main-debug`** 新建分支（如 `fix/kg-cookie-fallback`、`feat/xxx`）
 2. 本地验证：`npm run dev`；改了原生代码再跑 `npm run pack:android:debug`
@@ -93,7 +93,7 @@ android/          Android 工程    scripts/        构建期补丁脚本
 4. 推送分支，向 `main-debug` 发起 PR，写清解决什么问题、改了哪些文件、如何验证
 
 > [!NOTE]
-> 一个 PR 只做一件事，不顺带重构无关代码；注释默认不写，确有必要只写英文；不要提交 `android/keystore.properties`、`*.jks`、`node_modules/`、构建产物与任何密钥、Cookie、账号凭证；界面改动请附截图或录屏。改动面较大的先开 Issue 说明思路。
+> 一个 PR 只做一件事，不夹带无关改动；提交前说明要解决的问题、涉及的文件和验证方式；界面改动附截图或录屏；不要提交密钥、构建产物与依赖目录。改动面较大的，建议先开 Issue 交流思路，避免做完方向不一致。
 
 ## 问题反馈
 
@@ -106,6 +106,8 @@ android/          Android 工程    scripts/        构建期补丁脚本
 - [原版文档](https://lyswhut.github.io/lx-music-doc/mobile/) — 音源格式、脚本接口等通用说明
 
 ## 贡献者与致谢
+
+本项目全部代码已开源，欢迎任何人参与。对功能有新的想法、发现界面细节不顺、或者音源适配有问题，都可以在 [Issues](https://github.com/WalnutBai/lx-x/issues) 提出，也可以直接提交 [PR](https://github.com/WalnutBai/lx-x/pulls)，流程见上文「参与贡献」。
 
 感谢所有提交过 PR 与反馈问题的朋友，完整名单见 [Contributors](https://github.com/WalnutBai/lx-x/graphs/contributors)。
 
