@@ -1,7 +1,7 @@
 import { httpFetch } from '../../request'
 import { sizeFormate } from '../../index'
 import { getConfiguredUserApiId } from '@/core/userApi'
-import { searchLog } from '@/utils/searchLog'
+import { searchLog } from '@/utils/log'
 
 const log = searchLog
 
@@ -149,7 +149,10 @@ const parseSodaLyric = (content) => {
     words[0].text = words[0].text.replace(/^\s+/, '')
     words[words.length - 1].text = words[words.length - 1].text.replace(/\s+$/, '')
 
-    const lineText = words.map((word) => word.text).join('').trim()
+    const lineText = words
+      .map((word) => word.text)
+      .join('')
+      .trim()
     if (!lineText) continue
     lyricLines.push(`${formatLrcTime(lineStart)}${lineText}`)
 
