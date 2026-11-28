@@ -148,13 +148,16 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
   const events = {
     request: null,
   }
-  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'git', 'local']
+  // qs（汽水音乐）允许插件接管取流：插件按 { source: 'qs', action: 'musicUrl' }
+  // 收到 musicInfo.songmid（即汽水 track_id）和 type（音质），返回播放地址。
+  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'git', 'local']
   const supportQualitys = {
     kw: ['128k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus', 'master'],
     kg: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
     tx: ['128k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus', 'master'],
     wy: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
     mg: ['128k', '320k', 'flac', 'hires'],
+    qs: ['128k', '320k', 'flac', 'flac24bit', 'hires', 'master'],
     git: ['128k', '320k', 'flac'],
     local: [],
   }
@@ -164,6 +167,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     tx: ['musicUrl'],
     wy: ['musicUrl'],
     mg: ['musicUrl'],
+    qs: ['musicUrl'],
     git: ['musicUrl'],
     local: ['musicUrl', 'lyric', 'pic'],
   }
