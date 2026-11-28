@@ -6,10 +6,11 @@ import { confirmQualityBySize, findSuspectedQualityBySize } from '@/core/music/u
 import {
   getFileExtension,
   getFileExtensionFromUrl,
+  extractAudioExtensionFromUrl,
 } from '@/screens/Home/Views/Mylist/MusicList/download/utils'
 import { mergeLyrics } from '@/screens/Home/Views/Mylist/MusicList/download/lrcTool'
 import { writeFile, unlink, existsFile } from '@/utils/fs'
-import { writeMetadata, writePic, writeLyric } from '@/utils/localMediaMetadata'
+import { writeMetadata, writeAllMetadata, writePic, writeLyric } from '@/utils/localMediaMetadata'
 import settingState from '@/store/setting/state'
 import downloadState from '@/store/download/state'
 import downloadActions from '@/store/download/action'
@@ -113,7 +114,76 @@ const getTaskTarget = (task: DownloadTask): DownloadTarget => task.target ?? 'lo
 
 const getTaskAudioFileName = (task: DownloadTask) => {
   const fileExt = task.filePath.substring(task.filePath.lastIndexOf('.') + 1).toLowerCase()
-  return `${task.fileName}.${fileExt || getFileExtension(task.quality)}`
+  return `${task.fileName}.${fileExt || getFileExtension(task.quality, task.musicInfo.source)}`
+}
+
+const AUDIO_HEADER_BYTES = 16
+
+// readStream 在这个版本的 rn-fetch-blob 里没有 close，提前退出也会把整个文件读完；
+// slice 只拷前 16 字节，成本可以忽略。
+const readFileHeader = async (filePath: string): Promise<Buffer> => {
+  const tempPath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_head_${Date.now()}_${Math.random()
+    .toString(36)
+    .slice(2, 8)}`
+  try {
+    await RNFetchBlob.fs.slice(filePath, tempPath, 0, AUDIO_HEADER_BYTES)
+    const base64: string = await RNFetchBlob.fs.readFile(tempPath, 'base64')
+    return typeof base64 === 'string' ? Buffer.from(base64, 'base64') : Buffer.alloc(0)
+  } catch {
+    return Buffer.alloc(0)
+  } finally {
+    await unlink(tempPath).catch(() => {})
+  }
+}
+
+const detectAudioExtension = (header: Buffer): string | null => {
+  if (header.length < 12) return null
+  const ascii = (start: number, end: number) => header.slice(start, end).toString('ascii')
+  if (ascii(4, 8) === 'ftyp') return 'm4a'
+  if (ascii(0, 4) === 'fLaC') return 'flac'
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE') return 'wav'
+  if (ascii(0, 4) === 'OggS') return 'ogg'
+  if (ascii(0, 3) === 'ID3') return 'mp3'
+  if (header[0] === 0xff && (header[1] & 0xe0) === 0xe0) {
+    // Layer 位为 0 是 ADTS AAC，其余按 MPEG 音频帧处理
+    return ((header[1] >> 1) & 0x03) === 0 ? 'aac' : 'mp3'
+  }
+  return null
+}
+
+/**
+ * jaudiotagger 按扩展名挑选读写器：.mp3 里装着 m4a 数据时 AudioFileIO.read 直接抛异常，
+ * 标签、封面、内嵌歌词会一起失败。下载完成后按真实文件头纠正一次扩展名，
+ * 顺带也能修复插件接管后音质档位与实际容器不一致的情况。
+ */
+const ensureAudioFileExtension = async (filePath: string): Promise<string> => {
+  if (!filePath || /^content:\/\//.test(filePath)) return filePath
+  const header = await readFileHeader(filePath).catch(() => Buffer.alloc(0))
+  const detected = detectAudioExtension(header)
+  if (!detected) return filePath
+
+  const lastDot = filePath.lastIndexOf('.')
+  if (lastDot < 0) return filePath
+  const currentExt = filePath.slice(lastDot + 1).toLowerCase()
+  if (currentExt === detected) return filePath
+  // mp4 与 m4a 是同一个容器，改名没有意义
+  if ((currentExt === 'mp4' && detected === 'm4a') || (currentExt === 'm4a' && detected === 'mp4')) {
+    return filePath
+  }
+
+  const targetPath = `${filePath.slice(0, lastDot)}.${detected}`
+  try {
+    if (await existsFile(targetPath)) await unlink(targetPath)
+    await RNFetchBlob.fs.mv(filePath, targetPath)
+    await RNFetchBlob.fs.scanFile([{ path: targetPath }]).catch(() => {})
+    console.log(
+      `[DOWNLOAD][file] ext_fixed from=(${currentExt}) to=(${detected}) path=${targetPath}`
+    )
+    return targetPath
+  } catch (e: any) {
+    console.warn(`[DOWNLOAD][file] ext_fix_failed from=(${currentExt}) to=(${detected})`, e?.message)
+    return filePath
+  }
 }
 
 /**
@@ -255,7 +325,8 @@ const startDownload = async (task: DownloadTask) => {
     return
   }
 
-  const urlExtension = getFileExtensionFromUrl(url)
+  // 只认 URL 里真实存在的扩展名；汽水这类无扩展名的直链必须保留任务里按音质算出的容器
+  const urlExtension = extractAudioExtensionFromUrl(url)
   const taskExt = task.filePath.substring(task.filePath.lastIndexOf('.') + 1).toLowerCase()
   const taskBaseName = task.filePath
     .substring(task.filePath.lastIndexOf('/') + 1)
@@ -582,7 +653,99 @@ const startDownload = async (task: DownloadTask) => {
 }
 
 const handleMetadata = async (task: DownloadTask, filePath: string) => {
+  // 容器扩展名不对时先改名：jaudiotagger 按扩展名选解析器，改名前写入必然失败
+  const fixedFilePath = await ensureAudioFileExtension(filePath)
+  if (fixedFilePath !== filePath) {
+    filePath = fixedFilePath
+    downloadActions.updateTask(task.id, { filePath })
+  }
+
+  // WAV 走「一次读取 + 一次 commit」写入：jaudiotagger 每次 commit 都会重写整个
+  // RIFF 结构，分开写 tag、封面、内嵌歌词会互相覆盖，最后只剩最后一次写入的内容，
+  // 这就是之前「只写进了封面，歌名/歌手/歌词都没有」的原因。
   const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
+  if (fileExt === 'wav') {
+    const writeMeta = !!settingState.setting['download.writeMetadata']
+    const writePicEnabled = !!settingState.setting['download.writePicture']
+    const writeEmbed = !!settingState.setting['download.writeEmbedLyric']
+    const writeLrcFile = !!settingState.setting['download.writeLyric']
+
+    const status = { ...task.metadataStatus }
+    const title =
+      settingState.setting['download.writeAlias'] && task.musicInfo.alias
+        ? `${task.musicInfo.name} (${task.musicInfo.alias})`
+        : task.musicInfo.name
+    const meta = {
+      name: writeMeta ? title : '',
+      singer: writeMeta ? task.musicInfo.singer : '',
+      albumName: writeMeta ? task.musicInfo.meta.albumName ?? '' : '',
+    }
+
+    const downloadDir =
+      settingState.setting['download.path'] || RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
+    let coverTempPath: string | null = null
+    let embedLyricContent = ''
+
+    // 先把封面下载到本地临时文件，最后和 tag 一起一次性写入
+    if (writePicEnabled) {
+      try {
+        const picUrl = await getPicUrl({ musicInfo: task.musicInfo })
+        const extension = getFileExtensionFromUrl(picUrl) || 'jpg'
+        coverTempPath = `${downloadDir}/temp.${extension}`
+        console.log(`METADATA event=wav_cover_download url=${picUrl} temp_path=${coverTempPath}`)
+        await downloadCoverToFile(picUrl, coverTempPath)
+      } catch (e: any) {
+        console.error('[DOWNLOAD] wav_cover_prepare_failed', e?.message ?? e)
+        coverTempPath = null
+      }
+    }
+
+    // 准备内嵌歌词内容 + 按需写独立 .lrc 文件
+    if (writeEmbed || writeLrcFile) {
+      try {
+        const lyrics = await getLyricInfo({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline })
+        const romaLyric = settingState.setting['download.writeRomaLyric'] ? lyrics.rlyric : null
+        const merged = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
+        if (writeEmbed) embedLyricContent = merged || ''
+        if (writeLrcFile && merged) {
+          const baseFilePath = filePath.substring(0, filePath.lastIndexOf('.'))
+          const lrcPath = `${baseFilePath}.lrc`
+          console.log(`METADATA event=lyric_file_write path=${lrcPath}`)
+          await writeFile(lrcPath, merged)
+        }
+      } catch (e: any) {
+        console.error('[DOWNLOAD] wav_lyric_prepare_failed', e?.message ?? e)
+      }
+    }
+
+    if (writeMeta || writePicEnabled || writeEmbed) {
+      try {
+        await writeAllMetadata(filePath, meta, coverTempPath ?? '', embedLyricContent)
+        if (writeMeta) status.tags = 'success'
+        if (writePicEnabled && coverTempPath) status.cover = 'success'
+        if (writeEmbed) status.lyric = 'success'
+        console.log(
+          `[DOWNLOAD][wav] all_metadata_written tags=${writeMeta} cover=${!!coverTempPath} embed_lyric=${writeEmbed}`
+        )
+      } catch (e: any) {
+        console.error('[DOWNLOAD] wav_all_metadata_failed', e?.message ?? e)
+        if (writeMeta) status.tags = 'fail'
+        if (writePicEnabled) status.cover = 'fail'
+        if (writeEmbed) status.lyric = 'fail'
+      }
+    }
+
+    if (coverTempPath) {
+      try {
+        await unlink(coverTempPath)
+      } catch {
+        /* ignore */
+      }
+    }
+
+    downloadActions.updateTask(task.id, { metadataStatus: status })
+    return
+  }
 
   if (settingState.setting['download.writeMetadata']) {
     try {
@@ -684,10 +847,15 @@ const retryMetadata = async (taskId: string) => {
   }
 
   toast('正在尝试重新获取元信息...')
-  const filePath = task.filePath
+  let filePath = task.filePath
   const metadataStatus = { ...task.metadataStatus }
 
-  const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
+  // 已经下到本地的旧任务（比如汽水被存成 .mp3 实际是 m4a）也能靠重试自愈
+  const fixedFilePath = await ensureAudioFileExtension(filePath)
+  if (fixedFilePath !== filePath) {
+    filePath = fixedFilePath
+    downloadActions.updateTask(task.id, { filePath })
+  }
 
   if (metadataStatus.tags === 'fail' && settingState.setting['download.writeMetadata']) {
     try {
@@ -963,7 +1131,7 @@ export const addTask = async (
   target: DownloadTarget = 'local',
   duplicateMode: DuplicateDownloadMode = 'ask'
 ) => {
-  let extension = getFileExtension(quality)
+  let extension = getFileExtension(quality, musicInfo.source)
   if (musicInfo.source === 'bilibili') extension = 'mp3'
   if (musicInfo.source === 'local') {
     const localExtension = await getLocalSourceExtension(musicInfo)
@@ -1014,12 +1182,21 @@ export const addTask = async (
 
   // different qualities can share one extension (lossless and master are both flac), so an
   // existing file must not be overwritten: append _1 / _2 to keep every quality
+  // 扩展名变了的旧任务（汽水早期把 m4a 存成 .mp3）也不能复用旧路径，否则新文件还是写进旧容器名
+  const existingExt = existingTask
+    ? existingTask.filePath.substring(existingTask.filePath.lastIndexOf('.') + 1).toLowerCase()
+    : ''
   const filePath =
     target !== 'local'
       ? `${downloadDir}/lx_upload_${id}.${extension}`
-      : existingTask
+      : existingTask && existingExt === extension
         ? existingTask.filePath
         : await getUniqueDownloadFilePath(downloadDir, fileName, extension)
+
+  if (existingTask && existingExt && existingExt !== extension) {
+    // 重新下载并覆盖时清掉按旧格式命名的文件，避免同名两首
+    await unlink(existingTask.filePath).catch(() => {})
+  }
 
   const task: DownloadTask = {
     id,

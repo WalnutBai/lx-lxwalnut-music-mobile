@@ -1,7 +1,7 @@
 {
   "name": "lx-lxwalnut-music-mobile",
-  "version": "26.11.28",
-  "versionCode": 261128,
+  "version": "26.11.27",
+  "versionCode": 261127,
   "private": true,
   "scripts": {
     "dev": "react-native run-android --active-arch-only",
@@ -22,7 +22,7 @@
     "build:theme": "node src/theme/themes/createThemes.js",
     "test:unit": "node scripts/run-autotest.js",
     "publish": "node publish",
-    "postinstall": "node patchMediaLayout.js && node scripts/apply-rntp-eq-patch.js && node scripts/apply-rnn-edge-to-edge-patch.js && node scripts/apply-rnn-transition-crash-patch.js && node scripts/apply-slider-patch.js && node scripts/apply-file-system-multi-patch.js && node scripts/apply-rn-fetch-blob-patch.js && node scripts/apply-rnv-fullscreen-cutout-patch.js && node scripts/apply-rntp-foreground-patch.js && node scripts/apply-fast-image-uimanager-patch.js"
+    "postinstall": "node patchMediaLayout.js && node scripts/apply-rntp-eq-patch.js && node scripts/apply-rnn-edge-to-edge-patch.js && node scripts/apply-rnn-transition-crash-patch.js && node scripts/apply-slider-patch.js && node scripts/apply-file-system-multi-patch.js && node scripts/apply-rn-fetch-blob-patch.js && node scripts/apply-rnv-fullscreen-cutout-patch.js && node scripts/apply-rntp-foreground-patch.js && node scripts/apply-fast-image-uimanager-patch.js && node scripts/apply-local-media-metadata-patch.js"
   },
   "engines": {
     "node": ">= 18",

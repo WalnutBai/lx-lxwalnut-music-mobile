@@ -285,6 +285,13 @@ export const validateAudioUrl = async (
     return { valid: true, actualQuality: '192k' }
   }
 
+  if (source === 'qs') {
+    // 汽水由内置接口或插件给出可播地址（插件代理链甚至不支持 HEAD），
+    // 远端探测既慢又容易误判，直接放行，播放失败时再走换源/刷新逻辑
+    logger('汽水音乐源，跳过验证')
+    return { valid: true, actualQuality: requestedQuality }
+  }
+
   let resp: Response | undefined
   try {
     const theoreticalSizeMB = getTheoreticalSizeMB(requestedQuality, qualitySizes)
