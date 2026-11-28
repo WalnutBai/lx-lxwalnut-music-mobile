@@ -1,4 +1,4 @@
-import { memo, useCallback } from 'react'
+import { memo, useCallback, useEffect, useRef } from 'react'
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useI18n } from '@/lang'
 import { useStatusbarHeight, useBgPic } from '@/store/common/hook'
@@ -167,6 +167,8 @@ const ToolsRows = memo(
 const Header = memo(() => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
+  const tapCountRef = useRef(0)
+  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const openDebugPanel = () => {
     const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
@@ -184,18 +186,37 @@ const Header = memo(() => {
     global.app_event.changeMenuVisible(false)
   }
 
+  const clearTapTimer = () => {
+    if (tapTimerRef.current) {
+      clearTimeout(tapTimerRef.current)
+      tapTimerRef.current = null
+    }
+  }
+
   /*
-    Debug panel gesture: hold for 10s instead of five taps inside 2s.
-    `delayLongPress` is cancelled by lifting the finger or leaving `pressRetentionOffset`.
+    Debug panel gesture: 10 taps on the sidebar title inside a 3s window.
   */
+  const handleHeaderPress = () => {
+    tapCountRef.current += 1
+    clearTapTimer()
+
+    if (tapCountRef.current >= 10) {
+      tapCountRef.current = 0
+      openDebugPanel()
+      return
+    }
+
+    tapTimerRef.current = setTimeout(() => {
+      tapCountRef.current = 0
+      tapTimerRef.current = null
+    }, 3000)
+  }
+
+  useEffect(() => clearTapTimer, [])
+
   return (
     <View style={{ paddingTop: statusBarHeight }}>
-      <TouchableOpacity
-        style={styles.header}
-        onLongPress={openDebugPanel}
-        delayLongPress={10000}
-        activeOpacity={1}
-      >
+      <TouchableOpacity style={styles.header} onPress={handleHeaderPress} activeOpacity={1}>
         <View style={[styles.brandRule, { backgroundColor: theme['c-primary-font'] }]} />
         <Text style={styles.headerTitle} size={20} color={theme['c-font']}>
           LX-X Music
