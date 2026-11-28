@@ -11,7 +11,6 @@ import { formatPlayTime2 } from '@/utils/common'
 import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
 
 const PlayTimeCurrent = ({ timeStr }: { timeStr: string }) => {
-  // console.log(timeStr)
   return <Text color={usePlayerForeground()}>{timeStr}</Text>
 }
 
@@ -35,7 +34,6 @@ export default () => {
     return nowPlayTimeStr
   }, [dragState, maxPlayTime, nowPlayTimeStr])
 
-  // console.log('render playInfo')
 
   return (
     <>

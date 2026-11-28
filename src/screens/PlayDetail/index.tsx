@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Dimensions, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import useOrientation from '@/hooks/useOrientation'
 
@@ -20,7 +20,6 @@ import {
   endPlayDetailProfileSync,
 } from '@/core/playDetailProfile'
 import usePlainBlurBackground from './usePlainBlurBackground'
-import { windowSizeTools } from '@/utils/windowSizeTools'
 
 export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useOrientation() === 'horizontal'
@@ -45,22 +44,6 @@ export default ({ componentId }: { componentId: string }) => {
         : prev.vertical
           ? prev
           : { ...prev, vertical: true }
-    )
-  }, [isHorizontalMode])
-
-  useEffect(() => {
-    if (!__DEV__) return
-    const dimWindow = Dimensions.get('window')
-    const dimScreen = Dimensions.get('screen')
-    console.log(
-      '[PlayDetail] orientation =',
-      isHorizontalMode ? 'horizontal' : 'vertical',
-      '| store =',
-      JSON.stringify(windowSizeTools.getSize()),
-      '| Dimensions.window =',
-      JSON.stringify({ w: Math.round(dimWindow.width), h: Math.round(dimWindow.height) }),
-      '| Dimensions.screen =',
-      JSON.stringify({ w: Math.round(dimScreen.width), h: Math.round(dimScreen.height) })
     )
   }, [isHorizontalMode])
 

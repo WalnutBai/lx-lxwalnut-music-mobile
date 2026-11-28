@@ -31,7 +31,6 @@ export const updatePlayIndex = () => {
     playerState.playMusicInfo.musicInfo,
     playerState.playMusicInfo.isTempPlay
   )
-  // console.log('indexInfo', indexInfo)
   playerActions.updatePlayIndex(indexInfo.playIndex, indexInfo.playerPlayIndex)
   return indexInfo
 }

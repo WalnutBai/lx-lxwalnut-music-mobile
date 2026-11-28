@@ -36,7 +36,6 @@ const HeaderItem = ({
   onPress: (id: ActiveId) => void
 }) => {
   const theme = useTheme()
-  // console.log(theme)
   const components = useMemo(
     () => (
       <TouchableOpacity

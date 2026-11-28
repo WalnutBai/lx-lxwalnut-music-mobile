@@ -41,7 +41,6 @@ export const registerDislikeActionEvent = (
 }
 
 export const handleRemoteDislikeAction = async (event: LX.Sync.Dislike.ActionList) => {
-  // console.log('handleRemoteDislikeAction', event)
 
   switch (event.action) {
     case 'dislike_music_add':

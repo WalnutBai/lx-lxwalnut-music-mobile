@@ -2,7 +2,7 @@ import { formatPlayTime, sizeFormate } from '../../index'
 import { formatSingerName } from '../utils'
 import { signRequest } from './utils'
 import { getComm } from './utils/common'
-import { txLog } from '@/utils/txLog'
+import { txLog } from '@/utils/log'
 
 export default {
   successCode: 0,

@@ -22,8 +22,7 @@ import { showAndroidVersionWarningModal } from '@/navigation'
 import { bootLog } from '@/utils/bootLog'
 import { cheatTip } from '@/utils/tools'
 import * as networkLyric from '@/core/networkLyric'
-import { searchLog } from '@/utils/searchLog'
-import { playerLog } from '@/utils/playerLog'
+import { searchLog, playerLog } from '@/utils/log'
 import { fixCorruptedSourceFields } from '@/config/migrate'
 import { initPlatformAccounts } from '@/core/platformAccount'
 
@@ -102,11 +101,6 @@ export default async () => {
     setStatusbarHeight(StatusBar.currentHeight ?? 0)
   }
   bootLog('Statusbar height restored.')
-
-  searchLog.init()
-  bootLog('Search Log inited.')
-  playerLog.init()
-  bootLog('Player Log inited.')
 
   await Promise.all([initTheme(setting), initI18n(setting), initUserApi(setting), initUiMode()])
   bootLog('Theme, I18n, UserApi inited.')

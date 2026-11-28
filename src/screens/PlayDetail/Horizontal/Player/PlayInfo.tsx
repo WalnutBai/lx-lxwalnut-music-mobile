@@ -14,7 +14,6 @@ import useDynamicBgInk from '../../useDynamicBgInk'
 
 const PlayTimeCurrent = ({ timeStr }: { timeStr: string }) => {
   const theme = useTheme()
-  // console.log(timeStr)
   const dynamicInk = useDynamicBgInk()
   return <Text color={dynamicInk ?? theme['c-500']}>{timeStr}</Text>
 }
@@ -42,7 +41,6 @@ export default () => {
     }
     return nowPlayTimeStr
   }, [dragState, maxPlayTime, nowPlayTimeStr])
-  // console.log('render playInfo')
 
   return (
     <View

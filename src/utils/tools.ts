@@ -111,7 +111,6 @@ export const requestStoragePermission = async () => {
         ? null
         : false
   } catch (err: any) {
-    // console.warn(err)
     return false
   }
 }
@@ -602,7 +601,6 @@ export const getRowInfo = (type: RowInfoType = 'full'): RowInfo => {
   const win = windowSizeTools.getSize()
   let isMultiRow = isHorizontalMode(win.width, win.height)
   if (type == 'medium' && win.width / win.height < 1.8) isMultiRow = false
-  // console.log('getRowInfo')
   return {
     rowNum: isMultiRow ? 2 : undefined,
     rowWidth: isMultiRow ? '50%' : '100%',

@@ -151,7 +151,6 @@ const searchMusic = async (name, singer, albumName, interval) => {
   })
 }
 const handleSearchPlayMusic = async ({ paths, data }) => {
-  // console.log(paths, data)
   let info
   if (paths.length) {
     let name = paths[0].trim()

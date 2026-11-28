@@ -3,7 +3,7 @@ import { getNextPlayMusicInfo } from '@/core/player/player'
 
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
-import { preloadLog } from '@/utils/preloadLog'
+import { preloadLog } from '@/utils/log'
 
 let isPreloading = false
 
@@ -100,6 +100,5 @@ const preloadNextMusic = async () => {
 
 export const startPreload = () => {
   if (!settingState.setting['player.isEnableAudioPreload']) return
-  preloadLog.init()
   void preloadNextMusic()
 }

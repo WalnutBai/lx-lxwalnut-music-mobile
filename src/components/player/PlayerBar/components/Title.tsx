@@ -10,14 +10,12 @@ export default () => {
   const downloadFileName = useSettingValue('download.fileName')
   const castEnabled = useSettingValue('common.xiaoai_cast')
   const theme = useTheme()
-  // console.log('render title')
 
   const title = musicInfo.id
     ? musicInfo.singer
       ? formatMusicName(downloadFileName, musicInfo.name, musicInfo.singer)
       : musicInfo.name
     : ''
-  // console.log(playMusicInfo)
   return (
     <View style={styles.container}>
       {castEnabled && musicInfo.id ? (

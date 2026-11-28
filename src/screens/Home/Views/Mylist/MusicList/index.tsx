@@ -65,7 +65,6 @@ export interface MusicListProps {
 }
 
 export default ({ onBack, insetTop }: MusicListProps) => {
-  console.log(`[UI][music_list] render | onBack_provided=${typeof onBack === 'function'}`)
   const statusBarHeight = useStatusbarHeight()
   const t = useI18n()
   const activeListRef = useRef<ActiveListType>(null)
@@ -96,7 +95,6 @@ export default ({ onBack, insetTop }: MusicListProps) => {
       onPanResponderRelease: (_evt, gestureState) => {
         const { dx, dy } = gestureState
         if (dx > SWIPE_BACK_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.5) {
-          console.log(`[UI][music_list] swipe_back_triggered onBack`)
           onBack?.()
         }
       },

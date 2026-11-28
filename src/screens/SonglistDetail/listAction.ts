@@ -26,7 +26,6 @@ export const handlePlay = async (
 ) => {
   const listId = getListId(id, source)
   let isPlayingList = false
-  // console.log(list)
   if (!list?.length) {
     try {
       list = (await getListDetail(id, source, 1)).list

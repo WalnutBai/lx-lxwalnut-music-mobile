@@ -5,7 +5,6 @@ import stMap from './chinese'
 //   // stMap.set(char, traditional[index])
 //   // tsMap.set(traditional[index], char)
 // })
-// console.log(JSON.stringify(stMap))
 //     result.push(tsMap.get(char) || char)
 //   }
 

@@ -1,5 +1,5 @@
 import { httpFetch } from '../../request'
-import { searchLog } from '@/utils/searchLog'
+import { searchLog } from '@/utils/log'
 
 const log = searchLog
 

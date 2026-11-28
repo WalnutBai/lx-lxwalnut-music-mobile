@@ -8,7 +8,6 @@ export default ({ autoUpdate }: { autoUpdate: boolean }) => {
   const statusText = useStatusText()
   const isPlay = useIsPlay()
   const theme = useTheme()
-  // console.log('render status')
 
   const status = statusText || (isPlay ? text : statusText)
 

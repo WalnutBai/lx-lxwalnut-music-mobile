@@ -9,7 +9,7 @@ import { showDesktopLyric, hideDesktopLyric } from '@/core/desktopLyric'
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
 import { onWidgetPlayPause, onWidgetPrev, onWidgetNext } from '@/utils/nativeModules/musicWidget'
-import { playerLog } from '@/utils/playerLog'
+import { playerLog } from '@/utils/log'
 import { getAllKeys, removeDataMultiple } from '@/plugins/storage'
 import { log } from '@/utils/log'
 import { isWyCloudMusic } from '@/core/music/utils'
@@ -35,29 +35,24 @@ const registerPlaybackService = async () => {
     recoveryAttempt: number
   } | null = null
   TrackPlayer.addEventListener(TPEvent.RemotePlay, () => {
-    // console.log('remote-play')
     play()
   })
 
   TrackPlayer.addEventListener(TPEvent.RemotePause, () => {
-    // console.log('remote-pause')
     void pause()
   })
 
   TrackPlayer.addEventListener(TPEvent.RemoteNext, () => {
-    // console.log('remote-next')
     void playNext()
   })
 
   // SkipToPrevious -> Previous track (standard)
   TrackPlayer.addEventListener(TPEvent.RemotePrevious, () => {
-    // console.log('remote-previous -> prev track')
     void playPrev()
   })
 
   // JumpBackward (Rewind slot) -> LRC toggle
   TrackPlayer.addEventListener(TPEvent.RemoteJumpBackward, () => {
-    // console.log('remote-jump-backward -> toggle lyric')
     const isEnable = !settingState.setting['desktopLyric.enable']
     if (isEnable) {
       void showDesktopLyric()

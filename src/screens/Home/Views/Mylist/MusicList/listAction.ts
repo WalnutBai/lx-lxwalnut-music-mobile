@@ -368,7 +368,6 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
             // @ts-ignore
             musicInfo: musicInfo,
           })
-          // console.log(picUrl)
           const extension = getFileExtensionFromUrl(picUrl)
           const picPath = `${downloadDir}/temp.${extension}`
           downloadFile(picUrl, picPath)

@@ -15,7 +15,6 @@ export { useBufferProgress } from './hook'
 const emptyIdRxp = /\/\/default$/
 const tempIdRxp = /\/\/default$|\/\/default\/\/restorePlay$/
 export const isEmpty = (trackId = global.lx.playerTrackId) => {
-  // console.log(trackId)
   return !trackId || emptyIdRxp.test(trackId)
 }
 export const isTempId = (trackId = global.lx.playerTrackId) => !trackId || tempIdRxp.test(trackId)
@@ -101,7 +100,6 @@ export const updateNowPlayingTitles = async (
   artist: string,
   album: string
 ) => {
-  // console.log('set playing titles', duration, title, artist, album)
   return TrackPlayer.updateNowPlayingTitles(duration, title, artist, album)
 }
 
@@ -176,7 +174,6 @@ export const onStateChange = (listener: (state: PlayStatus) => void) => {
 export const updateOptions = async (
   isLyricEnabled = settingState.setting['desktopLyric.enable']
 ) => {
-  // console.log('updateOptions lyric:', isLyricEnabled)
   // Button slot mapping:
   // Position 1: Rewind         → LRC lyrics toggle (custom icon)
   // Position 2: SkipToPrevious → Previous track (standard)

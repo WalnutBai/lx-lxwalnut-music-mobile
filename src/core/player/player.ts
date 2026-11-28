@@ -46,7 +46,7 @@ import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { startPreload } from './preload'
 import { getOfflineCachedUrl, recordOfflineUrl } from './offlineUrlMap'
 import { isCached } from '@/plugins/player/utils'
-import { preloadLog } from '@/utils/preloadLog'
+import { preloadLog } from '@/utils/log'
 
 import BackgroundTimer from 'react-native-background-timer'
 import { checkIgnoringBatteryOptimization, checkNotificationPermission } from '@/utils/tools'
@@ -58,13 +58,8 @@ const setPlayIntent = (val: boolean) => {
 }
 export const getPlayIntent = () => playIntent
 
-let trackChangeStartedAt = 0
 let lastResolvedUrl = ''
 let lastResolvedMusicId = ''
-export const getTrackChangeStartedAt = () => trackChangeStartedAt
-export const clearTrackChangeStart = () => {
-  trackChangeStartedAt = 0
-}
 
 const RELAY_SOURCE_LABELS: Record<LX.OnlineSource, string> = {
   kw: '酷我',
@@ -478,13 +473,6 @@ const getMusicPlayUrl = async (
       ? await getOfflineCachedUrl(musicInfo, offlineReqQuality)
       : null
     if (offlineCached) {
-      const offlineMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
-      console.log('CACHE_TRACE#4 OFFLINE_CACHE event=hit action=play_local_simple_cache', {
-        songId: offlineMusicInfo.id,
-        source: offlineMusicInfo.source,
-        quality: offlineCached.quality,
-        url: offlineCached.url,
-      })
       setStatusText('离线播放（已缓存音频）')
       return {
         url: offlineCached.url,
@@ -662,9 +650,6 @@ export const setMusicUrl = (
       resolved.actualQuality && QUALITY_RANK.includes(resolved.actualQuality as LX.Quality)
         ? resolved.actualQuality
         : (playerState.playQuality as LX.Quality)
-    console.log(
-      `QUALITY_DIAG#A event=final_ui_quality actual=${finalActualQuality} raw=${resolved.actualQuality} requested=${resolved.requestedQuality} preferred=${playerState.playQuality}`
-    )
     return {
       ...resolved,
       actualQuality: finalActualQuality,
@@ -687,9 +672,6 @@ export const setMusicUrl = (
         result.actualQuality && QUALITY_RANK.includes(result.actualQuality as LX.Quality)
           ? (result.actualQuality as LX.Quality)
           : (result.requestedQuality ?? (playerState.playQuality as LX.Quality))
-      console.log(
-        `QUALITY_DIAG#B event=record_quality effective=${effectiveQuality} raw=${result.actualQuality} requested=${result.requestedQuality} preferred=${playerState.playQuality}`
-      )
       if (playerState.playQuality !== effectiveQuality) {
         playerAction.setPlayQuality(effectiveQuality)
       }
@@ -706,11 +688,6 @@ export const setMusicUrl = (
           `WY_CLOUD event=play_submit song="${originalMusicInfo.name}" id=${originalMusicInfo.id} url=${result.url}`
         )
       }
-      if (__DEV__ && trackChangeStartedAt) {
-        console.log(
-          `PLAYER_TRACE event=url_ready gap_ms=${Date.now() - trackChangeStartedAt} song_id=${musicInfo.id} source=${originalMusicInfo.source}`
-        )
-      }
       setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime)
       if (settingState.setting['player.enableCacheValidation']) {
         recordOfflineUrl(musicInfo, result.url, effectiveQuality)
@@ -719,17 +696,6 @@ export const setMusicUrl = (
           `OFFLINE_CACHE event=record_skipped reason=cache_disabled song_id=${musicInfo.id} source=${originalMusicInfo.source}`
         )
       }
-      console.log(
-        `CACHE_TRACE#2 event=submit_play_url song_id=${musicInfo.id} source=${originalMusicInfo.source} quality=${effectiveQuality} url=${result.url}`
-      )
-      setTimeout(() => {
-        void isCached(result.url).then((ok: boolean) => {
-          console.log(
-            `CACHE_TRACE#3 event=cache_lookup_after_playback song_id=${musicInfo.id} is_cached=${ok}`
-          )
-        })
-      }, 15_000)
-
       preloadLog.info(`Current song URL ready, triggering preload`)
       startPreload()
     })
@@ -948,7 +914,6 @@ export const handlePlay = async () => {
     only the case this branch exists to fix.
   */
   if (lastResolvedUrl && lastResolvedMusicId && musicInfo.id === lastResolvedMusicId) {
-    trackChangeStartedAt = Date.now()
     setStatusText('')
     /*
       The track change above already emitted `musicToggled`, which clears the lyric engine,
@@ -963,7 +928,6 @@ export const handlePlay = async () => {
 
   await setStop()
   global.app_event.pause()
-  trackChangeStartedAt = Date.now()
 
   debouncePlay(musicInfo)
 }
@@ -1039,7 +1003,6 @@ export const getNextPlayMusicInfo = async (): Promise<LX.Player.PlayMusicInfo | 
 
   const playMusicInfo = playerState.playMusicInfo
   const playInfo = playerState.playInfo
-  // console.log(playInfo.playerListId)
   const currentListId = playInfo.playerListId
   if (!currentListId) return null
   const currentList = getList(currentListId)

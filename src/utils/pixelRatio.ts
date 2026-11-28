@@ -43,14 +43,10 @@ windowSizeTools.onSizeChanged(() => recalc())
 recalc()
 
 export function getTextSize(size: number) {
-  // console.log('screenW======' + screenW)
-  // console.log('screenPxW======' + screenPxW)
   let scaleWidth = screenW / designWidth
   let scaleHeight = screenH / designHeight
-  // console.log(scaleWidth, scaleHeight)
   let scale = Math.min(scaleWidth, scaleHeight, 1.3)
   size = Math.floor((size * scale) / fontScale)
-  // console.log(size)
   return size
 }
 export function setSpText(size: number) {
@@ -86,14 +82,12 @@ export function getLandscapePageScale(_width?: number, _height?: number) {
 }
 
 export function scaleSizeH(size: number) {
-  // console.log(screenPxH / designHeight)
   let scaleHeight = size * scale
   size = Math.floor(scaleHeight / pixelRatio)
   return size * global.lx.fontSize
 }
 
 export function scaleSizeW(size: number) {
-  // console.log(screenPxW / designWidth)
   let scaleWidth = size * scale
   size = Math.floor(scaleWidth / pixelRatio)
   return size * global.lx.fontSize

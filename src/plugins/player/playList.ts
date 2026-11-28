@@ -208,7 +208,6 @@ const buildTracks = (
     duration: 0,
   })
   return track
-  // console.log('buildTrack', musicInfo.name, url)
 }
 
 const isTempTrack = (trackId: string) => /\/\/default$/.test(trackId)
@@ -369,7 +368,6 @@ const debounceUpdateMetaInfoTools = {
     let _musicInfo: LX.Player.MusicInfo | null = null
     let _lyric: string | undefined
     return (musicInfo: LX.Player.MusicInfo, lyric?: string) => {
-      // console.log('debounceUpdateMetaInfoTools', musicInfo)
       if (timer) {
         BackgroundTimer.clearTimeout(timer)
         timer = null
@@ -405,7 +403,6 @@ const debounceUpdateMetaInfoTools = {
     return this.debounce(async (musicInfo: LX.Player.MusicInfo, lyric?: string) => {
       this.musicInfo = musicInfo
       return this.updateMetaPromise.then(() => {
-        // console.log('run')
         if (this.musicInfo?.id === musicInfo.id) {
           this.updateMetaPromise = updateMetaInfo(musicInfo, lyric)
         }

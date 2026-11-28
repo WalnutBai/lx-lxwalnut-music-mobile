@@ -12,7 +12,7 @@ import {
   getQQAuthContext,
   qqCredentialToCookie,
 } from './login'
-import { txLog } from '@/utils/txLog'
+import { txLog } from '@/utils/log'
 
 const buildComm = () => {
   return {

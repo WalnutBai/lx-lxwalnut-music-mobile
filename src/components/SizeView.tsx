@@ -48,7 +48,6 @@ export default memo(
 
         void getWindowSize().then((size) => {
           dimensionsChangedRef.current = false
-          // console.log(layout, size)
           sizeRef.current = [size.height, layout.height]
           const height = getStatusbarHeight(size.height, layout.height)
 

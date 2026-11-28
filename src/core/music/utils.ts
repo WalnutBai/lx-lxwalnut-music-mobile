@@ -1155,7 +1155,6 @@ export const handleGetOnlinePicUrl = async ({
   musicInfo: LX.Music.MusicInfoOnline
   isFromCache: boolean
 }> => {
-  // console.log(musicInfo.source)
   let reqPromise
   try {
     const sdk = musicSdk[musicInfo.source]
@@ -1174,7 +1173,6 @@ export const handleGetOnlinePicUrl = async ({
       onToggleSource()
 
       return getOtherSource(musicInfo).then((otherSource) => {
-        // console.log('find otherSource', otherSource.length)
         if (otherSource.length) {
           return getOnlineOtherSourcePicUrl({
             musicInfos: [...otherSource],
