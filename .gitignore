@@ -103,34 +103,6 @@ tsc_out.txt
 /.omp-backups/
 /.omp-metro-index.bundle
 /.omp-verify-workers/
-/.agnes/
-/.mimocode/
-/.codegraph/
-/.claude/
-/.cursor/
-/.codebuddy/
-
-# ------------------------------------------------------------------
-# AI agent scratch / memory / handoff artifacts
-# ------------------------------------------------------------------
-.workbuddy/
-.workbuddy-ai/
-.trae/
-.agents/
-
-# ------------------------------------------------------------------
-# Local-only analysis & handoff notes (kept on disk, not published)
-# ------------------------------------------------------------------
-/doc/
-/docs/WY-source-switch-bug-analysis.md
-/docs/WY-source-switch-review-summary.md
-/docs/bug-report-source-mutation.md
-/docs/clip-animation-pitfalls.md
-/docs/handoff-force-double-refresh.md
-/docs/lyric-optimization-pitfalls.md
-/docs/mock-dynamic-bg.html
-/docs/mock-songlist-bg.html
-/docs/vl-bug-analysis.md
 
 # ------------------------------------------------------------------
 # Third-party music source plugins (never redistribute)
@@ -141,13 +113,6 @@ tsc_out.txt
 # Nested reference repos cloned inside this repo
 # ------------------------------------------------------------------
 /bili-music/
-
-# ------------------------------------------------------------------
-# Upstream (MusicFree) icon library copied from local source for reference.
-# ⚠️ 只留在本地，永不推送：图标版权归上游 MusicFree（GPL-3.0），
-# 避免本仓库再分发上游资产；要用哪个图标时单独取 SVG 重画/确认后再进 src/。
-# ------------------------------------------------------------------
-/docs/upstream/
 
 # ------------------------------------------------------------------
 # Ruby / CocoaPods
@@ -192,11 +157,8 @@ android/app/Walnut.jks
 # (only files absent from the upstream repository)
 # ------------------------------------------------------------------
 /build.bat
-/AGENTS.md
-/lx-x开发文档.md
 /scripts/android/
 /proto/
-/docs/
 
 # ------------------------------------------------------------------
 # Throwaway scripts and scratch output produced while refactoring
