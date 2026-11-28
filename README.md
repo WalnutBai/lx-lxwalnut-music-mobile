@@ -3,8 +3,8 @@
 <h1 align="center">LX-X Music 移动版</h1>
 
 <p align="center">
-  <a href="https://github.com/WalnutBai/lx-x/releases"><img src="https://img.shields.io/github/v/release/WalnutBai/lx-x" alt="Release"></a>
-  <a href="https://github.com/WalnutBai/lx-x/actions/workflows/release.yml"><img src="https://github.com/WalnutBai/lx-x/workflows/Build/badge.svg" alt="Build"></a>
+  <a href="https://github.com/WalnutBai/lx-lxwalnut-music-mobile/releases"><img src="https://img.shields.io/github/v/release/WalnutBai/lx-lxwalnut-music-mobile" alt="Release"></a>
+  <a href="https://github.com/WalnutBai/lx-lxwalnut-music-mobile/actions/workflows/release.yml"><img src="https://github.com/WalnutBai/lx-lxwalnut-music-mobile/workflows/Build/badge.svg?branch=main-debug" alt="Build"></a>
   <img src="https://img.shields.io/badge/React%20Native-0.73.11-61dafb" alt="React Native">
   <img src="https://img.shields.io/badge/Android-API%2021%2B-3ddc84" alt="Android">
 </p>
