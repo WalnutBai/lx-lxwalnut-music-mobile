@@ -58,15 +58,52 @@ const mrcTools = {
         channel: '0146921',
       },
     })
-    return requestObj.promise.then(({ statusCode, body }) => {
-      if (statusCode == 200) return body
-      if (tryNum > 5 || statusCode == 404) return Promise.reject(new Error('歌词获取失败'))
-      return this.getText(url, ++tryNum)
-    })
+    return requestObj.promise
+      .then(({ statusCode, body }) => {
+        if (statusCode == 200) {
+          console.log(
+            `[MIGU_LRC] event=http_ok url=${url} bodyType=${typeof body} bodyLength=${body?.length ?? 'null'}`
+          )
+          return body
+        }
+        console.log(
+          `[MIGU_LRC] event=http_non200 url=${url} statusCode=${statusCode} tryNum=${tryNum}`
+        )
+        if (tryNum > 5 || statusCode == 404) {
+          console.error(
+            `[MIGU_LRC] event=http_give_up url=${url} statusCode=${statusCode} tryNum=${tryNum}`
+          )
+          return Promise.reject(new Error('歌词获取失败'))
+        }
+        return this.getText(url, ++tryNum)
+      })
+      .catch((err) => {
+        console.error(
+          `[MIGU_LRC] event=http_request_error url=${url} tryNum=${tryNum}`,
+          err?.stack ?? err
+        )
+        throw err
+      })
   },
   getMrc(url) {
     return this.getText(url).then((text) => {
-      return this.parseLyric(decrypt(text))
+      let decrypted
+      try {
+        decrypted = decrypt(text)
+      } catch (err) {
+        console.error(
+          `[MIGU_LRC] event=decrypt_failed url=${url} textLength=${text?.length ?? 'null'} text=${String(text)}`,
+          err?.stack ?? err
+        )
+        throw err
+      }
+      const parsed = this.parseLyric(decrypted)
+      if (!parsed.lyric) {
+        console.log(
+          `[MIGU_LRC] event=parse_empty url=${url} decryptedLength=${decrypted?.length ?? 'null'} decrypted=${String(decrypted)}`
+        )
+      }
+      return parsed
     })
   },
   getLrc(url) {
@@ -77,20 +114,78 @@ const mrcTools = {
     return this.getText(url)
   },
   async getMusicInfo(songInfo) {
-    return songInfo.mrcUrl == null ? getMusicInfo(songInfo.copyrightId) : songInfo
+    if (songInfo.mrcUrl == null) {
+      console.log(
+        `[MIGU_LRC] event=info_refetch_start songmid=${songInfo.songmid} copyrightId=${songInfo.copyrightId} hasLrcUrl=${songInfo.lrcUrl != null}`
+      )
+      let info = null
+      try {
+        info = await getMusicInfo(songInfo.songmid)
+      } catch (err) {
+        console.error(
+          `[MIGU_LRC] event=info_refetch_failed songmid=${songInfo.songmid} fallback=songInfo`,
+          err?.stack ?? err
+        )
+      }
+      if (info == null) {
+        console.log(
+          `[MIGU_LRC] event=info_refetch_empty songmid=${songInfo.songmid} fallback=songInfo hasLrcUrl=${songInfo.lrcUrl != null}`
+        )
+        return songInfo
+      }
+      if (info.mrcUrl == null) {
+        if (songInfo.lrcUrl == null && info.lrcUrl != null) {
+          console.log(
+            `[MIGU_LRC] event=info_refetch_lrc_fallback songmid=${songInfo.songmid} refetchLrcUrl=${info.lrcUrl}`
+          )
+          return info
+        }
+        console.log(
+          `[MIGU_LRC] event=info_refetch_no_mrc songmid=${songInfo.songmid} fallback=songInfo hasLrcUrl=${songInfo.lrcUrl != null}`
+        )
+        return songInfo
+      }
+      console.log(
+        `[MIGU_LRC] event=info_refetch_upgraded songmid=${songInfo.songmid} infoMrcUrl=${info.mrcUrl} infoLrcUrl=${info.lrcUrl ?? 'null'}`
+      )
+      return info
+    }
+    return songInfo
   },
   getLyric(songInfo) {
+    console.log(
+      `[MIGU_LRC] event=fetch_start songmid=${songInfo.songmid} copyrightId=${songInfo.copyrightId} name=${songInfo.name} mrcUrl=${songInfo.mrcUrl ?? 'null'} lrcUrl=${songInfo.lrcUrl ?? 'null'} trcUrl=${songInfo.trcUrl ?? 'null'}`
+    )
     return {
-      promise: this.getMusicInfo(songInfo).then((info) => {
-        let p
-        if (info.mrcUrl) p = this.getMrc(info.mrcUrl)
-        else if (info.lrcUrl) p = this.getLrc(info.lrcUrl)
-        if (p == null) return Promise.reject(new Error('获取歌词失败'))
-        return Promise.all([p, this.getTrc(info.trcUrl)]).then(([lrcInfo, tlyric]) => {
-          lrcInfo.tlyric = tlyric
-          return lrcInfo
+      promise: this.getMusicInfo(songInfo)
+        .then((info) => {
+          let p
+          if (info.mrcUrl) p = this.getMrc(info.mrcUrl)
+          else if (info.lrcUrl) p = this.getLrc(info.lrcUrl)
+          if (p == null) {
+            console.error(
+              `[MIGU_LRC] event=no_lyric_url songmid=${songInfo.songmid} copyrightId=${songInfo.copyrightId} infoMrcUrl=${info.mrcUrl ?? 'null'} infoLrcUrl=${info.lrcUrl ?? 'null'} infoTrcUrl=${info.trcUrl ?? 'null'} name=${info.name}`
+            )
+            return Promise.reject(new Error('获取歌词失败'))
+          }
+          console.log(
+            `[MIGU_LRC] event=branch_selected songmid=${songInfo.songmid} branch=${info.mrcUrl ? 'mrc' : 'lrc'} url=${info.mrcUrl ?? info.lrcUrl}`
+          )
+          return Promise.all([p, this.getTrc(info.trcUrl)]).then(([lrcInfo, tlyric]) => {
+            lrcInfo.tlyric = tlyric
+            console.log(
+              `[MIGU_LRC] event=lyric_ok songmid=${songInfo.songmid} lyricLength=${lrcInfo.lyric?.length ?? 'null'} lxlyricLength=${lrcInfo.lxlyric?.length ?? 'null'} tlyricLength=${tlyric?.length ?? 'null'}`
+            )
+            return lrcInfo
+          })
         })
-      }),
+        .catch((err) => {
+          console.error(
+            `[MIGU_LRC] event=fetch_failed songmid=${songInfo.songmid} copyrightId=${songInfo.copyrightId} name=${songInfo.name} err=${err?.message}`,
+            err?.stack ?? err
+          )
+          throw err
+        }),
       cancelHttp() {},
     }
   },
@@ -142,10 +237,7 @@ export default {
   getLyric(songInfo) {
     let requestObj = mrcTools.getLyric(songInfo)
     // requestObj.promise = requestObj.promise.catch(() => {
-    //   let webRequestObj = this.getLyricWeb(songInfo)
     //   requestObj.cancelHttp = webRequestObj.cancelHttp.bind(webRequestObj)
-    //   return webRequestObj.promise
-    // })
     return requestObj
   },
 }

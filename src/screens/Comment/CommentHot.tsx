@@ -16,7 +16,6 @@ export default ({
   actions?: CommentFloorActions
   refreshKey?: number
 }) => {
-  // const [isLoading, setIsLoading] = useState(false)
   const listRef = useRef<ListType>(null)
   const listInfo = useRef({
     page: 1,
@@ -40,7 +39,7 @@ export default ({
         return commentInfo
       })
       .catch(async (err) => {
-        console.log(err)
+        console.log(err instanceof Error ? err.message : err)
         if (err.message != '取消请求') {
           listInfo.current.isLoading = false
           // setIsLoading(false)
@@ -123,5 +122,12 @@ export default ({
     handleListRefresh()
   }, [refreshKey])
 
-  return <List ref={listRef} onLoadMore={handleListLoadMore} onRefresh={handleListRefresh} actions={actions} />
+  return (
+    <List
+      ref={listRef}
+      onLoadMore={handleListLoadMore}
+      onRefresh={handleListRefresh}
+      actions={actions}
+    />
+  )
 }

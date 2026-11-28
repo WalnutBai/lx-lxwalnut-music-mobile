@@ -8,7 +8,7 @@ import Image from '@/components/common/Image'
 import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
 import { BorderWidths } from '@/theme'
 
-export interface PicItemProps {
+interface PicItemProps {
   value: string
   label: string
   onOnlineMatch: () => void

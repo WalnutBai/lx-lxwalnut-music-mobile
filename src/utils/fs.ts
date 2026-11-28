@@ -3,6 +3,7 @@ import {
   Dirs,
   FileSystem,
   AndroidScoped,
+  type FileType,
   type OpenDocumentOptions,
   type Encoding,
   type HashAlgorithm,
@@ -11,8 +12,6 @@ import {
 
 export type { FileType } from 'react-native-file-system'
 
-// export const externalDirectoryPath = RNFS.ExternalDirectoryPath
-
 export const extname = (name: string) =>
   name.lastIndexOf('.') > 0 ? name.substring(name.lastIndexOf('.') + 1) : ''
 
@@ -20,26 +19,16 @@ export const temporaryDirectoryPath = Dirs.CacheDir
 export const externalStorageDirectoryPath = Dirs.SDCardDir
 export const privateStorageDirectoryPath = Dirs.DocumentDir
 
-export const getWebDAVPrivateDirectory = () => {
-  const docDir = privateStorageDirectoryPath
-  if (!docDir || typeof docDir !== 'string') {
-    return '/storage/emulated/0/Music/LX-N Music/WebDAV'
-  }
-  return `${docDir}/WebDAV`
-}
-
 export const getExternalStoragePaths = async (is_removable?: boolean) =>
   _getExternalStoragePaths(is_removable)
 
 export const selectManagedFolder = async (isPersist: boolean = false) =>
   AndroidScoped.openDocumentTree(isPersist)
-export const selectFile = async (options: OpenDocumentOptions) =>
-  AndroidScoped.openDocument(options)
+export const selectFile = async (options: OpenDocumentOptions): Promise<FileType | FileType[]> =>
+  AndroidScoped.openDocument(options) as unknown as Promise<FileType | FileType[]>
 export const removeManagedFolder = async (path: string) =>
   AndroidScoped.releasePersistableUriPermission(path)
 export const getManagedFolders = async () => AndroidScoped.getPersistedUriPermissions()
-
-export const getPersistedUriList = async () => AndroidScoped.getPersistedUriPermissions()
 
 export const readDir = async (path: string) => FileSystem.ls(path)
 
@@ -54,7 +43,9 @@ export const hash = async (path: string, algorithm: HashAlgorithm) =>
 export const readFile = async (path: string, encoding?: Encoding) =>
   FileSystem.readFile(path, encoding)
 
-// export const copyFile = async(fromPath: string, toPath: string) => FileSystem.cp(fromPath, toPath)
+export const readFileAsBase64 = async (path: string): Promise<string> => {
+  return RNFS.readFile(path, 'base64')
+}
 
 export const moveFile = async (fromPath: string, toPath: string) => FileSystem.mv(fromPath, toPath)
 export const gzipFile = async (fromPath: string, toPath: string) =>
@@ -67,10 +58,7 @@ export const unGzipString = async (data: string, encoding?: Encoding) =>
   FileSystem.unGzipString(data, encoding)
 
 export const existsFile = async (path: string) => {
-  // 使用 RNFS.exists 而不是 FileSystem.exists，因为下载使用的是 RNFS.downloadFile
-  const result = await RNFS.exists(path)
-  console.log('existsFile', { path, result })
-  return result
+  return await RNFS.exists(path)
 }
 
 export const rename = async (path: string, name: string) => FileSystem.rename(path, name)
@@ -114,4 +102,4 @@ export const downloadFile = (
 export const stopDownload = (jobId: number) => {
   RNFS.stopDownload(jobId)
 }
-export const copyFile = async (fromPath: string, toPath: string) => RNFS.copyFile(fromPath, toPath);
+export const copyFile = async (fromPath: string, toPath: string) => RNFS.copyFile(fromPath, toPath)

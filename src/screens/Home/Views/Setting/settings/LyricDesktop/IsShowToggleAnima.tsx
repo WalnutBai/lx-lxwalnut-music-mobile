@@ -1,32 +1,24 @@
 import { memo } from 'react'
 import { View } from 'react-native'
-import { useSettingValue } from '@/store/setting/hook'
-import { useI18n } from '@/lang'
+
+import ToggleSettingItem from '@/components/setting/ToggleSettingItem'
+import { updateSetting } from '@/core/common'
+import { setShowDesktopLyricToggleAnima } from '@/core/desktopLyric'
 import { createStyle } from '@/utils/tools'
 
-import CheckBoxItem from '../../components/CheckBoxItem'
-import { setShowDesktopLyricToggleAnima } from '@/core/desktopLyric'
-import { updateSetting } from '@/core/common'
-
-export default memo(() => {
-  const t = useI18n()
-  const showToggleAnima = useSettingValue('desktopLyric.showToggleAnima')
-  const update = (showToggleAnima: boolean) => {
-    void setShowDesktopLyricToggleAnima(showToggleAnima).then(() => {
-      updateSetting({ 'desktopLyric.showToggleAnima': showToggleAnima })
-    })
-  }
-
-  return (
-    <View style={styles.content}>
-      <CheckBoxItem
-        check={showToggleAnima}
-        onChange={update}
-        label={t('setting_lyric_desktop_toggle_anima')}
-      />
-    </View>
-  )
-})
+export default memo(() => (
+  <View style={styles.content}>
+    <ToggleSettingItem
+      settingKey="desktopLyric.showToggleAnima"
+      label="setting_lyric_desktop_toggle_anima"
+      onChange={(next) => {
+        void setShowDesktopLyricToggleAnima(next).then(() => {
+          updateSetting({ 'desktopLyric.showToggleAnima': next })
+        })
+      }}
+    />
+  </View>
+))
 
 const styles = createStyle({
   content: {

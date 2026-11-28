@@ -7,7 +7,7 @@ import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import wyApi from '@/utils/musicSdk/wy/user'
 import { updateWySubscribedPlaylist } from '@/store/user/action'
-import {SubscribedPlaylistInfo} from "@/store/user/state.ts";
+import { SubscribedPlaylistInfo } from '@/store/user/state.ts'
 
 interface PlaylistInfo {
   id: string
@@ -51,42 +51,41 @@ export default forwardRef<PlaylistEditModalType, {}>((props, ref) => {
       return
     }
 
-    wyApi.updatePlaylist(playlistInfo.id, finalName, desc).then((result) => {
-      const nameResult = result['/api/playlist/update/name']
-      const descResult = result['/api/playlist/desc/update']
+    wyApi
+      .updatePlaylist(playlistInfo.id, finalName, desc)
+      .then((result) => {
+        const nameResult = result['/api/playlist/update/name']
+        const descResult = result['/api/playlist/desc/update']
 
-      const isNameSuccess = nameResult?.code === 200
-      const isDescSuccess = descResult?.code === 200
+        const isNameSuccess = nameResult?.code === 200
+        const isDescSuccess = descResult?.code === 200
 
-      if (isNameSuccess || isDescSuccess) {
-        const updates: Partial<SubscribedPlaylistInfo> = {}
-        if (isNameSuccess) updates.name = finalName
-        if (isDescSuccess) updates.description = desc
-        updateWySubscribedPlaylist(playlistInfo.id, updates)
-        alertRef.current?.setVisible(false)
-      }
-
-      if (isNameSuccess && isDescSuccess) {
-        toast('编辑成功')
-      } else {
-        if (!isNameSuccess) {
-          toast(`名称更新失败: ${nameResult?.message || '未知错误'}`)
+        if (isNameSuccess || isDescSuccess) {
+          const updates: Partial<SubscribedPlaylistInfo> = {}
+          if (isNameSuccess) updates.name = finalName
+          if (isDescSuccess) updates.description = desc
+          updateWySubscribedPlaylist(playlistInfo.id, updates)
+          alertRef.current?.setVisible(false)
         }
-        if (!isDescSuccess) {
-          toast(`描述更新失败: ${descResult?.message || '未知错误'}`)
+
+        if (isNameSuccess && isDescSuccess) {
+          toast('编辑成功')
+        } else {
+          if (!isNameSuccess) {
+            toast(`名称更新失败: ${nameResult?.message || '未知错误'}`)
+          }
+          if (!isDescSuccess) {
+            toast(`描述更新失败: ${descResult?.message || '未知错误'}`)
+          }
         }
-      }
-    }).catch(err => {
-      toast(`编辑失败: ${err.message}`)
-    })
+      })
+      .catch((err) => {
+        toast(`编辑失败: ${err.message}`)
+      })
   }, [playlistInfo, name, desc])
 
   return visible ? (
-    <ConfirmAlert
-      ref={alertRef}
-      onConfirm={handleConfirm}
-      onHide={() => setVisible(false)}
-    >
+    <ConfirmAlert ref={alertRef} onConfirm={handleConfirm} onHide={() => setVisible(false)}>
       <View style={styles.content}>
         <Text style={styles.label}>歌单名</Text>
         <Input

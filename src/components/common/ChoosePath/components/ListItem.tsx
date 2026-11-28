@@ -21,17 +21,15 @@ export default memo(
     item,
     onPress,
     rowInfo,
+    selected,
   }: {
     item: PathItem
     onPress: (item: PathItem) => void
     rowInfo: RowInfo
+    selected?: boolean
   }) => {
     const theme = useTheme()
 
-    // const moreButtonRef = useRef()
-    // const handleShowMenu = useCallback(() => {
-    //   if (moreButtonRef.current && moreButtonRef.current.measure) {
-    //     moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
     //       // console.log(fx, fy, width, height, px, py)
     //       showMenu(item, index, { x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(width), h: Math.ceil(height) })
     //     })
@@ -82,6 +80,12 @@ export default memo(
             </View>
             {item.isDir ? (
               <Icon name="chevron-right" color={theme['c-primary-light-100-alpha-600']} size={18} />
+            ) : selected != null ? (
+              <Icon
+                name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                color={selected ? theme['c-primary'] : theme['c-font-label']}
+                size={18}
+              />
             ) : (
               <Text style={styles.size} size={12} color={theme['c-font-label']}>
                 {item.sizeText}

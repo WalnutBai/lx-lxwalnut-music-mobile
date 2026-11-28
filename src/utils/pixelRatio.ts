@@ -1,80 +1,93 @@
 /**
  * Created by qianxin on 17/6/1.
- * 屏幕工具类
- * ui设计基准,iphone 6
+ * Screen utility class
+ * UI design baseline, iPhone 6
  * width:375
  * height:667
  */
 import { PixelRatio } from 'react-native'
 import { windowSizeTools } from './windowSizeTools'
+import { getLayoutScale as getScreenScale } from './layout/scale'
 
-// 高保真的宽度和高度
 const designWidth = 375.0
 const designHeight = 667.0
 
-// 获取屏幕的dp
-const size = windowSizeTools.getSize()
-// console.log('size', size)
-let screenW = size.width
-let screenH = size.height
-if (screenW > screenH) {
-  const temp = screenW
-  screenW = screenH
-  screenH = temp
-}
+let screenW = 0
+let screenH = 0
 let fontScale = PixelRatio.getFontScale()
 let pixelRatio = PixelRatio.get()
-// 根据dp获取屏幕的px
-let screenPxW = PixelRatio.getPixelSizeForLayoutSize(screenW)
-let screenPxH = PixelRatio.getPixelSizeForLayoutSize(screenH)
-// console.log(screenPxW, screenPxH)
+let screenPxW = 0
+let screenPxH = 0
+let scale = 1
 
-const scaleW = screenPxW / designWidth
-const scaleH = screenPxH / designHeight
-const scale = Math.min(scaleW, scaleH, 3.1)
-// console.log(scale)
+const recalc = () => {
+  const size = windowSizeTools.getSize()
+  screenW = size.width
+  screenH = size.height
+  if (screenW > screenH) {
+    const temp = screenW
+    screenW = screenH
+    screenH = temp
+  }
+  fontScale = PixelRatio.getFontScale()
+  pixelRatio = PixelRatio.get()
+  screenPxW = PixelRatio.getPixelSizeForLayoutSize(screenW)
+  screenPxH = PixelRatio.getPixelSizeForLayoutSize(screenH)
 
-/**
- * 设置text
- * @param size  px
- * @returns dp
- */
+  const scaleW = screenPxW / designWidth
+  const scaleH = screenPxH / designHeight
+  scale = Math.min(scaleW, scaleH, 3.1)
+}
+
+windowSizeTools.onSizeChanged(() => recalc())
+recalc()
+
 export function getTextSize(size: number) {
-  // console.log('screenW======' + screenW)
-  // console.log('screenPxW======' + screenPxW)
   let scaleWidth = screenW / designWidth
   let scaleHeight = screenH / designHeight
-  // console.log(scaleWidth, scaleHeight)
   let scale = Math.min(scaleWidth, scaleHeight, 1.3)
   size = Math.floor((size * scale) / fontScale)
-  // console.log(size)
   return size
 }
 export function setSpText(size: number) {
   return getTextSize(size) * global.lx.fontSize
 }
 
-/**
- * 设置高度
- * @param size  px
- * @returns dp
- */
+export function getIconSize(size: number) {
+  let scaleWidth = screenW / designWidth
+  let scaleHeight = screenH / designHeight
+  let scale = Math.min(scaleWidth, scaleHeight, 1.3)
+  return Math.floor(size * scale)
+}
+
+export function getLayoutScale(size: number) {
+  return getIconSize(size) * (global as unknown as { lx: { fontSize: number } }).lx.fontSize
+}
+
+export function getPageScale(_width?: number) {
+  return getScreenScale()
+}
+
+export function getPageScaleSoft(_width?: number) {
+  return 1 + (getScreenScale() - 1) * 0.5
+}
+
+export function getPlayerBarScale(width: number) {
+  const soft = getPageScaleSoft(width)
+  return soft <= 1 ? 1 : 1 + (soft - 1) / 2
+}
+
+export function getLandscapePageScale(_width?: number, _height?: number) {
+  return getScreenScale()
+}
+
 export function scaleSizeH(size: number) {
-  // console.log(screenPxH / designHeight)
-  // let scaleHeight = size * Math.min(screenPxH / designHeight, 3.1)
   let scaleHeight = size * scale
   size = Math.floor(scaleHeight / pixelRatio)
   return size * global.lx.fontSize
 }
 
-/**
- * 设置宽度
- * @param size  px
- * @returns dp
- */
 export function scaleSizeW(size: number) {
-  // console.log(screenPxW / designWidth)
-  // let scaleWidth = size * Math.min(screenPxW / designWidth, 3.1)
   let scaleWidth = size * scale
   size = Math.floor(scaleWidth / pixelRatio)
   return size * global.lx.fontSize
@@ -82,13 +95,4 @@ export function scaleSizeW(size: number) {
 
 export const scaleSizeWR = (size: number) => {
   return size * 2 - scaleSizeW(size)
-}
-
-export const scaleSizeHR = (size: number) => {
-  return size * 2 - scaleSizeH(size)
-}
-
-export const scaleSizeAbsHR = (size: number) => {
-  let scaleHeight = size * scale
-  return size * 2 - Math.floor(scaleHeight / pixelRatio)
 }

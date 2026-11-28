@@ -15,7 +15,6 @@ const getListPlayIndex = (list: LX.Music.MusicInfoOnline[], index?: number) => {
 }
 
 const playSongListDetail = async (source: LX.OnlineSource, link: string, playIndex?: number) => {
-  // console.log(source, link, playIndex)
   if (link == null) return
   let isPlayingList = false
   const id = decodeURIComponent(link)
@@ -38,7 +37,7 @@ export const playSonglist = async (source: LX.OnlineSource, link: string, playIn
   try {
     await playSongListDetail(source, link, playIndex)
   } catch (err) {
-    console.error(err)
+    console.error(err instanceof Error ? err.message : err)
     throw new Error('Get play list failed.')
   }
 }

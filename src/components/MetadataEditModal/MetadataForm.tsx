@@ -6,6 +6,7 @@ import { useI18n } from '@/lang'
 import TextAreaItem from './TextAreaItem'
 import PicItem from './PicItem'
 import { useTheme } from '@/store/theme/hook'
+
 import ParseName from './ParseName'
 import { downloadFile, mkdir, stat } from '@/utils/fs'
 import { useUnmounted } from '@/utils/hooks'
@@ -13,11 +14,12 @@ import { getLyricInfo, getPicUrl } from '@/core/music/local'
 import settingState from '@/store/setting/state'
 
 export interface Metadata {
-  name: string // 歌曲名
-  singer: string // 艺术家名
-  albumName: string // 歌曲专辑名称
+  name: string
+  singer: string
+  albumName: string
   pic: string
   lyric: string
+  lxlyric: string
   interval: string
 }
 export const defaultData = {
@@ -26,6 +28,7 @@ export const defaultData = {
   albumName: '',
   pic: '',
   lyric: '',
+  lxlyric: '',
   interval: '',
 }
 
@@ -36,7 +39,7 @@ export interface MetadataFormType {
 
 const matcheingPic = new Set<string>()
 const matcheingLrc = new Set<string>()
-export default forwardRef<MetadataFormType, {}>((props, ref) => {
+export default forwardRef<MetadataFormType>((_props, ref) => {
   const t = useI18n()
   const [fileName, setFileName] = useState('')
   const filePath = useRef('')
@@ -125,7 +128,7 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
         })
       })
       .catch((err) => {
-        console.log(err)
+        console.log(err instanceof Error ? err.message : err)
         if (isUnmounted.current || path != filePath.current) return
         toast(t('metadata_edit_modal_form_match_pic_failed'))
       })
@@ -184,6 +187,9 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
       return { ...data, lyric }
     })
   }, [])
+  const handleUpdateLxlyric = useCallback((lxlyric: string) => {
+    setData((data) => ({ ...data, lxlyric }))
+  }, [])
   const handleUpdateFileName = useCallback((name: string) => {
     if (name.length > 255) name = name.substring(0, 255)
     setFileName(name)
@@ -236,6 +242,14 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
         onOnlineMatch={handleOnlineMatchLyric}
         onChanged={handleUpdateLyric}
         numberOfLines={6}
+        keyboardType="default"
+      />
+      <TextAreaItem
+        value={data.lxlyric}
+        label={t('metadata_edit_modal_form_lxlyric')}
+        onChanged={handleUpdateLxlyric}
+        placeholder={t('metadata_edit_modal_form_lxlyric_placeholder')}
+        numberOfLines={8}
         keyboardType="default"
       />
     </View>

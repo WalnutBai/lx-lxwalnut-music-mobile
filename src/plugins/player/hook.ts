@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import TrackPlayer, { State, Event } from 'react-native-track-player'
 
 /** Get current playback state and subsequent updatates  */
-export const usePlaybackState = () => {
+const usePlaybackState = () => {
   const [state, setState] = useState(State.None)
 
   useEffect(() => {
@@ -30,19 +30,12 @@ export const usePlaybackState = () => {
  * @param events - TrackPlayer events to subscribe to
  * @param handler - callback invoked when the event fires
  */
-// export const useTrackPlayerEvents = (events, handler) => {
-//   const savedHandler = useRef()
 
 //   useEffect(() => {
 //     savedHandler.current = handler
 //   }, [handler])
 
 //   useEffect(() => {
-//     if (__DEV__) {
-//       const allowedTypes = Object.values(Event)
-//       const invalidTypes = events.filter(type => !allowedTypes.includes(type))
-//       if (invalidTypes.length) {
-//         console.warn(
 //           'One or more of the events provided to useTrackPlayerEvents is ' +
 //             `not a valid TrackPlayer event: ${invalidTypes.join("', '")}. ` +
 //             'A list of available events can be found at ' +
@@ -51,13 +44,8 @@ export const usePlaybackState = () => {
 //       }
 //     }
 
-//     const subs = events.map(event =>
 //       TrackPlayer.addEventListener(event, payload => savedHandler.current({ ...payload, type: event })),
 //     )
-
-//     return () => subs.forEach(sub => sub.remove())
-//   }, [events])
-// }
 
 const pollTrackPlayerStates = [State.Playing, State.Buffering] as const
 /**
@@ -135,7 +123,6 @@ export function useBufferProgress() {
               return buffered
             }
           ))
-      // console.log('updateBuffer', buffered, duration, buffered > 0, buffered == duration)
       // After the asynchronous code is executed, if the component has been uninstalled, do not update the status
       if (buffered > 0 && buffered == duration) clearItv()
       if (buffered == preBuffered || isUnmounted) return
@@ -146,35 +133,34 @@ export function useBufferProgress() {
     const sub = TrackPlayer.addEventListener(Event.PlaybackState, (data) => {
       switch (data.state) {
         case State.None:
-          // console.log('state', 'None')
           setProgress(0)
           break
-        // case State.Ready:
-        //   console.log('state', 'Ready')
-        //   break
-        // case State.Stopped:
-        //   console.log('state', 'Stopped')
-        //   break
-        // case State.Paused:
-        //   console.log('state', 'Paused')
-        //   break
-        // case State.Playing:
-        //   console.log('state', 'Playing')
-        //   break
         case State.Buffering:
-          // console.log('state', 'Buffering')
           clearItv()
           duration = 0
           interval = setInterval(updateBuffer, 1000)
           void updateBuffer()
           break
-        // case State.Connecting:
-        //   console.log('state', 'Connecting')
-        //   break
-        // default:
-        //   console.log('playback-state', data)
-        //   break
       }
+    })
+
+    /*
+      A track change must clear the cached duration and the previous buffered value: a new
+      song that starts straight from cache never fires Buffering, so without this the bar
+      keeps the previous song's ratio (and its interval stays stopped once it was cleared).
+    */
+    const subTrack = TrackPlayer.addEventListener(Event.PlaybackTrackChanged, () => {
+      clearItv()
+      duration = 0
+      preBuffered = 0
+      setProgress(0)
+      void updateBuffer()
+      void TrackPlayer.getState().then((state) => {
+        if (isUnmounted) return
+        if (state !== State.Playing && state !== State.Buffering) return
+        clearItv()
+        interval = setInterval(updateBuffer, 1000)
+      })
     })
 
     void updateBuffer()
@@ -184,6 +170,7 @@ export function useBufferProgress() {
     return () => {
       isUnmounted = true
       sub.remove()
+      subTrack.remove()
       clearItv()
     }
   }, [])

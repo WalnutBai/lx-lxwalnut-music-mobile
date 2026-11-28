@@ -16,7 +16,7 @@ const Title = ({ title }: { title: string }) => {
   )
 }
 
-export interface FormType {
+interface FormType {
   reset: () => void
   getForm: () => [FieldName | undefined, FieldType | undefined]
 }
@@ -96,16 +96,9 @@ export interface ListMusicSortType {
 }
 const initSelectInfo = {}
 
-// const getName = (id: string, name: string) => {
-//   switch (id) {
 //     case LIST_IDS.DEFAULT:
-//       return global.i18n.t(name)
 //     case LIST_IDS.LOVE:
-//       return global.i18n.t(name)
 //     default:
-//       return name
-//   }
-// }
 
 export default forwardRef<ListMusicSortType, {}>((props, ref) => {
   const alertRef = useRef<ConfirmAlertType>(null)
@@ -133,7 +126,6 @@ export default forwardRef<ListMusicSortType, {}>((props, ref) => {
 
   const handleSort = async () => {
     const [name, type] = formTypeRef.current!.getForm()
-    // console.log(type, name)
     if (!type || (!name && type != 'random')) return
     const id = selectedListInfo.current.id
     let list = [...(await getListMusics(id))]

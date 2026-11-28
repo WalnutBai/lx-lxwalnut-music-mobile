@@ -1,27 +1,30 @@
-import { memo } from 'react'
+import { memo, useCallback } from 'react'
 import { View, TouchableOpacity } from 'react-native'
 
 import { Icon } from '@/components/common/Icon'
 import { pop } from '@/navigation'
-// import { AppColors } from '@/theme'
 import StatusBar from '@/components/common/StatusBar'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { HEADER_HEIGHT as _HEADER_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
-import commonState from '@/store/common/state'
 import { useStatusbarHeight } from '@/store/common/hook'
 
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
-export default memo(({ musicInfo }: { musicInfo: LX.Music.MusicInfo }) => {
+interface Props {
+  musicInfo: LX.Music.MusicInfo
+  componentId: string
+}
+
+export default memo(({ musicInfo, componentId }: Props) => {
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
 
-  const back = () => {
-    void pop(commonState.componentIds.comment!)
-  }
+  const back = useCallback(() => {
+    void pop(componentId)
+  }, [componentId])
 
   return (
     <View style={{ height: HEADER_HEIGHT + statusBarHeight, paddingTop: statusBarHeight }}>

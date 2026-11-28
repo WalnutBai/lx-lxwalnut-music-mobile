@@ -1,16 +1,54 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
-import Popup, { type PopupType, type PopupProps } from '@/components/common/Popup'
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import {
+  Dimensions,
+  ImageBackground,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
+import type { ReactNode } from 'react'
+import AnimatedSlideUpPanel, {
+  type AnimatedSlideUpPanelType,
+} from '@/components/common/AnimatedSlideUpPanel'
+import { Icon } from '@/components/common/Icon'
+import PanelSheetBackground from '@/components/common/PanelSheetBackground'
+import { SvgIcon } from '@/components/common/SvgIcon'
+import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
+import { useSurface, useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
+import { useBgPic } from '@/store/common/hook'
+import { defaultHeaders } from '@/components/common/Image'
+import { getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 
 import SettingLyricProgress from './settings/SettingLyricProgress'
-import SettingVolume from './settings/SettingVolume'
-import SettingPlaybackRate from './settings/SettingPlaybackRate'
 import SettingLrcFontSize from './settings/SettingLrcFontSize'
 import SettingLrcAlign from './settings/SettingLrcAlign'
-import SettingCoverSpin from "@/screens/PlayDetail/components/SettingPopup/settings/SettingCoverSpin.tsx";
+import SettingMiniLyricAlign from './settings/SettingMiniLyricAlign'
+import SettingCoverSpin from './settings/SettingCoverSpin'
+import SettingCoverSize from './settings/SettingCoverSize'
+import SettingCoverRadius from './settings/SettingCoverRadius'
+import SettingMiniLyricFontSize from './settings/SettingMiniLyricFontSize'
+import SettingShowPlayerOnLyric from './settings/SettingShowPlayerOnLyric'
 
-export interface SettingPopupProps extends Omit<PopupProps, 'children'> {
+import { adjustColorOpacity } from './cardColor'
+import SongInfoCard from './components/SongInfoCard'
+import { bindSubPanelParent, SubPanelHostContext } from './components/SubPanel'
+import QuickActions from './components/QuickActions'
+import { useSidebarFollowCustomTheme } from '@/store/theme/hook'
+
+interface SettingPopupProps {
   direction: 'vertical' | 'horizontal'
 }
 
@@ -18,36 +56,287 @@ export interface SettingPopupType {
   show: () => void
 }
 
-export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...props }, ref) => {
-  const [visible, setVisible] = useState(false)
-  const popupRef = useRef<PopupType>(null)
-  // console.log('render import export')
-  const t = useI18n()
+type SettingGroupId = 'playback' | 'lyrics' | 'cover'
 
-  useImperativeHandle(ref, () => ({
-    show() {
-      if (visible) popupRef.current?.setVisible(true)
-      else {
-        setVisible(true)
-        requestAnimationFrame(() => {
-          popupRef.current?.setVisible(true)
-        })
-      }
-    },
+const SettingGroup = ({
+  title,
+  expanded,
+  onToggle,
+  children,
+}: {
+  title: string
+  expanded: boolean
+  onToggle: () => void
+  children: ReactNode
+}) => {
+  const theme = useTheme()
+
+  const surface = useSurface()
+  const { width: windowWidth } = useWindowSize()
+  const styles = useMemo(() => createStyles(getPageScaleSoft(windowWidth)), [windowWidth])
+  const rotate = useSharedValue(expanded ? 0 : 1)
+
+  useEffect(() => {
+    rotate.value = withSpring(expanded ? 0 : 1, { damping: 14, stiffness: 180 })
+  }, [expanded, rotate])
+
+  const arrowStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotate.value * 180}deg` }],
   }))
 
-  return visible ? (
-    <Popup ref={popupRef} title={t('play_detail_setting_title')} {...props}>
-      <ScrollView>
-        <View onStartShouldSetResponder={() => true}>
-          <SettingLyricProgress />
-          <SettingVolume />
-          <SettingPlaybackRate />
-          <SettingLrcFontSize direction={direction} />
-          <SettingLrcAlign />
-          <SettingCoverSpin />
-        </View>
-      </ScrollView>
-    </Popup>
-  ) : null
+  return (
+    <View style={styles.group}>
+      <View style={[styles.card, { backgroundColor: surface.surface }]}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          activeOpacity={0.7}
+          onPress={onToggle}
+          style={styles.groupHeader}
+        >
+          <View style={styles.headerText}>
+            <Text style={[styles.groupTitle, { color: theme['c-font'] }]}>{title}</Text>
+          </View>
+          <Animated.View style={arrowStyle}>
+            <SvgIcon
+              name="collapse"
+              rawSize={Math.round(18 * getPageScaleSoft(windowWidth))}
+              color={theme['c-font-label']}
+            />
+          </Animated.View>
+        </TouchableOpacity>
+        {expanded ? <View style={styles.groupContent}>{children}</View> : null}
+      </View>
+    </View>
+  )
+}
+
+export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, ref) => {
+  const [expandedGroups, setExpandedGroups] = useState<Record<SettingGroupId, boolean>>({
+    playback: true,
+    lyrics: true,
+    cover: true,
+  })
+  const panelRef = useRef<AnimatedSlideUpPanelType>(null)
+  const t = useI18n()
+  const theme = useTheme()
+  const applyGlobalBackground = useSidebarFollowCustomTheme()
+  const { width: windowWidth, height: windowHeight } = useWindowSize()
+  const popupScale = getPageScaleSoft(windowWidth)
+  const styles = useMemo(() => createStyles(popupScale), [popupScale])
+  const panelHeight = Math.floor(((windowHeight || Dimensions.get('window').height) * 2) / 3)
+  const isLandscape = direction === 'horizontal'
+
+  const toggleGroup = useCallback((group: SettingGroupId) => {
+    setExpandedGroups((current) => ({ ...current, [group]: !current[group] }))
+  }, [])
+
+  const hostApi = useMemo(
+    () => ({
+      hide: () => panelRef.current?.setVisible(false),
+      show: () => panelRef.current?.setVisible(true),
+    }),
+    []
+  )
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      show() {
+        panelRef.current?.setVisible(true)
+      },
+    }),
+    []
+  )
+
+  useEffect(
+    () =>
+      bindSubPanelParent(
+        () => panelRef.current?.setVisible(false),
+        () => panelRef.current?.setVisible(true)
+      ),
+    []
+  )
+
+  return (
+    <>
+      {/*
+        `inline` reaches the bottom navigation bar area, unlike a Modal dialog.
+        This component lives inside the page header (a fixed-height box), and
+        AnimatedSlideUpPanel stretches its overlay to the whole window from the
+        mount point, so the panel no longer rides along with the header.
+      */}
+      <AnimatedSlideUpPanel ref={panelRef} height={panelHeight} inline keepMounted>
+        <SubPanelHostContext.Provider value={hostApi}>
+          <View
+            style={{
+              ...styles.panelContent,
+
+              backgroundColor: theme['c-root-background'],
+            }}
+          >
+            {}
+            <PanelSheetBackground />
+            <View style={styles.handle} />
+            <View style={[styles.sheetHeader, { borderBottomColor: theme['c-border-background'] }]}>
+              <View style={styles.sheetHeaderInfo}>
+                <SongInfoCard />
+              </View>
+              <TouchableOpacity
+                onPress={() => panelRef.current?.setVisible(false)}
+                style={styles.sheetClose}
+                accessibilityRole="button"
+                accessibilityLabel={t('play_detail_setting_title')}
+                hitSlop={8}
+              >
+                <Icon
+                  name="close"
+                  rawSize={Math.round(20 * popupScale)}
+                  color={theme['c-font-label']}
+                />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={styles.contentContainer}>
+              <View style={styles.quickArea}>
+                <QuickActions />
+              </View>
+              <View onStartShouldSetResponder={() => true}>
+                <SettingGroup
+                  title="播放控制"
+                  expanded={expandedGroups.playback}
+                  onToggle={() => toggleGroup('playback')}
+                >
+                  <SettingLyricProgress />
+                </SettingGroup>
+                <SettingGroup
+                  title="歌词显示"
+                  expanded={expandedGroups.lyrics}
+                  onToggle={() => toggleGroup('lyrics')}
+                >
+                  <SettingLrcFontSize direction={direction} />
+                  <SettingMiniLyricFontSize />
+                  <SettingLrcAlign />
+                  <SettingMiniLyricAlign />
+                  <SettingShowPlayerOnLyric />
+                </SettingGroup>
+                <SettingGroup
+                  title="封面显示"
+                  expanded={expandedGroups.cover}
+                  onToggle={() => toggleGroup('cover')}
+                >
+                  <SettingCoverSize />
+                  <SettingCoverRadius />
+                  <SettingCoverSpin />
+                </SettingGroup>
+              </View>
+            </ScrollView>
+          </View>
+        </SubPanelHostContext.Provider>
+      </AnimatedSlideUpPanel>
+    </>
+  )
 })
+
+const createStyles = (k: number) => {
+  const s = (v: number) => Math.round(v * k)
+  const st = (v: number) => Math.round(setSpText(v) * k)
+  return StyleSheet.create({
+    panelContent: {
+      flex: 1,
+      overflow: 'hidden',
+
+      borderTopLeftRadius: 14,
+      borderTopRightRadius: 14,
+    },
+
+    handle: {
+      alignSelf: 'center',
+      width: 38,
+      height: 4,
+      borderRadius: 2,
+      marginTop: 10,
+      marginBottom: 8,
+      backgroundColor: '#a8a8a8',
+    },
+
+    sheetHeader: {
+      minHeight: 84,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 18,
+      paddingBottom: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    sheetHeaderInfo: {
+      flex: 1,
+      minWidth: 0,
+    },
+    sheetClose: {
+      width: 40,
+      height: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginLeft: 8,
+    },
+    backgroundLayer: {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      bottom: 0,
+      right: 0,
+    },
+    popupHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    headerBtn: {
+      width: s(46),
+      height: s(46),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    popupTitle: {
+      flex: 1,
+      textAlign: 'center',
+      paddingVertical: s(13),
+      fontSize: st(16),
+      fontWeight: '600',
+    },
+    group: {
+      marginHorizontal: s(12),
+      marginBottom: s(12),
+    },
+    card: {
+      borderRadius: s(12),
+      overflow: 'hidden',
+    },
+    groupHeader: {
+      minHeight: s(64),
+      paddingHorizontal: s(16),
+      paddingVertical: s(12),
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    headerText: {
+      flex: 1,
+      paddingRight: s(10),
+    },
+    groupTitle: {
+      fontSize: st(15),
+      fontWeight: '600',
+    },
+    groupContent: {
+      paddingHorizontal: s(16),
+      paddingBottom: s(14),
+    },
+    quickArea: {
+      marginHorizontal: s(12),
+      marginBottom: s(12),
+      gap: s(10),
+    },
+    contentContainer: {
+      paddingTop: s(8),
+      paddingBottom: s(28),
+    },
+  })
+}

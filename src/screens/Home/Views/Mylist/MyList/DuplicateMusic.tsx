@@ -142,15 +142,15 @@ const ListItem = memo(
 
 const handleRemoveList = (list: DuplicateMusicItem[], index: number) => {
   let prev = list[index - 1]
-  let cur = list[index]
+  let current = list[index]
   let next = list[index + 1]
   let count = 1
-  if (prev?.group != cur.group) {
-    if (next?.group == cur.group && list[index + 2]?.group != cur.group) {
+  if (prev?.group != current.group) {
+    if (next?.group == current.group && list[index + 2]?.group != current.group) {
       count = 2
     }
-  } else if (next?.group != cur.group) {
-    if (prev?.group == cur.group && list[index - 2]?.group != cur.group) {
+  } else if (next?.group != current.group) {
+    if (prev?.group == current.group && list[index - 2]?.group != current.group) {
       index -= 1
       count = 2
     }
@@ -179,9 +179,9 @@ const List = ({ listId }: { listId: string }) => {
     (info: DuplicateMusicItem) => {
       const { musicInfo } = info
       void getListMusics(listId).then((list) => {
-        const idx = list.findIndex((m) => m.id == musicInfo.id)
-        if (idx < 0) return
-        void playList(listId, idx)
+        const index = list.findIndex((m) => m.id == musicInfo.id)
+        if (index < 0) return
+        void playList(listId, index)
       })
     },
     [listId]
@@ -229,9 +229,9 @@ const List = ({ listId }: { listId: string }) => {
   const handleSelect = useCallback((info: DuplicateMusicItem) => {
     setSelectedList((selectedList) => {
       let nList = [...selectedList]
-      let idx = nList.indexOf(info)
-      if (idx < 0) nList.push(info)
-      else nList.splice(idx, 1)
+      let index = nList.indexOf(info)
+      if (index < 0) nList.push(info)
+      else nList.splice(index, 1)
       dataRef.current[1] = nList
       return nList
     })

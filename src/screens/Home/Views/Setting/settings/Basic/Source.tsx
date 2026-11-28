@@ -1,20 +1,21 @@
 import { memo, useCallback, useMemo, useRef } from 'react'
-
 import { View } from 'react-native'
 
-import SubTitle from '../../components/SubTitle'
 import CheckBox from '@/components/common/CheckBox'
-import { createStyle } from '@/utils/tools'
+import { confirmDialog, createStyle, toast, clipboardWriteText } from '@/utils/tools'
 import { setApiSource } from '@/core/apiSource'
 import { useI18n } from '@/lang'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { useSettingValue } from '@/store/setting/hook'
-import { useStatus, useUserApiList } from '@/store/userApi'
-import Button from '../../components/Button'
-import UserApiEditModal, { type UserApiEditModalType } from './UserApiEditModal'
+import { useStatus, useUserApiList, state as userApiState } from '@/store/userApi'
 import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
-// import { importUserApi, removeUserApi } from '@/core/userApi'
+import { removeUserApi, setUserApiAllowShowUpdateAlert } from '@/core/userApi'
+import settingState from '@/store/setting/state'
+import ScriptImportExport, {
+  type ScriptImportExportType,
+} from './UserApiEditModal/ScriptImportExport'
+import ApiSourceByPlatform from './ApiSourceByPlatform'
+import PluginCard from './PluginCard'
 
 const apiSourceList = apiSourceInfo.map((api) => ({
   id: api.id,
@@ -24,26 +25,19 @@ const apiSourceList = apiSourceInfo.map((api) => ({
 
 const useActive = (id: string) => {
   const activeLangId = useSettingValue('common.apiSource')
-  const isActive = useMemo(() => activeLangId == id, [activeLangId, id])
-  return isActive
+  return useMemo(() => activeLangId == id, [activeLangId, id])
 }
 
-const Item = ({
+const BuiltInItem = ({
   id,
   name,
-  desc,
-  statusLabel,
   change,
 }: {
   id: string
   name: string
-  desc?: string
-  statusLabel?: string
   change: (id: string) => void
 }) => {
   const isActive = useActive(id)
-  const theme = useTheme()
-  // const [toggleCheckBox, setToggleCheckBox] = useState(false)
   return (
     <CheckBox
       marginBottom={5}
@@ -53,24 +47,12 @@ const Item = ({
       }}
       need
     >
-      <Text style={styles.sourceLabel}>
-        {name}
-        {desc ? (
-          <Text style={styles.sourceDesc} color={theme['c-500']} size={13}>
-            {' '}
-            {desc}
-          </Text>
-        ) : null}
-        {statusLabel ? (
-          <Text style={styles.sourceStatus} size={13}>
-            {' '}
-            {statusLabel}
-          </Text>
-        ) : null}
-      </Text>
+      <Text style={styles.sourceLabel}>{name}</Text>
     </CheckBox>
   )
 }
+
+const getFallbackSourceId = () => apiSourceInfo.find((api) => !api.disabled)?.id ?? ''
 
 export default memo(() => {
   const t = useI18n()
@@ -83,65 +65,112 @@ export default memo(() => {
       })),
     [t]
   )
+
   const setApiSourceId = useCallback((id: string) => {
     setApiSource(id)
   }, [])
-  const userApiListRaw = useUserApiList()
+  const userApiList = useUserApiList()
   const apiStatus = useStatus()
   const apiSourceSetting = useSettingValue('common.apiSource')
-  const userApiList = useMemo(() => {
-    const getApiStatus = () => {
-      let status
-      if (apiStatus.status) status = t('setting_basic_source_status_success')
-      else if (apiStatus.message == 'initing') status = t('setting_basic_source_status_initing')
-      else status = t('setting_basic_source_status_failed')
 
-      return status
-    }
-    return userApiListRaw.map((api) => {
-      const statusLabel = api.id == apiSourceSetting ? `[${getApiStatus()}]` : ''
-      return {
-        id: api.id,
-        name: api.name,
-        label: `${api.name}${statusLabel}`,
-        desc: [/^\d/.test(api.version) ? `v${api.version}` : api.version]
-          .filter(Boolean)
-          .join(', '),
-        statusLabel,
-        // status: apiStatus.status,
-        // message: apiStatus.message,
-        // disabled: false,
+  const statusText = useMemo(() => {
+    if (apiStatus.status) return t('setting_basic_source_status_success')
+    if (apiStatus.message == 'initing') return t('setting_basic_source_status_initing')
+    return t('setting_basic_source_status_failed')
+  }, [apiStatus, t])
+
+  const scriptImportExportRef = useRef<ScriptImportExportType>(null)
+  const handleExport = useCallback((id: string) => {
+    scriptImportExportRef.current?.export(id)
+  }, [])
+
+  const handleActiveChange = useCallback((id: string, active: boolean) => {
+    setApiSource(active ? id : getFallbackSourceId())
+  }, [])
+
+  const handleToggleUpdateAlert = useCallback((id: string, enabled: boolean) => {
+    void setUserApiAllowShowUpdateAlert(id, enabled)
+  }, [])
+
+  const handleShare = useCallback(
+    (homepage: string) => {
+      if (!homepage) {
+        toast(t('plugin_card_no_homepage'))
+        return
       }
-    })
-  }, [userApiListRaw, apiStatus, apiSourceSetting, t])
+      clipboardWriteText(homepage)
+      toast(t('plugin_card_share_copied'))
+    },
+    [t]
+  )
 
-  const modalRef = useRef<UserApiEditModalType>(null)
-  const handleShow = () => {
-    modalRef.current?.show()
-  }
+  const handleUninstall = useCallback(
+    (id: string, name: string) => {
+      void confirmDialog({
+        message: t('user_api_remove_tip', { name }),
+        cancelButtonText: t('cancel_button_text_2'),
+        confirmButtonText: t('confirm_button_text'),
+        bgClose: false,
+      }).then((confirm) => {
+        if (!confirm) return
+        void removeUserApi([id]).then(() => {
+          if (settingState.setting['common.apiSource'] != id) return
+          const builtinApiId = getFallbackSourceId()
+          const nextPluginId = userApiState.list.find((api) => api.id !== id)?.id
+          setApiSource(builtinApiId || nextPluginId || '')
+        })
+      })
+    },
+    [t]
+  )
 
   return (
-    <SubTitle title={t('setting_basic_source')}>
+    <View>
       <View style={styles.list}>
         {list.map(({ id, name }) => (
-          <Item name={name} id={id} key={id} change={setApiSourceId} />
-        ))}
-        {userApiList.map(({ id, name, desc, statusLabel }) => (
-          <Item
-            name={name}
-            desc={desc}
-            statusLabel={statusLabel}
-            id={id}
-            key={id}
-            change={setApiSourceId}
-          />
+          <BuiltInItem name={name} id={id} key={id} change={setApiSourceId} />
         ))}
       </View>
-      <View style={styles.btn}>
-        <Button onPress={handleShow}>{t('setting_basic_source_user_api_btn')}</Button>
-      </View>
-      <UserApiEditModal ref={modalRef} />
-    </SubTitle>
+      {list.length === 0 && userApiList.length === 0 ? (
+        <Text style={styles.empty} size={13}>
+          {t('setting_basic_source_empty')}
+        </Text>
+      ) : null}
+      {userApiList.length > 0 ? <ApiSourceByPlatform /> : null}
+      {userApiList.length > 0 ? (
+        <View style={styles.cards}>
+          {userApiList.map((api) => (
+            <PluginCard
+              key={api.id}
+              name={api.name}
+              version={api.version}
+              author={api.author}
+              description={api.description}
+              homepage={api.homepage}
+              active={apiSourceSetting === api.id}
+              statusLabel={apiSourceSetting === api.id ? `[${statusText}]` : ''}
+              allowShowUpdateAlert={api.allowShowUpdateAlert}
+              onActiveChange={(active) => {
+                handleActiveChange(api.id, active)
+              }}
+              onAllowUpdateAlertChange={(enabled) => {
+                handleToggleUpdateAlert(api.id, enabled)
+              }}
+              onShare={() => {
+                handleShare(api.homepage)
+              }}
+              onUninstall={() => {
+                handleUninstall(api.id, api.name)
+              }}
+              onExport={() => {
+                handleExport(api.id)
+              }}
+            />
+          ))}
+        </View>
+      ) : null}
+      <ScriptImportExport ref={scriptImportExportRef} />
+    </View>
   )
 })
 
@@ -149,14 +178,12 @@ const styles = createStyle({
   list: {
     flexGrow: 0,
     flexShrink: 1,
-    // flexDirection: 'row',
-    // flexWrap: 'wrap',
   },
-  btn: {
-    marginTop: 10,
-    flexDirection: 'row',
+  cards: {
+    marginTop: 2,
+  },
+  empty: {
+    paddingVertical: 6,
   },
   sourceLabel: {},
-  sourceDesc: {},
-  sourceStatus: {},
 })

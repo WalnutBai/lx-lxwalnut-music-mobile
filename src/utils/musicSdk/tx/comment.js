@@ -124,24 +124,6 @@ export default {
     }
   },
   async getHotComment(mInfo, page = 1, limit = 20) {
-    // const _requestObj2 = httpFetch('http://c.y.qq.com/base/fcgi-bin/fcg_global_comment_h5.fcg', {
-    //   method: 'POST',
-    //   headers: {
-    //     'User-Agent': 'Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; WOW64; Trident/5.0)',
-    //   },
-    //   form: {
-    //     uin: '0',
-    //     format: 'json',
-    //     cid: '205360772',
-    //     reqtype: '2',
-    //     biztype: '1',
-    //     topid: songId,
-    //     cmd: '9',
-    //     needmusiccrit: '1',
-    //     pagenum: page - 1,
-    //     pagesize: limit,
-    //   },
-    // })
     if (this._requestObj2) this._requestObj2.cancelHttp()
     const songId = await this.getSongId(mInfo)
 
@@ -221,7 +203,6 @@ export default {
         likedCount: item.praisenum,
         reply: item.middlecommentcontent
           ? item.middlecommentcontent.map((c) => {
-              // let index = c.subcommentid.lastIndexOf('_')
               return {
                 id: `sub_${item.rootcommentid}_${c.subcommentid}`,
                 text: this.replaceEmoji(c.subcommentcontent).replace(/\\n/g, '\n'),

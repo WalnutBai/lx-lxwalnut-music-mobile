@@ -2,8 +2,9 @@ import { createIconSetFromIcoMoon } from 'react-native-vector-icons'
 import icoMoonConfig from '@/resources/fonts/selection.json'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { memo, type ComponentProps } from 'react'
+import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { useTextShadow, useTheme } from '@/store/theme/hook'
-import { StyleSheet, type StyleProp, type TextStyle } from 'react-native'
+import UpstreamIcon, { type UpstreamIconName } from './UpstreamIcon'
 
 const IcoMoon = createIconSetFromIcoMoon(icoMoonConfig)
 
@@ -16,9 +17,31 @@ interface IconProps extends Omit<ComponentProps<IconType>, 'style'> {
   rawSize?: number
 }
 
+const UPSTREAM_ICON_MAP: Partial<Record<string, UpstreamIconName>> = {
+  setting: 'cog-8-tooth',
+  javascript: 'javascript',
+  'download-2': 'arrow-down-tray',
+
+  'sort-outline': 'sort-outline',
+  'trash-outline': 'trash-outline',
+}
+
 export const Icon = memo(({ size = 15, rawSize, color, style, ...props }: IconProps) => {
   const theme = useTheme()
   const textShadow = useTextShadow()
+  const iconColor = color ?? theme['c-font']
+  const upstreamName = UPSTREAM_ICON_MAP[props.name as string]
+  if (upstreamName) {
+    return (
+      <UpstreamIcon
+        name={upstreamName}
+        size={rawSize ?? scaleSizeW(size)}
+        color={iconColor as string}
+        style={style as StyleProp<ViewStyle>}
+      />
+    )
+  }
+
   const newStyle = textShadow
     ? StyleSheet.compose(
         {
@@ -32,7 +55,7 @@ export const Icon = memo(({ size = 15, rawSize, color, style, ...props }: IconPr
   return (
     <IcoMoon
       size={rawSize ?? scaleSizeW(size)}
-      color={color ?? theme['c-font']}
+      color={iconColor}
       // @ts-expect-error
       style={newStyle}
       {...props}

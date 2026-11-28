@@ -40,7 +40,6 @@ const boardList = [
   { id: 'kw__180', name: 'beatport电音榜', bangid: '180' },
   { id: 'kw__13', name: '英国UK榜', bangid: '13' },
   { id: 'kw__164', name: '百大DJ榜', bangid: '164' },
-  { id: 'kw__246', name: 'YouTube音乐排行榜', bangid: '246' },
   { id: 'kw__265', name: '韩国Genie榜', bangid: '265' },
   { id: 'kw__14', name: '韩国M-net榜', bangid: '14' },
   { id: 'kw__8', name: '香港电台榜', bangid: '8' },
@@ -230,23 +229,6 @@ export default {
     return list
   },
   async getBoards(retryNum = 0) {
-    // if (++retryNum > 3) return Promise.reject(new Error('try max num'))
-    // let response
-    // try {
-    //   response = await this.getBoardsData()
-    // } catch (error) {
-    //   return this.getBoards(retryNum)
-    // }
-    // console.log(response.body)
-    // if (response.statusCode !== 200 || !response.body.child) return this.getBoards(retryNum)
-    // const list = this.filterBoardsData(response.body.child)
-    // // console.log(list)
-    // console.log(JSON.stringify(list))
-    // this.list = list
-    // return {
-    //   list,
-    //   source: 'kw',
-    // }
     this.list = boardList
     return {
       list: boardList,
@@ -268,7 +250,7 @@ export default {
       rn: this.limit,
     }
     const requestUrl = `https://wbd.kuwo.cn/api/bd/bang/bang_info?${wbdCrypto.buildParam(requestBody)}`
-    const request = httpFetch(requestUrl, { cache: 'default' }).promise
+    const request = httpFetch(requestUrl, { cache: 'default', skipBusinessCheck: true }).promise
 
     return request.then(({ statusCode, body }) => {
       const rawData = wbdCrypto.decodeData(body)
@@ -291,6 +273,4 @@ export default {
   },
 
   // getDetailPageUrl(id) {
-  //   return `http://www.kuwo.cn/rankList/${id}`
-  // },
 }

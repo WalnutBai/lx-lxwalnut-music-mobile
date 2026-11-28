@@ -4,6 +4,7 @@ import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { setSpText } from '@/utils/pixelRatio'
+import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 
 const styles = createStyle({
   content: {
@@ -61,7 +62,7 @@ export default forwardRef<InputType, InputProps>(
   ({ onChangeText, onClearText, clearBtn, style, size = 14, ...props }, ref) => {
     const inputRef = useRef<TextInput>(null)
     const theme = useTheme()
-    // const scaleClearBtn = useRef(new Animated.Value(0)).current
+    const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
 
     useImperativeHandle(ref, () => ({
       blur() {
@@ -78,15 +79,11 @@ export default forwardRef<InputType, InputProps>(
       },
     }))
 
-    // const showClearBtn = useCallback(() => {
-    //   Animated.timing(scaleClearBtn, {
     //     toValue: 1,
     //     duration: 200,
     //     useNativeDriver: true,
     //   }).start()
     // }, [scaleClearBtn])
-    // const hideClearBtn = useCallback(() => {
-    //   Animated.timing(scaleClearBtn, {
     //     toValue: 0,
     //     duration: 200,
     //     useNativeDriver: true,
@@ -102,7 +99,6 @@ export default forwardRef<InputType, InputProps>(
 
     const changeText = useCallback(
       (text: string) => {
-        // if (text.length) {
         //   showClearBtn()
         // } else {
         //   hideClearBtn()
@@ -119,10 +115,16 @@ export default forwardRef<InputType, InputProps>(
           onChangeText={changeText}
           autoComplete="off"
           style={StyleSheet.compose(
-            { ...styles.input, color: theme['c-font'], fontSize: setSpText(size) },
+            {
+              ...styles.input,
+              color: theme['c-font'],
+              fontSize: setSpText(size),
+              ...(customFontFamily ? { fontFamily: customFontFamily } : null),
+            },
             style
           )}
           placeholderTextColor={theme['c-primary-dark-100-alpha-600']}
+          placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
           selectionColor={theme['c-primary-light-100-alpha-300']}
           ref={inputRef}
           {...props}

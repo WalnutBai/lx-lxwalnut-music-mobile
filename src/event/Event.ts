@@ -1,6 +1,3 @@
-// import mitt from 'mitt'
-// import type { Emitter } from 'mitt'
-
 export default class Event {
   listeners: Map<string, Array<(...args: any[]) => any>>
   constructor() {
@@ -21,14 +18,14 @@ export default class Event {
     targetListeners.splice(index, 1)
   }
 
-  emit(eventName: string, ...args: any[]) {
-    setImmediate(() => {
-      let targetListeners = this.listeners.get(eventName)
-      if (!targetListeners) return
-      for (const listener of targetListeners) {
-        listener(...args)
-      }
-    })
+  emit(eventName: string, ...args: unknown[]) {
+    setImmediate(() => this.emitSync(eventName, ...args))
+  }
+
+  emitSync(eventName: string, ...args: unknown[]) {
+    const targetListeners = this.listeners.get(eventName)
+    if (!targetListeners) return
+    for (const listener of [...targetListeners]) listener(...args)
   }
 
   offAll(eventName: string) {
@@ -38,15 +35,12 @@ export default class Event {
   }
 }
 
-// export class App_EVENT {
 //   listeners: Map<string, Array<() => void>>
 //   constructor() {
 //     this.listeners = new Map()
 //   }
 
 //   on(eventName: string, listener: () => void) {
-//     let targetListeners = this.listeners.get(eventName)
-//     if (targetListeners) this.listeners.set(eventName, targetListeners = [])
 //     targetListeners!.push(listener)
 //   }
 

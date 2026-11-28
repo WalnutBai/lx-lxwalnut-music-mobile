@@ -1,0 +1,40 @@
+const fs = require('fs')
+const path = require('path')
+
+const ROOT = path.resolve(__dirname, '..')
+const TARGET = path.join(
+  ROOT,
+  'node_modules',
+  'react-native-navigation',
+  'lib',
+  'android',
+  'app',
+  'src',
+  'main',
+  'java',
+  'com',
+  'reactnativenavigation',
+  'utils',
+  'SystemUiUtils.kt'
+)
+
+if (!fs.existsSync(TARGET)) {
+  console.log('[rnn-edge-to-edge-patch] react-native-navigation not installed, skipped.')
+  process.exit(0)
+}
+
+const source = fs.readFileSync(TARGET, 'utf8')
+const from = `fun showNavigationBar(window: Window?, view: View) {\n        window?.let {\n            WindowCompat.setDecorFitsSystemWindows(window, true)`
+const to = `fun showNavigationBar(window: Window?, view: View) {\n        window?.let {\n            WindowCompat.setDecorFitsSystemWindows(window, false)`
+
+if (source.includes(to)) {
+  console.log('[rnn-edge-to-edge-patch] already applied, skipped.')
+  process.exit(0)
+}
+if (!source.includes(from)) {
+  console.warn('[rnn-edge-to-edge-patch] expected snippet not found, skipped.')
+  process.exit(0)
+}
+
+fs.writeFileSync(TARGET, source.replace(from, to), 'utf8')
+console.log('[rnn-edge-to-edge-patch] showNavigationBar edge-to-edge kept.')

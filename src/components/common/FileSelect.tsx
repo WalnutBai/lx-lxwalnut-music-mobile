@@ -8,14 +8,15 @@ const noop = (path: string) => {}
 export default forwardRef<FileSelectType, {}>((props, ref) => {
   const [visible, setVisible] = useState(false)
   const choosePathRef = useRef<ChoosePathType>(null)
-  const onSelectRef = useRef<typeof noop>(noop)
-  // console.log('render import export')
+  const [onSelect, setOnSelect] = useState<typeof noop>(noop)
 
   useImperativeHandle(ref, () => ({
     show(options, onSelect) {
-      onSelectRef.current = onSelect ?? noop
+      setOnSelect(() => onSelect ?? noop)
       if (visible) {
-        choosePathRef.current?.show(options)
+        requestAnimationFrame(() => {
+          choosePathRef.current?.show(options)
+        })
       } else {
         setVisible(true)
         requestAnimationFrame(() => {
@@ -25,5 +26,5 @@ export default forwardRef<FileSelectType, {}>((props, ref) => {
     },
   }))
 
-  return visible ? <ChoosePath ref={choosePathRef} onConfirm={onSelectRef.current} /> : null
+  return visible ? <ChoosePath ref={choosePathRef} onConfirm={onSelect} /> : null
 })

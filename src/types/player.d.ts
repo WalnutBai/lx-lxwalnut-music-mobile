@@ -16,6 +16,7 @@ declare global {
         alias?: string
         singer: string
         album: string
+        artists?: Array<{ id: string | number; mid?: string; name: string }>
       }
 
       interface LyricInfo extends LX.Music.LyricInfo {
@@ -25,47 +26,20 @@ declare global {
       type PlayMusic = LX.Music.MusicInfo | LX.Download.ListItem
 
       type PlayMusicInfo = Readonly<{
-        /**
-         * 当前播放歌曲的列表 id
-         */
         musicInfo: PlayMusic
-        /**
-         * 当前播放歌曲的列表 id
-         */
         listId: string
-        /**
-         * 是否属于 “稍后播放”
-         */
         isTempPlay: boolean
       }>
 
       interface PlayInfo {
-        /**
-         * 当前正在播放歌曲 index
-         */
         playIndex: number
-        /**
-         * 播放器的播放列表 id
-         */
         playerListId: string | null
-        /**
-         * 播放器播放歌曲 index
-         */
         playerPlayIndex: number
       }
 
       interface TempPlayListItem {
-        /**
-         * 播放列表id
-         */
         listId: string | null
-        /**
-         * 歌曲信息
-         */
         musicInfo: PlayMusic
-        /**
-         * 是否添加到列表顶部
-         */
         isTop?: boolean
       }
 
@@ -75,6 +49,10 @@ declare global {
         listId: string
         index: number
         tempMeta?: LX.List.MyTempListInfo['meta'] | null
+        /** Playlist the song was picked from (single play), kept for long-press locating. */
+        sourceListId?: string | null
+        /** Id of the song `sourceListId` belongs to, so a stale source is never restored. */
+        musicId?: string | null
       }
 
       type PlayHistorySource = 'Search' | 'Rec' | 'Detail' | 'List'
@@ -87,6 +65,24 @@ declare global {
         maxTime: number
         listId: string | null
         source: PlayHistorySource
+      }
+
+      type PlayMode = 'online' | 'local' | 'web' | 'xiaoai'
+
+      interface PlayStatsItem {
+        id: string
+        musicId: string
+        source: LX.Source
+        mode?: LX.Player.PlayMode
+        playedAt: number
+        playTime: number
+        maxTime: number
+        quality: LX.Quality | null
+        name: string
+        singer: string
+        album: string
+        fingerprint: string
+        musicInfo: LX.Music.MusicInfo | null
       }
 
       interface Track extends RNTrack {

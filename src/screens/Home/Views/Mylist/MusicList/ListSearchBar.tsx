@@ -1,5 +1,11 @@
 import { useState, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react'
-import { Animated, View, TouchableOpacity } from 'react-native'
+import { View, TouchableOpacity } from 'react-native'
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 
 import Text from '@/components/common/Text'
 import Input, { type InputType } from '@/components/common/Input'
@@ -28,14 +34,13 @@ const SearchInput = forwardRef<SearchInputType, SearchInputProps>(({ onSearch },
       placeholder="Search for something..."
       value={text}
       style={styles.input}
-      // onFocus={showTipList}
       clearBtn
       ref={ref}
     />
   )
 })
 
-export interface ListSearchBarProps {
+interface ListSearchBarProps {
   onSearch: (keywork: string) => void
   onExitSearch: () => void
 }
@@ -44,17 +49,47 @@ export interface ListSearchBarType {
   hide: () => void
 }
 
+const DURATION = 200
+
 export default forwardRef<ListSearchBarType, ListSearchBarProps>(
   ({ onSearch, onExitSearch }, ref) => {
     const t = useI18n()
-    // const isGetDetailFailedRef = useRef(false)
     const [visible, setVisible] = useState(false)
     const [animatePlayed, setAnimatPlayed] = useState(true)
-    const animFade = useRef(new Animated.Value(0)).current
-    const animTranslateY = useRef(new Animated.Value(0)).current
+    const fade = useSharedValue(0)
+    const translateY = useSharedValue(0)
     const searchInputRef = useRef<SearchInputType>(null)
 
     const theme = useTheme()
+
+    const finishShow = useCallback(() => {
+      setAnimatPlayed(true)
+    }, [])
+
+    const finishHide = useCallback(() => {
+      setVisible(false)
+      setAnimatPlayed(true)
+    }, [])
+
+    const handleShow = useCallback(() => {
+      setVisible(true)
+      setAnimatPlayed(false)
+      requestAnimationFrame(() => {
+        translateY.value = -20
+        fade.value = withTiming(0.92, { duration: DURATION }, (finished) => {
+          if (finished) runOnJS(finishShow)()
+        })
+        translateY.value = withTiming(0, { duration: DURATION })
+      })
+    }, [fade, translateY, finishShow])
+
+    const handleHide = useCallback(() => {
+      setAnimatPlayed(false)
+      fade.value = withTiming(0, { duration: DURATION })
+      translateY.value = withTiming(-20, { duration: DURATION }, (finished) => {
+        if (finished) runOnJS(finishHide)()
+      })
+    }, [fade, translateY, finishHide])
 
     useImperativeHandle(ref, () => ({
       show() {
@@ -68,64 +103,20 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(
       },
     }))
 
-    const handleShow = useCallback(() => {
-      // console.log('show List')
-      setVisible(true)
-      setAnimatPlayed(false)
-      requestAnimationFrame(() => {
-        animTranslateY.setValue(-20)
-
-        Animated.parallel([
-          Animated.timing(animFade, {
-            toValue: 0.92,
-            duration: 200,
-            useNativeDriver: true,
-          }),
-          Animated.timing(animTranslateY, {
-            toValue: 0,
-            duration: 200,
-            useNativeDriver: true,
-          }),
-        ]).start(() => {
-          setAnimatPlayed(true)
-        })
-      })
-    }, [animFade, animTranslateY])
-
-    const handleHide = useCallback(() => {
-      setAnimatPlayed(false)
-      Animated.parallel([
-        Animated.timing(animFade, {
-          toValue: 0,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(animTranslateY, {
-          toValue: -20,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start((finished) => {
-        if (!finished) return
-        setVisible(false)
-        setAnimatPlayed(true)
-      })
-    }, [animFade, animTranslateY])
-
-    const animaStyle = useMemo(
-      () => ({
-        ...styles.container,
-        // backgroundColor: theme['c-content-background'],
-        borderBottomColor: theme['c-border-background'],
-        opacity: animFade, // Bind opacity to animated value
-        transform: [{ translateY: animTranslateY }],
-      }),
-      [animFade, animTranslateY, theme]
-    )
+    const animaStyle = useAnimatedStyle(() => ({
+      opacity: fade.value,
+      transform: [{ translateY: translateY.value }],
+    }))
 
     const component = useMemo(() => {
       return (
-        <Animated.View style={animaStyle}>
+        <Animated.View
+          style={[
+            styles.container,
+            { borderBottomColor: theme['c-border-background'] },
+            animaStyle,
+          ]}
+        >
           <View style={styles.content}>
             <SearchInput ref={searchInputRef} onSearch={onSearch} />
           </View>
@@ -160,7 +151,6 @@ const styles = createStyle({
     height: '100%',
   },
   btn: {
-    // flex: 1,
     paddingLeft: 15,
     paddingRight: 15,
     alignItems: 'center',

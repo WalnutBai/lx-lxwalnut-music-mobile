@@ -7,7 +7,6 @@ import DorpDownMenu, {
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 
-import { useSettingValue } from '@/store/setting/hook'
 import { createStyle } from '@/utils/tools'
 
 type Sources = Readonly<Array<LX.OnlineSource | 'all'>>
@@ -18,23 +17,21 @@ export interface SourceSelectorProps<S extends Sources> {
   onSourceChange: (source: S[number]) => void
 }
 
-export interface SourceSelectorType<S extends Sources> {
+interface SourceSelectorType<S extends Sources> {
   setSourceList: (list: S, activeSource: S[number]) => void
 }
 
 export const useSourceListI18n = (list: Sources) => {
-  const sourceNameType = useSettingValue('common.sourceNameType')
   const t = useI18n()
   return useMemo(() => {
-    return list.map((s) => ({ label: t(`source_${sourceNameType}_${s}`), action: s }))
-  }, [list, sourceNameType, t])
+    return list.map((s) => ({ label: t(`source_real_${s}`), action: s }))
+  }, [list, t])
 }
 
 const Component = <S extends Sources>(
   { fontSize = 15, center, onSourceChange }: SourceSelectorProps<S>,
   ref: Ref<SourceSelectorType<S>>
 ) => {
-  const sourceNameType = useSettingValue('common.sourceNameType')
   const [list, setList] = useState([] as unknown as S)
   const [source, setSource] = useState<S[number]>('kw')
   const t = useI18n()
@@ -69,7 +66,7 @@ const Component = <S extends Sources>(
     >
       <View style={styles.sourceMenu}>
         <Text style={{ textAlign: center ? 'center' : 'left' }} numberOfLines={1} size={fontSize}>
-          {t(`source_${sourceNameType}_${source}`)}
+          {t(`source_real_${source}`)}
         </Text>
       </View>
     </DorpDownMenu>

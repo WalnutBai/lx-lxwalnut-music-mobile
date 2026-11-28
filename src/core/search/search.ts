@@ -23,8 +23,10 @@ export const getSearchHistory = async () => {
 }
 export const addHistoryWord = async (word: string) => {
   if (!settingState.setting['search.isShowHistorySearch'] || !word) return
+  const clearVersion = searchActions.getHistoryClearVersion()
   if (!searchState.historyList.length)
     searchActions.setHistoryWord(await getSearchHistoryFromStore())
+  if (searchActions.getHistoryClearVersion() !== clearVersion) return
   const list = searchActions.addHistoryWord(word)
   if (!list) return
   void saveSearchHistory(list)

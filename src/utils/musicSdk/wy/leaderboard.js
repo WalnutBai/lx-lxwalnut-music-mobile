@@ -136,8 +136,6 @@ export default {
     // console.log(rawList)
     let list = []
     for (const board of rawList) {
-      // 排除 MV榜
-      // if (board.id == 201) continue
       list.push({
         id: 'wy__' + board.id,
         name: board.name,
@@ -147,23 +145,6 @@ export default {
     return list
   },
   async getBoards(retryNum = 0) {
-    // if (++retryNum > 3) return Promise.reject(new Error('try max num'))
-    // let response
-    // try {
-    //   response = await this.getBoardsData()
-    // } catch (error) {
-    //   return this.getBoards(retryNum)
-    // }
-    // console.log(response.body)
-    // if (response.statusCode !== 200 || response.body.code !== 200) return this.getBoards(retryNum)
-    // const list = this.filterBoardsData(response.body.list)
-    // console.log(list)
-    // console.log(JSON.stringify(list))
-    // this.list = list
-    // return {
-    //   list,
-    //   source: 'wy',
-    // }
     this.list = topList
     return {
       list: topList,
@@ -189,10 +170,12 @@ export default {
     let musicDetail
     try {
       musicDetail = await musicDetailApi.getList(
-        resp.body.playlist.trackIds.map((trackId) => trackId.id)
+        resp.body.playlist.trackIds.map((trackId) => trackId.id),
+        0,
+        true
       )
     } catch (err) {
-      console.log(err)
+      console.log(err instanceof Error ? err.message : err)
       if (err.message == 'try max num') {
         throw err
       } else {

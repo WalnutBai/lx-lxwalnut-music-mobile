@@ -1,9 +1,11 @@
 import * as React from 'react'
-import { Animated, type GestureResponderEvent, StyleSheet, View, Pressable } from 'react-native'
+import { type GestureResponderEvent, StyleSheet, View, Pressable } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import { Icon } from '../Icon'
 import { createStyle } from '@/utils/tools'
-import { scaleSizeW } from '@/utils/pixelRatio'
+import { getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 
 export interface Props {
   /**
@@ -31,7 +33,6 @@ export interface Props {
 }
 
 const ANIMATION_DURATION = 200
-const PADDING = scaleSizeW(4)
 
 /**
  * Checkboxes allow the selection of multiple options from a set.
@@ -42,25 +43,27 @@ const Checkbox = ({ status, disabled, size = 1, onPress, tintColors, ...rest }: 
   const checked = status === 'checked'
   const indeterminate = status === 'indeterminate'
 
+  const { width } = useWindowSize()
+  const k = getPageScaleSoft(width)
+  const padding = Math.round(4 * k)
+  const boxSize = Math.round(getIconSize(24 * size) * k)
+
   const icon = indeterminate ? 'minus-box' : 'checkbox-marked'
 
-  const { current: scaleAnim } = React.useRef<Animated.Value>(new Animated.Value(checked ? 1 : 0))
+  const scale = useSharedValue(checked ? 1 : 0)
 
   const isFirstRendering = React.useRef<boolean>(true)
 
   React.useEffect(() => {
-    // Do not run animation on very first rendering
     if (isFirstRendering.current) {
       isFirstRendering.current = false
       return
     }
 
-    Animated.timing(scaleAnim, {
-      toValue: checked ? 1 : 0,
-      duration: ANIMATION_DURATION,
-      useNativeDriver: true,
-    }).start()
-  }, [checked, scaleAnim])
+    scale.value = withTiming(checked ? 1 : 0, { duration: ANIMATION_DURATION })
+  }, [checked, scale])
+
+  const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
 
   return (
     <Pressable
@@ -70,17 +73,17 @@ const Checkbox = ({ status, disabled, size = 1, onPress, tintColors, ...rest }: 
       accessibilityRole="checkbox"
       accessibilityState={{ disabled, checked }}
       accessibilityLiveRegion="polite"
-      style={{ ...styles.container, padding: PADDING, marginLeft: -PADDING }}
+      style={{ ...styles.container, padding, marginLeft: -padding }}
     >
       <Icon
         allowFontScaling={false}
         name="checkbox-blank-outline"
-        size={24 * size}
+        rawSize={boxSize}
         color={tintColors.false}
       />
       <View style={[StyleSheet.absoluteFill, styles.fillContainer]}>
-        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-          <Icon allowFontScaling={false} name={icon} size={24 * size} color={tintColors.true} />
+        <Animated.View style={iconStyle}>
+          <Icon allowFontScaling={false} name={icon} rawSize={boxSize} color={tintColors.true} />
         </Animated.View>
       </View>
     </Pressable>
@@ -93,7 +96,6 @@ const styles = createStyle({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
-    // backgroundColor: 'rgba(0, 0, 0, 0.2)',
   },
   fillContainer: {
     alignItems: 'center',

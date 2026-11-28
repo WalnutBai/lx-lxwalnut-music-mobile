@@ -13,23 +13,31 @@ import TextPositionX from './TextPositionX'
 import TextPositionY from './TextPositionY'
 import { useI18n } from '@/lang'
 import Theme from './Theme'
-// import { useTranslation } from '@/plugins/i18n'
 
-export default memo(() => {
+export default memo(({ embedded = false }: { embedded?: boolean }) => {
   const t = useI18n()
 
-  return (
-    <Section title={t('setting_lyric_desktop')}>
+  const content = (
+    <>
       <IsShowLyric />
       <IsLockLyric />
-      <IsShowToggleAnima />
       <IsSingleLine />
-      <Theme />
-      <TextSize />
-      <MaxLineNum />
-      <TextOpacity />
+      <IsShowToggleAnima />
       <TextPositionX />
       <TextPositionY />
+      <Theme />
+      <TextSize />
+      <ViewWidth />
+      <MaxLineNum />
+      <TextOpacity />
+    </>
+  )
+
+  if (embedded) return content
+
+  return (
+    <Section title={t('setting_lyric_desktop')} sectionId="setting_lyricDesktop">
+      {content}
     </Section>
   )
 })

@@ -1,8 +1,5 @@
 import { encryptMsg, decryptMsg } from './utils'
 import { callObj } from './sync'
-// import { action as commonAction } from '@/store/modules/common'
-// import { getStore } from '@/store'
-// import registerSyncListHandler from './syncList'
 import log from '../log'
 import { aesEncrypt } from '../utils'
 import { setSyncStatus } from '@/core/sync'
@@ -66,11 +63,6 @@ const heartbeatTools = {
 
     const waitTime = Math.min(2000 + Math.floor(this.failedNum / 2) * this.stepMs, 30000)
 
-    // sendSyncStatus({
-    //   status: false,
-    //   message: `Waiting ${waitTime / 1000}s reconnnect...`,
-    // })
-
     this.delayRetryTimeout = setTimeout(() => {
       this.delayRetryTimeout = null
       if (!client) return
@@ -133,7 +125,6 @@ const heartbeatTools = {
       if (data == 'ping') this.heartbeat()
     })
     socket.addEventListener('close', (event) => {
-      // console.log(event.code)
       switch (event.code) {
         case SYNC_CLOSE_CODE.normal:
         case SYNC_CLOSE_CODE.failed:
@@ -145,7 +136,6 @@ const heartbeatTools = {
 }
 
 let client: LX.Sync.Socket | null
-// let listSyncPromise: Promise<void>
 export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
   client = new WebSocket(
     `${urlInfo.wsProtocol}//${urlInfo.hostPath}/socket?i=${encodeURIComponent(keyInfo.clientId)}&t=${encodeURIComponent(aesEncrypt(SYNC_CODE.msgConnect, keyInfo.key))}`
@@ -180,7 +170,7 @@ export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
           client?.send(data)
         })
         .catch((err) => {
-          log.error('encrypt msg error: ', err)
+          log.error(`message_send_failed stage=encrypt reason=${err?.message}`)
           client?.close(SYNC_CLOSE_CODE.failed)
         })
     },
@@ -189,13 +179,9 @@ export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
     },
     onError(error, path, groupName) {
       const name = groupName ?? ''
-      log.r_error(`sync call ${name} ${path.join('.')} error:`, error)
-      // if (groupName == null) return
-      // client?.close(SYNC_CLOSE_CODE.failed)
-      // sendSyncStatus({
-      //   status: false,
-      //   message: error.message,
-      // })
+      log.r_error(
+        `sync_call_failed name=${name} path=${path.join('.')} reason=${error instanceof Error ? error.message : String(error)}`
+      )
     },
   })
 
@@ -212,14 +198,16 @@ export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
           try {
             syncData = JSON.parse(data)
           } catch (err) {
-            log.error('parse msg error: ', err)
+            log.error(
+              `message_parse_failed stage=parse reason=${err instanceof Error ? err.message : String(err)}`
+            )
             client?.close(SYNC_CLOSE_CODE.failed)
             return
           }
           message2read.message(syncData)
         })
         .catch((error) => {
-          log.error('decrypt msg error: ', error)
+          log.error(`message_decrypt_failed stage=decrypt reason=${error?.message}`)
           client?.close(SYNC_CLOSE_CODE.failed)
         })
     }
@@ -233,8 +221,6 @@ export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
 
   const initMessage = 'Wait syncing...'
   client.addEventListener('open', () => {
-    log.info('connect')
-    // const store = getStore()
     // global.lx.syncKeyInfo = keyInfo
     client!.isReady = false
     client!.moduleReadys = {
@@ -249,10 +235,22 @@ export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
   })
   client.addEventListener('close', ({ code }) => {
     const err = new Error('closed')
-    try {
-      for (const handler of closeEvents) void handler(err)
-    } catch (err: any) {
-      log.error(err?.message)
+    for (const handler of closeEvents) {
+      try {
+        Promise.resolve(handler(err)).catch((handlerError: unknown) => {
+          const message =
+            handlerError instanceof Error
+              ? (handlerError.stack ?? handlerError.message)
+              : String(handlerError ?? 'unknown close handler error')
+          log.error(`close_handler_failed reason=${message}`)
+        })
+      } catch (handlerError: unknown) {
+        const message =
+          handlerError instanceof Error
+            ? (handlerError.stack ?? handlerError.message)
+            : String(handlerError ?? 'unknown close handler error')
+        log.error(`close_handler_failed reason=${message}`)
+      }
     }
     closeEvents = []
     disconnected = true
@@ -285,7 +283,6 @@ export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
 
 export const disconnect = async () => {
   if (!client) return
-  log.info('disconnecting...')
   client.close(SYNC_CLOSE_CODE.normal)
   client = null
   heartbeatTools.clearTimeout()

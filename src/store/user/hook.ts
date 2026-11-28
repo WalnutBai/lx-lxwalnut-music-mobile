@@ -1,8 +1,54 @@
 import { useEffect, useState } from 'react'
 import state from './state'
 
+type LikedPlatform = 'wy' | 'tx' | 'kg'
+
+const likedIdSetGetters: Record<LikedPlatform, () => Set<string>> = {
+  wy: () => state.wy_liked_song_ids,
+  tx: () => state.tx_liked_song_ids,
+  kg: () => state.kg_liked_song_ids,
+}
+
+const likedListChangedEvents: Record<
+  LikedPlatform,
+  'wyLikedListChanged' | 'txLikedListChanged' | 'kgLikedListChanged'
+> = {
+  wy: 'wyLikedListChanged',
+  tx: 'txLikedListChanged',
+  kg: 'kgLikedListChanged',
+}
+
+const EMPTY_LIKED_IDS = new Set<string>()
+
+const useLikedSongIds = (platform: LikedPlatform | null): Set<string> => {
+  const [ids, setIds] = useState(() =>
+    platform ? new Set(likedIdSetGetters[platform]()) : EMPTY_LIKED_IDS
+  )
+
+  useEffect(() => {
+    if (!platform) {
+      setIds(EMPTY_LIKED_IDS)
+      return
+    }
+    const handleUpdate = () => {
+      setIds(new Set(likedIdSetGetters[platform]()))
+    }
+    global.state_event.on(likedListChangedEvents[platform], handleUpdate)
+    handleUpdate()
+    return () => {
+      global.state_event.off(likedListChangedEvents[platform], handleUpdate)
+    }
+  }, [platform])
+
+  return ids
+}
+
+export const useLikedCount = (platform: LikedPlatform | null): number => {
+  return useLikedSongIds(platform).size
+}
+
 export const useWyUid = () => {
-  return state.wy_uid;
+  return state.wy_uid
 }
 
 export const useIsWyLiked = (songId: string | number) => {
@@ -12,41 +58,67 @@ export const useIsWyLiked = (songId: string | number) => {
   useEffect(() => {
     const handleUpdate = () => {
       const newLikedStatus = state.wy_liked_song_ids.has(strId)
-      setIsLiked(currentStatus => currentStatus === newLikedStatus ? currentStatus : newLikedStatus)
+      setIsLiked((currentStatus) =>
+        currentStatus === newLikedStatus ? currentStatus : newLikedStatus
+      )
     }
     global.state_event.on('wyLikedListChanged', handleUpdate)
     handleUpdate()
     return () => {
       global.state_event.off('wyLikedListChanged', handleUpdate)
     }
-  }, [strId]) // 依赖项数组保持不变，仅当 songId 变化时才重新设置 effect
+  }, [strId])
 
   return isLiked
 }
 
-export const useIsWyArtistFollowed = (artistId: string | number | undefined) => { // 允许传入 undefined
-  const strId = String(artistId)
-  const [isFollowed, setIsFollowed] = useState(() => artistId === undefined || artistId === null ? false : state.wy_followed_artists.some(a => String(a.id) === strId))
+export const useIsTxLiked = (songMid: string | number) => {
+  const strId = String(songMid)
+  const [isLiked, setIsLiked] = useState(() => state.tx_liked_song_ids.has(strId))
 
   useEffect(() => {
-    // 当 artistId 无效时，确保状态为 false
+    const handleUpdate = () => {
+      const newLikedStatus = state.tx_liked_song_ids.has(strId)
+      setIsLiked((currentStatus) =>
+        currentStatus === newLikedStatus ? currentStatus : newLikedStatus
+      )
+    }
+    global.state_event.on('txLikedListChanged', handleUpdate)
+    handleUpdate()
+    return () => {
+      global.state_event.off('txLikedListChanged', handleUpdate)
+    }
+  }, [strId])
+
+  return isLiked
+}
+
+export const useIsWyArtistFollowed = (artistId: string | number | undefined) => {
+  const strId = String(artistId)
+  const [isFollowed, setIsFollowed] = useState(() =>
+    artistId === undefined || artistId === null
+      ? false
+      : state.wy_followed_artists.some((a) => String(a.id) === strId)
+  )
+
+  useEffect(() => {
     if (artistId === undefined || artistId === null) {
       setIsFollowed(false)
       return
     }
 
     const handleUpdate = () => {
-      const newFollowedStatus = state.wy_followed_artists.some(a => String(a.id) === strId)
+      const newFollowedStatus = state.wy_followed_artists.some((a) => String(a.id) === strId)
       setIsFollowed(newFollowedStatus)
     }
 
     global.state_event.on('wyFollowedListChanged', handleUpdate)
-    handleUpdate() // 首次加载或 artistId 变化时，立即检查并更新状态
+    handleUpdate()
 
     return () => {
       global.state_event.off('wyFollowedListChanged', handleUpdate)
     }
-  }, [strId, artistId]) // 同时依赖 strId 和 artistId
+  }, [strId, artistId])
 
   return isFollowed
 }
@@ -68,86 +140,185 @@ export const useWyFollowedArtists = () => {
   return list
 }
 
-
 export const useIsWyAlbumSubscribed = (albumId: string | number | undefined) => {
-  const strId = String(albumId);
+  const strId = String(albumId)
   const [isSubscribed, setIsSubscribed] = useState(() =>
-    albumId === undefined || albumId === null ? false : state.wy_subscribed_albums.some(a => String(a.id) === strId),
-  );
+    albumId === undefined || albumId === null
+      ? false
+      : state.wy_subscribed_albums.some((a) => String(a.id) === strId)
+  )
 
   useEffect(() => {
     if (albumId === undefined || albumId === null) {
-      setIsSubscribed(false);
-      return;
+      setIsSubscribed(false)
+      return
     }
 
     const handleUpdate = () => {
-      const newSubscribedStatus = state.wy_subscribed_albums.some(a => String(a.id) === strId);
-      setIsSubscribed(newSubscribedStatus);
-    };
+      const newSubscribedStatus = state.wy_subscribed_albums.some((a) => String(a.id) === strId)
+      setIsSubscribed(newSubscribedStatus)
+    }
 
-    global.state_event.on('wySubscribedAlbumsChanged', handleUpdate);
-    handleUpdate();
+    global.state_event.on('wySubscribedAlbumsChanged', handleUpdate)
+    handleUpdate()
 
     return () => {
-      global.state_event.off('wySubscribedAlbumsChanged', handleUpdate);
-    };
-  }, [strId, albumId]);
+      global.state_event.off('wySubscribedAlbumsChanged', handleUpdate)
+    }
+  }, [strId, albumId])
 
-  return isSubscribed;
-};
+  return isSubscribed
+}
 
 export const useWySubscribedAlbums = () => {
-  const [list, setList] = useState(() => state.wy_subscribed_albums);
+  const [list, setList] = useState(() => state.wy_subscribed_albums)
   useEffect(() => {
     const handleUpdate = () => {
-      setList([...state.wy_subscribed_albums]);
-    };
-    global.state_event.on('wySubscribedAlbumsChanged', handleUpdate);
-    handleUpdate();
+      setList([...state.wy_subscribed_albums])
+    }
+    global.state_event.on('wySubscribedAlbumsChanged', handleUpdate)
+    handleUpdate()
     return () => {
-      global.state_event.off('wySubscribedAlbumsChanged', handleUpdate);
-    };
-  }, []);
-  return list;
-};
+      global.state_event.off('wySubscribedAlbumsChanged', handleUpdate)
+    }
+  }, [])
+  return list
+}
 
 export const useIsWyPlaylistSubscribed = (playlistId: string | number | undefined) => {
-  const strId = String(playlistId);
+  const strId = String(playlistId)
   const [isSubscribed, setIsSubscribed] = useState(() =>
-    playlistId === undefined || playlistId === null ? false : state.wy_subscribed_playlists.some(p => String(p.id) === strId),
-  );
+    playlistId === undefined || playlistId === null
+      ? false
+      : state.wy_subscribed_playlists.some((p) => String(p.id) === strId)
+  )
 
   useEffect(() => {
     if (playlistId === undefined || playlistId === null) {
-      setIsSubscribed(false);
-      return;
+      setIsSubscribed(false)
+      return
     }
     const handleUpdate = () => {
-      const newSubscribedStatus = state.wy_subscribed_playlists.some(p => String(p.id) === strId);
-      setIsSubscribed(newSubscribedStatus);
-    };
-    global.state_event.on('wySubscribedPlaylistsChanged', handleUpdate);
-    handleUpdate();
+      const newSubscribedStatus = state.wy_subscribed_playlists.some((p) => String(p.id) === strId)
+      setIsSubscribed(newSubscribedStatus)
+    }
+    global.state_event.on('wySubscribedPlaylistsChanged', handleUpdate)
+    handleUpdate()
     return () => {
-      global.state_event.off('wySubscribedPlaylistsChanged', handleUpdate);
-    };
-  }, [strId, playlistId]);
+      global.state_event.off('wySubscribedPlaylistsChanged', handleUpdate)
+    }
+  }, [strId, playlistId])
 
-  return isSubscribed;
-};
+  return isSubscribed
+}
 
 export const useWySubscribedPlaylists = () => {
-  const [list, setList] = useState(() => state.wy_subscribed_playlists);
+  const [list, setList] = useState(() => state.wy_subscribed_playlists)
   useEffect(() => {
     const handleUpdate = () => {
-      setList([...state.wy_subscribed_playlists]);
-    };
-    global.state_event.on('wySubscribedPlaylistsChanged', handleUpdate);
-    handleUpdate();
+      setList([...state.wy_subscribed_playlists])
+    }
+    global.state_event.on('wySubscribedPlaylistsChanged', handleUpdate)
+    handleUpdate()
     return () => {
-      global.state_event.off('wySubscribedPlaylistsChanged', handleUpdate);
-    };
-  }, []);
-  return list;
-};
+      global.state_event.off('wySubscribedPlaylistsChanged', handleUpdate)
+    }
+  }, [])
+  return list
+}
+
+export const useTxSubscribedPlaylists = () => {
+  const [list, setList] = useState(() => state.tx_subscribed_playlists)
+  useEffect(() => {
+    const handleUpdate = () => {
+      setList([...state.tx_subscribed_playlists])
+    }
+    global.state_event.on('txSubscribedPlaylistsChanged', handleUpdate)
+    handleUpdate()
+    return () => {
+      global.state_event.off('txSubscribedPlaylistsChanged', handleUpdate)
+    }
+  }, [])
+  return list
+}
+
+export const useIsTxAlbumSubscribed = (albumId: string | number | undefined) => {
+  const strId = String(albumId)
+  const [isSubscribed, setIsSubscribed] = useState(() =>
+    albumId === undefined || albumId === null
+      ? false
+      : state.tx_subscribed_albums.some((a) => String(a.id) === strId)
+  )
+
+  useEffect(() => {
+    if (albumId === undefined || albumId === null) {
+      setIsSubscribed(false)
+      return
+    }
+
+    const handleUpdate = () => {
+      const newSubscribedStatus = state.tx_subscribed_albums.some((a) => String(a.id) === strId)
+      setIsSubscribed(newSubscribedStatus)
+    }
+
+    global.state_event.on('txSubscribedAlbumsChanged', handleUpdate)
+    handleUpdate()
+
+    return () => {
+      global.state_event.off('txSubscribedAlbumsChanged', handleUpdate)
+    }
+  }, [strId, albumId])
+
+  return isSubscribed
+}
+
+export const useTxSubscribedAlbums = () => {
+  const [list, setList] = useState(() => state.tx_subscribed_albums)
+  useEffect(() => {
+    const handleUpdate = () => {
+      setList([...state.tx_subscribed_albums])
+    }
+    global.state_event.on('txSubscribedAlbumsChanged', handleUpdate)
+    handleUpdate()
+    return () => {
+      global.state_event.off('txSubscribedAlbumsChanged', handleUpdate)
+    }
+  }, [])
+  return list
+}
+
+export const useIsKgLiked = (songId: string | number) => {
+  const strId = String(songId)
+  const [isLiked, setIsLiked] = useState(() => state.kg_liked_song_ids.has(strId))
+
+  useEffect(() => {
+    const handleUpdate = () => {
+      const newLikedStatus = state.kg_liked_song_ids.has(strId)
+      setIsLiked((currentStatus) =>
+        currentStatus === newLikedStatus ? currentStatus : newLikedStatus
+      )
+    }
+    global.state_event.on('kgLikedListChanged', handleUpdate)
+    handleUpdate()
+    return () => {
+      global.state_event.off('kgLikedListChanged', handleUpdate)
+    }
+  }, [strId])
+
+  return isLiked
+}
+
+export const useKgSubscribedPlaylists = () => {
+  const [list, setList] = useState(() => state.kg_subscribed_playlists)
+  useEffect(() => {
+    const handleUpdate = () => {
+      setList([...state.kg_subscribed_playlists])
+    }
+    global.state_event.on('kgSubscribedPlaylistsChanged', handleUpdate)
+    handleUpdate()
+    return () => {
+      global.state_event.off('kgSubscribedPlaylistsChanged', handleUpdate)
+    }
+  }, [])
+  return list
+}

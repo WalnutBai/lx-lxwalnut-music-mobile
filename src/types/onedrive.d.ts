@@ -12,6 +12,7 @@ declare namespace LX {
       accessToken: string
       refreshToken: string
       expiresAt: number
+      scope?: string
       account?: AccountInfo
     }
 
@@ -63,6 +64,8 @@ declare namespace LX {
 
     interface Config {
       selectedFolder?: DriveFolder | null
+      downloadFolder?: DriveFolder | null
+      downloadFolderSelected?: boolean
       songs: MusicInfo[]
       scannedAt?: number
     }

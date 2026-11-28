@@ -31,9 +31,10 @@ import {
   shareText,
 } from '@/utils/nativeModules/utils'
 import musicSdk from '@/utils/musicSdk'
+import { getAcceleratedFileUrl, isGithubFileUrl } from '@/utils/githubAccel'
 import { getData, removeData, saveData } from '@/plugins/storage'
 import BackgroundTimer from 'react-native-background-timer'
-import { scaleSizeH, scaleSizeW, setSpText } from './pixelRatio'
+import { setSpText, getLayoutScale } from './pixelRatio'
 import { toOldMusicInfo } from './index'
 import { stringMd5 } from 'react-native-quick-md5'
 import { windowSizeTools } from '@/utils/windowSizeTools'
@@ -50,7 +51,7 @@ export const getDeviceLanguage = async () => {
 
 export const isAndroid = Platform.OS === 'android'
 // @ts-expect-error
-export const osVer = Platform.constants.Release as string
+const osVer = Platform.constants.Release as string
 
 export const isActive = () => AppState.currentState == 'active'
 
@@ -81,9 +82,12 @@ export const TEMP_FILE_PATH = temporaryDirectoryPath + '/tempFile'
 // }
 
 export const checkStoragePermissions = async () => {
-  // 检查所有必要的存储权限
-  const writeGranted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE)
-  const readGranted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE)
+  const writeGranted = await PermissionsAndroid.check(
+    PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE
+  )
+  const readGranted = await PermissionsAndroid.check(
+    PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE
+  )
   console.log('checkStoragePermissions', { writeGranted, readGranted })
   return writeGranted && readGranted
 }
@@ -93,20 +97,10 @@ export const requestStoragePermission = async () => {
   if (isGranted) return isGranted
 
   try {
-    const granted = await PermissionsAndroid.requestMultiple(
-      [
-        PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
-        PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
-      ]
-      // {
-      //   title: '存储读写权限申请',
-      //   message:
-      //     '洛雪音乐助手需要使用存储读写权限才能下载歌曲.',
-      //   buttonNeutral: '一会再问我',
-      //   buttonNegative: '取消',
-      //   buttonPositive: '确定',
-      // },
-    )
+    const granted = await PermissionsAndroid.requestMultiple([
+      PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
+      PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
+    ])
     console.log(granted)
     console.log(Object.values(granted).every((r) => r === PermissionsAndroid.RESULTS.GRANTED))
     console.log(PermissionsAndroid.RESULTS)
@@ -116,22 +110,16 @@ export const requestStoragePermission = async () => {
       : granteds.includes(PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)
         ? null
         : false
-    // if (granted === PermissionsAndroid.RESULTS.GRANTED) {
-    //   console.log('You can use the storage')
-    // } else {
-    //   console.log('Storage permission denied')
-    // }
   } catch (err: any) {
-    // console.warn(err)
     return false
   }
 }
 
 /**
- * 显示toast
- * @param message 消息
- * @param duration 时长
- * @param position 位置
+ * Show toast
+ * @param message message
+ * @param duration duration
+ * @param position position
  */
 export const toast = (
   message: string,
@@ -171,14 +159,15 @@ export const toast = (
 export const openUrl = async (url: string): Promise<void> =>
   Linking.canOpenURL(url).then(async () => Linking.openURL(url))
 
-export const assertApiSupport = (source: LX.Source): boolean => {
-  return source == 'local' || global.lx.qualityList[source] != null
+export const openAccelUrl = async (url: string): Promise<void> => {
+  const target = url.trim()
+  if (!isGithubFileUrl(target)) return openUrl(target)
+  return openUrl(await getAcceleratedFileUrl(target))
 }
 
-// const handleRemoveDataMultiple = async keys => {
-//   await removeDataMultiple(keys.splice(0, 500))
-//   if (keys.length) return handleRemoveDataMultiple(keys)
-// }
+export const assertApiSupport = (source: LX.Source): boolean => {
+  return source == 'local' || source == 'bilibili' || global.lx.qualityList[source] != null
+}
 
 export const exitApp = () => {
   BackHandler.exitApp()
@@ -199,13 +188,33 @@ export const handleReadFile = async <T = unknown>(path: string): Promise<T> => {
     data = await readFile(path)
   } else {
     const tempFilePath = `${temporaryDirectoryPath}/tempFile.json`
-    await unGzipFile(path, tempFilePath)
-    data = await readFile(tempFilePath)
+    try {
+      await unGzipFile(path, tempFilePath)
+    } catch (error: any) {
+      console.error(`[LIST_IMPORT] stage=ungzip_failed path=${path}`, error?.stack ?? error)
+      throw error
+    }
+    try {
+      data = await readFile(tempFilePath)
+    } catch (error: any) {
+      console.error(
+        `[LIST_IMPORT] stage=read_temp_failed temp=${tempFilePath}`,
+        error?.stack ?? error
+      )
+      throw error
+    }
     await unlink(tempFilePath)
   }
-  data = JSON.parse(data)
+  try {
+    data = JSON.parse(data)
+  } catch (error: any) {
+    console.error(
+      `[LIST_IMPORT] stage=json_parse_failed path=${path} dataPreview=${String(data).slice(0, 200)}`,
+      error?.stack ?? error
+    )
+    throw error
+  }
 
-  // 修复PC v1.14.0出现的导出数据被序列化两次的问题
   if (typeof data != 'object') {
     try {
       data = JSON.parse(data as string)
@@ -381,8 +390,21 @@ export const shareMusic = (
   downloadFileName: LX.AppSetting['download.fileName'],
   musicInfo: LX.Music.MusicInfo
 ) => {
-  const name = musicInfo.name
-  const singer = musicInfo.singer
+  let name = musicInfo.name || ''
+  let singer = musicInfo.singer || ''
+  if (musicInfo.source == 'local') {
+    if (!name && musicInfo.meta?.filePath) {
+      const filePath = musicInfo.meta.filePath
+      const fileName = filePath.substring(filePath.lastIndexOf('/') + 1)
+      const dotIdx = fileName.lastIndexOf('.')
+      name = dotIdx > 0 ? fileName.substring(0, dotIdx) : fileName
+    }
+    if (!singer && name.includes(' - ')) {
+      const parts = name.split(' - ')
+      name = parts[0].trim()
+      singer = parts.slice(1).join(' - ').trim()
+    }
+  }
   const detailUrl =
     musicInfo.source == 'local'
       ? ''
@@ -393,7 +415,7 @@ export const shareMusic = (
       void shareText(
         global.i18n.t('share_card_title_music', { name }),
         global.i18n.t('share_title_music'),
-        `${musicTitle.replace(/\s/g, '')}${detailUrl ? '\n' + detailUrl : ''}`
+        `${musicTitle}${detailUrl ? '\n' + detailUrl : ''}`
       )
       break
     case 'clipboard':
@@ -401,12 +423,6 @@ export const shareMusic = (
       toast(global.i18n.t('copy_name_tip'))
       break
   }
-}
-
-export const onDimensionChange = (
-  handler: (info: { window: ScaledSize; screen: ScaledSize }) => void
-) => {
-  return Dimensions.addEventListener('change', handler)
 }
 
 export const getAppearance = () => {
@@ -467,9 +483,9 @@ export const showImportTip = (type: string) => {
 }
 
 /**
- * 生成节流函数
- * @param fn 回调
- * @param delay 延迟
+ * Generate throttle function
+ * @param fn callback
+ * @param delay delay
  * @returns
  */
 export function throttleBackgroundTimer<Args extends any[]>(
@@ -481,28 +497,6 @@ export function throttleBackgroundTimer<Args extends any[]>(
   return (...args: Args) => {
     _args = args
     if (timer) return
-    timer = BackgroundTimer.setTimeout(() => {
-      timer = null
-      void fn(..._args)
-    }, delay)
-  }
-}
-
-/**
- * 生成防抖函数
- * @param fn 回调
- * @param delay 延迟
- * @returns
- */
-export function debounceBackgroundTimer<Args extends any[]>(
-  fn: (...args: Args) => void | Promise<void>,
-  delay = 100
-) {
-  let timer: number | null = null
-  let _args: Args
-  return (...args: Args) => {
-    _args = args
-    if (timer) BackgroundTimer.clearTimeout(timer)
     timer = BackgroundTimer.setTimeout(() => {
       timer = null
       void fn(..._args)
@@ -532,7 +526,7 @@ const trasformeProps: Array<keyof Style> = [
   'top',
   'bottom',
 ]
-export const trasformeStyle = <T extends Style>(styles: T): T => {
+const trasformeStyle = <T extends Style>(styles: T): T => {
   const newStyle: T = { ...styles }
 
   for (const [p, v] of Object.entries(newStyle) as Array<[keyof Style, Style[keyof Style]]>) {
@@ -545,7 +539,7 @@ export const trasformeStyle = <T extends Style>(styles: T): T => {
       case 'paddingTop':
       case 'paddingBottom':
       case 'paddingVertical':
-        newStyle[p] = scaleSizeH(v)
+        newStyle[p] = getLayoutScale(v)
         break
       case 'width':
       case 'minWidth':
@@ -555,15 +549,15 @@ export const trasformeStyle = <T extends Style>(styles: T): T => {
       case 'paddingRight':
       case 'paddingHorizontal':
       case 'gap':
-        newStyle[p] = scaleSizeW(v)
+        newStyle[p] = getLayoutScale(v)
         break
       case 'padding':
-        newStyle.paddingRight = newStyle.paddingLeft = scaleSizeW(v)
-        newStyle.paddingBottom = newStyle.paddingTop = scaleSizeH(v)
+        newStyle.paddingRight = newStyle.paddingLeft = getLayoutScale(v)
+        newStyle.paddingBottom = newStyle.paddingTop = getLayoutScale(v)
         break
       case 'margin':
-        newStyle.marginRight = newStyle.marginLeft = scaleSizeW(v)
-        newStyle.marginBottom = newStyle.marginTop = scaleSizeH(v)
+        newStyle.marginRight = newStyle.marginLeft = getLayoutScale(v)
+        newStyle.marginBottom = newStyle.marginTop = getLayoutScale(v)
         break
       default:
         // @ts-expect-error
@@ -607,7 +601,6 @@ export const getRowInfo = (type: RowInfoType = 'full'): RowInfo => {
   const win = windowSizeTools.getSize()
   let isMultiRow = isHorizontalMode(win.width, win.height)
   if (type == 'medium' && win.width / win.height < 1.8) isMultiRow = false
-  // console.log('getRowInfo')
   return {
     rowNum: isMultiRow ? 2 : undefined,
     rowWidth: isMultiRow ? '50%' : '100%',
@@ -622,7 +615,7 @@ export const cheatTip = async () => {
 
   return tipDialog({
     title: '谨防被骗提示',
-    message: `1. 本项目无微信公众号之类的所谓「官方账号」，也未在小米、华为、vivo 等应用商店发布应用，商店内的「LX-N Music」「洛雪音乐」「LX Music」相关的应用全部属于假冒应用，谨防被骗！\n
+    message: `1. 本项目无微信公众号之类的所谓「官方账号」，也未在小米、华为、vivo 等应用商店发布应用，商店内的「LX-X Music」「洛雪音乐」「LX Music」相关的应用全部属于假冒应用，谨防被骗！\n
 2. 本软件完全无广告且无引流（如需要加群、关注公众号之类才能使用或者升级）的行为，若你使用过程中遇到广告或者引流的信息，则表明你当前运行的软件是第三方修改版。\n
 3. 目前本项目的原始发布地址只有 GitHub，其他渠道均为第三方转载发布，可信度请自行鉴别。`,
     btnText: '我知道了 (Close)',

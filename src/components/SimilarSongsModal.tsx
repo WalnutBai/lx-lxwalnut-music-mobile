@@ -7,7 +7,7 @@ import { playOnlineList } from '@/core/list'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { createStyle, toast } from '@/utils/tools'
 import wyApi from '@/utils/musicSdk/wy'
-import musicDetailApi from '@/utils/musicSdk/wy/musicDetail'
+import txApi from '@/utils/musicSdk/tx'
 
 const LIST_ID = 'similar_songs_list'
 const PAGE_SIZE = 30
@@ -29,7 +29,7 @@ export default forwardRef<SimilarSongsModalType, {}>((props, ref) => {
   const [title, setTitle] = useState('相似歌曲')
   const playerMusicInfo = usePlayerMusicInfo()
 
-  const loadData = useCallback(async(isAppend = false) => {
+  const loadData = useCallback(async (isAppend = false) => {
     const musicInfo = currentMusicInfoRef.current
     if (!musicInfo || loadingRef.current) return
     if (isAppend && !hasMoreRef.current) return
@@ -39,19 +39,24 @@ export default forwardRef<SimilarSongsModalType, {}>((props, ref) => {
     listRef.current?.setStatus(isAppend ? 'loading' : 'loading')
 
     try {
-      const rawList = await wyApi.dailyRec.getSimilarSongs(
-        musicInfo.meta.songId,
-        PAGE_SIZE,
-        isAppend ? offsetRef.current : 0
-      )
-      const detailList = await musicDetailApi.filterList({ songs: rawList ?? [], privileges: [] })
+      let detailList: LX.Music.MusicInfoOnline[] = []
+
+      if (musicInfo.source === 'wy') {
+        detailList = await wyApi.dailyRec.getSimilarSongs(
+          musicInfo.meta.songId,
+          PAGE_SIZE,
+          isAppend ? offsetRef.current : 0
+        )
+      } else if (musicInfo.source === 'tx') {
+        detailList = await txApi.dailyRec.getSimilarSongs(musicInfo.meta.id, PAGE_SIZE)
+      }
 
       if (requestId !== requestIdRef.current) return
 
       const existsIds = new Set(
-        (isAppend ? currentListRef.current : [musicInfo]).map(item => item.id)
+        (isAppend ? currentListRef.current : [musicInfo]).map((item) => item.id)
       )
-      const nextList = detailList.filter(item => {
+      const nextList = detailList.filter((item) => {
         if (existsIds.has(item.id)) return false
         existsIds.add(item.id)
         return true
@@ -60,7 +65,7 @@ export default forwardRef<SimilarSongsModalType, {}>((props, ref) => {
 
       currentListRef.current = list
       offsetRef.current = isAppend ? offsetRef.current + PAGE_SIZE : PAGE_SIZE
-      hasMoreRef.current = (rawList?.length ?? 0) >= PAGE_SIZE && nextList.length > 0
+      hasMoreRef.current = (detailList?.length ?? 0) >= PAGE_SIZE && nextList.length > 0
 
       listRef.current?.setList(list, isAppend)
       listRef.current?.setStatus(hasMoreRef.current ? 'idle' : 'end')
@@ -77,8 +82,8 @@ export default forwardRef<SimilarSongsModalType, {}>((props, ref) => {
 
   useImperativeHandle(ref, () => ({
     show(musicInfo) {
-      if (musicInfo.source !== 'wy') {
-        toast('非网易源歌曲无法查看相似歌曲')
+      if (musicInfo.source !== 'wy' && musicInfo.source !== 'tx') {
+        toast('该源歌曲无法查看相似歌曲')
         return
       }
 
@@ -132,7 +137,7 @@ export default forwardRef<SimilarSongsModalType, {}>((props, ref) => {
         <OnlineList
           ref={listRef}
           listId={LIST_ID}
-          forcePlayList
+          playListOnPress
           playingId={playerMusicInfo.id}
           onPlayList={handlePlayList}
           onRefresh={handleRefresh}

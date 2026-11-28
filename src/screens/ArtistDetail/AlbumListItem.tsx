@@ -4,103 +4,162 @@ import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle, toast } from '@/utils/tools'
-import { dateFormat } from '@/utils/common'
+
 import { navigations } from '@/navigation'
-import commonState from '@/store/common/state'
+
 import { Icon } from '@/components/common/Icon'
 import { useIsWyAlbumSubscribed } from '@/store/user/hook'
 import wyApi from '@/utils/musicSdk/wy/user'
 import { addWySubscribedAlbum, removeWySubscribedAlbum } from '@/store/user/action'
 import { type SubscribedAlbumInfo } from '@/store/user/state'
+import { scaleSizeH } from '@/utils/pixelRatio'
+import { LIST_ITEM_HEIGHT } from '@/config/constant'
+import RowCard, { ROW_CARD } from '@/components/common/RowCard'
 
-export default memo(({ componentId, item, width, viewMode }: { componentId: string, item: any, width: number, viewMode: 'grid' | 'list' }) => {
-  const theme = useTheme()
-  const isSubscribed = useIsWyAlbumSubscribed(item.id)
+const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 
-  const handlePress = () => {
-    const albumInfo = {
-      id: item.id,
-      name: item.name,
-      author: item.artist.name,
-      img: item.picUrl,
-      play_count: '',
-      desc: item.briefDesc,
-      source: 'wy',
-      artists: item.artists,
-      picUrl: item.picUrl,
-      size: item.size,
-      publishTime: item.publishTime,
-    }
-    navigations.pushAlbumDetailScreen(componentId, albumInfo)
-  }
+export default memo(
+  ({
+    componentId,
+    item,
+    width,
+    viewMode,
+  }: {
+    componentId: string
+    item: any
+    width: number
+    viewMode: 'grid' | 'list'
+  }) => {
+    const theme = useTheme()
+    const isSubscribed = useIsWyAlbumSubscribed(item.id)
 
-  const toggleSubscribe = (event: any) => {
-    event.stopPropagation()
-    if (!item.id) return
-    const newSubState = !isSubscribed
-    wyApi.subAlbum(String(item.id), newSubState).then(() => {
-      toast(newSubState ? '收藏成功' : '取消收藏成功')
-      if (newSubState) {
-        const albumInfoForStore: SubscribedAlbumInfo = {
-          id: item.id,
-          name: item.name,
-          picUrl: item.picUrl,
-          artists: item.artists,
-          publishTime: item.publishTime,
-          size: item.size,
-        }
-        addWySubscribedAlbum(albumInfoForStore)
-      } else {
-        removeWySubscribedAlbum(item.id)
+    const handlePress = () => {
+      const author = item.artist?.name || item.artistName || ''
+      const source = item.source || 'wy'
+      const albumId = source === 'tx' ? item.mid || item.id : item.id
+
+      const albumInfo = {
+        id: albumId,
+        mid: item.mid || item.id,
+        name: item.name,
+        author,
+        img: item.picUrl,
+        play_count: '',
+        desc: item.briefDesc,
+        source,
+        artists: item.artists,
+        picUrl: item.picUrl,
+        size: item.size,
+        publishTime: item.publishTime,
       }
-    }).catch(err => {
-      toast(`操作失败: ${err.message}`)
-    })
-  }
+      navigations.pushAlbumDetailScreen(componentId, albumInfo)
+    }
 
-  // 列表视图模式
-  if (viewMode === 'list') {
-    return (
-      <TouchableOpacity style={[listStyles.container, { width }]} onPress={handlePress}>
-        <Image url={item.picUrl} style={listStyles.artwork} />
-        <View style={listStyles.info}>
-          <Text style={listStyles.name} numberOfLines={1}>{item.name}</Text>
-          <Text style={listStyles.time} size={12} color={theme['c-font-label']}>
-            {dateFormat(item.publishTime, 'Y.M.D')} • {item.size} tracks
-          </Text>
+    const toggleSubscribe = (event: any) => {
+      event.stopPropagation()
+      if (!item.id) return
+      const newSubState = !isSubscribed
+      wyApi
+        .subAlbum(String(item.id), newSubState)
+        .then(() => {
+          toast(newSubState ? '收藏成功' : '取消收藏成功')
+          if (newSubState) {
+            const albumInfoForStore: SubscribedAlbumInfo = {
+              id: item.id,
+              name: item.name,
+              picUrl: item.picUrl,
+              artists: item.artists,
+              publishTime: item.publishTime,
+              size: item.size,
+            }
+            addWySubscribedAlbum(albumInfoForStore)
+          } else {
+            removeWySubscribedAlbum(item.id)
+          }
+        })
+        .catch((err) => {
+          toast(`操作失败: ${err.message}`)
+        })
+    }
+
+    if (viewMode === 'list') {
+      return (
+        <View
+          style={{
+            width,
+            height: ITEM_HEIGHT + ROW_CARD.gap,
+            paddingHorizontal: ROW_CARD.insetX,
+            paddingVertical: ROW_CARD.gap / 2,
+          }}
+        >
+          <RowCard>
+            <TouchableOpacity style={listStyles.container} onPress={handlePress}>
+              <View style={listStyles.coverCol}>
+                <Image url={item.picUrl} style={listStyles.artwork} />
+              </View>
+              <View style={listStyles.info}>
+                <Text style={listStyles.name} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <View style={listStyles.metaRow}>
+                  <Text size={11} color={theme['c-font-label']}>
+                    {item.size} 首
+                  </Text>
+                </View>
+              </View>
+              {item.source === 'wy' && (
+                <TouchableOpacity style={listStyles.likeButton} onPress={toggleSubscribe}>
+                  <Icon
+                    name={isSubscribed ? 'love-filled' : 'love'}
+                    color={isSubscribed ? theme['c-liked'] : theme['c-font-label']}
+                    size={16}
+                  />
+                </TouchableOpacity>
+              )}
+            </TouchableOpacity>
+          </RowCard>
         </View>
-        <TouchableOpacity style={listStyles.likeButton} onPress={toggleSubscribe}>
-          <Icon name={isSubscribed ? 'love-filled' : 'love'} color={isSubscribed ? theme['c-liked'] : theme['c-font-label']} size={18} />
-        </TouchableOpacity>
-      </TouchableOpacity>
+      )
+    }
+
+    const innerWidth = width - ROW_CARD.gap * 2 - 12
+    return (
+      <View style={{ width, paddingHorizontal: ROW_CARD.gap / 2, marginBottom: ROW_CARD.gap }}>
+        <RowCard style={gridStyles.card}>
+          <TouchableOpacity onPress={handlePress}>
+            <Image
+              url={item.picUrl}
+              style={{ ...gridStyles.artwork, width: innerWidth, height: innerWidth }}
+            />
+            <Text style={gridStyles.name} numberOfLines={1}>
+              {item.name}
+            </Text>
+            <View style={gridStyles.metaContainer}>
+              <View style={gridStyles.metaTextContainer}>
+                <Text style={gridStyles.time} size={10} color={theme['c-font-label']}>
+                  {item.size} 首
+                </Text>
+              </View>
+              {item.source === 'wy' && (
+                <TouchableOpacity style={gridStyles.likeButton} onPress={toggleSubscribe}>
+                  <Icon
+                    name={isSubscribed ? 'love-filled' : 'love'}
+                    color={isSubscribed ? theme['c-liked'] : theme['c-font-label']}
+                    size={18}
+                  />
+                </TouchableOpacity>
+              )}
+            </View>
+          </TouchableOpacity>
+        </RowCard>
+      </View>
     )
   }
-
-  // 默认（网格）视图模式
-  return (
-    <TouchableOpacity style={{ ...gridStyles.container, width }} onPress={handlePress}>
-      <Image url={item.picUrl} style={{ ...gridStyles.artwork, width, height: width }} />
-      <Text style={gridStyles.name} numberOfLines={1}>{item.name}</Text>
-      <View style={gridStyles.metaContainer}>
-        <View style={gridStyles.metaTextContainer}>
-          <Text style={gridStyles.time} size={10} color={theme['c-font-label']}>
-            {dateFormat(item.publishTime, 'Y.M.D')}
-          </Text>
-          <Text style={gridStyles.trackCount} size={10} color={theme['c-font-label']}>
-            • {item.size} tracks
-          </Text>
-        </View>
-        <TouchableOpacity style={gridStyles.likeButton} onPress={toggleSubscribe}>
-          <Icon name={isSubscribed ? 'love-filled' : 'love'} color={isSubscribed ? theme['c-liked'] : theme['c-font-label']} size={18} />
-        </TouchableOpacity>
-      </View>
-    </TouchableOpacity>
-  )
-})
+)
 
 const gridStyles = createStyle({
-  container: {
-    marginBottom: 16,
+  card: {
+    padding: 6,
   },
   artwork: {
     borderRadius: 6,
@@ -129,27 +188,38 @@ const gridStyles = createStyle({
 
 const listStyles = createStyle({
   container: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 0,
+    paddingRight: 2,
+  },
+  coverCol: {
+    width: 70,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   artwork: {
-    width: 60,
-    height: 60,
-    borderRadius: 6,
+    width: 52,
+    height: 52,
+    borderRadius: 4,
   },
   info: {
     flex: 1,
-    marginLeft: 15,
     justifyContent: 'center',
+    paddingLeft: 2,
+    paddingRight: 2,
   },
   name: {
-    fontSize: 15,
-    marginBottom: 5,
+    marginBottom: 4,
   },
-  time: {},
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   likeButton: {
-    paddingHorizontal: 25,
+    height: '80%',
+    paddingHorizontal: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 })

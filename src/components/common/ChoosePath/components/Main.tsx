@@ -10,11 +10,13 @@ import LoadingMask, { type LoadingMaskType } from '@/components/common/LoadingMa
 export default ({
   list,
   loading,
+  selected,
   onSetPath,
   toParentDir,
 }: {
   list: PathItem[]
   loading: boolean
+  selected: string[]
   onSetPath: (item: PathItem) => void
   toParentDir: () => void
 }) => {
@@ -49,21 +51,25 @@ export default ({
   const ListComponent = useMemo(
     () => (
       <FlatList
+        key={`choosepath_grid_${rowInfo.current.rowNum}`}
         keyboardShouldPersistTaps={'always'}
         style={styles.list}
         data={list}
         numColumns={rowInfo.current.rowNum}
         renderItem={({ item }) => (
-          <ListItem item={item} rowInfo={rowInfo.current} onPress={onSetPath} />
+          <ListItem
+            item={item}
+            rowInfo={rowInfo.current}
+            onPress={onSetPath}
+            selected={item.isDir ? undefined : selected.includes(item.path)}
+          />
         )}
         keyExtractor={(item) => item.path + '/' + item.name}
         removeClippedSubviews={true}
       />
     ),
-    [list, onSetPath]
+    [list, onSetPath, selected]
   )
-
-  // const dirList = useMemo(() => [parentDir, ...list], [list, parentDir])
 
   return (
     <View style={styles.main}>

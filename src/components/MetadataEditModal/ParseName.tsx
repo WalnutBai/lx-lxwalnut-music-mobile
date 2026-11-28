@@ -6,7 +6,7 @@ import Text from '@/components/common/Text'
 import ButtonPrimary from '@/components/common/ButtonPrimary'
 import { useI18n } from '@/lang'
 
-export interface ParseNameProps {
+interface ParseNameProps {
   fileName: string
   onNameChanged: (text: string) => void
   onSingerChanged: (text: string) => void

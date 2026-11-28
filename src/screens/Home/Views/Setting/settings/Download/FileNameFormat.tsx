@@ -1,57 +1,38 @@
 import { memo, useMemo } from 'react'
 
-import { StyleSheet, View } from 'react-native'
-
-import SubTitle from '../../components/SubTitle'
-import CheckBox from '@/components/common/CheckBox'
+import SelectRow from '../../components/SelectRow'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
-import { isEnabled } from 'react-native/Libraries/Performance/Systrace'
 
 const setdownloadFileNameFormat = (type: LX.DownloadFileNameFormat) => {
   updateSetting({ 'download.fileName': type })
 }
 
-const useActive = (id: LX.DownloadFileNameFormat) => {
-  const downloadFileNameFormat = useSettingValue('download.fileName')
-  const isActive = useMemo(() => downloadFileNameFormat == id, [downloadFileNameFormat, id])
-  return isActive
-}
-
-const Item = ({ id, name }: { id: LX.DownloadFileNameFormat; name: string }) => {
-  const isActive = useActive(id)
-  // const isEnable = useSettingValue('download.enable')
-  return (
-    <CheckBox
-      check={isActive}
-      label={name}
-      onChange={() => {
-        setdownloadFileNameFormat(id)
-      }}
-      // disabled={!isEnable}
-      need
-    />
-  )
-}
-
 export default memo(() => {
   const t = useI18n()
+  const downloadFileNameFormat = useSettingValue('download.fileName')
+
+  const options = useMemo(() => {
+    const base: { id: string; label: string }[] = [
+      { id: '歌名 - 歌手', label: t('setting_download_filename_format_1') },
+      { id: '歌手 - 歌名', label: t('setting_download_filename_format_2') },
+      { id: '歌名', label: t('setting_download_filename_format_3') },
+    ]
+    if (!base.some((item) => item.id === downloadFileNameFormat)) {
+      base.push({ id: downloadFileNameFormat, label: downloadFileNameFormat })
+    }
+    return base
+  }, [t, downloadFileNameFormat])
 
   return (
-    <SubTitle title={t('setting_download_filename_label')}>
-      <View style={styles.list}>
-        <Item id="歌名 - 歌手" name={t('setting_download_filename_format_1')} />
-        <Item id="歌手 - 歌名" name={t('setting_download_filename_format_2')} />
-        <Item id="歌名" name={t('setting_download_filename_format_3')} />
-      </View>
-    </SubTitle>
+    <SelectRow
+      label={t('setting_download_filename_label')}
+      options={options}
+      activeId={downloadFileNameFormat}
+      onSelect={(id) => {
+        setdownloadFileNameFormat(id as LX.DownloadFileNameFormat)
+      }}
+    />
   )
-})
-
-const styles = StyleSheet.create({
-  list: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
 })

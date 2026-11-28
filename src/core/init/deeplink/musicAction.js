@@ -6,41 +6,6 @@ import { playNext } from '@/core/player/player'
 import { getOtherSource } from '@/core/music/utils'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 
-// const handleSearchMusic = ({ paths, data: params }) => {
-//   let text
-//   let source
-//   if (params) {
-//     text = dataVerify([
-//       { key: 'keywords', types: ['string', 'number'], max: 128, required: true },
-//     ], params).keywords
-//     source = params.source
-//   } else {
-//     if (!paths.length) throw new Error('Keyword missing')
-
-//     if (paths.length > 1) {
-//       text = paths[1]
-//       source = paths[0]
-//     } else {
-//       text = paths[0]
-//     }
-
-//     if (text.length > 128) text = text.substring(0, 128)
-//   }
-
-//   if (isShowPlayerDetail.value) setShowPlayerDetail(false)
-//   const sourceList = [...sources, 'all']
-//   source = sourceList.includes(source) ? source : null
-//   setTimeout(() => {
-//     router.replace({
-//       path: '/search',
-//       query: {
-//         text,
-//         source,
-//       },
-//     })
-//   }, 500)
-// }
-
 const filterInfoByPlayMusic = (musicInfo) => {
   switch (musicInfo.source) {
     case 'kw':
@@ -133,23 +98,6 @@ const filterInfoByPlayMusic = (musicInfo) => {
         ],
         musicInfo
       )
-    case 'git':
-      musicInfo = dataVerify(
-        [
-          { key: 'name', types: ['string'], required: true, max: 200 },
-          { key: 'singer', types: ['string'], required: true, max: 200 },
-          { key: 'source', types: ['string'], required: true },
-          { key: 'songmid', types: ['string'], max: 64, required: true },
-          { key: 'img', types: ['string'], max: 1024 },
-          { key: 'albumId', types: ['string'], max: 64 },
-          { key: 'interval', types: ['string'], max: 64 },
-          { key: 'albumName', types: ['string'], max: 200 },
-          { key: 'types', types: ['object'], required: true },
-          { key: '_gitcodeData', types: ['object'], required: true },
-        ],
-        musicInfo
-      )
-      break
     default:
       throw new Error('Unknown source: ' + musicInfo.source)
   }
@@ -203,7 +151,6 @@ const searchMusic = async (name, singer, albumName, interval) => {
   })
 }
 const handleSearchPlayMusic = async ({ paths, data }) => {
-  // console.log(paths, data)
   let info
   if (paths.length) {
     let name = paths[0].trim()

@@ -1,8 +1,6 @@
 import { useState, forwardRef, useImperativeHandle, type Ref } from 'react'
 import { FlatList, type FlatListProps } from 'react-native'
 
-// import InsetShadow from 'react-native-inset-shadow'
-
 export type ItemT<T> = FlatListProps<T>['data']
 
 export type ListProps<T> = Pick<

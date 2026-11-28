@@ -1,15 +1,3 @@
-export const ENV_PARAMS = [
-  'PORT',
-  'BIND_IP',
-  'CONFIG_PATH',
-  'LOG_PATH',
-  'DATA_PATH',
-  'PROXY_HEADER',
-  'MAX_SNAPSHOT_NUM',
-  'LIST_ADD_MUSIC_LOCATION_TYPE',
-  'LX_USER_',
-] as const
-
 export const LIST_IDS = {
   DEFAULT: 'default',
   LOVE: 'love',
@@ -41,16 +29,6 @@ export const SYNC_CLOSE_CODE = {
   failed: 4100,
 } as const
 
-export const TRANS_MODE: Readonly<Record<LX.Sync.List.SyncMode, LX.Sync.List.SyncMode>> = {
-  merge_local_remote: 'merge_remote_local',
-  merge_remote_local: 'merge_local_remote',
-  overwrite_local_remote: 'overwrite_remote_local',
-  overwrite_remote_local: 'overwrite_local_remote',
-  overwrite_local_remote_full: 'overwrite_remote_local_full',
-  overwrite_remote_local_full: 'overwrite_local_remote_full',
-  cancel: 'cancel',
-} as const
-
 export const File = {
   serverInfoJSON: 'serverInfo.json',
   userDir: 'users',
@@ -62,5 +40,3 @@ export const File = {
   dislikeSnapshotDir: 'snapshot',
   dislikeSnapshotInfoJSON: 'snapshotInfo.json',
 } as const
-
-export const FeaturesList = ['list', 'dislike'] as const

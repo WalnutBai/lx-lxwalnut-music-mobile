@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated } from 'react-native'
 
-const ANIMATION_DURATION = 800
+const ANIMATION_DURATION = 200
 
-export const useAnimateColor = (color: string) => {
+export const useAnimateColor = (color: string, enabled = true) => {
   const anim = useMemo(() => new Animated.Value(0), [color])
   const [finished, setFinished] = useState(true)
   const currentColor = useRef(color)
@@ -15,6 +15,11 @@ export const useAnimateColor = (color: string) => {
   })
 
   useEffect(() => {
+    if (!enabled) {
+      anim.setValue(1)
+      currentColor.current = nextColor
+      return
+    }
     setFinished(false)
     Animated.timing(anim, {
       toValue: 1,
@@ -22,13 +27,12 @@ export const useAnimateColor = (color: string) => {
       useNativeDriver: false,
     }).start((finished) => {
       if (!finished) return
-      // currentColor.current = nextColor
       setFinished(true)
     })
     requestAnimationFrame(() => {
       currentColor.current = nextColor
     })
-  }, [nextColor])
+  }, [nextColor, enabled])
 
   return [animColor, finished] as const
 }

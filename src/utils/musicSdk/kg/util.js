@@ -17,21 +17,8 @@ export const decodeLyric = (str) =>
     }
     const result = pako.inflate(buf_str, { to: 'string' })
     resolve(result)
-    // (err, result) => {
-    //   if (err) return reject(err)
-    //   resolve(result.toString())
-    // }
   })
 
-// s.content[0].lyricContent.forEach(([str]) => {
-//   console.log(str)
-// })
-
-/**
- * 签名
- * @param {*} params
- * @param {*} apiver
- */
 export const signatureParams = (params, platform = 'android', body = '') => {
   let keyparam = 'OIlwieks28dk2k092lksi2UIkp'
   if (platform === 'web') keyparam = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt'
@@ -41,12 +28,6 @@ export const signatureParams = (params, platform = 'android', body = '') => {
   return toMD5(sign_params)
 }
 
-/**
- * 创建一个适用于KG的Http请求
- * @param {*} url
- * @param {*} options
- * @param {*} retryNum
- */
 export const createHttpFetch = async (url, options, retryNum = 0) => {
   if (retryNum > 2) throw new Error('try max num')
   let result
@@ -54,7 +35,7 @@ export const createHttpFetch = async (url, options, retryNum = 0) => {
   try {
     result = await httpFetch(url, options).promise
   } catch (err) {
-    console.log(err)
+    console.log(err instanceof Error ? err.message : err)
     return createHttpFetch(url, options, ++retryNum)
   }
   // console.log(result.statusCode, result.body)

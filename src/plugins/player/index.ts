@@ -1,57 +1,71 @@
 import TrackPlayer from 'react-native-track-player'
-import { updateOptions, setVolume, setPlaybackRate, migratePlayerCache } from './utils'
-
-// const listenEvent = () => {
-//   TrackPlayer.addEventListener('playback-error', err => {
-//     console.log('playback-error', err)
-//   })
-//   TrackPlayer.addEventListener('playback-state', info => {
-//     console.log('playback-state', info)
-//   })
-//   TrackPlayer.addEventListener('playback-track-changed', info => {
-//     console.log('playback-track-changed', info)
-//   })
-//   TrackPlayer.addEventListener('playback-queue-ended', info => {
-//     console.log('playback-queue-ended', info)
-//   })
-// }
+import {
+  updateOptions,
+  setVolume,
+  setVolumeRaw,
+  setPlaybackRate,
+  migratePlayerCache,
+  onStateChange,
+} from './utils'
+import { applySavedEq } from '@/utils/equalizer'
+import { applySavedAudioFx } from '@/utils/audioFx'
 
 const initial = async ({
   volume,
   playRate,
   cacheSize,
   isHandleAudioFocus,
-  isEnableAudioOffload,
 }: {
   volume: number
   playRate: number
   cacheSize: number
   isHandleAudioFocus: boolean
-  isEnableAudioOffload: boolean
 }) => {
   if (global.lx.playerStatus.isIniting || global.lx.playerStatus.isInitialized) return
   global.lx.playerStatus.isIniting = true
-  console.log('Cache Size', cacheSize * 1024)
   await migratePlayerCache()
   await TrackPlayer.setupPlayer({
     maxCacheSize: cacheSize * 1024,
-    maxBuffer: 1000,
+    maxBuffer: 60,
     waitForBuffer: true,
     handleAudioFocus: isHandleAudioFocus,
-    audioOffload: isEnableAudioOffload,
+    audioOffload: false,
     autoUpdateMetadata: false,
   })
   global.lx.playerStatus.isInitialized = true
   global.lx.playerStatus.isIniting = false
+  console.log(
+    `[PLAYER][cache] config cache_size=${cacheSize}MB cache_enabled=${cacheSize > 0} max_buffer=60s`
+  )
   await updateOptions()
   await setVolume(volume)
   await setPlaybackRate(playRate)
-  // listenEvent()
+  onStateChange((state) => {
+    if (state === 'Playing' || state === 'Paused') {
+      safeApply(() => applySavedEq())
+      safeApply(() => applySavedAudioFx())
+    }
+  })
+}
+
+const safeApply = (fn: (() => void) | undefined) => {
+  if (typeof fn !== 'function') {
+    console.warn('[AUDIOFX][apply] skipped reason=module_not_ready')
+    return
+  }
+  try {
+    void fn()
+  } catch (e) {
+    console.error(
+      '[AUDIOFX][apply] failed ignored=true player_init_unaffected:',
+      e instanceof Error ? e.message : e
+    )
+  }
 }
 
 const isInitialized = () => global.lx.playerStatus.isInitialized
 
-export { initial, isInitialized, setVolume, setPlaybackRate }
+export { initial, isInitialized, setVolume, setVolumeRaw, setPlaybackRate }
 
 export {
   setResource,

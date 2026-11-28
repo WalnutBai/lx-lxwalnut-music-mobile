@@ -7,12 +7,15 @@ import {
   useImperativeHandle,
   type Ref,
 } from 'react'
-import { StyleSheet, View, Animated } from 'react-native'
-// import PropTypes from 'prop-types'
-// import { AppColors } from '@/theme'
+import { StyleSheet, View } from 'react-native'
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { useTheme } from '@/store/theme/hook'
 import List, { type ItemT, type ListProps, type ListType } from './List'
-// import InsetShadow from 'react-native-inset-shadow'
 
 export interface SearchTipListProps<T> extends ListProps<T> {
   onPressBg?: () => void
@@ -29,8 +32,8 @@ const Component = <T extends ItemT<T>>(
   ref: Ref<SearchTipListType<T>>
 ) => {
   const theme = useTheme()
-  const translateY = useRef(new Animated.Value(0)).current
-  const scaleY = useRef(new Animated.Value(0)).current
+  const translateY = useSharedValue(0)
+  const scaleY = useSharedValue(0)
   const [visible, setVisible] = useState(false)
   const [animatePlayed, setAnimatPlayed] = useState(true)
   const listRef = useRef<ListType<T>>(null)
@@ -52,78 +55,51 @@ const Component = <T extends ItemT<T>>(
     },
   }))
 
+  const finishShow = useCallback(() => {
+    setAnimatPlayed(true)
+  }, [])
+
+  const finishHide = useCallback(() => {
+    setVisible(false)
+    setAnimatPlayed(true)
+  }, [])
+
   const handleShow = useCallback(() => {
-    // console.log('handleShow', height, visible)
     if (!heightRef.current) return
     setVisible(true)
     setAnimatPlayed(false)
     requestAnimationFrame(() => {
-      translateY.setValue(-heightRef.current / 2)
-      scaleY.setValue(0)
-
-      Animated.parallel([
-        // Animated.timing(fade, {
-        //   toValue: 1,
-        //   duration: 300,
-        //   useNativeDriver: true,
-        // }),
-        Animated.timing(translateY, {
-          toValue: 0,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-        Animated.timing(scaleY, {
-          toValue: 1,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setAnimatPlayed(true)
+      translateY.value = -heightRef.current / 2
+      scaleY.value = 0
+      translateY.value = withTiming(0, { duration: 300 }, (finished) => {
+        if (finished) runOnJS(finishShow)()
       })
+      scaleY.value = withTiming(1, { duration: 300 })
     })
-  }, [translateY, scaleY])
+  }, [translateY, scaleY, finishShow])
 
   const handleHide = useCallback(() => {
     setAnimatPlayed(false)
-    Animated.parallel([
-      // Animated.timing(fade, {
-      //   toValue: 0,
-      //   duration: 200,
-      //   useNativeDriver: true,
-      // }),
-      Animated.timing(translateY, {
-        toValue: -heightRef.current / 2,
-        duration: 300,
-        useNativeDriver: true,
-      }),
-      Animated.timing(scaleY, {
-        toValue: 0,
-        duration: 300,
-        useNativeDriver: true,
-      }),
-    ]).start((finished) => {
-      // console.log(finished)
-      if (!finished) return
-      setVisible(false)
-      setAnimatPlayed(true)
+    translateY.value = withTiming(-heightRef.current / 2, { duration: 300 })
+    scaleY.value = withTiming(0, { duration: 300 }, (finished) => {
+      if (finished) runOnJS(finishHide)()
     })
-  }, [translateY, scaleY])
+  }, [translateY, scaleY, finishHide])
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }, { scaleY: scaleY.value }],
+  }))
 
   const component = useMemo(
     () => (
-      <Animated.View
-        style={{
-          ...styles.anima,
-          transform: [{ translateY }, { scaleY }],
-        }}
-      >
-        <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
+      <Animated.View style={[styles.anima, animStyle]}>
+        <View style={{ ...styles.container, backgroundColor: theme['c-popup-background'] }}>
           <List ref={listRef} {...props} />
         </View>
         <View style={styles.blank} onTouchStart={onPressBg}></View>
       </Animated.View>
     ),
-    [onPressBg, props, scaleY, theme, translateY]
+    [animStyle, onPressBg, props, theme]
   )
 
   return !visible && animatePlayed ? null : component
@@ -144,15 +120,10 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 0,
-    // flexGrow: 0,
-    // borderBottomWidth: BorderWidths.normal,
-    elevation: 2,
     maxHeight: '80%',
   },
   blank: {
     flex: 1,
     flexGrow: 1,
-    // backgroundColor: 'transparent',
-    // backgroundColor: 'rgba(0,0,0,0.2)',
   },
 })

@@ -2,28 +2,52 @@ import { Navigation } from 'react-native-navigation'
 import * as screenNames from './screenNames'
 import * as navigations from './navigation'
 import registerScreens from './registerScreens'
-import { removeComponentId } from '@/core/common'
+import commonActions from '@/store/common/action'
 import { onAppLaunched } from './regLaunchedEvent'
+import { initLogFilter } from '@/utils/debugLog'
+import settingState from '@/store/setting/state'
+import commonState from '@/store/common/state'
 
 let unRegisterEvent: ReturnType<
   ReturnType<typeof Navigation.events>['registerScreenPoppedListener']
 >
 
+function getOrientationForScreen(
+  screenName: string,
+  lockLandscape: boolean
+): ('portrait' | 'landscape')[] {
+  if (screenName === screenNames.VISUALIZER_SCREEN) return ['landscape']
+  return lockLandscape ? ['landscape'] : ['portrait', 'landscape']
+}
+
+export function applyOrientationToAll(): void {
+  const lock = settingState.setting['common.lockLandscape']
+  Navigation.setDefaultOptions({
+    layout: {
+      orientation: getOrientationForScreen('__default__', lock),
+    },
+  })
+  for (const item of commonState.componentIds) {
+    Navigation.mergeOptions(item.id, {
+      layout: {
+        orientation: getOrientationForScreen(item.name, lock),
+      },
+    })
+  }
+}
+
 const init = (callback: () => void | Promise<void>) => {
+  void initLogFilter()
+
   // Register all screens on launch
   registerScreens()
 
   if (unRegisterEvent) unRegisterEvent.remove()
 
-  Navigation.setDefaultOptions({
-    // animations: {
-    //   setRoot: {
-    //     waitForRender: true,
-    //   },
-    // },
-  })
+  commonActions.resetComponentIds()
+  applyOrientationToAll()
   unRegisterEvent = Navigation.events().registerScreenPoppedListener(({ componentId }) => {
-    removeComponentId(componentId)
+    commonActions.removeComponentId(componentId)
   })
   onAppLaunched(() => {
     console.log('Register app launched listener')
@@ -35,4 +59,4 @@ export * from './utils'
 export * from './event'
 export * from './hooks'
 
-export { init, screenNames, navigations }
+export { init, screenNames, navigations, applyOrientationToAll }

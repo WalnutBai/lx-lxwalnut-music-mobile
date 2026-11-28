@@ -12,12 +12,38 @@ export const eapiRequest = (url, data) => {
     },
     form: eapi(url, data),
   })
-  // requestObj.promise = requestObj.promise.then(({ body }) => {
-  //   // console.log(raw)
-  //   console.log(body)
-  //   // console.log(eapiDecrypt(raw))
-  //   // return eapiDecrypt(raw)
-  //   return body
-  // })
-  // return requestObj
+}
+
+export const readCookieField = (cookie, key) => {
+  const match = cookie.match(new RegExp(`(?:^|;\\s*)${key}=([^;]*)`))
+  return match?.[1] ?? ''
+}
+
+export const buildEapiHeader = (cookie) => {
+  const header = {
+    osver: readCookieField(cookie, 'osver') || '14',
+    deviceId:
+      readCookieField(cookie, 'deviceId') ||
+      readCookieField(cookie, 'sDeviceId') ||
+      `${Date.now()}`,
+    os: readCookieField(cookie, 'os') || 'android',
+    appver: readCookieField(cookie, 'appver') || '8.20.20.231215173437',
+    versioncode: readCookieField(cookie, 'versioncode') || '140',
+    mobilename: readCookieField(cookie, 'mobilename') || '',
+    buildver: readCookieField(cookie, 'buildver') || String(Date.now()).slice(0, 10),
+    resolution: readCookieField(cookie, 'resolution') || '1920x1080',
+    __csrf: readCookieField(cookie, '__csrf') || readCookieField(cookie, '_csrf'),
+    channel: readCookieField(cookie, 'channel') || 'xiaomi',
+    requestId: `${Date.now()}_${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`,
+  }
+  const musicU = readCookieField(cookie, 'MUSIC_U')
+  const musicA = readCookieField(cookie, 'MUSIC_A')
+  if (musicU) header.MUSIC_U = musicU
+  if (musicA) header.MUSIC_A = musicA
+  return header
+}
+
+export const forceOsxCookie = (cookie) => {
+  if (!cookie) return 'os=osx'
+  return /(^|;\s*)os=/.test(cookie) ? cookie.replace(/os=[^;]+/g, 'os=osx') : `${cookie}; os=osx`
 }

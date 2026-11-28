@@ -39,7 +39,6 @@ export default memo(() => {
   const t = useI18n()
 
   const setThemeDesktopLyric = (color: Theme) => {
-    // const shadowColor = 'rgba(0,0,0,0.6)'
     void setDesktopLyricColor(null, color[0], color[1]).then(() => {
       updateSetting({
         'desktopLyric.style.lyricPlayedColor': color[0],

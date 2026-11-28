@@ -31,12 +31,21 @@ export default {
     state.listInfo.maxPage = 1
   },
   setListDetailInfo(source: Source, id: string) {
+    // The slot is reused by the next list: its name / cover / desc belong to the old one.
+    if (String(state.listDetailInfo.id) !== String(id)) state.listDetailInfo.info = {}
     state.listDetailInfo.source = source
     state.listDetailInfo.id = id
   },
   setListDetail(result: ListDetailInfo, id: string, page: number) {
-    state.listDetailInfo.list =
-      page == 1 ? [...result.list] : [...state.listDetailInfo.list, ...result.list]
+    const prev = state.listDetailInfo.list
+    const appended = page == 1 ? [...result.list] : [...prev, ...result.list]
+    const seen = new Set<string>()
+    state.listDetailInfo.list = appended.filter((song) => {
+      const key = (song as any).playHistoryId ?? song.id
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
     state.listDetailInfo.id = id
     state.listDetailInfo.source = result.source
     if (page == 1 || (result.total && result.list.length)) state.listDetailInfo.total = result.total

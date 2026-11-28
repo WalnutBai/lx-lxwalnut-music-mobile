@@ -23,14 +23,12 @@ module.exports = {
         ],
         alias: {
           '@': './src',
-          // '@config': './src/config',
-          // '@store': './src/store',
-          // '@components': './src/components',
-          // '@navigation': './src/navigation',
-          // '@screens': './src/screens',
-          // '@theme': './src/theme',
         },
       },
     ],
+    ...(process.env.NODE_ENV === 'production'
+      ? [['transform-remove-console', { exclude: ['error', 'warn'] }]]
+      : []),
+    'react-native-reanimated/plugin',
   ],
 }

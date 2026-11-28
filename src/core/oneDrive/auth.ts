@@ -3,7 +3,7 @@ import { getData, removeData, saveData } from '@/plugins/storage'
 const AUTHORITY = 'https://login.microsoftonline.com/common/oauth2/v2.0'
 const GRAPH_ME_URL = 'https://graph.microsoft.com/v1.0/me'
 const REDIRECT_URI = 'https://login.microsoftonline.com/common/oauth2/nativeclient'
-const SCOPES = 'offline_access User.Read Files.Read'
+const SCOPES = 'offline_access User.Read Files.ReadWrite'
 const AUTH_INFO_KEY = '@onedrive_auth'
 const PENDING_AUTH_KEY = '@onedrive_pending_auth'
 
@@ -47,6 +47,7 @@ const requestToken = async (params: Record<string, string>) => {
     access_token: string
     refresh_token?: string
     expires_in: number
+    scope?: string
   }
 }
 
@@ -66,10 +67,13 @@ const requestDeviceToken = async (params: Record<string, string>) => {
     access_token: string
     refresh_token?: string
     expires_in: number
+    scope?: string
   }
 }
 
-const getAccountInfo = async (accessToken: string): Promise<LX.OneDrive.AccountInfo | undefined> => {
+const getAccountInfo = async (
+  accessToken: string
+): Promise<LX.OneDrive.AccountInfo | undefined> => {
   const response = await fetch(GRAPH_ME_URL, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -96,8 +100,7 @@ export const clearOneDriveAuth = async () => {
   await removeData(PENDING_AUTH_KEY)
 }
 
-export const getPendingOneDriveAuth = async () =>
-  getData<LX.OneDrive.PendingAuth>(PENDING_AUTH_KEY)
+const getPendingOneDriveAuth = async () => getData<LX.OneDrive.PendingAuth>(PENDING_AUTH_KEY)
 
 export const createOneDriveDeviceCode = async (clientId: string) => {
   const cleanClientId = clientId.trim()
@@ -130,7 +133,7 @@ export const createOneDriveDeviceCode = async (clientId: string) => {
   } as LX.OneDrive.DeviceCodeInfo
 }
 
-const wait = async (time: number) => new Promise(resolve => setTimeout(resolve, time))
+const wait = async (time: number) => new Promise((resolve) => setTimeout(resolve, time))
 
 export const pollOneDriveDeviceCode = async (deviceInfo: LX.OneDrive.DeviceCodeInfo) => {
   let interval = deviceInfo.interval
@@ -147,6 +150,7 @@ export const pollOneDriveDeviceCode = async (deviceInfo: LX.OneDrive.DeviceCodeI
         accessToken: token.access_token,
         refreshToken: token.refresh_token ?? '',
         expiresAt: Date.now() + token.expires_in * 1000,
+        scope: token.scope ?? SCOPES,
         account: await getAccountInfo(token.access_token),
       }
       await saveOneDriveAuth(authInfo)
@@ -163,60 +167,7 @@ export const pollOneDriveDeviceCode = async (deviceInfo: LX.OneDrive.DeviceCodeI
   throw new Error('设备码已过期，请重新生成')
 }
 
-export const createOneDriveAuthUrl = async (clientId: string) => {
-  const cleanClientId = clientId.trim()
-  if (!cleanClientId) throw new Error('Client ID 不能为空')
-
-  const pending: LX.OneDrive.PendingAuth = {
-    clientId: cleanClientId,
-    codeVerifier: createRandomString(64),
-    state: createRandomString(24),
-    createdAt: Date.now(),
-  }
-  await saveData(PENDING_AUTH_KEY, pending)
-
-  const params = toFormBody({
-    client_id: pending.clientId,
-    response_type: 'code',
-    redirect_uri: REDIRECT_URI,
-    response_mode: 'query',
-    scope: SCOPES,
-    code_challenge: pending.codeVerifier,
-    code_challenge_method: 'plain',
-    state: pending.state,
-  })
-  return `${AUTHORITY}/authorize?${params}`
-}
-
-export const exchangeOneDriveCode = async (rawCode: string) => {
-  const pending = await getPendingOneDriveAuth()
-  if (!pending) throw new Error('请先打开授权页面')
-
-  const code = parseAuthCode(rawCode)
-  if (!code) throw new Error('授权 code 不能为空')
-
-  const token = await requestToken({
-    client_id: pending.clientId,
-    grant_type: 'authorization_code',
-    code,
-    redirect_uri: REDIRECT_URI,
-    scope: SCOPES,
-    code_verifier: pending.codeVerifier,
-  })
-
-  const authInfo: LX.OneDrive.AuthInfo = {
-    clientId: pending.clientId,
-    accessToken: token.access_token,
-    refreshToken: token.refresh_token ?? '',
-    expiresAt: Date.now() + token.expires_in * 1000,
-    account: await getAccountInfo(token.access_token),
-  }
-  await saveOneDriveAuth(authInfo)
-  await removeData(PENDING_AUTH_KEY)
-  return authInfo
-}
-
-export const refreshOneDriveAuth = async () => {
+const refreshOneDriveAuth = async () => {
   const auth = await getOneDriveAuth()
   if (!auth?.refreshToken) throw new Error('OneDrive 未登录')
 
@@ -232,6 +183,7 @@ export const refreshOneDriveAuth = async () => {
     accessToken: token.access_token,
     refreshToken: token.refresh_token ?? auth.refreshToken,
     expiresAt: Date.now() + token.expires_in * 1000,
+    scope: token.scope ?? auth.scope,
   }
   await saveOneDriveAuth(nextAuth)
   return nextAuth

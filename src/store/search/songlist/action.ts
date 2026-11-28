@@ -10,12 +10,6 @@ export interface SearchResult {
   source: LX.OnlineSource
 }
 
-/**
- * 按搜索关键词重新排序列表
- * @param list 歌曲列表
- * @param keyword 搜索关键词
- * @returns 排序后的列表
- */
 const handleSortList = (list: ListInfoItem[], keyword: string) => {
   let arr: any[] = []
   for (const item of list) {
@@ -52,7 +46,6 @@ const setLists = (results: SearchResult[], page: number, text: string): ListInfo
 }
 
 const setList = (datas: SearchResult, page: number, text: string): ListInfoItem[] => {
-  // console.log(datas.source, datas.list)
   let listInfo = state.listInfos[datas.source]!
   listInfo.list = page == 1 ? datas.list : [...listInfo.list, ...datas.list]
   if (page == 1 || (datas.total && datas.list.length)) listInfo.total = datas.total

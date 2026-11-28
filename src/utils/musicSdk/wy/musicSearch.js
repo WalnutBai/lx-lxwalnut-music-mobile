@@ -6,7 +6,7 @@ import musicDetailApi from './musicDetail'
 
 const NETEASE_SONG_ID_RXP = /(?:https?:\/\/)?(?:y\.)?music\.163\.com\/(?:m\/)?song\?id=(\d+)/i
 
-const safeDecode = value => {
+const safeDecode = (value) => {
   try {
     return decodeURIComponent(value)
   } catch {
@@ -14,14 +14,14 @@ const safeDecode = value => {
   }
 }
 
-const extractSongId = value => {
+const extractSongId = (value) => {
   if (!value) return null
   const text = safeDecode(value)
   const match = text.match(NETEASE_SONG_ID_RXP) || value.match(NETEASE_SONG_ID_RXP)
   return match ? match[1] : null
 }
 
-const getFirstSerpApiSongId = result => {
+const getFirstSerpApiSongId = (result) => {
   const list = Array.isArray(result?.organic_results) ? result.organic_results : []
   for (const item of list) {
     const songId = extractSongId(item.link) || extractSongId(item.redirect_link)
@@ -30,9 +30,9 @@ const getFirstSerpApiSongId = result => {
   return null
 }
 
-const uniqueListBySongId = list => {
+const uniqueListBySongId = (list) => {
   const ids = new Set()
-  return list.filter(item => {
+  return list.filter((item) => {
     const id = String(item.songmid || item.meta?.songId || item.id || '')
     if (!id || ids.has(id)) return false
     ids.add(id)
@@ -47,21 +47,14 @@ export default {
   allPage: 1,
 
   musicSearch(str, page, limit) {
-    // const searchRequest = eapiRequest('/api/cloudsearch/pc', {
-    //   s: str,
-    //   type: 1, // 1: 单曲, 10: 专辑, 100: 歌手, 1000: 歌单, 1002: 用户, 1004: MV, 1006: 歌词, 1009: 电台, 1014: 视频
-    //   limit,
-    //   total: page == 1,
-    //   offset: limit * (page - 1),
-    // })
     const searchRequest = eapiRequest('/api/search/song/list/page', {
-        keyword: str,
-        needCorrect: '1',
-        channel: 'typing',
-        offset: limit * (page - 1),
-        scene: 'normal',
-        total: page == 1,
-        limit,
+      keyword: str,
+      needCorrect: '1',
+      channel: 'typing',
+      offset: limit * (page - 1),
+      scene: 'normal',
+      total: page == 1,
+      limit,
     })
     return searchRequest.promise.then(({ body }) => body)
   },
@@ -82,7 +75,7 @@ export default {
       const songId = getFirstSerpApiSongId(body)
       if (!songId) return []
 
-      const detail = await musicDetailApi.getList([songId])
+      const detail = await musicDetailApi.getList([songId], 0, true)
       return detail?.list || []
     } catch (error) {
       console.log('wy serpapi search failed:', error.message)
@@ -94,141 +87,42 @@ export default {
     return singers.map((singer) => singer.name).join('、')
   },
 
-  // handleResult(rawList) {
-  //   if (!rawList) return []
-  //
-  //   return Promise.all(
-  //     rawList.map(async (item) => {
-  //       const types = []
-  //       const _types = {}
-  //       let size
-  //
-  //       try {
-  //         const requestObj = httpFetch(
-  //           `https://music.163.com/api/song/music/detail/get?songId=${item.id}`,
-  //           {
-  //             method: 'get',
-  //             headers: {
-  //               'User-Agent':
-  //                 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-  //               origin: 'https://music.163.com',
-  //             },
-  //           }
-  //         )
-  //
-  //         const { body, statusCode } = await requestObj.promise
-  //
-  //         if (statusCode !== 200 || !body || body.code !== 200) {
-  //           throw new Error('Failed to get song quality information')
-  //         }
-  //
-  //         if (body.data.jm && body.data.jm.size) {
-  //           size = sizeFormate(body.data.jm.size)
-  //           types.push({ type: 'master', size })
-  //           _types.master = { size }
-  //         }
-  //         if (body.data.db && body.data.db.size) {
-  //           size = sizeFormate(body.data.db.size)
-  //           types.push({ type: 'dolby', size })
-  //           _types.dolby = { size }
-  //         }
-  //         if (body.data.hr && body.data.hr.size) {
-  //           size = sizeFormate(body.data.hr.size)
-  //           types.push({ type: 'hires', size })
-  //           _types.hires = { size }
-  //         }
-  //         if (body.data.sq && body.data.sq.size) {
-  //           size = sizeFormate(body.data.sq.size)
-  //           types.push({ type: 'flac', size })
-  //           _types.flac = { size }
-  //         }
-  //         if (body.data.h && body.data.h.size) {
-  //           size = sizeFormate(body.data.h.size)
-  //           types.push({ type: '320k', size })
-  //           _types['320k'] = { size }
-  //         }
-  //         if (body.data.m && body.data.m.size) {
-  //           size = sizeFormate(body.data.m.size)
-  //           types.push({ type: '128k', size })
-  //           _types['128k'] = { size }
-  //         } else if (body.data.l && body.data.l.size) {
-  //           size = sizeFormate(body.data.l.size)
-  //           types.push({ type: '128k', size })
-  //           _types['128k'] = { size }
-  //         }
-  //
-  //         types.reverse()
-  //
-  //         return {
-  //           singer: this.getSinger(item.ar),
-  //           artists: item.ar,
-  //           name: item.name,
-  //           fee: item.fee,
-  //           alias: item.alia && item.alia.length ? item.alia[0] : '',
-  //           albumName: item.al.name,
-  //           albumId: item.al.id,
-  //           source: 'wy',
-  //           interval: formatPlayTime(item.dt / 1000),
-  //           songmid: item.id,
-  //           img: item.al.picUrl,
-  //           lrc: null,
-  //           types,
-  //           _types,
-  //           typeUrl: {},
-  //           meta: {
-  //             songId: item.id,
-  //             albumName: item.al.name,
-  //             albumId: item.al.id,
-  //             picUrl: item.al.picUrl,
-  //             qualitys: types,
-  //             _qualitys: _types,
-  //             fee: item.fee,
-  //             originCoverType: item.originCoverType,
-  //           },
-  //         }
-  //       } catch (error) {
-  //         console.error(error.message)
-  //         return null
-  //       }
-  //     })
-  //   )
-  // },
   handleResult(rawList) {
-    if (!rawList) return [];
+    if (!rawList) return []
 
-    return rawList.map(item => {
+    return rawList.map((item) => {
       item = item.baseInfo.simpleSongData
 
-      const types = [];
-      const _types = {};
-      let size;
+      const types = []
+      const _types = {}
+      let size
 
       if (item.hr) {
-        size = sizeFormate(item.hr.size);
-        types.push({ type: 'hires', size });
-        _types.hires = { size };
+        size = sizeFormate(item.hr.size)
+        types.push({ type: 'hires', size })
+        _types.hires = { size }
       }
       if (item.sq) {
-        size = sizeFormate(item.sq.size);
-        types.push({ type: 'flac', size });
-        _types.flac = { size };
+        size = sizeFormate(item.sq.size)
+        types.push({ type: 'flac', size })
+        _types.flac = { size }
       }
       if (item.h) {
-        size = sizeFormate(item.h.size);
-        types.push({ type: '320k', size });
-        _types['320k'] = { size };
+        size = sizeFormate(item.h.size)
+        types.push({ type: '320k', size })
+        _types['320k'] = { size }
       }
       if (item.m && !_types['128k']) {
-        size = sizeFormate(item.m.size);
-        types.push({ type: '128k', size });
-        _types['128k'] = { size };
+        size = sizeFormate(item.m.size)
+        types.push({ type: '128k', size })
+        _types['128k'] = { size }
       }
       if (item.l && !_types['128k']) {
-        size = sizeFormate(item.l.size);
-        types.push({ type: '128k', size });
-        _types['128k'] = { size };
+        size = sizeFormate(item.l.size)
+        types.push({ type: '128k', size })
+        _types['128k'] = { size }
       }
-      types.reverse();
+      types.reverse()
 
       return {
         singer: this.getSinger(item.ar),
@@ -265,35 +159,51 @@ export default {
   search(str, page = 1, limit, retryNum = 0, options = {}) {
     if (++retryNum > 3) return Promise.reject(new Error('try max num'))
     if (limit == null) limit = this.limit
-    return this.musicSearch(str, page, limit).then(async(result) => {
-      if (!result || result.code !== 200) {
-        console.log('retry search:', retryNum)
+    return this.musicSearch(str, page, limit)
+      .then(async (result) => {
+        if (!result || result.code !== 200) {
+          console.log('retry search:', retryNum)
+          return this.search(str, page, limit, retryNum, options)
+        }
+        let list = this.handleResult(result.data.resources || [])
+        if (list.length) {
+          try {
+            const detail = await musicDetailApi.getList(
+              list.map((item) => item.songmid),
+              0,
+              true
+            )
+            list = detail.list
+          } catch (err) {
+            console.log(
+              'song detail supplement failed, fallback to raw search result:',
+              err.message
+            )
+          }
+        }
+        if (!list) return this.search(str, page, limit, retryNum, options)
+        if (page === 1 && options.enableSerpApi) {
+          const serpList = await this.searchBySerpApi(str)
+          if (serpList.length) list = uniqueListBySongId([...serpList, ...list])
+        }
+
+        this.total = Math.max(result.data.totalCount || 0, list.length)
+        this.page = page
+        this.allPage = this.total ? Math.ceil(this.total / this.limit) : 0
+
+        return {
+          list,
+          allPage: this.allPage,
+          limit: this.limit,
+          total: this.total,
+          source: 'wy',
+        }
+      })
+      .catch((err) => {
+        console.log('[WY][search] search_error, retry:', err.message, 'attempt:', retryNum)
         return this.search(str, page, limit, retryNum, options)
-      }
-      let list = this.handleResult(result.data.resources || [])
-      if (!list) return this.search(str, page, limit, retryNum, options)
-      if (page === 1 && options.enableSerpApi) {
-        const serpList = await this.searchBySerpApi(str)
-        if (serpList.length) list = uniqueListBySongId([...serpList, ...list])
-      }
-
-      this.total = Math.max(result.data.totalCount || 0, list.length)
-      this.page = page
-      this.allPage = this.total ? Math.ceil(this.total / this.limit) : 0
-
-      return {
-        list,
-        allPage: this.allPage,
-        limit: this.limit,
-        total: this.total,
-        source: 'wy',
-      }
-    }).catch(err => {
-      console.log('搜索错误，准备重试:', err.message, '次数:', retryNum);
-      return this.search(str, page, limit, retryNum, options)
-    });
+      })
   },
-
 
   searchSinger(str, page = 1, limit = 20, retryNum = 0) {
     if (++retryNum > 3) return Promise.reject(new Error('try max num'))
@@ -340,19 +250,20 @@ export default {
   },
   handleSingerResult(rawList) {
     if (!rawList) return []
-    return rawList.map(item => ({
+    return rawList.map((item) => ({
       id: item.id,
       name: item.name,
       picUrl: item.picUrl,
       alias: item.alias,
       albumSize: item.albumSize,
+      songNum: item.musicSize,
       source: 'wy',
     }))
   },
 
   handleAlbumResult(rawList) {
     if (!rawList) return []
-    return rawList.map(item => ({
+    return rawList.map((item) => ({
       id: item.id,
       name: item.name,
       picUrl: item.picUrl,
@@ -364,4 +275,34 @@ export default {
     }))
   },
 
+  searchMv(str, page = 1, limit = 20, retryNum = 0) {
+    if (++retryNum > 3) return Promise.reject(new Error('try max num'))
+    const searchRequest = eapiRequest('/api/cloudsearch/pc', {
+      s: str,
+      type: 1004,
+      limit,
+      total: page === 1,
+      offset: limit * (page - 1),
+    })
+    return searchRequest.promise.then(({ body: result }) => {
+      if (!result || result.code !== 200) return this.searchMv(str, page, limit, retryNum)
+      const rawList = result.result?.mvs || []
+      const list = rawList.map((item) => ({
+        id: String(item.id || item.mvid || ''),
+        name: item.name || item.mvName || item.mv_name || item.title || '未知 MV',
+        singer:
+          item.artistName ||
+          item.artist?.name ||
+          item.artists?.map((artist) => artist.name).join('、') ||
+          '',
+        picUrl: (item.cover || item.coverUrl || item.imgurl || '').replace(/^http:/, 'https:'),
+        duration: item.duration || '',
+        playCount: item.playCount || 0,
+        source: 'wy',
+        videoId: String(item.id || item.mvid || ''),
+      }))
+      const total = result.result?.mvCount || list.length
+      return { list, total, allPage: Math.ceil(total / limit), limit, source: 'wy' }
+    })
+  },
 }

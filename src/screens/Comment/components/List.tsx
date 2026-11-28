@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native'
 
-// import { useMusicList } from '@/store/list/hook'
 import CommentFloor, { type CommentFloorActions } from './CommentFloor'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
@@ -24,13 +23,10 @@ export interface ListType {
 export type Status = 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
 
 const List = forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, actions }, ref) => {
-  // const t = useI18n()
   const theme = useTheme()
   const flatListRef = useRef<FlatList>(null)
   const [currentList, setList] = useState<Comment[]>([])
   const [status, setStatus] = useState<Status>('idle')
-  // const currentListIdRef = useRef('')
-  // console.log('render comment list')
 
   useImperativeHandle(ref, () => ({
     setList(list) {
@@ -99,9 +95,6 @@ const List = forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, actions }
       style={styles.list}
       data={currentList}
       onEndReachedThreshold={0.5}
-      // maxToRenderPerBatch={4}
-      // updateCellsBatchingPeriod={80}
-      // windowSize={8}
       removeClippedSubviews={false}
       // initialNumToRender={12}
       renderItem={renderItem}

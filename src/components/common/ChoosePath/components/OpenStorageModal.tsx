@@ -77,7 +77,6 @@ export default forwardRef<OpenDirModalType, { onOpenDir: (dir: string) => Promis
       },
     }))
 
-    // const handleHideAlert = () => {
     //   inputRef.current?.setPath('')
     // }
     const handleConfirmAlert = async () => {

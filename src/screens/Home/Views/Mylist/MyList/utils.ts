@@ -2,7 +2,6 @@ import { arrShuffle } from '@/utils'
 
 const getIntv = (musicInfo: LX.Music.MusicInfo) => {
   if (!musicInfo.interval) return 0
-  // if (musicInfo._interval) return musicInfo._interval
   let intvArr = musicInfo.interval.split(':')
   let intv = 0
   let unit = 1
@@ -13,21 +12,12 @@ const getIntv = (musicInfo: LX.Music.MusicInfo) => {
   return intv
 }
 
-/**
- * 排序歌曲
- * @param list 歌曲列表
- * @param sortType 排序类型
- * @param fieldName 排序字段
- * @param localeId 排序语言
- * @returns
- */
 export const sortListMusicInfo = (
   list: LX.Music.MusicInfo[],
   sortType: 'up' | 'down' | 'random',
   fieldName: 'name' | 'singer' | 'album' | 'time' | 'source',
   localeId: string
 ) => {
-  // console.log(sortType, fieldName, localeId)
   localeId = localeId.replaceAll('_', '-')
   switch (sortType) {
     case 'random':
@@ -111,12 +101,6 @@ export interface DuplicateMusicItem {
   group: string
   musicInfo: LX.Music.MusicInfo
 }
-/**
- * 过滤列表内重复的歌曲
- * @param list 歌曲列表
- * @param isFilterVariant 是否过滤 Live Explicit 等歌曲名
- * @returns
- */
 export const filterDuplicateMusic = async (
   list: LX.Music.MusicInfo[],
   isFilterVariant: boolean = true
@@ -159,7 +143,6 @@ export const filterDuplicateMusic = async (
       handleFilter(musicInfoName, index, musicInfo)
     })
   }
-  // console.log(duplicateList)
   const duplicateNames = Array.from(duplicateList)
   duplicateNames.sort((a, b) => a.localeCompare(b))
   return duplicateNames.map((name) => listMap.get(name)!).flat()

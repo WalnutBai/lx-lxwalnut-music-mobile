@@ -1,5 +1,4 @@
 import { createContext } from 'react'
-// import type { RootState } from '@/store'
 
 interface InitState {
   shouldUseDarkColors: boolean
@@ -255,7 +254,6 @@ const state: InitState = {
 
     'c-badge-primary': theme['c-primary'],
     'c-badge-secondary': '#4baed5',
-    'c-badge-tertiary': '#e7aa36',
 
     'c-font': theme['c-850'],
     'c-font-label': theme['c-450'],
@@ -275,6 +273,21 @@ const state: InitState = {
     'c-list-header-border-bottom': theme['c-primary-alpha-900'],
     'c-content-background': theme['c-primary-light-1000'],
     'c-border-background': theme['c-primary-light-100-alpha-700'],
+    'c-surface': 'rgb(245, 245, 245)',
+    'c-surface-elevated': 'rgb(237, 237, 237)',
+    'c-surface-border': 'rgba(25,24,21,0.10)',
+    'c-surface-explicit': '',
+    'c-app-bar': 'transparent',
+    'c-app-bar-font': theme['c-850'],
+    'c-music-bar': '',
+    'c-music-bar-font': '',
+    'c-backdrop': theme['c-primary-light-1000'],
+    'c-root-background': theme['c-primary-light-1000'],
+    'c-popup-background': theme['c-primary-light-1000'],
+    'c-page-base': theme['c-primary-light-1000'],
+    'bg-blur': 0,
+    'bg-opacity': 100,
+    'c-input-background': theme['c-primary-light-400-alpha-700'],
 
     'bg-image-position': 'center',
     'bg-image-size': 'cover',

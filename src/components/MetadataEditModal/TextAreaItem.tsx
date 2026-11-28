@@ -7,7 +7,7 @@ import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
 
-export interface TextAreaItemProps extends InputProps {
+interface TextAreaItemProps extends InputProps {
   value: string
   label: string
   onOnlineMatch?: () => void

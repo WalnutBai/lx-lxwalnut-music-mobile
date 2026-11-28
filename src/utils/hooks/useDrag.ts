@@ -24,7 +24,6 @@ export const useDrag = (
       if (val > 1) val = 1
 
       setDragProgress((info.current.dragStartProgress = info.current.dragProgress = val))
-      // dragProgress.value = msEvent.msDownProgress = val
       onDragState(true)
     },
     [onDragState, setDragProgress]
@@ -37,7 +36,6 @@ export const useDrag = (
   const onDrag = useCallback(
     (offsetX: number) => {
       if (!info.current.isDraging) return
-      // dragging.value ||= true
 
       let progress =
         info.current.dragStartProgress +
@@ -52,10 +50,6 @@ export const useDrag = (
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     info.current.progressWidth = e.nativeEvent.layout.width
   }, [])
-
-  // const onPress = useCallback((locationX: number) => {
-  //   onSetProgress(locationX / info.current.progressWidth)
-  // }, [onSetProgress])
 
   return {
     onLayout,

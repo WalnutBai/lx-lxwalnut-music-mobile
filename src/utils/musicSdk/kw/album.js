@@ -2,7 +2,6 @@ import { httpFetch } from '../../request'
 import { decodeName } from '../../index'
 import { formatSinger, objStr2JSON } from './util'
 
-// let requestObj_list
 export default {
   limit_list: 36,
   limit_song: 1000,
@@ -19,24 +18,12 @@ export default {
           size: null,
         }
       }
-      // if (formats.includes('MP3192')) {
-      //   types.push({ type: '192k', size: null })
-      //   _types['192k'] = {
-      //     size: null,
-      //   }
-      // }
       if (formats.includes('MP3H')) {
         types.push({ type: '320k', size: null })
         _types['320k'] = {
           size: null,
         }
       }
-      // if (formats.includes('AL')) {
-      //   types.push({ type: 'ape', size: null })
-      //   _types.ape = {
-      //     size: null,
-      //   }
-      // }
       if (formats.includes('ALFLAC')) {
         types.push({ type: 'flac', size: null })
         _types.flac = {
@@ -85,10 +72,6 @@ export default {
       }
     })
   },
-  /**
-   * 格式化播放数量
-   * @param {*} num
-   */
   formatPlayCount(num) {
     if (num > 100000000) return parseInt(num / 10000000) / 10 + '亿'
     if (num > 10000) return parseInt(num / 1000) / 10 + '万'
@@ -121,31 +104,4 @@ export default {
       }
     })
   },
-  // getAlbumListDetail(id, page, retryNum = 0) {
-  //   if (retryNum > 2) return Promise.reject(new Error('try max num'))
-  //   return tokenRequest(`http://www.kuwo.cn/api/www/album/albumInfo?albumId=${id}&pn=${page}&rn=${this.limit_song}&httpsStatus=1`).then((resp) => {
-  //     return resp.promise.then(({ statusCode, body }) => {
-  //       console.log(body)
-  //       return Promise.reject(new Error('failed'))
-  //       // if (statusCode !== 200) return this.getAlbumListDetail(id, page, ++retryNum)
-  //       // const data = body.data
-  //       // console.log(data)
-  //       // if (!data.musicList) return this.getAlbumListDetail(id, page, ++retryNum)
-  //       // return {
-  //       //   list: this.filterListDetail(data.musiclist),
-  //       //   page,
-  //       //   limit: this.limit_song,
-  //       //   total: data.total,
-  //       //   source: 'kw',
-  //       //   info: {
-  //       //     name: data.album,
-  //       //     img: data.pic,
-  //       //     desc: data.albuminfo,
-  //       //     author: data.artist,
-  //       //     play_count: this.formatPlayCount(data.playCnt),
-  //       //   },
-  //       // }
-  //     })
-  //   })
-  // },
 }

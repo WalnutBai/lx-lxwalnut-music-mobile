@@ -2,7 +2,6 @@ import { useEffect, useState, useRef, forwardRef, useImperativeHandle } from 're
 import { View } from 'react-native'
 import { externalStorageDirectoryPath, readDir } from '@/utils/fs'
 import { createStyle, toast } from '@/utils/tools'
-// import { useTranslation } from '@/plugins/i18n'
 import Modal, { type ModalType } from '@/components/common/Modal'
 
 import Header from './components/Header'
@@ -11,8 +10,6 @@ import Footer from './components/Footer'
 import { sizeFormate } from '@/utils'
 import { useTheme } from '@/store/theme/hook'
 import { type PathItem } from './components/ListItem'
-// import { getSelectedManagedFolder } from '@/utils/data'
-// let prevPath = externalStorageDirectoryPath
 
 const parentDirInfo = new Map<string, string>()
 const caches = new Map<string, PathItem[]>()
@@ -27,12 +24,9 @@ const handleReadDir = async (
   const cacheKey = `${path}_${dirOnly ? 'true' : 'false'}_${filter ? filter.toString() : 'null'}`
   if (!isRefresh && caches.has(cacheKey)) return caches.get(cacheKey)!
   return readDir(path).then((paths) => {
-    // console.log('read')
     // prevPath = path
     let list = [] as PathItem[]
-    // console.log(paths)
     for (const path of paths) {
-      // console.log(path)
       if (filterRxp != null && path.isFile && !filterRxp.test(path.name)) continue
 
       const isDirectory = path.isDirectory
@@ -79,15 +73,22 @@ interface ReadOptions {
   title: string
   dirOnly: boolean
   filter?: string[]
+  multiple?: boolean
 }
 const initReadOptions = {}
 export interface ListProps {
-  onConfirm: (path: string) => void
+  onConfirm: (path: string | string[]) => void
   onHide?: () => void
 }
 
 export interface ListType {
-  show: (title: string, dir?: string, dirOnly?: boolean, filter?: string[]) => void
+  show: (
+    title: string,
+    dir?: string,
+    dirOnly?: boolean,
+    filter?: string[],
+    multiple?: boolean
+  ) => void
   hide: () => void
 }
 
@@ -95,6 +96,7 @@ export default forwardRef<ListType, ListProps>(
   ({ onConfirm, onHide = () => {} }: ListProps, ref) => {
     const [path, setPath] = useState('')
     const [list, setList] = useState<PathItem[]>([])
+    const [selected, setSelected] = useState<string[]>([])
     const isUnmountedRef = useRef(true)
     const readOptions = useRef<ReadOptions>(initReadOptions as ReadOptions)
     const [isReading, setIsReading] = useState(false)
@@ -102,15 +104,16 @@ export default forwardRef<ListType, ListProps>(
     const theme = useTheme()
 
     useImperativeHandle(ref, () => ({
-      show(title, dir = '', dirOnly = false, filter) {
+      show(title, dir = '', dirOnly = false, filter, multiple = false) {
         readOptions.current = {
           title,
           dirOnly,
           filter,
+          multiple,
         }
+        setSelected([])
         modalRef.current?.setVisible(true)
         // void getSelectedManagedFolder().then(uri => {
-        //   if (!uri) return
         //   void readDir(uri, dirOnly, filter)
         // })
         if (dir) void readDir(dir, dirOnly, filter)
@@ -118,6 +121,7 @@ export default forwardRef<ListType, ListProps>(
       },
       hide() {
         modalRef.current?.setVisible(false)
+        setSelected([])
       },
     }))
 
@@ -148,8 +152,6 @@ export default forwardRef<ListType, ListProps>(
         })
         .catch((err: any) => {
           toast(`Read dir error: ${err.message as string}`, 'long')
-          // console.log('prevPath', prevPath)
-          // if (isReadingDir.current) return
           // setPath(prevPath)
           return []
         })
@@ -159,17 +161,27 @@ export default forwardRef<ListType, ListProps>(
     }
 
     const onSetPath = (pathInfo: PathItem) => {
-      // console.log('onSetPath')
       if (pathInfo.isDir) {
         void readDir(pathInfo.path, readOptions.current.dirOnly, readOptions.current.filter)
+      } else if (readOptions.current.multiple) {
+        setSelected((prev) =>
+          prev.includes(pathInfo.path)
+            ? prev.filter((p) => p !== pathInfo.path)
+            : [...prev, pathInfo.path]
+        )
       } else {
         onConfirm(pathInfo.path)
         // setPath(pathInfo.path)
       }
     }
     const handleConfirm = () => {
-      if (!path) return
-      onConfirm(path)
+      if (readOptions.current.multiple) {
+        if (!selected.length) return
+        onConfirm(selected)
+        setSelected([])
+      } else if (path) {
+        onConfirm(path)
+      }
     }
 
     const toParentDir = () => {
@@ -183,14 +195,14 @@ export default forwardRef<ListType, ListProps>(
 
     const handleHide = () => {
       modalRef.current?.setVisible(false)
+      setSelected([])
       onHide()
     }
 
-    // const dirList = useMemo(() => [parentDir, ...list], [list, parentDir])
-
     return (
       <Modal ref={modalRef} bgHide={false} statusBarPadding={false}>
-        <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
+        {}
+        <View style={{ ...styles.container, backgroundColor: theme['c-popup-background'] }}>
           <Header
             onRefreshDir={async (path) =>
               readDir(path, readOptions.current.dirOnly, readOptions.current.filter, true)
@@ -201,11 +213,19 @@ export default forwardRef<ListType, ListProps>(
             title={readOptions.current.title}
             path={path}
           />
-          <Main list={list} toParentDir={toParentDir} onSetPath={onSetPath} loading={isReading} />
+          <Main
+            list={list}
+            selected={selected}
+            toParentDir={toParentDir}
+            onSetPath={onSetPath}
+            loading={isReading}
+          />
           <Footer
             onConfirm={handleConfirm}
             onHide={handleHide}
             dirOnly={readOptions.current.dirOnly}
+            multiple={readOptions.current.multiple}
+            selectedCount={selected.length}
           />
         </View>
       </Modal>

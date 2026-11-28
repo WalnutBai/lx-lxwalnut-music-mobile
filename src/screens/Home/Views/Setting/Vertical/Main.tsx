@@ -1,70 +1,310 @@
-import { memo } from 'react'
-import {FlatList, type FlatListProps, ScrollView} from 'react-native'
-
+import { memo, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
+import Text from '@/components/common/Text'
+import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
+import { useFontSize, useNavActiveId } from '@/store/common/hook'
+import commonState from '@/store/common/state'
+import { setNavActiveId, setSettingDetailTitle } from '@/core/common'
+import { consumeSettingSolo, subscribeSettingSolo } from '@/core/settingSoloRequest'
+import { useWindowSize } from '@/utils/hooks'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
+import { scaleSizeW, scaleSizeH, getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
 import Basic from '../settings/Basic'
-import Player from '../settings/Player'
-import LyricDesktop from '../settings/LyricDesktop'
-import Search from '../settings/Search'
-import List from '../settings/List'
+import { PlayerStrategySettings, PlayerStyleSettings } from '../settings/Player'
+import PlayerLayoutSettings from '../settings/PlayerLayoutSettings'
+import Content from '../settings/Content'
 import Sync from '../settings/Sync'
-import Download from '../settings/Download'
 import Backup from '../settings/Backup'
 import Other from '../settings/Other'
-import Version from '../settings/Version'
 import About from '../settings/About'
-import { createStyle } from '@/utils/tools'
-import { SETTING_SCREENS, type SettingScreenIds } from '../Main'
+import LyricDesktopGroup from '../settings/LyricDesktop/Group'
 
-type FlatListType = FlatListProps<SettingScreenIds>
+import SourceTest from '../settings/SourceTest'
+import { SectionCard } from '../components/Section'
+import { EnterAnimProvider } from '../components/EnterAnim'
 
-const styles = createStyle({
-  content: {
-    paddingLeft: 15,
-    paddingRight: 15,
-    paddingTop: 15,
-    paddingBottom: 15,
-    flex: 0,
-    backgroundColor: 'transparent',
+type GroupId = 'play' | 'basic' | 'content' | 'lyric' | 'data' | 'about'
+
+type SettingGroup = {
+  id: GroupId
+  title: string
+  description: string
+  icon: string
+  components: ComponentType[]
+}
+
+const GROUPS: SettingGroup[] = [
+  {
+    id: 'basic',
+    title: '基础设置',
+    description: '应用启动、布局、语言与基础操作',
+    icon: 'setting',
+    components: [Basic],
   },
-})
-
-const ListItem = memo(
-  ({ id }: { id: SettingScreenIds }) => {
-    switch (id) {
-      case 'player':
-        return <Player />
-      case 'lyric_desktop':
-        return <LyricDesktop />
-      case 'search':
-        return <Search />
-      case 'list':
-        return <List />
-      case 'download':
-        return <Download />
-      case 'sync':
-        return <Sync />
-      case 'backup':
-        return <Backup />
-      case 'other':
-        return <Other />
-      case 'version':
-        return <Version />
-      case 'about':
-        return <About />
-      case 'basic':
-        return <Basic />
-    }
+  {
+    id: 'play',
+    title: '播放设置',
+    description: '播放、播放器布局与声音效果',
+    icon: 'play',
+    components: [PlayerStyleSettings, PlayerLayoutSettings, PlayerStrategySettings],
   },
-  () => true
+  {
+    id: 'content',
+    title: '搜索与列表',
+    description: '搜索内容与管理播放列表',
+    icon: 'search-2',
+    components: [Content],
+  },
+  {
+    id: 'lyric',
+    title: '桌面歌词',
+    description: '桌面歌词的显示、样式与对齐',
+    icon: 'music_time',
+    components: [LyricDesktopGroup],
+  },
+  {
+    id: 'data',
+    title: '数据管理',
+    description: '备份、同步、缓存、日志与内容规则',
+    icon: 'sd-card',
+    components: [Backup, Sync, Other],
+  },
+  {
+    id: 'about',
+    title: '应用信息',
+    description: '软件更新、版本与项目介绍',
+    icon: 'available_updates',
+    components: [About],
+  },
+]
+const SVG_ICONS: Partial<Record<GroupId, string>> = {
+  play: 'setting-play',
+  basic: 'setting-basic',
+  data: 'setting-data',
+  about: 'setting-other',
+}
+const LARGE_SVG_ICONS: Partial<Record<GroupId, true>> = {
+  play: true,
+}
+
+const CARD_TARGET_WIDTH = 380
+
+const SOLO_SECTIONS = {
+  sourceTest: { components: [SourceTest], titleKey: 'setting_basic_source_test_title' },
+} as const
+
+const GroupRow = memo(
+  ({ group, scale, onPress }: { group: SettingGroup; scale: number; onPress: () => void }) => {
+    const theme = useTheme()
+    const fontSizeMultiplier = useFontSize()
+    const s = (size: number) => Math.round(size * scale)
+    const st = (size: number) => Math.round(size * scale * fontSizeMultiplier)
+    return (
+      <SectionCard contentStyle={styles.groupCard}>
+        <TouchableOpacity
+          style={[
+            styles.groupRow,
+            { minHeight: s(72), paddingHorizontal: s(20), paddingVertical: s(10) },
+          ]}
+          onPress={onPress}
+          activeOpacity={0.65}
+          accessibilityRole="button"
+          accessibilityLabel={group.title}
+        >
+          <View style={[styles.groupIcon, { width: s(28.6) }]}>
+            {SVG_ICONS[group.id] ? (
+              <SvgIcon
+                name={SVG_ICONS[group.id]!}
+                rawSize={LARGE_SVG_ICONS[group.id] ? s(28.6) : s(22)}
+                color={theme['c-font']}
+              />
+            ) : (
+              <Icon name={group.icon} rawSize={s(22)} color={theme['c-font']} />
+            )}
+          </View>
+          <View style={[styles.groupInfo, { gap: s(4), marginLeft: s(14), marginRight: s(10) }]}>
+            <Text size={16} weight="600" style={{ fontSize: st(16) }}>
+              {group.title}
+            </Text>
+            <Text
+              size={13}
+              color={theme['c-font-label']}
+              numberOfLines={1}
+              style={{ fontSize: st(13) }}
+            >
+              {group.description}
+            </Text>
+          </View>
+          <Icon name="chevron-right" rawSize={s(17)} color={theme['c-font-label']} />
+        </TouchableOpacity>
+      </SectionCard>
+    )
+  }
 )
 
-export default () => {
-  const renderItem: FlatListType['renderItem'] = ({ item }) => <ListItem id={item} />
-  const getkey: FlatListType['keyExtractor'] = (item) => item
+export default memo(() => {
+  const theme = useTheme()
+  const t = useI18n()
+  const bottomSafePadding = useBottomPlayerSafePadding()
+  const { width } = useWindowSize()
+  const cardScale = getPageScaleSoft(width)
+  const detailK = getPageScaleSoft(width)
+  const columns = useMemo(() => {
+    if (!width) return 1
+    return Math.min(Math.max(1, Math.floor((width - cardScale * 30) / CARD_TARGET_WIDTH)), 2)
+  }, [width, cardScale])
+  const s = useCallback((size: number) => Math.round(size * cardScale), [cardScale])
+  const [groupId, setGroupId] = useState<GroupId | null>(null)
+  const groups = useMemo(() => GROUPS, [])
+  const group = useMemo(() => groups.find((item) => item.id === groupId) ?? null, [groupId, groups])
+  const [soloGroup, setSoloGroup] = useState<SettingGroup | null>(null)
+  const applySolo = useCallback(() => {
+    const key = consumeSettingSolo()
+    if (!key) return
+    const title = t(SOLO_SECTIONS[key].titleKey)
+    setGroupId(null)
+    setSoloGroup({
+      id: 'play',
+      title,
+      description: '',
+      icon: '',
+      components: [...SOLO_SECTIONS[key].components],
+    })
+    setSettingDetailTitle(title)
+  }, [t])
+  useEffect(() => {
+    applySolo()
+    return subscribeSettingSolo(applySolo)
+  }, [applySolo])
+  const navActiveId = useNavActiveId()
+  useEffect(() => {
+    if (navActiveId !== 'nav_setting' && soloGroup != null) {
+      global.lx.settingDetailActive = false
+      setSettingDetailTitle(null)
+      setSoloGroup(null)
+    }
+  }, [navActiveId, soloGroup])
+  const activeGroup = group ?? soloGroup
+
+  const goBack = useCallback(() => {
+    if (!groupId && !soloGroup) return false
+    global.lx.settingDetailActive = false
+    setSettingDetailTitle(null)
+    setGroupId(null)
+    const wasSolo = soloGroup != null
+    setSoloGroup(null)
+
+    if (wasSolo) {
+      global.app_event.settingSoloBack()
+
+      setNavActiveId(commonState.lastNavActiveId)
+    }
+    return true
+  }, [groupId, soloGroup])
+
+  const openGroup = useCallback((nextGroupId: GroupId) => {
+    const nextGroup = GROUPS.find((item) => item.id === nextGroupId)
+    setSettingDetailTitle(nextGroup?.title ?? null)
+    global.lx.settingDetailActive = true
+    setGroupId(nextGroupId)
+  }, [])
+  useEffect(() => {
+    const handleOpenGroup = (nextGroupId: string) => {
+      if (GROUPS.some((item) => item.id === nextGroupId)) openGroup(nextGroupId as GroupId)
+    }
+    global.app_event.on('openSettingGroup', handleOpenGroup)
+    return () => global.app_event.off('openSettingGroup', handleOpenGroup)
+  }, [openGroup])
+  useEffect(() => {
+    global.lx.settingDetailBackHandler = goBack
+    return () => {
+      if (global.lx.settingDetailBackHandler === goBack) global.lx.settingDetailBackHandler = null
+    }
+  }, [goBack])
+
+  useEffect(() => {
+    return () => setSettingDetailTitle(null)
+  }, [])
 
   return (
-    <ScrollView keyboardShouldPersistTaps={'always'} contentContainerStyle={styles.content}>
-      {SETTING_SCREENS.map(id => <ListItem id={id} key={id} />)}
-    </ScrollView>
+    <View style={styles.container}>
+      <ScrollView
+        style={[
+          activeGroup ? styles.hiddenPage : styles.visiblePage,
+          { backgroundColor: 'transparent' },
+        ]}
+        pointerEvents={activeGroup ? 'none' : 'auto'}
+        keyboardShouldPersistTaps="always"
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: s(15) },
+          columns > 1 && styles.contentHorizontal,
+          { paddingBottom: bottomSafePadding },
+        ]}
+      >
+        {}
+        <EnterAnimProvider>
+          {groups.map((item) => (
+            <View
+              key={item.id}
+              style={[{ width: `${100 / columns}%` }, columns > 1 && { paddingHorizontal: s(5) }]}
+            >
+              <GroupRow group={item} scale={cardScale} onPress={() => openGroup(item.id)} />
+            </View>
+          ))}
+        </EnterAnimProvider>
+      </ScrollView>
+      {activeGroup ? (
+        <View style={StyleSheet.absoluteFill}>
+          <ScrollView
+            keyboardShouldPersistTaps="always"
+            contentContainerStyle={[
+              styles.detailContent,
+              {
+                paddingBottom: bottomSafePadding,
+                paddingHorizontal: Math.round(15 * detailK),
+                paddingVertical: Math.round(15 * detailK),
+              },
+            ]}
+            style={{ backgroundColor: 'transparent' }}
+          >
+            {}
+            <EnterAnimProvider key={activeGroup.id}>
+              {activeGroup.components.map((Component, index) => (
+                <Component key={`${activeGroup.id}_${index}`} />
+              ))}
+            </EnterAnimProvider>
+          </ScrollView>
+        </View>
+      ) : null}
+    </View>
   )
-}
+})
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  visiblePage: { flex: 1 },
+  hiddenPage: { flex: 1, opacity: 0 },
+  content: { paddingVertical: scaleSizeH(8) },
+  contentHorizontal: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
+
+  detailContent: {
+    paddingHorizontal: getIconSize(15),
+    paddingVertical: getIconSize(15),
+  },
+  groupCard: { paddingHorizontal: 0, paddingVertical: 0 },
+  groupRow: { flexDirection: 'row', alignItems: 'center' },
+  groupIcon: { alignItems: 'center', justifyContent: 'center' },
+  groupInfo: { flex: 1 },
+  backRow: {
+    height: scaleSizeH(52),
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: scaleSizeW(15),
+    gap: scaleSizeW(8),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+})

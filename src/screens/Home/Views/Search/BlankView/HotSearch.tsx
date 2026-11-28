@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ActivityIndicator, ScrollView, View } from 'react-native'
 import { type Source, type InitState } from '@/store/hotSearch/state'
 import Button from '@/components/common/Button'
 import { getList } from '@/core/hotSearch'
@@ -7,6 +7,8 @@ import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
+import { Icon } from '@/components/common/Icon'
+import { getIconSize } from '@/utils/pixelRatio'
 
 interface ListProps {
   onSearch: (keyword: string) => void
@@ -16,6 +18,11 @@ export interface HotSearchType {
 }
 
 export type List = NonNullable<InitState['sourceList'][keyof InitState['sourceList']]>
+
+const listCache = new Map<Source, List>()
+
+const isSameList = (a: List, b: List) =>
+  a.length === b.length && a.every((word, index) => word === b[index])
 
 const ListItem = ({
   keyword,
@@ -32,7 +39,7 @@ const ListItem = ({
         onSearch(keyword)
       }}
     >
-      <Text color={theme['c-button-font']} size={13}>
+      <Text color={theme['c-button-font']} size={12}>
         {keyword}
       </Text>
     </Button>
@@ -40,13 +47,14 @@ const ListItem = ({
 }
 
 export default forwardRef<HotSearchType, ListProps>((props, ref) => {
-  // const [listType, setListType] = useState<SearchState['searchType']>('music')
-  // const listRef = useRef<MusicListType>(null)
-  const [list, setList] = useState<List>([])
+  const sourceRef = useRef<Source>('all')
+  const [list, setList] = useState<List>(() => listCache.get(sourceRef.current) ?? [])
+  const listRef = useRef<List>(list)
+  const [loading, setLoading] = useState(false)
   const t = useI18n()
-  // const theme = useTheme()
-
+  const theme = useTheme()
   const isUnmountedRef = useRef(false)
+
   useEffect(() => {
     isUnmountedRef.current = false
     return () => {
@@ -54,24 +62,57 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
     }
   }, [])
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      show(source) {
-        void getList(source).then((list) => {
-          if (isUnmountedRef.current) return
-          setList(list)
-        })
-      },
-    }),
-    []
-  )
+  const applyList = (words: List) => {
+    if (isSameList(listRef.current, words)) return
+    listRef.current = words
+    setList(words)
+  }
 
-  return list.length ? (
+  const load = (source: Source, refresh = false) => {
+    const cached = listCache.get(source)
+    if (!refresh && cached) {
+      sourceRef.current = source
+      applyList(cached)
+      return
+    }
+    if (sourceRef.current !== source) {
+      listRef.current = cached ?? []
+      setList(listRef.current)
+    }
+    sourceRef.current = source
+    setLoading(true)
+    void getList(source, refresh)
+      .then((words) => {
+        if (isUnmountedRef.current) return
+        if (words.length) listCache.set(source, words)
+        applyList(words)
+      })
+      .finally(() => {
+        if (!isUnmountedRef.current) setLoading(false)
+      })
+  }
+
+  useImperativeHandle(ref, () => ({ show: (source) => load(source) }), [])
+
+  return list.length || loading ? (
     <ScrollView>
-      <Text style={styles.title} size={16}>
-        {t('search_hot_search')}
-      </Text>
+      <View style={styles.titleRow}>
+        <Text size={14}>{t('search_hot_search')}</Text>
+        <Button
+          style={styles.refreshButton}
+          disabled={loading}
+          onPress={() => load(sourceRef.current, true)}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color={theme['c-font-label']} />
+          ) : (
+            <Icon name="list-loop" rawSize={getIconSize(15)} color={theme['c-font-label']} />
+          )}
+          <Text size={11} color={theme['c-font-label']}>
+            {t('search_hot_search_refresh')}
+          </Text>
+        </Button>
+      </View>
       <View style={styles.list}>
         {list.map((keyword) => (
           <ListItem keyword={keyword} key={keyword} onSearch={props.onSearch} />
@@ -82,10 +123,18 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
 })
 
 const styles = createStyle({
-  title: {
-    // paddingLeft: 15,
+  titleRow: {
     paddingTop: 15,
-    // paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  refreshButton: {
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginLeft: 8,
+    paddingHorizontal: 8,
   },
   list: {
     // paddingLeft: 15,

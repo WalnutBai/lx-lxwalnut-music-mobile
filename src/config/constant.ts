@@ -1,6 +1,9 @@
+export const PLAYER_BAR_SAFE_HEIGHT = 96
 export const HEADER_HEIGHT = 42
 export const LIST_ITEM_HEIGHT = 70
 export const LIST_SCROLL_POSITION_KEY = '__LIST_SCROLL_POSITION_KEY__'
+export const SONG_LIST_SCROLL_POSITION_KEY = '__SONG_LIST_SCROLL_POSITION_KEY__'
+export const SEARCH_SONGLIST_SCROLL_POSITION_KEY = '__SEARCH_SONGLIST_SCROLL_POSITION_KEY__'
 
 export const SPLIT_CHAR = {
   DISLIKE_NAME: '@',
@@ -15,26 +18,24 @@ export const LIST_IDS = {
   PLAY_LATER: null,
 } as const
 
-// export const COMPONENT_IDS = {
-//   home: 'home',
-//   playDetail: 'playDetail',
-// } as const
-// export type COMPONENT_IDS_TYPE = keyof typeof COMPONENT_IDS
 export enum COMPONENT_IDS {
   home = 'home',
   playDetail = 'playDetail',
+  visualizer = 'visualizer',
   songlistDetail = 'songlistDetail',
   comment = 'comment',
   ARTIST_DETAIL = 'ARTIST_DETAIL',
   ALBUM_DETAIL_SCREEN = 'ALBUM_DETAIL_SCREEN',
   DOWNLOAD_MANAGER = 'DOWNLOAD_MANAGER',
   SIMILAR_SONGS_SCREEN = 'SIMILAR_SONGS_SCREEN',
+  THEME_EDITOR = 'THEME_EDITOR',
+  DEBUG_PANEL = 'DEBUG_PANEL',
+  PLAY_STATS = 'PLAY_STATS',
 }
 
 export enum NAV_SHEAR_NATIVE_IDS {
   playDetail_pic = 'playDetail_pic',
   playDetail_header = 'playDetail_header',
-  // playDetail_pageIndicator = 'playDetail_pageIndicator',
   playDetail_player = 'playDetail_player',
   songlistDetail_pic = 'songlistDetail_pic',
   songlistDetail_title = 'songlistDetail_title',
@@ -49,6 +50,7 @@ export const storageDataPrefix = {
   listScrollPosition: '@list_scroll_position',
   listPrevSelectId: '@list_prev_select_id',
   playHistory: '@play_history',
+  playStats: '@play_stats',
 
   lyric: '@lyric__',
   musicUrl: '@music_url__',
@@ -72,6 +74,11 @@ export const storageDataPrefix = {
   leaderboardSetting: '@leaderboard_setting',
   songListSetting: '@songist_setting',
   searchSetting: '@search_setting',
+  hotSearchRotation: '@hot_search_rotation',
+  hotSearchPool: '@hot_search_pool',
+  boardCovers: '@boards_covers__',
+  plazaState: '@plaza_state__',
+
   lastSelectQuality: '@last_select_quality',
 
   fontSize: '@font_size',
@@ -88,16 +95,15 @@ export const storageDataPrefix = {
   downloadList: '@download_list',
   wyUidCache: '@wy_uid_cache__',
   similarSongsCache: '@similar_songs_cache',
+  localAnnouncementId: '@local_announcement_id',
+  githubAccel: '@github_accel',
 } as const
 
-// v0.x.x 版本的 data keys
 export const storageDataPrefixOld = {
   setting: '@setting',
   list: '@list__',
   listPosition: '@listposition__',
   listSort: '@listsort__',
-  // lyric: '@lyric__',
-  // musicUrl: '@music_url__',
   playInfo: '@play_info',
   syncAuthKey: '@sync_auth_key',
   syncHost: '@sync_host',
@@ -105,36 +111,57 @@ export const storageDataPrefixOld = {
   notificationTipEnable: '@notification_tip_enable',
 } as const
 
-export const APP_PROVIDER_NAME = 'com.lxnetease.music.mobile.provider'
+export const APP_PROVIDER_NAME = 'com.lxwalnut.music.mobile.provider'
+
+export const RELEASE_OWNER = 'WalnutBai'
+export const RELEASE_REPO = 'lx-lxwalnut-music-mobile'
+export const RELEASE_BRANCH = 'master'
 
 export const NAV_MENUS = [
   { id: 'nav_search', icon: 'search-2' },
-  { id: 'nav_play_history', icon: 'music_time' },
-  { id: 'nav_songlist', icon: 'album' },
-  { id: 'nav_top', icon: 'leaderboard' },
   { id: 'nav_love', icon: 'love' },
-  { id: 'nav_daily_rec', icon: 'svg:calendar' },
-  { id: 'nav_followed_artists', icon: 'svg:artist' },
-  { id: 'nav_subscribed_albums', icon: 'svg:album-disc' },
-  { id: 'nav_my_playlist', icon: 'album' },
+  { id: 'nav_my_playlist', icon: 'svg:online-playlist' },
+  { id: 'nav_kg_playlist', icon: 'album' },
+  { id: 'nav_tx_playlist', icon: 'album' },
+  { id: 'nav_top', icon: 'leaderboard' },
+  { id: 'nav_plaza_songlist', icon: 'album' },
+  { id: 'nav_plugin_manage', icon: 'javascript' },
+  { id: 'nav_theme', icon: 'svg:setting-theme' },
+  { id: 'nav_download', icon: 'download-2' },
+  { id: 'nav_xiaoai', icon: 'svg:speaker' },
+  { id: 'nav_local_music', icon: 'svg:local-music' },
+  { id: 'nav_webdav', icon: 'svg:onedrive' },
   { id: 'nav_onedrive', icon: 'svg:onedrive' },
-  { id: 'nav_webdav', icon: 'svg:webdav' },
-  // { id: 'download', icon: 'download-2' },
+  { id: 'nav_play_history', icon: 'music_time' },
   { id: 'nav_setting', icon: 'setting' },
 ] as const
 
 export type NAV_ID_Type = (typeof NAV_MENUS)[number]['id']
+export const SIDEBAR_NAV_IDS = [
+  'nav_search',
+  'nav_love',
+  'nav_my_playlist',
+  'nav_xiaoai',
+  'nav_local_music',
+  'nav_top',
+  'nav_plaza_songlist',
+  'nav_plugin_manage',
+  'nav_theme',
+  'nav_download',
+  'nav_onedrive',
+  'nav_setting',
+] as const satisfies readonly NAV_ID_Type[]
 
 export const LXM_FILE_EXT_RXP = ['json', 'lxmc', 'bin']
 export const USER_API_SOURCE_FILE_EXT_RXP = ['js']
 
 export const MUSIC_TOGGLE_MODE = {
-  listLoop: 'listLoop', // 列表循环
-  random: 'random', // 列表随机
-  list: 'list', // 顺序播放
-  singleLoop: 'singleLoop', // 单曲循环
-  heartbeat: 'heartbeat', // 心动模式
-  none: 'none', // 禁用
+  listLoop: 'listLoop',
+  random: 'random',
+  list: 'list',
+  singleLoop: 'singleLoop',
+  heartbeat: 'heartbeat',
+  none: 'none',
 } as const
 
 export const MUSIC_TOGGLE_MODE_LIST = [
@@ -144,6 +171,15 @@ export const MUSIC_TOGGLE_MODE_LIST = [
   MUSIC_TOGGLE_MODE.singleLoop,
   MUSIC_TOGGLE_MODE.none,
 ] as const
+
+export const SOURCE_BRAND_COLORS: Record<string, string> = {
+  kw: '#14B85C',
+  kg: '#2E7BF6',
+  tx: '#F0A800',
+  wy: '#C20C0C',
+  mg: '#FF4D8D',
+  bilibili: '#FB7299',
+}
 
 export const DEFAULT_SETTING = {
   leaderboard: {
@@ -161,11 +197,10 @@ export const DEFAULT_SETTING = {
   search: {
     temp_source: 'wy' as LX.OnlineSource,
     source: 'wy' as LX.OnlineSource | 'wy',
-    type: 'music' as 'music' | 'songlist' | 'singer' | 'album',
+    type: 'music' as 'music' | 'songlist' | 'singer' | 'album' | 'mv',
   },
 
   viewPrevState: {
     id: 'nav_search' as NAV_ID_Type,
-    // query: {},
   },
 }

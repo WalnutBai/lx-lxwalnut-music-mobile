@@ -8,10 +8,12 @@ import hotSearch from './hotSearch'
 import comment from './comment'
 import dailyRec from './dailyRec'
 import * as apiCookie from './api-cookie'
-// import tipSearch from './tipSearch'
 import artist from './artist'
 import album from './album'
-import {resolveQualityAlias} from "@/utils/musicSdk/utils";
+import extended from './extended'
+import homeFeed from './homeFeed'
+import { resolveQualityAlias } from '@/utils/musicSdk/utils'
+import { getLogFilter } from '@/utils/debugLog'
 
 const wy = {
   // tipSearch,
@@ -21,12 +23,24 @@ const wy = {
   hotSearch,
   comment,
   artist,
+  album,
   dailyRec,
+  extended,
+  homeFeed,
   cookie: apiCookie,
   getMusicUrl(songInfo, type) {
-    console.log('[LX Music SDK] Requested quality:', type);
-    const qualityToRequest = resolveQualityAlias('wy', type);
-    return apis('wy').getMusicUrl(songInfo, qualityToRequest);
+    const cloudSongId = songInfo?._cloudSongId || songInfo?.meta?.cloudSongId
+    if (cloudSongId) {
+      const requestObj = {}
+      requestObj.promise = extended.getCloudMusicUrl(cloudSongId).then((url) => ({ url, type }))
+      requestObj.cancelHttp = () => {}
+      return requestObj
+    }
+    if (getLogFilter('player_quality')) {
+      console.log('[LX Music SDK] Requested quality:', type)
+    }
+    const qualityToRequest = resolveQualityAlias('wy', type)
+    return apis('wy').getMusicUrl(songInfo, qualityToRequest)
   },
   getLyric(songInfo) {
     return getLyric(songInfo.songmid)

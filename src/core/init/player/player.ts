@@ -1,15 +1,21 @@
 import { addPlayedList, clearPlayedList } from '@/core/player/playedList'
+import {
+  extendRecommendStreamIfNeeded,
+  isRecommendStreamNearEnd,
+  loadMoreRecommendStream,
+} from '@/core/recommendStream'
 import { pause, playNext } from '@/core/player/player'
 import { setStatusText, setIsPlay } from '@/core/player/playStatus'
-// import { resetPlayerMusicInfo } from '@/core/player/playInfo'
 import { setStop, updateOptions } from '@/plugins/player'
 import { delayUpdateMusicInfo } from '@/plugins/player/playList'
 import playerState from '@/store/player/state'
-import settingState from '@/store/setting/state'
 
 export default async (setting: LX.AppSetting) => {
   const setPlayStatus = () => {
     setIsPlay(true)
+    if (playerState.statusText === global.i18n.t('player__getting_url')) {
+      setStatusText('')
+    }
   }
   const setPauseStatus = () => {
     setIsPlay(false)
@@ -17,17 +23,33 @@ export default async (setting: LX.AppSetting) => {
   }
 
   const handleEnded = () => {
-    // setTimeout(() => {
     if (global.lx.isPlayedStop) {
       setStatusText(global.i18n.t('player__end'))
       return
     }
-    // resetPlayerMusicInfo()
-    // global.app_event.stop()
-    // global.app_event.setProgress(0)
-    setStatusText(global.i18n.t('player__end'))
-    void playNext(true)
-    // })
+    void extendRecommendStreamIfNeeded()
+      .catch(() => false)
+      .then(async (extended) => {
+        /*
+          Advance exactly one song here. The previous version called `playNext`
+          unconditionally and then a second time once the top-up succeeded, so a queue
+          that had already been extended by `playerLoadstart`
+          (`extendStreamOnPlayingLastSong` triggers on the second-to-last song) skipped
+          one track on every song end - 2026-11-09 report: after the 5th card song the
+          7th played.
+        */
+        if (extended || !isRecommendStreamNearEnd()) {
+          void playNext(true)
+          return
+        }
+        /*
+          Truly at the end of the stream: top up before advancing, otherwise `playNext`
+          has nothing past the last track. `loadMoreRecommendStream` dedupes and guards
+          on `exhausted`, so it returns 0 rather than looping forever.
+        */
+        await loadMoreRecommendStream().catch(() => 0)
+        void playNext(true)
+      })
   }
 
   const setStopStatus = () => {

@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "strict": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "types": [],
+    "outDir": "../../.tmp/autotest",
+    "rootDir": "../.."
+  },
+  "include": [
+    "../../src/screens/Home/Views/LocalMusic/scanPlan.ts",
+    "../../src/core/apiSourceReconcile.ts",
+    "../../src/screens/Home/Vertical/localMusicPageState.ts"
+  ]
+}

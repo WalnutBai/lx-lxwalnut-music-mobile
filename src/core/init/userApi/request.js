@@ -1,13 +1,9 @@
-// import needle from 'needle'
-// import progress from 'request-progress'
 import BackgroundTimer from 'react-native-background-timer'
 
 const defaultHeaders = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 }
-// var proxyUrl = "http://" + user + ":" + password + "@" + host + ":" + port;
-// var proxiedRequest = request.defaults({'proxy': proxyUrl});
 
 const handleRequestData = async ({
   method = 'get',
@@ -17,7 +13,6 @@ const handleRequestData = async ({
   cache = 'default',
   ...options
 }) => {
-  // console.log(url, options)
   headers = Object.assign(
     {
       Accept: 'application/json',
@@ -68,15 +63,13 @@ const blobToBuffer = (blob) => {
     const reader = new global.FileReader()
     reader.onerror = reject
     reader.onload = () => {
-      const data = reader.result.slice(reader.result.indexOf('base64,') + 7)
-      resolve(Buffer.from(data, 'base64'))
+      resolve(Buffer.from(reader.result))
     }
-    reader.readAsDataURL(blob)
+    reader.readAsArrayBuffer(blob)
   })
 }
 
 export const fetchData = (url, { timeout = 13_000, ...options }) => {
-  // console.log('---start---', url)
 
   const controller = new global.AbortController()
   let id = BackgroundTimer.setTimeout(() => {
@@ -91,9 +84,13 @@ export const fetchData = (url, { timeout = 13_000, ...options }) => {
           ...options,
           signal: controller.signal,
         })
-        .then((resp) =>
-          (options.binary ? resp.blob() : resp.text()).then((text) => {
-            // console.log(options, headers, text)
+        .then((resp) => {
+          const cl = parseInt(resp.headers?.map?.['content-length'] || '0', 10)
+          if (cl > 10 * 1024 * 1024) {
+            controller.abort()
+            throw new Error(`Response too large: ${(cl / 1024 / 1024).toFixed(1)}MB`)
+          }
+          return (options.binary ? resp.blob() : resp.text()).then((text) => {
             return {
               headers: resp.headers.map,
               body: text,
@@ -103,7 +100,7 @@ export const fetchData = (url, { timeout = 13_000, ...options }) => {
               ok: resp.ok,
             }
           })
-        )
+        })
         .then((resp) => {
           if (options.binary) {
             return blobToBuffer(resp.body).then((buffer) => {
@@ -118,7 +115,6 @@ export const fetchData = (url, { timeout = 13_000, ...options }) => {
           }
         })
         .catch((err) => {
-          // console.log(err, err.code, err.message)
           return Promise.reject(err)
         })
         .finally(() => {

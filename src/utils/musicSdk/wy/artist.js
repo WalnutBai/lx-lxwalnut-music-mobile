@@ -6,27 +6,34 @@ import musicDetailApi from './musicDetail'
 import settingState from '@/store/setting/state'
 
 const artistApi = {
-  /**
-   * 获取歌手详情
-   * @param {string} id 歌手ID
-   */
   async getDetail(id, retryNum = 0) {
-    if (retryNum > 2) return Promise.reject(new Error('获取歌手详情失败'));
+    if (retryNum > 2) return Promise.reject(new Error('获取歌手详情失败'))
     const requestObj = httpFetch('https://music.163.com/weapi/artist/head/info/get', {
       method: 'post',
       form: weapi({ id }),
-    });
+    })
     try {
-      const { body } = await requestObj.promise;
-      if (body.code !== 200) throw new Error('获取歌手详情失败');
-      return body.data;
+      const { body } = await requestObj.promise
+      if (body.code === -462) {
+        if (!artistApi.riskControlWarned) {
+          artistApi.riskControlWarned = true
+          console.warn(
+            '[WY_ARTIST] head info blocked by risk control code=-462, degrade without retry'
+          )
+        }
+        return Promise.reject(new Error('artist detail blocked by risk control'))
+      }
+      if (body.code !== 200) throw new Error('获取歌手详情失败')
+      return body.data
     } catch (error) {
-      return artistApi.getDetail(id, retryNum + 1);
+      return artistApi.getDetail(id, retryNum + 1)
     }
   },
 
+  riskControlWarned: false,
+
   async getSongs(id, order = 'hot', limit = 100, offset = 0, retryNum = 0) {
-    if (retryNum > 2) return Promise.reject(new Error('获取歌手歌曲失败'));
+    if (retryNum > 2) return Promise.reject(new Error('获取歌手歌曲失败'))
     const requestObj = httpFetch('https://music.163.com/weapi/v1/artist/songs', {
       method: 'post',
       form: weapi({
@@ -37,23 +44,28 @@ const artistApi = {
         offset,
         limit,
       }),
-    });
+    })
     try {
-      const { body } = await requestObj.promise;
-      if (body.code !== 200) throw new Error('获取歌手歌曲失败');
-      const list = await musicDetailApi.filterList({ songs: body.songs, privileges: [] });
+      const { body } = await requestObj.promise
+      if (body.code !== 200) throw new Error('获取歌手歌曲失败')
+      const list = await musicDetailApi.filterList({
+        songs: body.songs,
+        privileges: [],
+        forceQualityDetail: true,
+      })
+      const total = Number(body.total) || 0
       return {
         list,
-        total: body.total,
-        hasMore: body.more,
-      };
+        total,
+        hasMore: Boolean(body.more) || (total > 0 && offset + list.length < total),
+      }
     } catch (error) {
-      return artistApi.getSongs(id, order, limit, offset, retryNum + 1);
+      return artistApi.getSongs(id, order, limit, offset, retryNum + 1)
     }
   },
 
   async getAlbums(id, limit = 100, offset = 0, retryNum = 0) {
-    if (retryNum > 2) return Promise.reject(new Error('获取歌手专辑失败'));
+    if (retryNum > 2) return Promise.reject(new Error('获取歌手专辑失败'))
     const requestObj = httpFetch('https://music.163.com/weapi/artist/albums/' + id, {
       method: 'post',
       form: weapi({
@@ -61,21 +73,29 @@ const artistApi = {
         offset,
         total: true,
       }),
-    });
+    })
     try {
-      const { body } = await requestObj.promise;
-      if (body.code !== 200) throw new Error('获取歌手专辑失败');
+      const { body } = await requestObj.promise
+      if (body.code !== 200) throw new Error('获取歌手专辑失败')
+      const albums = body.hotAlbums ?? []
+      const albumTotal = Number(body.total) || 0
       return {
-        hotAlbums: body.hotAlbums,
-        hasMore: body.more,
-      };
+        hotAlbums: albums,
+        hasMore: Boolean(body.more) || (albumTotal > 0 && offset + albums.length < albumTotal),
+      }
     } catch (error) {
-      return artistApi.getAlbums(id, limit, offset, retryNum + 1);
+      return artistApi.getAlbums(id, limit, offset, retryNum + 1)
     }
   },
 
   async getSimilar(id, retryNum = 0) {
-    if (retryNum > 2) return Promise.reject(new Error('获取相似歌手失败'));
+    if (retryNum > 2) return Promise.reject(new Error('获取相似歌手失败'))
+
+    // NetEase only accepts a numeric artist id; a mid or an empty value returns a 400 argument
+    // error, and retrying that is pointless.
+    if (id == null || id === '' || !/^\d+$/.test(String(id))) {
+      return Promise.reject(new Error('网易云相似歌手需要数字歌手ID'))
+    }
 
     const cookie = settingState.setting['common.wy_cookie']
     if (!cookie) return Promise.reject(new Error('请先设置网易云 Cookie'))
@@ -92,42 +112,56 @@ const artistApi = {
       form: weapi({
         artistid: id,
       }),
-    });
+    })
 
     try {
-      const { body } = await requestObj.promise;
-      if (body.code === 301) return Promise.reject(new Error('请先设置有效网易云 Cookie'));
-      if (body.code !== 200) throw new Error(body.message || '获取相似歌手失败');
-      const artists = body.artists || [];
-      return Promise.all(artists.map(async artist => {
-        if (artist.briefDesc) return artist
+      const { body } = await requestObj.promise
+      if (body.code === 301) return Promise.reject(new Error('请先设置有效网易云 Cookie'))
+      if (body.code !== 200) {
+        const error = new Error(body.message || `获取相似歌手失败(code=${body.code})`)
+        // 400/argument errors are deterministic; retrying only repeats the log.
+        if (body.code === 400) error.nonRetryable = true
+        throw error
+      }
+      const artists = body.artists || []
+      return Promise.all(
+        artists.map(async (artist) => {
+          if (artist.briefDesc) return artist
 
-        try {
-          const detail = await artistApi.getDetail(artist.id)
-          const detailArtist = detail.artist || {}
-          return {
-            ...detailArtist,
-            ...artist,
-            alias: artist.alias || detailArtist.alias || [],
-            briefDesc: artist.briefDesc || detailArtist.briefDesc || '',
-            avatar: artist.avatar || artist.picUrl || artist.img1v1Url || detailArtist.avatar || detailArtist.picUrl || detailArtist.img1v1Url || detailArtist.cover,
-            cover: artist.cover || artist.picUrl || detailArtist.cover || detailArtist.picUrl,
+          try {
+            const detail = await artistApi.getDetail(artist.id)
+            const detailArtist = detail.artist || {}
+            return {
+              ...detailArtist,
+              ...artist,
+              alias: artist.alias || detailArtist.alias || [],
+              briefDesc: artist.briefDesc || detailArtist.briefDesc || '',
+              avatar:
+                artist.avatar ||
+                artist.picUrl ||
+                artist.img1v1Url ||
+                detailArtist.avatar ||
+                detailArtist.picUrl ||
+                detailArtist.img1v1Url ||
+                detailArtist.cover,
+              cover: artist.cover || artist.picUrl || detailArtist.cover || detailArtist.picUrl,
+            }
+          } catch {
+            return {
+              ...artist,
+              alias: artist.alias || [],
+              briefDesc: artist.briefDesc || '',
+              avatar: artist.avatar || artist.picUrl || artist.img1v1Url,
+              cover: artist.cover || artist.picUrl,
+            }
           }
-        } catch {
-          return {
-            ...artist,
-            alias: artist.alias || [],
-            briefDesc: artist.briefDesc || '',
-            avatar: artist.avatar || artist.picUrl || artist.img1v1Url,
-            cover: artist.cover || artist.picUrl,
-          }
-        }
-      }));
+        })
+      )
     } catch (error) {
-      return artistApi.getSimilar(id, retryNum + 1);
+      if (error?.nonRetryable) return Promise.reject(error)
+      return artistApi.getSimilar(id, retryNum + 1)
     }
   },
-
 }
 
 export const getDetail = (...args) => artistApi.getDetail(...args)

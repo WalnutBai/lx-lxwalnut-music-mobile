@@ -1,377 +1,356 @@
 import type { I18n } from '@/lang/i18n'
-import {NAV_ID_Type} from "@/config/constant.ts";
+import { NAV_ID_Type } from '@/config/constant.ts'
 
 declare global {
   namespace LX {
     type AddMusicLocationType = 'top' | 'bottom'
     type DownloadFileNameFormat = '歌名 - 歌手' | '歌手 - 歌名' | '歌名'
+    type OnlineModuleKey = 'home' | 'songlist' | 'leaderboard' | 'search'
+    type OnlinePlatformId = OnlineSource | 'bilibili'
+    type OnlinePlatformVisibility = Partial<
+      Record<OnlinePlatformId, Partial<Record<OnlineModuleKey, boolean>>>
+    >
+    type SidebarToggleId = NAV_ID_Type | 'visualizer'
+    interface PlayDetailProfile {
+      playbackRate: number
+      lyricProgressEnabled: boolean
+      lrcFontSize: number
+      lyricAlign: 'center' | 'left' | 'right'
+      miniLyricFontSize: number
+      miniLyricAlign: 'center' | 'left' | 'right'
+      coverSize: number
+      coverRadius: number
+      coverSpin: boolean
+      showPlayerOnLyric: boolean
+      showSource: boolean
+      showQuality: boolean
+      showAlbumName: boolean
+    }
+
+    type PlayDetailProfiles = Record<
+      'v1_portrait' | 'v1_landscape' | 'v2_portrait' | 'v2_landscape',
+      PlayDetailProfile
+    >
 
     interface AppSetting {
       version: string
-      'version.autoCheckUpdate': boolean;
-      /**
-       * 是否跟随系统切换亮暗主题
-       */
+      'version.autoCheckUpdate': boolean
       'common.isAutoTheme': boolean
+      'common.isDarkTheme': boolean
 
-      /**
-       * 语言id
-       */
       'common.langId': I18n['locale'] | null
 
       /**
        * api id
        */
       'common.apiSource': string
+      'common.apiSourceMode': 'global' | 'platform'
+      'common.apiSourceBySource': Partial<Record<LX.OnlineSource, string>>
 
-      /**
-       * 音源名称类型，原名、别名
-       */
-      'common.sourceNameType': 'alias' | 'real'
-
-      /**
-       * 歌曲分享方式
-       */
       'common.shareType': 'system' | 'clipboard'
 
-      /**
-       * 是否同意软件协议
-       */
       'common.isAgreePact': boolean
 
-      /**
-       * 是否在键盘弹出时隐藏播放栏
-       */
       'common.autoHidePlayBar': boolean
 
-      /**
-       * 抽屉组件弹出方向
-       */
       'common.drawerLayoutPosition': 'left' | 'right'
 
-      /**
-       * 启用首页滑动
-       */
+      'common.splitLeaderboard': boolean
+
+      'common.isCarMode': boolean
+
       'common.homePageScroll': boolean
 
-      /**
-       * 是否显示返回按钮
-       */
       'common.showBackBtn': boolean
 
-      /**
-       * 是否显示退出按钮
-       */
       'common.showExitBtn': boolean
 
-      /**
-       * 使用系统文件选择器
-       */
+      'common.showSidebarFooter': boolean
+
       'common.useSystemFileSelector': boolean
 
-      /**
-       * 网易云音乐 Cookie
-       */
+      'common.localMusic.onlyScanFolders': boolean
+
+      'common.localMusic.scanFolders': string[]
+
+      'common.localMusic.blockFolders': string[]
+
+      'common.localMusic.enableDurationFilter': boolean
+
+      'common.localMusic.minDuration': number
+
+      'common.localMusic.useMediaStore': boolean
+
+      'common.localMusic.blockEnabled': boolean
+
       'common.wy_cookie': string
       'common.wy_serpapi_key': string
-      'common.yt_cookie': string
+      'common.tx_cookie': string
+      'common.kg_cookie': string
+      'common.xiaomusic_did': string
+      'common.xiaomusic_last_url': string
+      'common.xiaomusic_last_time': number
+      'common.xiaomi_cookie': string
+      'common.xiaomi_service_token': string
+      'common.xiaoai_enabled': boolean
+      'common.xiaoai_cast': boolean
+      'common.xiaomi_keep_alive': boolean
 
-      /**
-       * 总是保留状态栏高度
-       */
+      'common.xiaomi_play_mode': 'listLoop' | 'singleLoop' | 'random'
+
+      'common.xiaomi_auto_advance': boolean
+
+      'common.xiaomi_advance_buffer': number
+
+      'common.xiaomi_volume': number
+      'common.xiaomusic_card_bg_opacity': number
+      'common.xiaomi_default_source': 'wy' | 'tx' | 'kg' | 'kw' | 'mg'
+
       'common.alwaysKeepStatusbarHeight': boolean
 
-      'common.isShowStartupGreeting': boolean
+      'common.lockLandscape': boolean
+
       'common.hideNavigationBar': boolean
-      'common.isEnableWebDAVLog': boolean
+      'common.hideStatusBar': boolean
 
-      'common.navStatus': Partial<Record<NAV_ID_Type, boolean>>;
+      'playStats.minListenSeconds': number
+      'playStats.enableOnline': boolean
+      'playStats.enableLocal': boolean
+      'playStats.enableWeb': boolean
+      'playStats.enableXiaoai': boolean
+      'common.isEnableLog': boolean
+      'common.isEnableAccountLog': boolean
+      'common.isEnablePlayerLog': boolean
+      'common.isEnableSearchLog': boolean
+      'common.isEnableSyncLog': boolean
+      'common.isEnableXiaoaiLog': boolean
+      'common.isEnablePluginLog': boolean
+      'player.isEnableAudioFxLog': boolean
 
-      'common.navOrder': NAV_ID_Type[];
+      'common.navStatus': Partial<Record<SidebarToggleId, boolean>>
+      'common.sectionExpandedStatus': Record<string, boolean>
 
-      /**
-       * 主题id
-       */
+      'common.navOrder': NAV_ID_Type[]
+      'common.homeFeedSource': 'wy' | 'tx' | 'kg' | 'kw' | 'mg'
+      'common.myPageSource': 'local' | 'wy' | 'tx' | 'kg'
+      'common.lastOnlinePlaylistNavId': 'nav_my_playlist' | 'nav_tx_playlist' | 'nav_kg_playlist'
+      'common.lastDriveNavId': 'nav_onedrive' | 'nav_webdav'
+
+      'my_page.localUserName': string
+      'my_page.localUserAvatar': string
+
       'theme.id': string
 
-      /**
-       * 亮色主题id
-       */
       'theme.lightId': string
 
-      /**
-       * 暗色主题id
-       */
       'theme.darkId': string
 
-      /**
-       * 隐藏黑色主题背景
-       */
       'theme.hideBgDark': boolean
 
-      /**
-       * 动态背景
-       */
       'theme.dynamicBg': boolean
+      'theme.dynamicBgGlobal': boolean
 
-      /**
-       * 动态背景模糊度
-       */
       'theme.blur': number
 
       'theme.picOpacity': number
 
       'theme.customBgPicPath': string
 
-      /**
-       * 字体阴影
-       */
+      'theme.bottomPlayerBgOpacity': number
+
+      'theme.bottomPlayerBgRadius': number
+
       'theme.fontShadow': boolean
 
-      /**
-       * 启动时自动播放歌曲
-       */
+      'theme.isLandscapeStretch': boolean
+
       'player.startupAutoPlay': boolean
 
-      /**
-       * 启动后打开歌曲详细界面
-       */
       'player.startupPushPlayDetailScreen': boolean
 
-      /**
-       * 切歌模式
-       */
-      'player.togglePlayMethod': 'listLoop' | 'random' | 'list' | 'singleLoop' | 'heartbeat' | 'none'
+      'player.togglePlayMethod':
+        | 'listLoop'
+        | 'random'
+        | 'list'
+        | 'singleLoop'
+        | 'heartbeat'
+        | 'none'
 
-      /**
-       * 优先播放的音质
-       */
       'player.playQuality': LX.Quality
+      'player.playQualityMode': 'global' | 'platform'
+      'player.playQualityBySource': Partial<Record<LX.OnlineSource, LX.Quality>>
+      'player.relayEnabled': boolean
+      'player.relayBySource': Partial<Record<LX.OnlineSource, LX.OnlineSource | 'none'>>
+      'download.quality': LX.Quality
+      'download.qualityMode': 'global' | 'platform'
+      'download.qualityBySource': Partial<Record<LX.OnlineSource, LX.Quality>>
 
-      /**
-       * 启动软件时是否恢复上次播放进度
-       */
-      'player.isSavePlayTime': boolean
+      'player.isCoverCircular': boolean
 
-      /**
-       * 是否启用上滑播放栏显示播放列表
-       */
-      'player.isSwipeToShowPlaylist': boolean
+      'player.floatingPlayerLeftMargin': number
 
-      /**
-       * 音量大小
-       */
+      'player.floatingPlayerBottomMargin': number
+
       'player.volume': number
 
-      /**
-       * 播放速率
-       */
       'player.playbackRate': number
 
-      /**
-       * 缓存大小设置 unit MB
-       */
       'player.cacheSize': string
 
-      /**
-       * 定时暂停播放-倒计时时间
-       */
       'player.timeoutExit': string
 
-      /**
-       * 定时暂停播放-是否等待歌曲播放完毕再暂停
-       */
       'player.timeoutExitPlayed': boolean
 
-      /**
-       * 点击相同列表内的歌曲切歌时是否清空已播放列表（随机模式下列表内所有歌曲会重新参与随机）
-       */
       'player.isAutoCleanPlayedList': boolean
 
-      /**
-       * 其他应用播放声音时是否自动暂停
-       */
       'player.isHandleAudioFocus': boolean
 
-      /**
-       * 是否启用音频卸载功能（这可以节省耗电量，没有播放异常问题不建议关闭）
-       */
-      'player.isEnableAudioOffload': boolean
+      'player.isEnableAudioPreload': boolean
 
-      /**
-       * 是否显示歌词翻译
-       */
       'player.isShowLyricTranslation': boolean
 
-      /**
-       * 是否显示歌词罗马音
-       */
       'player.isShowLyricRoma': boolean
 
-      /**
-       * 是否在通知栏显示歌曲图片
-       */
+      'player.isLyricBold': boolean
+
       'player.isShowNotificationImage': boolean
 
-      /**
-       * 是否将歌词从简体转换为繁体
-       */
       'player.isS2t': boolean
 
-      /**
-       * 是否启用蓝牙歌词
-       */
       'player.isShowBluetoothLyric': boolean
 
-      /**
-       * 播放详情页-歌词对齐方式
-       */
+      'player.isEnableWordByWordLyric': boolean
+
+      'player.isOldPlayerStyle': boolean
+
+      'player.isFixedBottomPlayer': boolean
+
+      'player.enableAutoToggleSource': boolean
+
+      'player.toggleSourceMaxRetry': number
+
+      'player.failureStrategy': string[]
+
+      'player.enableFailureStrategy': boolean
+
+      'player.mainProcessTimeout': string
+
+      'player.enableCacheValidation': boolean
+
+      'player.debugCacheMode': 'none' | 'force-expire' | 'force-valid'
+
+      'player.debugInjectFakeUrl': boolean
+
+      'player.debugLyricOverlay': boolean
+      'debug.showRelaySetting': boolean
+      'debug.showPlaybackIdentity': boolean
+      'debug.showCkRefresh': boolean
+
+      'debug.showLiquidGlass': boolean
+
+      'player.isEnableSoundSetting': boolean
+
+      'player.liquidGlassEnabled': boolean
+
+      'player.liquidGlassOpacity': number
+
+      'player.liquidGlassShadow': number
+
+      'player.liquidGlassStyle': 'halcyon' | 'soft' | 'flat'
+
+      'player.liquidGlassEffect': number
+
+      'player.liquidGlassTintOpacity': number
+
       'playDetail.style.align': 'center' | 'left' | 'right'
 
+      'playDetail.style.miniLyricAlign': 'center' | 'left' | 'right'
+
       'playDetail.isCoverSpin': boolean
-      /**
-       * 竖屏歌词字体大小
-       */
+
+      'playDetail.isShowSource': boolean
+
+      'playDetail.isShowQuality': boolean
+
+      'playDetail.isShowAlbumName': boolean
+
+      'playDetail.style.newUI': 'v1' | 'v2' | 'v3' | boolean
+      'playDetail.style.coverSize': number
+      'playDetail.style.coverRadius': number
+
+      'playDetail.style.miniLyricFontSize': number
+      'playDetail.isShowPlayerOnLyric': boolean
       'playDetail.vertical.style.lrcFontSize': number
 
-      /**
-       * 横屏歌词字体大小
-       */
       'playDetail.horizontal.style.lrcFontSize': number
 
-      /**
-       * 播放详情页-是否允许通过歌词调整播放进度
-       */
       'playDetail.isShowLyricProgressSetting': boolean
 
-      /**
-       * 播放详情页-横屏沉浸模式-歌词字体大小
-       */
-      'playDetail.landscapeImmersion.style.lrcFontSize': number
+      'playDetail.bgDynamic': boolean
 
-      /**
-       * 播放详情页-横屏沉浸模式-是否显示控制栏
-       */
-      'playDetail.landscapeImmersion.showControl': boolean
+      'playDetail.bgMaskStyle':
+        | 'original'
+        | 'tint'
+        | 'blur'
+        | 'tintBlur'
+        | 'reference'
+        | 'referenceBlur'
 
-      /**
-       * 是否启用桌面歌词
-       */
+      'playDetail.bgTune': import('@/core/bgTune').BgTuneParams
+
+      'playDetail.bgTuneRev': number
+
+      'playDetail.profiles': PlayDetailProfiles
+      'playDetail.isKeepAwake': boolean
+
       'desktopLyric.enable': boolean
 
-      /**
-       * 是否锁定桌面歌词
-       */
       'desktopLyric.isLock': boolean
 
-      /**
-       * 桌面歌词窗口宽度
-       */
       'desktopLyric.width': number
 
-      /**
-       * 桌面歌词最大行数
-       */
       'desktopLyric.maxLineNum': number
 
-      /**
-       * 桌面歌词是否使用单行显示
-       */
       'desktopLyric.isSingleLine': boolean
 
-      /**
-       * 桌面歌词是否启用歌词切换动画
-       */
       'desktopLyric.showToggleAnima': boolean
 
-      /**
-       * 桌面歌词窗口x坐标
-       */
       'desktopLyric.position.x': number
 
-      /**
-       * 桌面歌词窗口y坐标
-       */
       'desktopLyric.position.y': number
 
-      /**
-       * 歌词水平对齐方式
-       */
       'desktopLyric.textPosition.x': 'left' | 'center' | 'right'
 
-      /**
-       * 歌词垂直对齐方式
-       */
       'desktopLyric.textPosition.y': 'top' | 'center' | 'bottom'
 
-      /**
-       * 桌面歌词字体大小
-       */
       'desktopLyric.style.fontSize': number
 
-      /**
-       * 桌面歌词字体透明度
-       */
       'desktopLyric.style.opacity': number
 
-      /**
-       * 桌面歌词未播放字体颜色
-       */
       'desktopLyric.style.lyricUnplayColor': string
 
-      /**
-       * 桌面歌词已播放字体颜色
-       */
       'desktopLyric.style.lyricPlayedColor': string
 
-      /**
-       * 桌面歌词字体阴影颜色
-       */
       'desktopLyric.style.lyricShadowColor': string
 
-      /**
-       * 是否显示热门搜索
-       */
       'search.isShowHotSearch': boolean
 
-      /**
-       * 是否显示搜索历史
-       */
       'search.isShowHistorySearch': boolean
 
-      /**
-       * 是否启用双击列表里的歌曲时自动切换到当前列表播放（仅对歌单、排行榜有效）
-       */
-      'list.isClickPlayList': boolean
+      'online.platformVisibility': OnlinePlatformVisibility
+      'list.isClickPlaylistAdd': boolean
+      'list.isClickLeaderboardAdd': boolean
+      'list.isClickSearchAdd': boolean
 
-      /**
-       * 是否显示歌曲来源（仅对我的列表有效）
-       */
       'list.isShowSource': boolean
 
-      /**
-       * 是否显示歌曲专辑名
-       */
       'list.isShowAlbumName': boolean
 
-      /**
-       * 是否显示歌曲时长
-       */
-      'list.isShowInterval': boolean
       'list.isShowCover': boolean
 
-      /**
-       * 是否自动恢复列表滚动位置（仅对我的列表有效）
-       */
       'list.isSaveScrollLocation': boolean
 
-      /**
-       * 添加歌曲到我的列表时的方式
-       */
       'list.addMusicLocationType': AddMusicLocationType
-
-      'list.isShowMyListSubMenu': boolean
-      'list.isAutoSaveDailyRec': boolean
 
       'menu.playLater': boolean
       'menu.addTo': boolean
@@ -380,57 +359,48 @@ declare global {
       'menu.songDetail': boolean
       'menu.dislike': boolean
 
+      'menu.downloadOneDrive': boolean
+      'menu.downloadWebDav': boolean
+      'menu.downloadWyCloud': boolean
+
       'menu.moveTo': boolean
       'menu.changePosition': boolean
       'menu.changeSource': boolean
 
       'artistDetail.albumViewMode': 'grid' | 'list'
-      /**
-       * 是否启用下载
-       */
       'download.enable': boolean
 
+      'download.concurrentCount': number
+
       'download.path': string
-      /**
-       * 文件命名方式
-       */
       'download.fileName': '歌名 - 歌手' | '歌手 - 歌名' | '歌名'
 
-      /**
-       * 是否写入歌词
-       */
       'download.writeLyric': boolean
-       /**
-         * 是否写入罗马音歌词
-       */
       'download.writeRomaLyric': boolean
-      /**
-       * 是否内嵌歌词到音频文件
-       */
       'download.writeEmbedLyric': boolean
-      /**
-       * 是否写入封面
-       */
       'download.writePicture': boolean
 
-      /**
-       * 是否写入元数据
-       */
       'download.writeMetadata': boolean
       'download.writeAlias': boolean
 
-      /**
-       * 是否启用同步
-       */
       'sync.enable': boolean
-      'sync.webdav.enable': boolean;
-      'sync.webdav.syncLists': boolean;
-      'sync.webdav.url': string;
-      'sync.webdav.username': string;
-      'sync.webdav.password': string;
-      'webdav.downloadPath': string;
-      'sync.webdav.path': string;
-      'sync.webdav.lastSyncTimeLists': number;
+      'sync.webdav.autoSync': boolean
+      'sync.webdav.autoSyncFrequency': 'realtime' | 'startup' | 'daily' | 'weekly'
+      'sync.webdav.lastAutoSyncDay': string
+      'sync.webdav.lastAutoSyncWeek': string
+      'sync.webdav.syncLists': boolean
+      'sync.webdav.syncPlayStats': boolean
+      'sync.webdav.syncDownloadTasks': boolean
+      'sync.webdav.syncSettings': boolean
+      'sync.webdav.syncThemes': boolean
+      'sync.webdav.syncImages': boolean
+      'sync.webdav.syncCookies': boolean
+      'sync.webdav.url': string
+      'sync.webdav.username': string
+      'sync.webdav.password': string
+      'sync.webdav.path': string
+      'sync.webdav.uploadPath': string
+      'sync.webdav.lastSyncTimeLists': number
     }
   }
 }

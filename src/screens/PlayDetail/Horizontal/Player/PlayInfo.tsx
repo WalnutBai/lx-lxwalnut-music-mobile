@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useState, useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import Progress from '@/components/player/Progress'
@@ -8,38 +8,66 @@ import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { useBufferProgress } from '@/plugins/player'
-
-// const FONT_SIZE = 13
+import { formatPlayTime2 } from '@/utils/common'
+import usePageScale from '../usePageScale'
+import useDynamicBgInk from '../../useDynamicBgInk'
 
 const PlayTimeCurrent = ({ timeStr }: { timeStr: string }) => {
   const theme = useTheme()
-  // console.log(timeStr)
-  return <Text color={theme['c-500']}>{timeStr}</Text>
+  const dynamicInk = useDynamicBgInk()
+  return <Text color={dynamicInk ?? theme['c-500']}>{timeStr}</Text>
 }
 
 const PlayTimeMax = memo(({ timeStr }: { timeStr: string }) => {
   const theme = useTheme()
-  return <Text color={theme['c-500']}>{timeStr}</Text>
+  const dynamicInk = useDynamicBgInk()
+  return <Text color={dynamicInk ?? theme['c-500']}>{timeStr}</Text>
 })
 
 export default () => {
   const theme = useTheme()
+  const dynamicInk = useDynamicBgInk()
   const { maxPlayTimeStr, nowPlayTimeStr, progress, maxPlayTime } = useProgress()
   const buffered = useBufferProgress()
-  // console.log('render playInfo')
+  const [dragState, setDragState] = useState<{ isDraging: boolean; dragProgress: number }>({
+    isDraging: false,
+    dragProgress: 0,
+  })
+  const { s } = usePageScale()
+
+  const displayTimeStr = useMemo(() => {
+    if (dragState.isDraging) {
+      return formatPlayTime2(dragState.dragProgress * maxPlayTime)
+    }
+    return nowPlayTimeStr
+  }, [dragState, maxPlayTime, nowPlayTimeStr])
 
   return (
-    <View style={styles.container}>
-      <View style={styles.status}>
+    <View
+      style={{
+        ...styles.container,
+        height: s(26),
+        marginVertical: s(5),
+        paddingVertical: s(2),
+        paddingHorizontal: s(5),
+      }}
+    >
+      <View style={{ ...styles.status, paddingRight: s(5) }}>
         <Status />
       </View>
       <View style={{ flexGrow: 0, flexShrink: 0, flexDirection: 'row' }}>
-        <PlayTimeCurrent timeStr={nowPlayTimeStr} />
-        <Text color={theme['c-500']}> / </Text>
+        <PlayTimeCurrent timeStr={displayTimeStr} />
+        <Text color={dynamicInk ?? theme['c-500']}> / </Text>
         <PlayTimeMax timeStr={maxPlayTimeStr} />
       </View>
       <View style={[StyleSheet.absoluteFill, styles.progress]}>
-        <Progress progress={progress} duration={maxPlayTime} buffered={buffered} />
+        <Progress
+          progress={progress}
+          duration={maxPlayTime}
+          buffered={buffered}
+          onDragChange={setDragState}
+          activeColorOverride={dynamicInk}
+        />
       </View>
     </View>
   )
@@ -75,8 +103,6 @@ const styles = createStyle({
     paddingRight: 5,
   },
 })
-// const styles = createStyle({
-//   container: {
 //     flex: 1,
 //     // height: 16,
 //     // flexGrow: 0,

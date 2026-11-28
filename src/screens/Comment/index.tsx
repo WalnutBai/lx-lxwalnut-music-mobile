@@ -36,7 +36,6 @@ const HeaderItem = ({
   onPress: (id: ActiveId) => void
 }) => {
   const theme = useTheme()
-  // console.log(theme)
   const components = useMemo(
     () => (
       <TouchableOpacity
@@ -70,7 +69,14 @@ const HotCommentPage = memo(
   }) => {
     const initedRef = useRef(false)
     const comment = useMemo(
-      () => <CommentHot musicInfo={musicInfo} onUpdateTotal={onUpdateTotal} actions={actions} refreshKey={refreshKey} />,
+      () => (
+        <CommentHot
+          musicInfo={musicInfo}
+          onUpdateTotal={onUpdateTotal}
+          actions={actions}
+          refreshKey={refreshKey}
+        />
+      ),
       [musicInfo, onUpdateTotal, actions, refreshKey]
     )
     switch (activeId) {
@@ -99,7 +105,14 @@ const NewCommentPage = memo(
   }) => {
     const initedRef = useRef(false)
     const comment = useMemo(
-      () => <CommentNew musicInfo={musicInfo} onUpdateTotal={onUpdateTotal} actions={actions} refreshKey={refreshKey} />,
+      () => (
+        <CommentNew
+          musicInfo={musicInfo}
+          onUpdateTotal={onUpdateTotal}
+          actions={actions}
+          refreshKey={refreshKey}
+        />
+      ),
       [musicInfo, onUpdateTotal, actions, refreshKey]
     )
     switch (activeId) {
@@ -187,62 +200,71 @@ export default memo(({ componentId }: { componentId: string }) => {
     })
   }, [])
 
-  const handleDelete = useCallback((comment: Comment) => {
-    if (!musicInfo || musicInfo.source !== 'wy') return
-    const songmid = String(musicInfo.meta.songId)
-    Alert.alert(
-      t('comment_delete_confirm_title' as any) as string,
-      t('comment_delete_confirm_msg' as any) as string,
-      [
-        { text: t('cancel') as string, style: 'cancel' },
-        {
-          text: t('confirm') as string,
-          style: 'destructive',
-          onPress: () => {
-            deleteComment(songmid, String(comment.id))
-              .then(() => {
-                toast(t('comment_delete_success' as any) as string)
-                // Delay refresh to allow server to propagate the deletion
-                setTimeout(() => setRefreshKey(k => k + 1), 1500)
-              })
-              .catch((err: any) => {
-                console.error('Delete comment failed:', err)
-                toast(t('comment_delete_failed' as any) as string)
-              })
+  const handleDelete = useCallback(
+    (comment: Comment) => {
+      if (!musicInfo || musicInfo.source !== 'wy') return
+      const songmid = String(musicInfo.meta.songId)
+      Alert.alert(
+        t('comment_delete_confirm_title' as any) as string,
+        t('comment_delete_confirm_msg' as any) as string,
+        [
+          { text: t('cancel') as string, style: 'cancel' },
+          {
+            text: t('confirm') as string,
+            style: 'destructive',
+            onPress: () => {
+              deleteComment(songmid, String(comment.id))
+                .then(() => {
+                  toast(t('comment_delete_success' as any) as string)
+                  // Delay refresh to allow server to propagate the deletion
+                  setTimeout(() => setRefreshKey((k) => k + 1), 1500)
+                })
+                .catch((err: any) => {
+                  console.error('Delete comment failed:', err instanceof Error ? err.message : err)
+                  toast(t('comment_delete_failed' as any) as string)
+                })
+            },
           },
-        },
-      ]
-    )
-  }, [musicInfo, t])
+        ]
+      )
+    },
+    [musicInfo, t]
+  )
 
-  const canDeleteComment = useCallback((comment: Comment) => {
-    if (!currentUid) return false
-    return String(comment.userId) === String(currentUid)
-  }, [currentUid])
+  const canDeleteComment = useCallback(
+    (comment: Comment) => {
+      if (!currentUid) return false
+      return String(comment.userId) === String(currentUid)
+    },
+    [currentUid]
+  )
 
-  const handleSendComment = useCallback((content: string, replyInfo: ReplyInfo | null) => {
-    if (!musicInfo || musicInfo.source !== 'wy') return
-    const songmid = String(musicInfo.meta.songId)
-    setIsSending(true)
+  const handleSendComment = useCallback(
+    (content: string, replyInfo: ReplyInfo | null) => {
+      if (!musicInfo || musicInfo.source !== 'wy') return
+      const songmid = String(musicInfo.meta.songId)
+      setIsSending(true)
 
-    const promise = replyInfo
-      ? replyComment(songmid, content, replyInfo.commentId)
-      : sendComment(songmid, content)
+      const promise = replyInfo
+        ? replyComment(songmid, content, replyInfo.commentId)
+        : sendComment(songmid, content)
 
-    promise
-      .then(() => {
-        toast(t((replyInfo ? 'comment_reply_success' : 'comment_send_success') as any) as string)
-        // Delay refresh to allow server to propagate the new comment
-        setTimeout(() => setRefreshKey(k => k + 1), 1500)
-      })
-      .catch((err: any) => {
-        console.error('Send comment failed:', err)
-        toast(t((replyInfo ? 'comment_reply_failed' : 'comment_send_failed') as any) as string)
-      })
-      .finally(() => {
-        setIsSending(false)
-      })
-  }, [musicInfo, t])
+      promise
+        .then(() => {
+          toast(t((replyInfo ? 'comment_reply_success' : 'comment_send_success') as any) as string)
+          // Delay refresh to allow server to propagate the new comment
+          setTimeout(() => setRefreshKey((k) => k + 1), 1500)
+        })
+        .catch((err: any) => {
+          console.error('Send comment failed:', err instanceof Error ? err.message : err)
+          toast(t((replyInfo ? 'comment_reply_failed' : 'comment_send_failed') as any) as string)
+        })
+        .finally(() => {
+          setIsSending(false)
+        })
+    },
+    [musicInfo, t]
+  )
 
   const commentActions = useMemo(() => {
     if (!isWyLoggedIn) return undefined
@@ -307,11 +329,7 @@ export default memo(({ componentId }: { componentId: string }) => {
           </View>
         </PagerView>
         {isWyLoggedIn ? (
-          <CommentInput
-            ref={commentInputRef}
-            onSend={handleSendComment}
-            disabled={isSending}
-          />
+          <CommentInput ref={commentInputRef} onSend={handleSendComment} disabled={isSending} />
         ) : null}
       </View>
     )
@@ -336,7 +354,7 @@ export default memo(({ componentId }: { componentId: string }) => {
     <PageContent>
       {musicInfo == null ? null : (
         <>
-          <Header musicInfo={musicInfo} />
+          <Header musicInfo={musicInfo} componentId={componentId} />
           {musicInfo.source == 'local' ? (
             <View style={{ ...styles.container, alignItems: 'center', justifyContent: 'center' }}>
               <Text>{t('comment_not support')}</Text>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { View } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
+import Text from '../PopupText'
 import { useSettingValue } from '@/store/setting/hook'
 import Slider, { type SliderProps } from '@/components/common/Slider'
 import { updateSetting } from '@/core/common'
@@ -37,7 +37,7 @@ export default () => {
     value = Math.trunc(value)
     const rate = value / 100
     void setLyricPlaybackRate(rate)
-    void updateMetaData(playerState.musicInfo, playerState.isPlay, playerState.lastLyric, true) // 更新通知栏的播放速率
+    void updateMetaData(playerState.musicInfo, playerState.isPlay, playerState.lastLyric, true)
     if (playbackRate == value) return
     updateSetting({ 'player.playbackRate': rate })
   }
@@ -45,7 +45,7 @@ export default () => {
     if (settingState.setting['player.playbackRate'] == 1) return
     setSliderSize(100)
     void setPlaybackRate(1).then(() => {
-      void updateMetaData(playerState.musicInfo, playerState.isPlay, playerState.lastLyric, true) // 更新通知栏的播放速率
+      void updateMetaData(playerState.musicInfo, playerState.isPlay, playerState.lastLyric, true)
       void setLyricPlaybackRate(1)
     })
     updateSetting({ 'player.playbackRate': 1 })

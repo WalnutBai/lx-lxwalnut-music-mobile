@@ -1,175 +1,356 @@
-import { memo, useState, useMemo, useRef } from 'react'
-import { View, TouchableOpacity, ScrollView } from 'react-native'
-import ImageBackground from '@/components/common/ImageBackground'
-import Image from '@/components/common/Image'
-import ImagePreviewModal from '@/components/common/ImagePreviewModal'
+import { memo, useRef } from 'react'
+import { View, TouchableOpacity, StyleSheet } from 'react-native'
 import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import { createStyle, toast } from '@/utils/tools'
-import { useStatusbarHeight } from '@/store/common/hook'
 import { Icon } from '@/components/common/Icon'
+import { useHorizontalMode } from '@/utils/hooks'
+import { useStatusbarHeight } from '@/store/common/hook'
 import wyApi from '@/utils/musicSdk/wy/user'
 import { useIsWyArtistFollowed } from '@/store/user/hook'
 import { addWyFollowedArtist, removeWyFollowedArtist } from '@/store/user/action'
 import { type FollowedArtistInfo } from '@/store/user/state'
 import SimilarArtistsModal, { type SimilarArtistsModalType } from './SimilarArtistsModal'
+import { BorderWidths } from '@/theme'
+import ListControlPanel from '@/components/ListControlPanel'
+import PlaylistInfoCard from '@/components/PlaylistInfoCard'
+import { DetailHeader } from '@/screens/SonglistDetail/DetailPageFrame'
+import { SOURCE_BRAND_COLORS } from '@/config/constant'
+import { useI18n } from '@/lang'
+import { SelectionActionChips } from '@/components/Selection/SelectionContext'
+
+export const getArtistPic = (artist: any): string =>
+  artist?.avatar ||
+  artist?.cover ||
+  artist?.picUrl ||
+  artist?.singerPic ||
+  (artist?.mid ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${artist.mid}.jpg` : '')
 
 interface Props {
   artist: any
-  onFollow?: () => void
   componentId: string
+  activeTab: 'songs' | 'albums'
+  source?: string
+  songs: { sort: string; list?: any[] }
+  albumViewMode: 'grid' | 'list'
+  onTabChange: (tab: 'songs' | 'albums') => void
+  onSortChange: (sort: 'hot' | 'time') => void
+  onAlbumViewModeChange: (mode: 'grid' | 'list') => void
+  onPlayAll: () => void
+  onBatchOperate?: () => void
+  onToggleSearch: () => void
+  showSearchBar: boolean
+  searchText: string
+  onSearchTextChanged: (text: string) => void
+  isFuzzySearch: boolean
+  onToggleSearchMode: () => void
 }
 
-export default memo(({ artist, onFollow, componentId }: Props) => {
-  const theme = useTheme()
-  const statusBarHeight = useStatusbarHeight()
-  const similarArtistsModalRef = useRef<SimilarArtistsModalType>(null)
-  const [isDescExpanded, setDescExpanded] = useState(false)
-  const [isPreviewVisible, setPreviewVisible] = useState(false)
-  const isFollowed = useIsWyArtistFollowed(artist.id)
+export default memo(
+  ({
+    artist,
+    componentId,
+    activeTab,
+    source,
+    songs,
+    albumViewMode,
+    onTabChange,
+    onSortChange,
+    onAlbumViewModeChange,
+    onPlayAll,
+    onBatchOperate,
+    onToggleSearch,
+    showSearchBar,
+    searchText,
+    onSearchTextChanged,
+    isFuzzySearch,
+    onToggleSearchMode,
+  }: Props) => {
+    const theme = useTheme()
+    const surface = useSurface()
+    const t = useI18n()
+    const statusBarHeight = useStatusbarHeight()
+    const isLandscape = useHorizontalMode()
 
-  const artistName = artist?.name || ''
-  const artistAlias = artist?.alias?.length ? ` ${artist.alias[0]}` : ''
-  const description = artist?.briefDesc || ''
-  const artistPic = artist?.avatar || artist?.cover
+    const similarArtistsModalRef = useRef<SimilarArtistsModalType>(null)
+    const isFollowed = useIsWyArtistFollowed(artist?.id)
 
-  const toggleFollow = () => {
-    if (!artist.name) {
-      toast('正在加载歌手信息，请稍后...')
-      return
-    }
-    const newFollowState = !isFollowed
-    wyApi.followSinger(String(artist.id), newFollowState).then(() => {
-      toast(newFollowState ? '关注成功' : '取消关注成功')
-      if (newFollowState) {
-        const artistInfoForStore: FollowedArtistInfo = {
-          id: artist.id,
-          name: artist.name,
-          alias: artist.alias || null,
-          albumSize: artist.albumSize,
-          picUrl: artist.avatar,
-          img1v1Url: artist.avatar,
-        }
-        addWyFollowedArtist(artistInfoForStore)
-      } else {
-        removeWyFollowedArtist(artist.id)
+    const artistName = artist?.name || ''
+    const description = artist?.briefDesc || ''
+    const songCount = artist?.songNum ?? artist?.musicSize ?? 0
+    const albumCount = artist?.albumSize ?? 0
+    const artistPic = getArtistPic(artist)
+    const platformName = source && SOURCE_BRAND_COLORS[source] ? t(`source_real_${source}`) : ''
+
+    const toggleFollow = () => {
+      if (!artist?.name) {
+        toast('正在加载歌手信息，请稍后...')
+        return
       }
-    }).catch((err: any) => {
-      toast(`操作失败: ${err.message}`)
-    })
-  }
-
-  const truncatedDesc = useMemo(() => {
-    if (!isDescExpanded && description.length > 75) {
-      return description.substring(0, 75) + '...'
+      const newFollowState = !isFollowed
+      wyApi
+        .followSinger(String(artist?.id), newFollowState)
+        .then(() => {
+          toast(newFollowState ? '关注成功' : '取消关注成功')
+          if (newFollowState) {
+            const artistInfoForStore: FollowedArtistInfo = {
+              id: artist?.id,
+              name: artist?.name,
+              alias: artist?.alias || null,
+              albumSize: artist?.albumSize,
+              picUrl: artist?.avatar,
+              img1v1Url: artist?.avatar,
+            }
+            addWyFollowedArtist(artistInfoForStore)
+          } else {
+            removeWyFollowedArtist(artist?.id)
+          }
+        })
+        .catch((err: any) => {
+          toast(`操作失败: ${err.message}`)
+        })
     }
-    return description
-  }, [description, isDescExpanded])
 
-  return (
-    <View style={{ paddingTop: statusBarHeight }}>
-      <ImageBackground source={artist?.cover ? { uri: artist.cover } : null} style={styles.headerContainer} blurRadius={10}>
-        <View style={styles.overlay}>
-          <TouchableOpacity activeOpacity={0.85} disabled={!artistPic} onPress={() => setPreviewVisible(true)}>
-            <Image url={artistPic} style={styles.avatar} />
-          </TouchableOpacity>
-          <View style={styles.infoContainer}>
-            <Text style={styles.name} size={18} color="#FFF" numberOfLines={2}>
-              {artistName}
-              {artistAlias ? <Text size={12} color="rgba(255,255,255,0.8)">{artistAlias}</Text> : null}
-            </Text>
-
-            <View style={styles.descWrapper}>
-              <ScrollView nestedScrollEnabled={true}>
-                <TouchableOpacity activeOpacity={0.8} onPress={() => setDescExpanded(!isDescExpanded)}>
-                  <Text size={12} color="rgba(255,255,255,0.8)">
-                    {truncatedDesc}
-                  </Text>
-                </TouchableOpacity>
-              </ScrollView>
-            </View>
-
-          </View>
-          <TouchableOpacity style={styles.followButton} onPress={toggleFollow}>
-            <Icon name={isFollowed ? 'love-filled' : 'love'} color={isFollowed ? theme['c-liked'] : '#fff'} size={18} />
-          </TouchableOpacity>
+    const statsRow = (
+      <>
+        {songCount > 0 ? (
+          <Text size={12} color={theme['c-font-label']}>
+            歌曲 {songCount}
+          </Text>
+        ) : null}
+        {albumCount > 0 ? (
+          <Text size={12} color={theme['c-font-label']} style={styles.statGap}>
+            专辑 {albumCount}
+          </Text>
+        ) : null}
+        {source !== 'kg' ? (
           <TouchableOpacity
             activeOpacity={0.82}
-            style={styles.similarButton}
-            onPress={() => similarArtistsModalRef.current?.show({ id: artist.id, name: artistName })}
+            style={styles.similarInline}
+            onPress={() =>
+              similarArtistsModalRef.current?.show({
+                // `artist` is the raw API object and carries no source field, so the page-level
+                // source has to be used. Falling back to 'wy' would let a QQ artist page ask
+                // NetEase for similar artists with a QQ artistMid and get a 400 parameter error.
+                id: source === 'tx' ? artist?.mid || artist?.id : artist?.id || artist?.mid,
+                name: artistName,
+                source,
+              })
+            }
           >
-            <Text size={12} color="#fff" numberOfLines={1}>相似歌手</Text>
-            <Icon name="chevron-right" color="#fff" size={12} />
+            <Text size={12} color={theme['c-font']} numberOfLines={1}>
+              相似歌手
+            </Text>
+            <Icon name="chevron-right" color={theme['c-font-label']} size={12} />
+          </TouchableOpacity>
+        ) : null}
+      </>
+    )
+
+    const panel =
+      activeTab === 'songs' ? (
+        <ListControlPanel
+          songCount={songCount > 0 ? songCount : (songs.list?.length ?? 0)}
+          onPlayAll={onPlayAll}
+          /*
+            2026-11-05 user requirement: drop the "follow" heart in the top-right corner and
+            move it down into "collect artist". It calls the same platform endpoint (NetEase
+            `artist/sub|unsub`, i.e. `wyApi.followSinger`), so collecting an artist matches how
+            playlists and albums are collected.
+          */
+          onCollect={source === 'wy' ? toggleFollow : undefined}
+          collectLabel={isFollowed ? '已收藏' : '收藏歌手'}
+          isCollected={isFollowed}
+          onBatchOperate={onBatchOperate}
+          onSearchPress={onToggleSearch}
+        />
+      ) : (
+        <ListControlPanel
+          countText={albumCount > 0 ? `${albumCount} 张专辑` : undefined}
+          onPlayAll={onPlayAll}
+          /* Same as above: the album tab keeps collect-artist too (an artist-level action,
+             independent of the active tab) */
+          onCollect={source === 'wy' ? toggleFollow : undefined}
+          collectLabel={isFollowed ? '已收藏' : '收藏歌手'}
+          isCollected={isFollowed}
+          onSearchPress={onToggleSearch}
+        />
+      )
+
+    const tabs = (
+      <View
+        style={[styles.tabsCard, { backgroundColor: surface.surface, borderColor: surface.border }]}
+      >
+        <View style={styles.tabs}>
+          <TouchableOpacity style={styles.tab} onPress={() => onTabChange('songs')}>
+            <Text
+              style={[
+                styles.tabText,
+                {
+                  borderBottomColor:
+                    activeTab === 'songs' ? theme['c-primary-font-active'] : 'transparent',
+                },
+              ]}
+              color={activeTab === 'songs' ? theme['c-primary-font'] : theme['c-font']}
+            >
+              所有歌曲
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tab} onPress={() => onTabChange('albums')}>
+            <Text
+              style={[
+                styles.tabText,
+                {
+                  borderBottomColor:
+                    activeTab === 'albums' ? theme['c-primary-font-active'] : 'transparent',
+                },
+              ]}
+              color={activeTab === 'albums' ? theme['c-primary-font'] : theme['c-font']}
+            >
+              所有专辑
+            </Text>
           </TouchableOpacity>
         </View>
-      </ImageBackground>
-      <ImagePreviewModal
-        visible={isPreviewVisible}
-        url={artistPic}
-        name={artistName || 'artist'}
-        onClose={() => setPreviewVisible(false)}
-      />
-      <SimilarArtistsModal ref={similarArtistsModalRef} componentId={componentId} />
-    </View>
-  )
-})
+        {activeTab === 'songs' && source !== 'tx' && source !== 'kg' ? (
+          <View style={styles.sorts}>
+            <TouchableOpacity onPress={() => onSortChange('hot')} style={styles.sortBtn}>
+              <Text
+                style={[
+                  styles.tabText,
+                  {
+                    borderBottomColor:
+                      songs.sort === 'hot' ? theme['c-primary-font-active'] : 'transparent',
+                  },
+                ]}
+                color={songs.sort === 'hot' ? theme['c-primary-font'] : theme['c-font']}
+              >
+                热门
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => onSortChange('time')} style={styles.sortBtn}>
+              <Text
+                style={[
+                  styles.tabText,
+                  {
+                    borderBottomColor:
+                      songs.sort === 'time' ? theme['c-primary-font-active'] : 'transparent',
+                  },
+                ]}
+                color={songs.sort === 'time' ? theme['c-primary-font'] : theme['c-font']}
+              >
+                时间
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+        {activeTab === 'albums' ? (
+          <View style={styles.viewModeContainer}>
+            <TouchableOpacity
+              style={styles.viewModeBtn}
+              onPress={() => onAlbumViewModeChange('grid')}
+            >
+              <Icon
+                name="album"
+                color={albumViewMode === 'grid' ? theme['c-primary-font-active'] : theme['c-font']}
+                size={18}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.viewModeBtn}
+              onPress={() => onAlbumViewModeChange('list')}
+            >
+              <Icon
+                name="menu"
+                color={albumViewMode === 'list' ? theme['c-primary-font-active'] : theme['c-font']}
+                size={18}
+              />
+            </TouchableOpacity>
+          </View>
+        ) : null}
+      </View>
+    )
+
+    return (
+      <View style={styles.container}>
+        <DetailHeader
+          paddingTop={12}
+          isLandscape={isLandscape}
+          showSearchBar={showSearchBar}
+          searchText={searchText}
+          onSearchTextChanged={onSearchTextChanged}
+          searchPlaceholder={activeTab === 'albums' ? '搜索专辑名称...' : undefined}
+          card={
+            <PlaylistInfoCard
+              name={artistName}
+              cover={artistPic}
+              platformName={platformName || undefined}
+              platformColor={source ? SOURCE_BRAND_COLORS[source] : undefined}
+              desc={description}
+              isLandscape={isLandscape}
+              stats={statsRow}
+            />
+          }
+          panel={panel}
+          extra={
+            <>
+              <SelectionActionChips />
+              {tabs}
+            </>
+          }
+        />
+        <SimilarArtistsModal ref={similarArtistsModalRef} componentId={componentId} />
+      </View>
+    )
+  }
+)
 
 const styles = createStyle({
-  headerContainer: {
-    height: 200,
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.2)',
+  container: {
+    width: '100%',
   },
-  overlay: {
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 15,
-  },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-  },
-  infoContainer: {
-    flex: 1,
-    marginLeft: 15,
-    flexDirection: 'column',
-    justifyContent: 'center',
-    height: '100%',
-    paddingTop: 10,
-    paddingBottom: 34,
-  },
-  name: {
-    fontWeight: 'bold',
-    marginBottom: 8,
-  },
-  descWrapper: {
-    flexShrink: 1,
-    maxHeight: 90,
-  },
-  followButton: {
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+  statGap: {
     marginLeft: 10,
+  },
+  similarInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 10,
+  },
+  tabsCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    minHeight: 46,
+  },
+  tabs: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  similarButton: {
-    position: 'absolute',
-    right: 15,
-    bottom: 12,
-    minWidth: 82,
-    height: 30,
-    paddingHorizontal: 10,
-    borderRadius: 15,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+  tab: {
+    paddingVertical: 10,
+    paddingRight: 15,
+  },
+  viewModeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
+  },
+  viewModeBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  sorts: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  sortBtn: {
+    paddingVertical: 10,
+    paddingLeft: 15,
+  },
+  tabText: {
+    paddingBottom: 3,
+    borderBottomWidth: BorderWidths.normal3,
   },
 })

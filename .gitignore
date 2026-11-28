@@ -1,73 +1,208 @@
-# OSX
-#
+# ------------------------------------------------------------------
+# OS / editor noise
+# ------------------------------------------------------------------
 .DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.idea/
+*.iml
 
-# Xcode
-#
-build/
-*.pbxuser
-!default.pbxuser
-*.mode1v3
-!default.mode1v3
-*.mode2v3
-!default.mode2v3
-*.perspectivev3
-!default.perspectivev3
-xcuserdata
-*.xccheckout
-*.moved-aside
-DerivedData
-*.hmap
-*.ipa
-*.xcuserstate
-ios/.xcode.env.local
+# ------------------------------------------------------------------
+# Node / JS toolchain
+# ------------------------------------------------------------------
+node_modules/
+.npm/
+.yarn/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+yarn-debug.log*
 
-# Android/IntelliJ
-#
+# ------------------------------------------------------------------
+# Native build output
+# ------------------------------------------------------------------
 build/
-.idea
-.gradle
+.gradle/
+.cxx/
+buck-out/
+.buckd/
+*.hprof
+
+# ------------------------------------------------------------------
+# React Native bundle artifacts
+# ------------------------------------------------------------------
+*.jsbundle
+/index.android.bundle
+/res/
+# `npm run bundle-android` writes into android assets; never commit that output.
+android/app/src/main/assets/*.bundle
+android/app/src/main/assets/index.android.*
+
+# Images dumped into drawable-* by `react-native bundle --assets-dest`
+android/app/src/main/res/drawable-*/node_modules_*
+android/app/src/main/res/drawable-*/src_*
+android/app/src/main/res/drawable-*/publish_*
+
+# ------------------------------------------------------------------
+# Local config, signing keys, secrets
+# ------------------------------------------------------------------
 local.properties
 keystore.properties
-*.iml
-*.hprof
-.cxx/
-
-# node.js
-#
-node_modules/
-npm-debug.log
-yarn-error.log
-
-# BUCK
-buck-out/
-\.buckd/
+gradle-local.properties
+android/gradle-local.properties
+*.jks
 *.keystore
 !debug.keystore
+!android/app/debug.keystore
+*.env
+.env*
+!.env.example
+*.p12
+*.pem
 
-# fastlane
-#
-# It is recommended to not store the screenshots in the git repo. Instead, use fastlane to re-generate the
-# screenshots whenever they are needed.
-# For more information about the recommended setup visit:
-# https://docs.fastlane.tools/best-practices/source-control/
+# ------------------------------------------------------------------
+# Packaging output
+# ------------------------------------------------------------------
+*.zip
+*.apk
+*.aab
+*.ipa
+*.exe
 
-**/fastlane/report.xml
-**/fastlane/Preview.html
-**/fastlane/screenshots
-**/fastlane/test_output
+# ------------------------------------------------------------------
+# Logs, crash dumps, adb / reverse-engineering dumps
+# ------------------------------------------------------------------
+*.log
+hs_err_pid*.log
+replay_pid*.log
+tsc_out.txt
+/regression-check.js
+/regression-check-assets/
+/current*.xml
+/window.xml
+/detail-result.xml
+/home-after-back.xml
+/play-detail*.xml
+/le-*.json
+/mcp-tools.json
+/NUL
 
-# Bundle artifact
-*.jsbundle
+# ------------------------------------------------------------------
+# Local backups, scratch dirs, tmp files
+# ------------------------------------------------------------------
+*.bak
+*.orig
+*.rej
+/.tmp*/
+/.tmp*.bundle
+/.*backup*/
+/backup-*/
+/.dock-backup*/
+/.omp-backups/
+/.omp-metro-index.bundle
+/.omp-verify-workers/
+/.agnes/
+/.mimocode/
+/.codegraph/
+/.claude/
+/.cursor/
+/.codebuddy/
 
+# ------------------------------------------------------------------
+# AI agent scratch / memory / handoff artifacts
+# ------------------------------------------------------------------
+.workbuddy/
+.workbuddy-ai/
+.trae/
+.agents/
+
+# ------------------------------------------------------------------
+# Local-only analysis & handoff notes (kept on disk, not published)
+# ------------------------------------------------------------------
+/doc/
+/docs/WY-source-switch-bug-analysis.md
+/docs/WY-source-switch-review-summary.md
+/docs/bug-report-source-mutation.md
+/docs/clip-animation-pitfalls.md
+/docs/handoff-force-double-refresh.md
+/docs/lyric-optimization-pitfalls.md
+/docs/mock-dynamic-bg.html
+/docs/mock-songlist-bg.html
+/docs/vl-bug-analysis.md
+
+# ------------------------------------------------------------------
+# Third-party music source plugins (never redistribute)
+# ------------------------------------------------------------------
+/lx-yuningxi-pro*.js
+
+# ------------------------------------------------------------------
+# Nested reference repos cloned inside this repo
+# ------------------------------------------------------------------
+/bili-music/
+
+# ------------------------------------------------------------------
+# Upstream (MusicFree) icon library copied from local source for reference.
+# ⚠️ 只留在本地，永不推送：图标版权归上游 MusicFree（GPL-3.0），
+# 避免本仓库再分发上游资产；要用哪个图标时单独取 SVG 重画/确认后再进 src/。
+# ------------------------------------------------------------------
+/docs/upstream/
+
+# ------------------------------------------------------------------
 # Ruby / CocoaPods
+# ------------------------------------------------------------------
 /ios/Pods/
 /vendor/bundle/
+.bundle/
 
-# testing
+# ------------------------------------------------------------------
+# Coverage
+# ------------------------------------------------------------------
 /coverage
 
-# User specified
+# ------------------------------------------------------------------
+# Publish assets: whitelist only what the app / release flow needs
+# ------------------------------------------------------------------
+publish/*
+!publish/announcement.json
+!publish/version.json
+!publish/changeLog.md
+!publish/index.js
+!publish/utils/
+!publish/utils/**
+!publish/images/
+!publish/images/**
+
+# ------------------------------------------------------------------
+# Local knowledge-graph output (rebuild with `graphify update .`)
+# ------------------------------------------------------------------
+graphify-out/
+
+# ------------------------------------------------------------------
+# Temporary working copies
+# ------------------------------------------------------------------
+/lx-x.zip
+/lx-lxwalnut-music-mobile.zip
 Walnut.jks
 android/app/Walnut.jks
-lx-netease-music-mobile.zip
+
+# ------------------------------------------------------------------
+# Personal / local-only files: kept on disk, never published
+# (only files absent from the upstream repository)
+# ------------------------------------------------------------------
+/build.bat
+/AGENTS.md
+/lx-x开发文档.md
+/scripts/android/
+/proto/
+/docs/
+
+# ------------------------------------------------------------------
+# Throwaway scripts and scratch output produced while refactoring
+# ------------------------------------------------------------------
+/tmp-*
+/scripts/tmp-*
+/*.tmp
+*.orig
+*.rej

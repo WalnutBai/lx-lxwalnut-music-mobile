@@ -20,10 +20,13 @@ export default memo(({ visible, url, name = 'image', onClose }: Props) => {
   const theme = useTheme()
   const [isActionVisible, setActionVisible] = useState(false)
   const imageUrl = typeof url == 'string' && url.startsWith('/') ? `file://${url}` : url
-  const maxImageSize = useMemo(() => ({
-    width: windowSize.width * 0.92,
-    height: windowSize.height * 0.78,
-  }), [windowSize.height, windowSize.width])
+  const maxImageSize = useMemo(
+    () => ({
+      width: windowSize.width * 0.92,
+      height: windowSize.height * 0.78,
+    }),
+    [windowSize.height, windowSize.width]
+  )
   const [imageSize, setImageSize] = useState(maxImageSize)
 
   useEffect(() => {
@@ -72,24 +75,22 @@ export default memo(({ visible, url, name = 'image', onClose }: Props) => {
         <View style={styles.container}>
           <TouchableWithoutFeedback onPress={() => {}} onLongPress={() => setActionVisible(true)}>
             <View style={{ ...styles.imageWrapper, ...imageSize }}>
-              <Image
-                url={url}
-                resizeMode={FastImage.resizeMode.contain}
-                style={imageSize}
-              />
+              <Image url={url} resizeMode={FastImage.resizeMode.contain} style={imageSize} />
             </View>
           </TouchableWithoutFeedback>
-          {isActionVisible
-            ? (
-                <TouchableWithoutFeedback onPress={() => {}}>
-                  <View style={{ ...styles.actionPanel, backgroundColor: theme['c-content-background'] }}>
-                    <TouchableOpacity style={styles.saveButton} activeOpacity={0.75} onPress={handleSave}>
-                      <Text size={15}>保存图片</Text>
-                    </TouchableOpacity>
-                  </View>
-                </TouchableWithoutFeedback>
-              )
-            : null}
+          {isActionVisible ? (
+            <TouchableWithoutFeedback onPress={() => {}}>
+              <View style={{ ...styles.actionPanel, backgroundColor: theme['c-popup-background'] }}>
+                <TouchableOpacity
+                  style={styles.saveButton}
+                  activeOpacity={0.75}
+                  onPress={handleSave}
+                >
+                  <Text size={15}>保存图片</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
+          ) : null}
         </View>
       </TouchableWithoutFeedback>
     </Modal>
@@ -114,7 +115,6 @@ const styles = createStyle({
     right: 40,
     padding: 8,
     borderRadius: 8,
-    elevation: 4,
   },
   saveButton: {
     height: 44,

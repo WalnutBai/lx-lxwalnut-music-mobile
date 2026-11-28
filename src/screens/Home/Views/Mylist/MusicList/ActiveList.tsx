@@ -7,6 +7,9 @@ import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching } from '@/store/list/hook'
 import listState from '@/store/list/state'
 import { createStyle } from '@/utils/tools'
+import { getPageScale, setSpText } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
+import { useFontSize } from '@/store/common/hook'
 import { getListPrevSelectId } from '@/utils/data'
 import { setActiveList } from '@/core/list'
 import Text from '@/components/common/Text'
@@ -14,19 +17,25 @@ import { LIST_IDS } from '@/config/constant'
 import Loading from '@/components/common/Loading'
 import { useSettingValue } from '@/store/setting/hook'
 
-export interface ActiveListProps {
+interface ActiveListProps {
   onShowSearchBar: () => void
   onScrollToTop: () => void
   showCover: boolean
   onToggleView: () => void
+  onBack?: () => void
 }
 export interface ActiveListType {
   setVisibleBar: (visible: boolean) => void
 }
 
 export default forwardRef<ActiveListType, ActiveListProps>(
-  ({ onShowSearchBar, onScrollToTop, showCover, onToggleView }, ref) => {
+  ({ onShowSearchBar, onScrollToTop, showCover, onToggleView, onBack }, ref) => {
     const theme = useTheme()
+    const { width: windowW } = useWindowSize()
+    const appFontSize = useFontSize()
+    const k = getPageScale(windowW)
+    const s = (v: number) => Math.round(v * k) * appFontSize
+    const ft = (size: number) => (k > 1 ? setSpText(size) * k : undefined)
     const currentListId = useActiveListId()
     const fetching = useListFetching(currentListId)
     const langId = useSettingValue('common.langId')
@@ -50,41 +59,92 @@ export default forwardRef<ActiveListType, ActiveListProps>(
       },
     }))
 
-    const showList = () => {
-      global.app_event.changeLoveListVisible(true)
-    }
-
     useEffect(() => {
+      let cancelled = false
       void getListPrevSelectId().then((id) => {
+        if (cancelled) return
         setActiveList(id)
       })
+      return () => {
+        cancelled = true
+      }
     }, [])
 
     return (
       <TouchableOpacity
-        onPress={showList}
+        onPress={() => {
+          onBack?.()
+        }}
         onLongPress={onScrollToTop}
         style={{
           ...styles.currentList,
+          ...(k > 1 ? { height: s(36) } : null),
           opacity: visibleBar ? 1 : 0,
           borderBottomColor: theme['c-border-background'],
         }}
       >
         <Icon
-          style={styles.currentListIcon}
+          style={
+            k > 1
+              ? { ...styles.currentListIcon, paddingLeft: s(15), paddingRight: s(10) }
+              : styles.currentListIcon
+          }
           color={theme['c-button-font']}
-          name="chevron-right"
-          size={12}
+          name={onBack ? 'chevron-left' : 'chevron-right'}
+          size={onBack ? 18 : 12}
+          rawSize={k > 1 ? Math.round((onBack ? 18 : 12) * k) : undefined}
         />
         {fetching ? <Loading color={theme['c-button-font']} style={styles.loading} /> : null}
-        <Text style={styles.currentListText} numberOfLines={1} color={theme['c-button-font']}>
-          {currentListName}
-        </Text>
-        <TouchableOpacity style={styles.currentListBtns} onPress={onToggleView}>
-          <Icon color={theme['c-button-font']} name={showCover ? 'menu' : 'album'} />
+        {onBack ? (
+          <>
+            <Text
+              style={ft(15) ? { ...styles.backText, fontSize: ft(15) } : styles.backText}
+              color={theme['c-button-font']}
+            >
+              返回
+            </Text>
+            <Text
+              style={
+                ft(15)
+                  ? { ...styles.currentListName, fontSize: ft(15), marginHorizontal: s(8) }
+                  : styles.currentListName
+              }
+              numberOfLines={1}
+              color={theme['c-button-font']}
+            >
+              {currentListName}
+            </Text>
+          </>
+        ) : (
+          <Text
+            style={
+              ft(15) ? { ...styles.currentListText, fontSize: ft(15) } : styles.currentListText
+            }
+            numberOfLines={1}
+            color={theme['c-button-font']}
+          >
+            {currentListName}
+          </Text>
+        )}
+        <TouchableOpacity
+          style={k > 1 ? { ...styles.currentListBtns, width: s(46) } : styles.currentListBtns}
+          onPress={onToggleView}
+        >
+          <Icon
+            color={theme['c-button-font']}
+            name={showCover ? 'menu' : 'album'}
+            rawSize={k > 1 ? Math.round(15 * k) : undefined}
+          />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.currentListBtns} onPress={onShowSearchBar}>
-          <Icon color={theme['c-button-font']} name="search-2" />
+        <TouchableOpacity
+          style={k > 1 ? { ...styles.currentListBtns, width: s(46) } : styles.currentListBtns}
+          onPress={onShowSearchBar}
+        >
+          <Icon
+            color={theme['c-button-font']}
+            name="search-2"
+            rawSize={k > 1 ? Math.round(15 * k) : undefined}
+          />
         </TouchableOpacity>
       </TouchableOpacity>
     )
@@ -105,6 +165,14 @@ const styles = createStyle({
     paddingRight: 10,
     // paddingTop: 10,
     // paddingBottom: 0,
+  },
+  backText: {
+    flexShrink: 0,
+  },
+  currentListName: {
+    flex: 1,
+    marginHorizontal: 8,
+    textAlign: 'center',
   },
   currentListText: {
     flex: 1,

@@ -10,11 +10,27 @@ import {
 } from '@/utils/data'
 import { showVersionModal } from '@/navigation'
 import { Navigation } from 'react-native-navigation'
+import { log } from '@/utils/log'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 
-export const showModal = () => {
+const STORAGE_KEY_VERSION = 'debug_custom_version'
+
+export const loadCustomVersion = async () => {
+  try {
+    const customVersion = await AsyncStorage.getItem(STORAGE_KEY_VERSION)
+    if (customVersion && customVersion.trim()) {
+      versionActions.setVersionInfo({ version: customVersion.trim() })
+    }
+  } catch {}
+}
+
+export const showModal = async () => {
   if (versionState.showModal) return
   versionActions.setVisibleModal(true)
-  showVersionModal()
+  const success = await showVersionModal()
+  if (!success) {
+    versionActions.setVisibleModal(false)
+  }
 }
 
 export const hideModal = (componentId: string) => {
@@ -25,7 +41,7 @@ export const hideModal = (componentId: string) => {
 
 export const checkUpdate = async (silent = false) => {
   versionActions.setVersionInfo({ status: 'checking' })
-  let versionInfo: InitState['versionInfo'] = { ...versionState.versionInfo }
+  let versionInfo: InitState['versionInfo'] = { ...versionState.versionInfo, isLatest: false }
   try {
     const { version, desc, history } = await getVersionInfo()
     versionInfo.newVersion = {
@@ -34,28 +50,27 @@ export const checkUpdate = async (silent = false) => {
       history,
     }
   } catch (err) {
+    log.error(
+      `APP version_check_failed stage=fetch_version_info reason=${(err as any)?.message ?? 'unknown'}`
+    )
     versionInfo.newVersion = {
       version: '0.0.0',
       desc: '',
       history: [],
     }
   }
-  // const versionInfo = {
-  //   version: '1.9.0',
-  //   desc: '- 更新xxx\n- 修复xxx123的萨达修复xxx123的萨达修复xxx123的萨达修复xxx123的萨达修复xxx123的萨达',
-  //   history: [{ version: '1.8.0', desc: '- 更新xxx22\n- 修复xxx22' }, { version: '1.7.0', desc: '- 更新xxx22\n- 修复xxx22' }],
-  // }
+
   if (versionInfo.newVersion.version == '0.0.0') {
     versionInfo.isUnknown = true
     versionInfo.status = 'error'
   } else {
     versionInfo.status = 'idle'
     versionInfo.isUnknown = false
-    if (compareVer(versionInfo.version, versionInfo.newVersion.version) != -1) {
-      versionInfo.isLatest = true
-    }
+    versionInfo.isLatest = compareVer(versionInfo.version, versionInfo.newVersion.version) != -1
   }
 
+  const ignoredVersion = await getIgnoreVersion()
+  versionActions.setIgnoreVersion(ignoredVersion)
   versionActions.setVersionInfo(versionInfo)
 
   if (!versionInfo.isLatest && !silent) {
@@ -64,31 +79,28 @@ export const checkUpdate = async (silent = false) => {
       if (Date.now() - time < 7 * 86400000) return
       saveIgnoreVersionFailTipTime(Date.now())
       showModal()
-    } else if (versionInfo.newVersion.version != (await getIgnoreVersion())) {
+    } else if (versionInfo.newVersion.version != ignoredVersion) {
       showModal()
     }
   }
-  // console.log(compareVer(process.versions.app, versionInfo.version))
-  // console.log(process.versions.app, versionInfo.version)
 }
 
 export const downloadUpdate = () => {
   versionActions.setVersionInfo({ status: 'downloading' })
   versionActions.setProgress({ total: 0, current: 0 })
+  const version = versionState.versionInfo.newVersion!.version
 
-  downloadNewVersion(
-    versionState.versionInfo.newVersion!.version,
-    (total: number, current: number) => {
-      // console.log(total, current)
-      versionActions.setProgress({ total, current })
-    }
-  )
+  downloadNewVersion(version, (total: number, current: number) => {
+    versionActions.setProgress({ total, current })
+  })
     .then(() => {
       versionActions.setVersionInfo({ status: 'downloaded' })
     })
-    .catch(() => {
+    .catch((err: any) => {
       versionActions.setVersionInfo({ status: 'error' })
-      // console.log(err)
+      log.error(
+        `APP download_update_failed id=${version} stage=download reason=${err?.message || err || 'unknown'}`
+      )
     })
 }
 

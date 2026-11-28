@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { View } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
+import Text from '../PopupText'
 import { useSettingValue } from '@/store/setting/hook'
 import Slider, { type SliderProps } from '@/components/common/Slider'
 import { updateSetting } from '@/core/common'

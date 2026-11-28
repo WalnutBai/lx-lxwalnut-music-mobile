@@ -1,289 +1,281 @@
-import { memo, useMemo } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { memo, useCallback } from 'react'
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useI18n } from '@/lang'
-import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
+import { useStatusbarHeight, useBgPic } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
-import { Icon } from '@/components/common/Icon'
-import { SvgIcon } from '@/components/common/SvgIcon'
 import { confirmDialog, createStyle, exitApp as backHome } from '@/utils/tools'
-import { NAV_MENUS, LIST_IDS } from '@/config/constant'
+import { NAV_MENUS } from '@/config/constant'
 import type { InitState } from '@/store/common/state'
-import { exitApp, setNavActiveId } from '@/core/common'
+import {
+  exitApp,
+  getLastDriveNavId,
+  getLastOnlinePlaylistNavId,
+  setNavActiveId,
+} from '@/core/common'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
-import React, { useState, useRef, useCallback } from 'react'
-import { Animated, Easing } from 'react-native'
-import { useMyList } from '@/store/list/hook'
-import { setActiveList, updateUserListPosition } from '@/core/list'
-import { navigations } from "@/navigation"
+import { Navigation } from 'react-native-navigation'
+import { DEBUG_PANEL_SCREEN } from '@/navigation/screenNames'
 import commonState from '@/store/common/state'
+import { navigations } from '@/navigation'
 
-const CollapsibleMyListItem = () => {
-  const t = useI18n();
-  const theme = useTheme();
-  const allList = useMyList();
-  const [isExpanded, setExpanded] = useState(false);
-  const animation = useRef(new Animated.Value(0)).current;
-  const contentHeight = useRef(0);
+import { openToolPage } from '@/core/toolOverlay'
+import ImageBackground from '@/components/common/ImageBackground'
+import { defaultHeaders } from '@/components/common/Image'
+import { useWindowSize } from '@/utils/hooks'
+import { getPageScale } from '@/utils/pixelRatio'
+import { useSidebarFollowCustomTheme, useSurface } from '@/store/theme/hook'
+import themeState from '@/store/theme/state'
 
-  const toggleCollapse = () => {
-    const toValue = isExpanded ? 0 : 1;
-    Animated.timing(animation, {
-      toValue,
-      duration: 300,
-      easing: Easing.inOut(Easing.ease),
-      useNativeDriver: false,
-    }).start();
-    setExpanded(!isExpanded);
-  };
+import { DARK_MASK_COLOR } from '@/theme'
+import { renderProbe } from '@/utils/drawerPerfProbe'
+import useBottomInset from '@/hooks/useBottomInset'
+import {
+  NAV_GROUP_TITLE,
+  SIDEBAR_FOOTER_SEQUENCE,
+  sidebarMenuLabel,
+  useSidebarNav,
+  useSidebarToolRows,
+} from '../sidebarNav'
+import { SIDEBAR_ICON_SIZE, SidebarIcon } from '../sidebarIcon'
 
-  const handleSelect = useCallback((listId: string) => {
-    setNavActiveId('nav_love');
-    setActiveList(listId);
-    global.app_event.changeMenuVisible(false);
-  }, []);
+const renderIcon = (icon: string, color: string) => (
+  <SidebarIcon icon={icon} size={Math.round(SIDEBAR_ICON_SIZE * getPageScale())} color={color} />
+)
 
-  const handleMoveUp = useCallback((listId: string) => {
-    const userLists = allList.filter(l => l.id !== LIST_IDS.DEFAULT && l.id !== LIST_IDS.LOVE);
-    const currentIndex = userLists.findIndex(l => l.id === listId);
-    if (currentIndex <= 0) return;
-    
-    const prevList = userLists[currentIndex - 1];
-    if (!prevList) return;
+const useDrawerRowColor = () => {
+  const theme = useTheme()
+  return theme['c-font']
+}
 
-    updateUserListPosition(currentIndex - 1, [listId]);
-  }, [allList]);
-
-  const handleMoveDown = useCallback((listId: string) => {
-    const userLists = allList.filter(l => l.id !== LIST_IDS.DEFAULT && l.id !== LIST_IDS.LOVE);
-    const currentIndex = userLists.findIndex(l => l.id === listId);
-    if (currentIndex < 0 || currentIndex >= userLists.length - 1) return;
-
-    updateUserListPosition(currentIndex + 1, [listId]);
-  }, [allList]);
-
-  const animatedHeight = animation.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, contentHeight.current],
-  });
-
-  const animatedOpacity = animation.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0, 0, 1],
-  });
-
-  return (
-    <View>
-      <TouchableOpacity style={styles.menuItem} onPress={toggleCollapse}>
-        <View style={styles.iconContent}>
-          <Icon name="love" size={20} color={theme['c-font-label']} />
-        </View>
-        <Text style={styles.text}>{t('nav_love')}</Text>
-      </TouchableOpacity>
-
-      <Animated.View style={{ height: animatedHeight, opacity: animatedOpacity, overflow: 'hidden' }}>
-        <View
-          onLayout={(event) => {
-            contentHeight.current = event.nativeEvent.layout.height;
-          }}
-          style={{ position: 'absolute', width: '100%' }}
-        >
-          {allList.map((list) => {
-            const isFixed = list.id === LIST_IDS.DEFAULT || list.id === LIST_IDS.LOVE;
-            const userLists = allList.filter(l => l.id !== LIST_IDS.DEFAULT && l.id !== LIST_IDS.LOVE);
-            const userListIndex = userLists.findIndex(l => l.id === list.id);
-            const isFirst = userListIndex === 0;
-            const isLast = userListIndex === userLists.length - 1;
-
-            return (
-              <View key={list.id} style={styles.subMenuItemContainer}>
-                <TouchableOpacity
-                  style={styles.subMenuItem}
-                  onPress={() => handleSelect(list.id)}
-                >
-                  <Text size={14} color={theme['c-font-label']} numberOfLines={1}>
-                    {list.name}
-                  </Text>
-                </TouchableOpacity>
-
-                {!isFixed && (
-                  <View style={styles.subMenuControls}>
-                    <TouchableOpacity
-                      style={[styles.moveBtn, isFirst && styles.moveBtnDisabled]}
-                      onPress={() => handleMoveUp(list.id)}
-                      disabled={isFirst}
-                    >
-                      <Text size={16} color={isFirst ? theme['c-font-label'] : theme['c-font']} style={{ fontWeight: 'bold' }}>
-                        ↑
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.moveBtn, isLast && styles.moveBtnDisabled]}
-                      onPress={() => handleMoveDown(list.id)}
-                      disabled={isLast}
-                    >
-                      <Text size={16} color={isLast ? theme['c-font-label'] : theme['c-font']} style={{ fontWeight: 'bold' }}>
-                        ↓
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            );
-          })}
-        </View>
-      </Animated.View>
-    </View>
-  );
-};
 const styles = createStyle({
   container: {
     flex: 1,
   },
   header: {
-    paddingTop: 40,
-    paddingBottom: 50,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
+    paddingTop: 16,
+    paddingBottom: 14,
+    paddingHorizontal: 18,
   },
-  headerText: {
-    textAlign: 'center',
-    marginLeft: 16,
+  brandRule: {
+    width: 16,
+    height: 3,
+    borderRadius: 2,
+    marginBottom: 10,
+  },
+  headerTitle: {
+    fontWeight: '700',
+  },
+  headerCaption: {
+    marginTop: 4,
+    letterSpacing: 1,
   },
   menus: {
     flex: 1,
   },
-  subMenuItem: {
-    paddingVertical: 12,
-    paddingLeft: 55,
-    paddingRight: 10,
-    flex: 1,
+  card: {
+    marginHorizontal: 14,
+    marginBottom: 8,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
-  subMenuItemContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  subMenuControls: {
-    flexDirection: 'row',
-    paddingRight: 10,
-  },
-  moveBtn: {
-    padding: 6,
-  },
-  moveBtnDisabled: {
-    opacity: 0.3,
-  },
-  collapsibleMenuItemText: {
-    flex: 1,
-    paddingLeft: 20,
-  },
-  list: {
-    paddingTop: 10,
-    paddingBottom: 10,
+  cardTitle: {
+    paddingTop: 9,
+    paddingBottom: 2,
+    paddingHorizontal: 12,
+    fontWeight: '700',
+    letterSpacing: 0.8,
   },
   menuItem: {
     flexDirection: 'row',
-    paddingTop: 13,
-    paddingBottom: 13,
-    paddingLeft: 25,
-    paddingRight: 25,
+    paddingTop: 10,
+    paddingBottom: 10,
+    paddingLeft: 12,
+    paddingRight: 12,
     alignItems: 'center',
   },
   iconContent: {
-    width: 24,
     alignItems: 'center',
   },
   text: {
-    paddingLeft: 20,
-  },
-  footer: {
-    paddingVertical: 5,
-    paddingHorizontal: 15,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
-  footerBtn: {
-    padding: 10,
+    flex: 1,
+    marginLeft: 12,
   },
 })
 
-const Header = () => {
-  const theme = useTheme()
-  const statusBarHeight = useStatusbarHeight()
-  return (
-    <View
-      style={{
-        paddingTop: statusBarHeight,
-        backgroundColor: theme['c-primary-light-700-alpha-500'],
-      }}
-    >
-      <View style={styles.header}>
-        <Icon name="logo" color={theme['c-primary-dark-100-alpha-300']} size={28} />
-        <Text style={styles.headerText} size={28} color={theme['c-primary-dark-100-alpha-300']}>
-          LX-N Music
-        </Text>
-      </View>
-    </View>
-  )
-}
-
-type IdType = InitState['navActiveId'] | 'nav_exit' | 'back_home'
-
-const renderIcon = (icon: string, size: number, color: string) => {
-  if (icon.startsWith('svg:')) {
-    return <SvgIcon name={icon.slice(4)} size={size} color={color} />
-  }
-  return <Icon name={icon} size={size} color={color} />
-}
-
-const MenuItem = ({
-  id,
+const ActionRow = ({
   icon,
+  label,
   onPress,
 }: {
-  id: IdType
   icon: string
-  onPress: (id: IdType) => void
+  label?: string
+  onPress: () => void
 }) => {
-  const t = useI18n()
-  const activeId = useNavActiveId()
-  const theme = useTheme()
+  const fontColor = useDrawerRowColor()
 
-  return activeId == id ? (
-    <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
-      <View style={styles.iconContent}>
-        {renderIcon(icon, 20, theme['c-primary-font-active'])}
-      </View>
-      <Text style={styles.text} color={theme['c-primary-font']}>
-        {t(id)}
-      </Text>
-    </View>
-  ) : (
-    <TouchableOpacity
-      style={styles.menuItem}
-      onPress={() => {
-        onPress(id)
-      }}
-    >
-      <View style={styles.iconContent}>
-        {renderIcon(icon, 20, theme['c-font-label'])}
-      </View>
-      <Text style={styles.text}>{t(id)}</Text>
+  return (
+    <TouchableOpacity style={styles.menuItem} activeOpacity={1} onPress={onPress}>
+      <View style={styles.iconContent}>{renderIcon(icon, fontColor)}</View>
+      {label ? (
+        <Text style={styles.text} size={14} color={fontColor} numberOfLines={1}>
+          {label}
+        </Text>
+      ) : null}
     </TouchableOpacity>
   )
 }
 
-export default memo(() => {
-  const theme = useTheme()
-  const showBackBtn = useSettingValue('common.showBackBtn')
-  const showExitBtn = useSettingValue('common.showExitBtn')
-  const navStatus = useSettingValue('common.navStatus');
-  const navOrder = useSettingValue('common.navOrder');
-  const isShowMyListSubMenu = useSettingValue('list.isShowMyListSubMenu');
+const handleWebVisualizerPress = () => {
+  navigations.pushVisualizerScreen(
+    commonState.componentIds[commonState.componentIds.length - 1]?.id!
+  )
+}
 
-  const handlePress = (id: IdType) => {
+const ToolsRows = memo(
+  ({ items, onPress }: { items: (typeof NAV_MENUS)[number][]; onPress: (id: IdType) => void }) => {
+    const t = useI18n()
+    const toolRows = useSidebarToolRows()
+
+    return (
+      <>
+        {toolRows.map((row) => {
+          switch (row.id) {
+            case 'visualizer':
+              return (
+                <ActionRow
+                  key={row.id}
+                  icon={row.icon!}
+                  label={t('nav_web_visualizer')}
+                  onPress={handleWebVisualizerPress}
+                />
+              )
+            default: {
+              const menu = items.find((item) => item.id === row.id)
+              return menu ? (
+                <MenuItem key={row.id} id={menu.id} icon={menu.icon} onPress={onPress} />
+              ) : null
+            }
+          }
+        })}
+      </>
+    )
+  }
+)
+
+const Header = memo(() => {
+  const theme = useTheme()
+  const statusBarHeight = useStatusbarHeight()
+
+  const openDebugPanel = () => {
+    const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+    if (componentId) {
+      void Navigation.push(componentId, {
+        component: {
+          name: DEBUG_PANEL_SCREEN,
+          options: {
+            topBar: { visible: false },
+            statusBar: { drawBehind: true, visible: true },
+          },
+        },
+      })
+    }
+    global.app_event.changeMenuVisible(false)
+  }
+
+  /*
+    Debug panel gesture: hold for 10s instead of five taps inside 2s.
+    `delayLongPress` is cancelled by lifting the finger or leaving `pressRetentionOffset`.
+  */
+  return (
+    <View style={{ paddingTop: statusBarHeight }}>
+      <TouchableOpacity
+        style={styles.header}
+        onLongPress={openDebugPanel}
+        delayLongPress={10000}
+        activeOpacity={1}
+      >
+        <View style={[styles.brandRule, { backgroundColor: theme['c-primary-font'] }]} />
+        <Text style={styles.headerTitle} size={20} color={theme['c-font']}>
+          LX-X Music
+        </Text>
+        <Text style={[styles.headerCaption]} size={9} color={theme['c-font-label']}>
+          LIBRARY / PLAYER
+        </Text>
+      </TouchableOpacity>
+    </View>
+  )
+})
+
+type IdType = InitState['navActiveId'] | 'nav_exit' | 'back_home'
+
+const MenuItem = memo(
+  ({ id, icon, onPress }: { id: IdType; icon: string; onPress: (id: IdType) => void }) => {
+    const t = useI18n()
+    const fontColor = useDrawerRowColor()
+
+    const getMenuLabel = () => {
+      // Drawer shows the short label; the page title keeps its i18n key
+      if (id === 'nav_local_music') return '本地'
+      return t(sidebarMenuLabel(id))
+    }
+
+    return (
+      <TouchableOpacity
+        style={styles.menuItem}
+        activeOpacity={1}
+        onPress={() => {
+          onPress(id)
+        }}
+      >
+        <View style={styles.iconContent}>{renderIcon(icon, fontColor)}</View>
+        <Text style={styles.text} size={14} color={fontColor}>
+          {getMenuLabel()}
+        </Text>
+      </TouchableOpacity>
+    )
+  }
+)
+
+export default memo(() => {
+  renderProbe('drawer-root')
+  const t = useI18n()
+  const theme = useTheme()
+  const windowSize = useWindowSize()
+  const bottomInset = useBottomInset()
+  const listPaddingBottom = bottomInset + 6
+  const applyGlobalBackground = useSidebarFollowCustomTheme()
+  const isAutoTheme = useSettingValue('common.isAutoTheme')
+  const isDarkThemeSetting = useSettingValue('common.isDarkTheme')
+  const isDarkMode = isAutoTheme ? themeState.shouldUseDarkColors : isDarkThemeSetting
+  const surface = useSurface()
+  const showExitBtn = useSettingValue('common.showExitBtn')
+  const showSidebarFooter = useSettingValue('common.showSidebarFooter')
+  const customBgPicPath = useSettingValue('theme.customBgPicPath')
+  const blur = theme['bg-blur'] ?? 0
+  const picOpacity = theme['bg-opacity']
+
+  const isDynamicBg = useSettingValue('theme.dynamicBg')
+  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
+  const dynamicPic = useBgPic()
+  const isLandscape = windowSize.width > windowSize.height
+  const themePortraitBg = theme['bg-image']
+  const themeLandscapeBg = theme['bg-image-landscape']
+  const themeBg = isLandscape
+    ? themeLandscapeBg || themePortraitBg
+    : themePortraitBg || themeLandscapeBg
+  const globalBg =
+    customBgPicPath || (isDynamicBg && dynamicBgGlobal ? dynamicPic : null) || themeBg
+
+  const sidebarBgSource =
+    typeof globalBg === 'string' ? { uri: globalBg, headers: defaultHeaders } : globalBg
+  const staticBgSource = sidebarBgSource
+  const showSidebarBg = Boolean(staticBgSource)
+  const isPresetBg = typeof globalBg === 'number'
+
+  const handlePress = useCallback((id: IdType) => {
+    if (__DEV__) console.log(`[Drawer] press id=${id}`)
     switch (id) {
       case 'nav_exit':
         void confirmDialog({
@@ -298,56 +290,131 @@ export default memo(() => {
         backHome()
         return
     }
-    global.app_event.changeMenuVisible(false)
-    setNavActiveId(id as any)
+    const toolKey =
+      id === 'nav_plugin_manage'
+        ? 'plugin'
+        : id === 'nav_theme'
+          ? 'theme'
+          : id === 'nav_download'
+            ? 'download'
+            : id === 'nav_xiaoai'
+              ? 'xiaoai'
+              : id === 'nav_setting'
+                ? 'setting'
+                : null
+    if (toolKey) {
+      if (__DEV__) console.log(`[Drawer] openToolPage ${toolKey}`)
+      global.app_event.changeMenuVisible(false)
+      openToolPage(toolKey)
+      return
+    }
+    const targetId =
+      id === 'nav_my_playlist'
+        ? getLastOnlinePlaylistNavId()
+        : id === 'nav_onedrive'
+          ? getLastDriveNavId()
+          : id
+
+    if (targetId === commonState.navActiveId) {
+      global.app_event.changeMenuVisible(false)
+      global.state_event.navActiveIdUpdated(targetId as InitState['navActiveId'])
+      return
+    }
+    // Timing origin: everything between this tap and the transition actually moving.
+    ;(global as any).__navTapAt = performance.now()
+    /*
+      Ask the pager for the transition before touching `navActiveId`: that setter
+      broadcasts synchronously and costs 146-179ms before the animation can start.
+    */
+    const handled = (global as any).__homeNavIntent?.(targetId) === true
+    if (!handled) setNavActiveId(targetId as InitState['navActiveId'])
+  }, [])
+
+  const { groups: navGroups } = useSidebarNav()
+
+  const cardStyle = {
+    backgroundColor: surface.surface,
+    borderColor: surface.border,
   }
 
-  const handleDownloadPress = () => {
-    global.app_event.changeMenuVisible(false);
-    navigations.pushDownloadManagerScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!);
-  };
-  const handleHistoryPress = () => {
-    global.app_event.changeMenuVisible(false);
-    setNavActiveId('nav_play_history');
-  };
-  const filteredNavMenus = useMemo(() => {
-    if (!navOrder) return NAV_MENUS.filter(
-      menu => menu.id !== 'nav_play_history' && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
-    );
-
-    return navOrder
-      .filter(id => id !== 'nav_play_history')
-      .map(id => NAV_MENUS.find(menu => menu.id === id))
-      .filter((menu): menu is typeof NAV_MENUS[number] => menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true)));
-  }, [navStatus, navOrder]);
-
   return (
-    <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
+    <View
+      style={{
+        ...styles.container,
+        backgroundColor: theme['c-root-background'],
+      }}
+    >
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}
+      />
+      {showSidebarBg && !isPresetBg ? (
+        <ImageBackground
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          source={staticBgSource}
+          resizeMode="cover"
+          blurRadius={blur}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: theme['c-content-background'],
+              opacity: 1 - picOpacity / 100,
+            }}
+          />
+        </ImageBackground>
+      ) : null}
+      {isDarkMode && !isPresetBg ? (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: DARK_MASK_COLOR }]}
+        />
+      ) : null}
       <Header />
-      <ScrollView style={styles.menus}>
-        <View style={styles.list}>
-          {filteredNavMenus.map((menu) => {
-            if (menu.id === 'nav_love') {
-              return isShowMyListSubMenu
-                ? <CollapsibleMyListItem key={menu.id} />
-                : <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />;
-            }
-            return <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />;
-          })}
-        </View>
+      <ScrollView
+        style={styles.menus}
+        contentContainerStyle={{ paddingBottom: listPaddingBottom }}
+        showsVerticalScrollIndicator={false}
+      >
+        {navGroups.map(({ key, items }) => (
+          <View key={key} style={[styles.card, cardStyle]}>
+            <Text style={styles.cardTitle} size={12} color={theme['c-font']}>
+              {t(NAV_GROUP_TITLE[key])}
+            </Text>
+            {key === 'tools' ? (
+              <ToolsRows items={items} onPress={handlePress} />
+            ) : (
+              items.map((menu) => (
+                <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />
+              ))
+            )}
+          </View>
+        ))}
+        {showSidebarFooter ? (
+          <View style={[styles.card, cardStyle]}>
+            {SIDEBAR_FOOTER_SEQUENCE.map((row) =>
+              row.id === 'nav_exit' ? (
+                showExitBtn ? (
+                  <ActionRow
+                    key={row.id}
+                    icon={row.icon}
+                    label={t('nav_exit')}
+                    onPress={() => handlePress('nav_exit')}
+                  />
+                ) : null
+              ) : (
+                <ActionRow
+                  key={row.id}
+                  icon={row.icon}
+                  label={t('back_home')}
+                  onPress={() => handlePress(row.id)}
+                />
+              )
+            )}
+          </View>
+        ) : null}
       </ScrollView>
-
-      <View style={styles.footer}>
-        <TouchableOpacity style={styles.footerBtn} onPress={handleHistoryPress}>
-          <Icon name="music_time" size={25} color={theme['c-font-label']} />
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.footerBtn} onPress={handleDownloadPress}>
-          <Icon name="download-2" size={22} color={theme['c-font-label']} />
-        </TouchableOpacity>
-      </View>
-
-      {global.lx.isCarMode && showBackBtn ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}
-      {global.lx.isCarMode && showExitBtn ? <MenuItem id="nav_exit" icon="exit2" onPress={handlePress} /> : null}
     </View>
   )
 })

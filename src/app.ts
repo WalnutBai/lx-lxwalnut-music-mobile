@@ -1,83 +1,56 @@
 import '@/utils/errorHandle'
 import { init as initLog } from '@/utils/log'
 import { bootLog, getBootLog } from '@/utils/bootLog'
+import { warmupSkia } from '@/utils/skiaWarmup'
 import '@/config/globalData'
-import { toast } from '@/utils/tools'
 import { getFontSize } from '@/utils/data'
 import { exitApp } from './utils/nativeModules/utils'
 import { windowSizeTools } from './utils/windowSizeTools'
 import { listenLaunchEvent } from './navigation/regLaunchedEvent'
 import { tipDialog } from './utils/tools'
-import settingState from '@/store/setting/state'
-import { initWebDAVLog } from '@/core/webdavMusic/logger'
 
 // --- START: CONSOLE LOG PATCH (v2) ---
 if (__DEV__) {
-  const originalLog = console.log;
-  const originalWarn = console.warn;
-  const originalError = console.error;
+  const originalLog = console.log
+  const originalWarn = console.warn
+  const originalError = console.error
 
-  const PREFIX = '###RN_DEBUG_START###';
-  const SUFFIX = '###RN_DEBUG_END###';
+  const PREFIX = '###RN_DEBUG_START###'
+  const SUFFIX = '###RN_DEBUG_END###'
 
-  /**
-   * @param {'log' | 'warn' | 'error'} type
-   * @param {any[]} args
-   */
   const remoteLog = (type: 'log' | 'warn' | 'error', ...args: unknown[]) => {
+    if (
+      args.some(
+        (arg) =>
+          typeof arg === 'object' &&
+          arg !== null &&
+          'name' in arg &&
+          'message' in arg &&
+          arg.name === 'AbortError' &&
+          arg.message === 'Aborted'
+      )
+    )
+      return
     try {
-      // 创建一个包含所有参数的结构化对象
-      const payload = {
-        type: type,
-        // 我们直接将参数数组发送过去
-        // JSON.stringify 会自动处理大多数JS类型
-        payload: args,
-      };
-
-      // 将整个结构化对象转换为字符串，并用标记包裹
-      // Metro 会将此作为单行日志打印出来
-      originalLog(`${PREFIX}${JSON.stringify(payload)}${SUFFIX}`);
-
-    } catch (e) {
-      // 如果序列化失败（如循环引用），则回退到原始的 console.log
-      originalLog('Logger Patch Error:', e);
-      if (type === 'warn') {
-        originalWarn.apply(console, args);
-      } else if (type === 'error') {
-        originalError.apply(console, args);
-      } else {
-        originalLog.apply(console, args);
-      }
+      const payload = { type, payload: args }
+      originalLog(`${PREFIX}${JSON.stringify(payload)}${SUFFIX}`)
+    } catch (error) {
+      originalLog('Logger Patch Error:', error)
+      if (type === 'warn') originalWarn.apply(console, args)
+      else if (type === 'error') originalError.apply(console, args)
+      else originalLog.apply(console, args)
     }
-  };
+  }
 
-  // 覆盖全局 console 对象
-  console.log = (...args) => remoteLog('log', ...args);
-  console.warn = (...args) => remoteLog('warn', ...args);
-  console.error = (...args) => remoteLog('error', ...args);
+  console.log = (...args) => remoteLog('log', ...args)
+  console.warn = (...args) => remoteLog('warn', ...args)
+  console.error = (...args) => remoteLog('error', ...args)
 }
 // --- END: CONSOLE LOG PATCH (v2) ---
 
 console.log('starting app...')
 listenLaunchEvent()
-
-const getTimeGreeting = () => {
-  const now = new Date()
-  const hours = now.getHours()
-
-  if (hours >= 0 && hours <= 4) {
-    return '深夜，现在的夜，熬得只是还未改变的习惯'
-  } else if (hours >= 5 && hours <= 10) {
-    return '早安，清晨熹微的阳光，是你在微笑吗'
-  } else if (hours >= 11 && hours <= 13) {
-    return '午好，伴随着熟悉的乐曲，聆听着动人的旋律'
-  } else if (hours >= 14 && hours <= 17) {
-    return '夕暮，似清风醉晚霞，不经意间盈笑回眸'
-  } else if (hours >= 18 && hours <= 23) {
-    return '夜晚，一个安静的角落，静静地聆听夜曲'
-  }
-  return ''
-}
+setTimeout(() => warmupSkia(), 2000)
 
 void Promise.all([getFontSize(), windowSizeTools.init()])
   .then(async ([fontSize]) => {
@@ -98,13 +71,9 @@ void Promise.all([getFontSize(), windowSizeTools.init()])
     const handleInit = async () => {
       if (isInited) return
       void initLog()
-      void initWebDAVLog()
       const { default: init } = await import('@/core/init')
       try {
         handlePushedHomeScreen = await init()
-        if (settingState.setting['common.isShowStartupGreeting']) {
-          toast(getTimeGreeting(), 'long')
-        }
       } catch (err: any) {
         void tipDialog({
           title: '初始化失败 (Init Failed)',
@@ -124,9 +93,11 @@ void Promise.all([getFontSize(), windowSizeTools.init()])
       await handleInit()
       if (!isInited) return
 
+      bootLog('Push home screen start.')
       await navigations
         .pushHomeScreen()
         .then(() => {
+          bootLog('Home screen pushed.')
           void handlePushedHomeScreen()
         })
         .catch((err: any) => {

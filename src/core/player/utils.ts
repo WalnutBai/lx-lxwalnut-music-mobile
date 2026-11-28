@@ -2,9 +2,6 @@ import { clearPlayedList } from './playedList'
 import { SPLIT_CHAR } from '@/config/constant'
 import { state } from '@/store/dislikeList'
 
-/**
- * 过滤列表中已播放的歌曲
- */
 export const filterMusicList = ({
   playedList,
   listId,
@@ -13,30 +10,12 @@ export const filterMusicList = ({
   dislikeInfo,
   isNext,
 }: {
-  /**
-   * 已播放列表
-   */
   playedList: LX.Player.PlayMusicInfo[] | readonly LX.Player.PlayMusicInfo[]
-  /**
-   * 列表id
-   */
   listId: string
-  /**
-   * 播放列表
-   */
   list: Array<LX.Music.MusicInfo | LX.Download.ListItem>
-  /**
-   * 下载目录
-   */
   // savePath: string
-  /**
-   * 播放器内当前歌曲（`playInfo.playerPlayIndex`指向的歌曲）
-   */
   playerMusicInfo?: LX.Music.MusicInfo | LX.Download.ListItem
 
-  /**
-   * 不喜欢的歌曲名字列表
-   */
   dislikeInfo: Omit<LX.Dislike.DislikeInfo, 'rules'>
 
   isNext: boolean
@@ -68,7 +47,6 @@ export const filterMusicList = ({
 
   let isDislike = false
   const filteredList: Array<LX.Music.MusicInfo | LX.Download.ListItem> = list.filter((s) => {
-    // if (!assertApiSupport(s.source)) return false
     if ('progress' in s) {
       if (!s.isComplate) return false
     } else if (hasDislike(s)) {
@@ -128,9 +106,6 @@ export const filterMusicList = ({
   }
 }
 
-/**
- * 过滤列表中已播放的歌曲
- */
 export const filterList = async ({
   playedList,
   listId,
@@ -144,8 +119,6 @@ export const filterList = async ({
   playerMusicInfo?: LX.Music.MusicInfo | LX.Download.ListItem
   isNext: boolean
 }) => {
-  // if (this.list.listName === null) return
-  // console.log(isCheckFile)
   let { filteredList, canPlayList, playerIndex } = filterMusicList({
     listId,
     list,

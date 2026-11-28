@@ -1,76 +1,27 @@
-import { httpGet } from '@/utils/request'
-import { author, name } from '../../package.json'
-import { downloadFile, stopDownload, temporaryDirectoryPath } from '@/utils/fs'
+import {
+  downloadFile,
+  stopDownload,
+  privateStorageDirectoryPath,
+  existsFile,
+  stat,
+  unlink,
+} from '@/utils/fs'
 import { getSupportedAbis, installApk } from '@/utils/nativeModules/utils'
-import { APP_PROVIDER_NAME } from '@/config/constant'
+import { APP_PROVIDER_NAME, RELEASE_REPO } from '@/config/constant'
+import { fetchViaAccel, getAccelOrder, rawFileUrl, releaseAssetUrl } from '@/utils/githubAccel'
+import { log } from '@/utils/log'
 
 const abis = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86', 'universal']
 
-const address = [
-  [
-    `https://raw.githubusercontent.com/${author.name}/${name}/master/publish/version.json`,
-    'direct',
-  ],
-  // ['https://registry.npmjs.org/lx-music-mobile-version-info/latest', 'npm'],
-  [`https://cdn.jsdelivr.net/gh/${author.name}/${name}/publish/version.json`, 'direct'],
-  [`https://fastly.jsdelivr.net/gh/${author.name}/${name}/publish/version.json`, 'direct'],
-  [`https://gcore.jsdelivr.net/gh/${author.name}/${name}/publish/version.json`, 'direct'],
-  // ['https://registry.npmmirror.com/lx-music-mobile-version-info/latest', 'npm'],
-  // ['http://cdn.stsky.cn/lx-music/mobile/version.json', 'direct'],
-]
+const apkFileNamePrefix = RELEASE_REPO
 
-const request = async (url, retryNum = 0) => {
-  return new Promise((resolve, reject) => {
-    httpGet(
-      url,
-      {
-        timeout: 10000,
-      },
-      (err, resp, body) => {
-        if (err || resp.statusCode != 200) {
-          ++retryNum >= 3
-            ? reject(err || new Error(resp.statusMessage || resp.statusCode))
-            : request(url, retryNum).then(resolve).catch(reject)
-        } else resolve(body)
-      }
-    )
-  })
-}
+const MAX_DOWNLOAD_ATTEMPTS = 6
+const MIN_APK_SIZE = 5 * 1024 * 1024
 
-const getDirectInfo = async (url) => {
-  return request(url).then((info) => {
-    if (info.version == null) throw new Error('failed')
-    return info
-  })
-}
+const versionInfoUrl = rawFileUrl('publish/version.json')
 
-const getNpmPkgInfo = async (url) => {
-  return request(url).then((json) => {
-    if (!json.versionInfo) throw new Error('failed')
-    const info = JSON.parse(json.versionInfo)
-    if (info.version == null) throw new Error('failed')
-    return info
-  })
-}
-
-export const getVersionInfo = async (index = 0) => {
-  const [url, source] = address[index]
-  let promise
-  switch (source) {
-    case 'direct':
-      promise = getDirectInfo(url)
-      break
-    case 'npm':
-      promise = getNpmPkgInfo(url)
-      break
-  }
-
-  return promise.catch(async (err) => {
-    index++
-    if (index >= address.length) throw err
-    return getVersionInfo(index)
-  })
-}
+export const getVersionInfo = () =>
+  fetchViaAccel(versionInfoUrl, (info) => info != null && info.version != null)
 
 const getTargetAbi = async () => {
   const supportedAbis = await getSupportedAbis()
@@ -85,38 +36,106 @@ let apkSavePath
 
 export const downloadNewVersion = async (version, onDownload = noop) => {
   const abi = await getTargetAbi()
-  const url = `https://github.com/${author.name}/${name}/releases/download/v${version}/${name}-v${version}-${abi}.apk`
-  let savePath = temporaryDirectoryPath + '/lx-netease-music-mobile.apk'
+  const apkFileName = `${apkFileNamePrefix}-v${version}-${abi}.apk`
+  const candidates = await getAccelOrder(releaseAssetUrl(version, apkFileName), { force: true })
+  const urls = candidates.slice(0, MAX_DOWNLOAD_ATTEMPTS).map((candidate) => candidate.url)
+
+  log.info(
+    `APP github_accel_download_source best=${candidates[0].id} candidates=${urls.length} version=${version}`
+  )
+
+  let savePath = privateStorageDirectoryPath + '/lx-lxwalnut-music-mobile.apk'
 
   if (downloadJobId) stopDownload(downloadJobId)
+  if (await existsFile(savePath)) await unlink(savePath).catch(() => {})
 
-  const { jobId, promise } = downloadFile(url, savePath, {
-    progressInterval: 500,
-    connectionTimeout: 20000,
-    readTimeout: 30000,
-    begin({ statusCode, contentLength }) {
-      onDownload(contentLength, 0)
-      // switch (statusCode) {
-      //   case 200:
-      //   case 206:
-      //     break
-      //   default:
-      //     onDownload(null, contentLength, 0)
-      //     break
-      // }
-    },
-    progress({ contentLength, bytesWritten }) {
-      onDownload(contentLength, bytesWritten)
-    },
-  })
-  downloadJobId = jobId
-  return promise.then(() => {
-    apkSavePath = savePath
-    return updateApp()
-  })
+  let lastError = null
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[i]
+    let downloadError = null
+    let contentLength = 0
+    let downloadedBytes = 0
+    let httpStatus = null
+
+    try {
+      const result = await new Promise((resolve, reject) => {
+        const { jobId, promise } = downloadFile(url, savePath, {
+          progressInterval: 500,
+          connectionTimeout: 20000,
+          readTimeout: 30000,
+          begin({ statusCode, contentLength: len }) {
+            httpStatus = statusCode
+            contentLength = len
+            onDownload(len, 0)
+          },
+          progress({ contentLength: len, bytesWritten }) {
+            downloadedBytes = bytesWritten
+            onDownload(len, bytesWritten)
+          },
+          resumable() {},
+        })
+        downloadJobId = jobId
+
+        promise
+          .then(async (result) => {
+            if (downloadError) {
+              reject(downloadError)
+              return
+            }
+
+            const fileExists = await existsFile(savePath)
+
+            if (!fileExists) {
+              reject(new Error(`Download completed but file not found at ${savePath}`))
+              return
+            }
+
+            const statInfo = await stat(savePath)
+
+            if (statInfo.size < MIN_APK_SIZE) {
+              log.error(
+                `APP download_invalid_file url=${url} size=${statInfo.size} reason=too_small action=next_url`
+              )
+              reject(new Error(`Downloaded file is not a valid apk: ${statInfo.size} bytes`))
+              return
+            }
+
+            if (statInfo.size !== contentLength && contentLength > 0) {
+              log.warn(
+                `APP download_size_mismatch id=${version} expected=${contentLength} actual=${statInfo.size} reason=conflict action=continue`
+              )
+            }
+
+            apkSavePath = savePath
+            resolve(updateApp())
+          })
+          .catch(reject)
+      })
+
+      return result
+    } catch (err) {
+      log.error(
+        `APP download_update_failed url=${url} attempt=${i + 1} reason=${err?.message || err || 'unknown'}`
+      )
+      lastError = err
+      continue
+    }
+  }
+
+  log.error(
+    `APP download_update_failed stage=all_urls_exhausted maxAttempts=${urls.length} reason=unknown`
+  )
+  throw lastError
 }
 
 export const updateApp = async () => {
   if (!apkSavePath) throw new Error('apk Save Path is null')
+
+  const fileExists = await existsFile(apkSavePath)
+
+  if (!fileExists) {
+    throw new Error(`APK file not found at: ${apkSavePath}`)
+  }
+
   await installApk(apkSavePath, APP_PROVIDER_NAME)
 }

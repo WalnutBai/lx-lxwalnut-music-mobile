@@ -38,9 +38,7 @@ import type { ImageBackgroundProps as _ImageBackgroundProps } from 'react-native
  * ```
  */
 
-export type ImageBackgroundType = View
-
-export interface ImageBackgroundProps extends Omit<_ImageBackgroundProps, 'source'> {
+interface ImageBackgroundProps extends Omit<_ImageBackgroundProps, 'source'> {
   source?: _ImageBackgroundProps['source'] | null
 }
 
@@ -62,7 +60,6 @@ export default forwardRef<View, ImageBackgroundProps>(
             style={[
               StyleSheet.absoluteFill,
               {
-                // Temporary Workaround:
                 // Current (imperfect yet) implementation of <Image> overwrites width and height styles
                 // (which is not quite correct), and these styles conflict with explicitly set styles
                 // of <ImageBackground> and with our internal layout model here.

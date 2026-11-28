@@ -1,10 +1,15 @@
 import { NativeEventEmitter, NativeModules } from 'react-native'
+import { pluginLog } from '@/utils/log'
 
 const { UserApiModule } = NativeModules
 
-let loadScriptInfo: LX.UserApi.UserApiInfo | null = null
+export const supportsMultiUserApi = typeof UserApiModule.destroyScript === 'function'
+const loadScriptInfos = new Map<string, LX.UserApi.UserApiInfo>()
+let latestLoadScriptId = ''
+
 export const loadScript = (info: LX.UserApi.UserApiInfo & { script: string }) => {
-  loadScriptInfo = info
+  loadScriptInfos.set(info.id, info)
+  latestLoadScriptId = info.id
   UserApiModule.loadScript({
     id: info.id,
     name: info.name,
@@ -15,38 +20,45 @@ export const loadScript = (info: LX.UserApi.UserApiInfo & { script: string }) =>
     script: info.script,
   })
 }
+export const updateScriptInfo = (id: string, patch: Partial<LX.UserApi.UserApiInfo>): void => {
+  const info = loadScriptInfos.get(id)
+  if (info) Object.assign(info, patch)
+}
 
-export interface SendResponseParams {
+interface SendResponseParams {
   requestKey: string
   error: string | null
   response: {
     statusCode: number
     statusMessage: string
     headers: Record<string, string>
-    body: any
+    body: unknown
   } | null
 }
-export interface SendActions {
+
+interface SendActions {
   request: LX.UserApi.UserApiRequestParams
   response: SendResponseParams
 }
-export const sendAction = <T extends keyof SendActions>(action: T, data: SendActions[T]) => {
-  UserApiModule.sendAction(action, JSON.stringify(data))
-}
 
-// export const clearAppCache = CacheModule.clearAppCache as () => Promise<void>
+export const sendAction = <T extends keyof SendActions>(
+  apiId: string,
+  action: T,
+  data: SendActions[T]
+): void => {
+  UserApiModule.sendAction(action, JSON.stringify({ ...data, __apiId: apiId }))
+}
 
 export interface InitParams {
   status: boolean
   errorMessage: string
   info: LX.UserApi.UserApiInfo
 }
-
 export interface ResponseParams {
   status: boolean
   errorMessage?: string
   requestKey: string
-  result: any
+  result: unknown
 }
 export interface UpdateInfoParams {
   name: string
@@ -58,15 +70,15 @@ export interface RequestParams {
   url: string
   options: {
     method: string
-    data: any
+    data: unknown
     timeout: number
-    headers: any
+    headers: Record<string, string>
     binary: boolean
   }
 }
-export type CancelRequestParams = string
+type CancelRequestParams = string
 
-export interface Actions {
+interface Actions {
   init: InitParams
   request: RequestParams
   cancelRequest: CancelRequestParams
@@ -74,26 +86,42 @@ export interface Actions {
   showUpdateAlert: UpdateInfoParams
   log: string
 }
-export type ActionsEvent = { [K in keyof Actions]: { action: K; data: Actions[K] } }[keyof Actions]
+type ActionsEvent = {
+  [K in keyof Actions]: { action: K; apiId: string; data: Actions[K] }
+}[keyof Actions]
 
 export const onScriptAction = (handler: (event: ActionsEvent) => void): (() => void) => {
   const eventEmitter = new NativeEventEmitter(UserApiModule)
   const eventListener = eventEmitter.addListener('api-action', (event) => {
-    if (event.data) event.data = JSON.parse(event.data as string)
-    if (event.action == 'init') {
-      if (event.data.info) event.data.info = { ...loadScriptInfo, ...event.data.info }
-      else event.data.info = { ...loadScriptInfo }
-    } else if (event.action == 'showUpdateAlert') {
-      if (!loadScriptInfo?.allowShowUpdateAlert) return
+    const apiId = String(event.apiId || latestLoadScriptId)
+    if (event.action === 'log') {
+      const name = loadScriptInfos.get(apiId)?.name || apiId
+      const logType = (event as { type?: string }).type
+      const prefix = `[PLUGIN][${name}]${logType && logType !== 'log' ? `[${logType}]` : ''}`
+      console.log(prefix, event.data)
+      pluginLog(prefix, event.data)
+      return
     }
-    handler(event as ActionsEvent)
+    if (event.data) event.data = JSON.parse(event.data as string)
+    const loadInfo = loadScriptInfos.get(apiId)
+    if (event.action === 'init') {
+      if (event.data.info) event.data.info = { ...loadInfo, ...event.data.info, id: apiId }
+      else event.data.info = { ...loadInfo, id: apiId }
+    } else if (event.action === 'showUpdateAlert' && loadInfo?.allowShowUpdateAlert === false) {
+      return
+    }
+    handler({ ...event, apiId } as ActionsEvent)
   })
+  return () => eventListener.remove()
+}
 
-  return () => {
-    eventListener.remove()
-  }
+export const destroyScript = (apiId: string) => {
+  loadScriptInfos.delete(apiId)
+  if (supportsMultiUserApi) UserApiModule.destroyScript(apiId)
+  else UserApiModule.destroy()
 }
 
 export const destroy = () => {
+  loadScriptInfos.clear()
   UserApiModule.destroy()
 }

@@ -1,5 +1,5 @@
-import { saveLyric, saveMusicUrl } from '@/utils/data'
-import { updateListMusics } from '@/core/list'
+import { saveLyric, saveMusicUrl, getPlayerLyric } from '@/utils/data'
+
 import {
   buildLyricInfo,
   getCachedLyricInfo,
@@ -13,12 +13,10 @@ import {
 } from './utils'
 import { getLocalFilePath } from '@/utils/music'
 import { readLyric, readPic } from '@/utils/localMediaMetadata'
-import { stat, existsFile, mkdir, writeFile, readDir } from '@/utils/fs'
-import { requestStoragePermission } from '@/utils/tools'
-import settingState from '@/store/setting/state'
-import { btoa } from 'react-native-quick-base64'
-import playerState from '@/store/player/state'
-import appEvent from '@/event/appEvent'
+import { stat } from '@/utils/fs'
+
+import { searchMusic } from '@/utils/musicSdk'
+import { toNewMusicInfo } from '@/utils'
 
 let webDAVModule: typeof import('@/core/webdavMusic/drive') | null = null
 let webDAVLog: {
@@ -41,11 +39,20 @@ const getOtherSourceByLocal = async <T>(
   handler: (infos: LX.Music.MusicInfoOnline[]) => Promise<T>
 ) => {
   let result: LX.Music.MusicInfoOnline[] = []
+
+  const tryHandler = async (sources: LX.Music.MusicInfoOnline[]) => {
+    if (sources.length) {
+      try {
+        return await handler(sources)
+      } catch {}
+    }
+    return null
+  }
+
   result = await getOtherSource(musicInfo)
-  if (result.length)
-    try {
-      return await handler(result)
-    } catch {}
+  const handlerResult = await tryHandler(result)
+  if (handlerResult !== null) return handlerResult
+
   if (musicInfo.name.includes('-')) {
     const [name, singer] = musicInfo.name.split('-').map((val) => val.trim())
     result = await getOtherSource(
@@ -56,10 +63,9 @@ const getOtherSourceByLocal = async <T>(
       },
       true
     )
-    if (result.length)
-      try {
-        return await handler(result)
-      } catch {}
+    const handlerResult1 = await tryHandler(result)
+    if (handlerResult1 !== null) return handlerResult1
+
     result = await getOtherSource(
       {
         ...musicInfo,
@@ -68,11 +74,10 @@ const getOtherSourceByLocal = async <T>(
       },
       true
     )
-    if (result.length)
-      try {
-        return await handler(result)
-      } catch {}
+    const handlerResult2 = await tryHandler(result)
+    if (handlerResult2 !== null) return handlerResult2
   }
+
   let fileName =
     (await stat(musicInfo.meta.filePath).catch(() => ({ name: null }))).name ??
     musicInfo.meta.filePath.split(/\/|\\/).at(-1)
@@ -89,10 +94,9 @@ const getOtherSourceByLocal = async <T>(
           },
           true
         )
-        if (result.length)
-          try {
-            return await handler(result)
-          } catch {}
+        const handlerResult3 = await tryHandler(result)
+        if (handlerResult3 !== null) return handlerResult3
+
         result = await getOtherSource(
           {
             ...musicInfo,
@@ -101,6 +105,8 @@ const getOtherSourceByLocal = async <T>(
           },
           true
         )
+        const handlerResult4 = await tryHandler(result)
+        if (handlerResult4 !== null) return handlerResult4
       } else {
         result = await getOtherSource(
           {
@@ -110,146 +116,40 @@ const getOtherSourceByLocal = async <T>(
           },
           true
         )
+        const handlerResult5 = await tryHandler(result)
+        if (handlerResult5 !== null) return handlerResult5
       }
-      if (result.length)
-        try {
-          return await handler(result)
-        } catch {}
     }
+  }
+
+  const fuzzyResults = await searchMusic({
+    name: musicInfo.name,
+    singer: '',
+    source: '',
+  })
+
+  if (fuzzyResults.length > 0) {
+    const allOnlineResults: LX.Music.MusicInfoOnline[] = []
+    for (const source of fuzzyResults) {
+      allOnlineResults.push(
+        ...source.list.map((s) => toNewMusicInfo(s) as LX.Music.MusicInfoOnline)
+      )
+    }
+
+    const sortedResults = allOnlineResults.sort((a, b) => {
+      const name = musicInfo.name.toLowerCase()
+      const aMatch = a.name.toLowerCase().includes(name) || name.includes(a.name.toLowerCase())
+      const bMatch = b.name.toLowerCase().includes(name) || name.includes(b.name.toLowerCase())
+      if (aMatch && !bMatch) return -1
+      if (!aMatch && bMatch) return 1
+      return 0
+    })
+
+    const handlerResult6 = await tryHandler(sortedResults)
+    if (handlerResult6 !== null) return handlerResult6
   }
 
   throw new Error('source not found')
-}
-
-const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<string> => {
-  const module = await loadWebDAVModule()
-  const { getWebDAVDownloadUrl, updateWebDAVMusicMeta } = module
-  const { downloadFile } = await import('@/utils/fs')
-  const { readMetadata } = await import('@/utils/localMediaMetadata')
-  
-  // 请求存储权限
-  const hasPermission = await requestStoragePermission()
-  if (!hasPermission) {
-    throw new Error('没有存储权限，无法下载音乐')
-  }
-  
-  const downloadUrl = getWebDAVDownloadUrl(musicInfo)
-  
-  // 优先使用 WebDAV 专用路径配置，默认使用私有目录
-  const webdavPath = settingState.setting['webdav.downloadPath']
-  let downloadDir = ''
-  if (webdavPath && typeof webdavPath === 'string' && webdavPath.trim()) {
-    downloadDir = webdavPath.trim()
-  } else {
-    // 使用私有目录作为默认路径
-    const { getWebDAVPrivateDirectory } = await import('@/utils/fs')
-    downloadDir = getWebDAVPrivateDirectory()
-  }
-  
-  const fileName = musicInfo.meta.fileName
-  
-  let filePath = `${downloadDir}/${fileName}`
-
-  if (downloadPromises.has(filePath)) {
-    return downloadPromises.get(filePath)!
-  }
-
-  if (await existsFile(filePath)) {
-    return filePath
-  }
-
-  webDAVLog?.info('downloadWebDAVMusic: starting new download', { musicId: musicInfo.id, fileName })
-  const downloadPromise = (async () => {
-    try {
-      await mkdir(downloadDir)
-
-      const username = settingState.setting['sync.webdav.username']
-      const password = settingState.setting['sync.webdav.password']
-      const headers: Record<string, string> = {
-        'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36',
-      }
-      if (username && password) {
-        headers['Authorization'] = 'Basic ' + btoa(`${username}:${password}`)
-      }
-
-      await downloadFile(downloadUrl, filePath, { headers }).promise
-
-      webDAVLog?.info('downloadWebDAVMusic: download completed successfully', { musicId: musicInfo.id, fileName })
-
-      // 读取文件元数据（包括专辑名称等信息）
-      const fileMetadata = await readMetadata(filePath).catch(() => null)
-      
-      const updates: Record<string, any> = { filePath }
-      
-      // 如果文件中有专辑信息，更新到配置
-      if (fileMetadata) {
-        if (fileMetadata.albumName) {
-          updates.albumName = fileMetadata.albumName
-        }
-        if (fileMetadata.name && !musicInfo.name) {
-          updates.name = fileMetadata.name
-        }
-        if (fileMetadata.singer && !musicInfo.singer) {
-          updates.singer = fileMetadata.singer
-        }
-      }
-      
-      // 更新配置中的文件路径和元数据
-      await updateWebDAVMusicMeta(musicInfo.id, updates)
-
-      // 提取并保存内嵌封面
-      await readEmbeddedCoverAndSave(musicInfo, filePath, updateWebDAVMusicMeta)
-
-      // 更新播放器状态中的音乐信息
-      if (playerState.playMusicInfo.musicInfo?.id === musicInfo.id) {
-        const playerAction = await import('@/store/player/action')
-        const updatedMusicInfo = { ...playerState.playMusicInfo.musicInfo }
-        if (updatedMusicInfo && updatedMusicInfo.meta) {
-          updatedMusicInfo.meta.filePath = filePath
-        }
-        playerAction.default.setPlayMusicInfo(playerState.playMusicInfo.listId, updatedMusicInfo, playerState.playMusicInfo.isTempPlay)
-      }
-
-      return filePath
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error)
-      const errorStack = error instanceof Error ? error.stack : ''
-      webDAVLog?.error('downloadWebDAVMusic: error occurred', {
-        message: errorMessage,
-        stack: errorStack,
-        errorType: error?.constructor?.name,
-        errorString: String(error)
-      })
-      throw error
-    } finally {
-      downloadPromises.delete(filePath)
-    }
-  })()
-
-  downloadPromises.set(filePath, downloadPromise)
-  return downloadPromise
-}
-
-const downloadPromises = new Map<string, Promise<string>>()
-
-const readEmbeddedCoverAndSave = async (
-  musicInfo: LX.WebDAV.MusicInfo,
-  filePath: string,
-  updateWebDAVMetaFn: typeof import('@/core/webdavMusic/drive').updateWebDAVMusicMeta
-) => {
-  try {
-    const picPath = await readPic(filePath)
-    if (picPath) {
-      const updatedPicUrl = picPath.startsWith('/') ? `file://${picPath}` : picPath
-      await updateWebDAVMetaFn(musicInfo.id, { picUrl: updatedPicUrl })
-
-      if (playerState.playMusicInfo.musicInfo?.id === musicInfo.id) {
-        global.app_event.picUpdated()
-      }
-    }
-  } catch (error) {
-    webDAVLog?.warn('readEmbeddedCoverAndSave: failed to read embedded cover', { error })
-  }
 }
 
 export const getMusicUrl = async ({
@@ -263,26 +163,47 @@ export const getMusicUrl = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
   allowToggleSource?: boolean
 }): Promise<string> => {
-  if (!isRefresh) {
-    const isWebDAV = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
-    if (isWebDAV) {
-      return downloadWebDAVMusic(musicInfo as LX.WebDAV.MusicInfo)
-    }
+  const isWebDAV = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
+  console.log(
+    `[LOCAL][url] start id=${musicInfo.id} name="${musicInfo.name}" webdav=${isWebDAV} refresh=${isRefresh} allowToggle=${allowToggleSource}`
+  )
+  if (isWebDAV) {
+    const module = await loadWebDAVModule()
+    const streamUrl = await module.getWebDAVDownloadUrl(musicInfo as LX.WebDAV.MusicInfo)
+    console.log(`[LOCAL][url] route=webdav url=${streamUrl || 'empty'}`)
+    return streamUrl
+  }
 
+  if (!isRefresh) {
     const path = await getLocalFilePath(musicInfo)
-    if (path) return path
+    if (path) {
+      console.log(`[LOCAL][url] route=local_file url=${path}`)
+      return path
+    }
   }
 
   try {
     return await getOnlineOtherSourceMusicUrlByLocal(musicInfo, isRefresh).then(
       ({ url, quality, isFromCache }) => {
+        console.log(
+          `[LOCAL][url] route=online_match quality=${quality} cache=${isFromCache} url=${url || 'empty'}`
+        )
         if (!isFromCache) void saveMusicUrl(musicInfo, quality, url)
         return url
       }
     )
-  } catch {}
+  } catch (err) {
+    console.log(
+      `[LOCAL][url] route=online_match result=miss reason=${err instanceof Error ? err.message : String(err)}`
+    )
+  }
 
-  if (!allowToggleSource) throw new Error('failed')
+  if (!allowToggleSource) {
+    console.log('[LOCAL][url] route=toggle_source skipped reason=not_allowed')
+    throw new Error('failed')
+  }
+
+  console.log('[LOCAL][url] route=toggle_source action=search_other_source')
 
   onToggleSource()
   return getOtherSourceByLocal(musicInfo, async (otherSource) => {
@@ -290,13 +211,20 @@ export const getMusicUrl = async ({
       musicInfos: [...otherSource],
       onToggleSource,
       isRefresh,
-    }).then(({ url, quality: targetQuality, musicInfo: targetMusicInfo, isFromCache }) => {
-      // saveLyric(musicInfo, data.lyricInfo)
-      if (!isFromCache) void saveMusicUrl(targetMusicInfo, targetQuality, url)
+    }).then(
+      ({
+        url,
+        quality: targetQuality,
+        qualityDeclared,
+        musicInfo: targetMusicInfo,
+        isFromCache,
+      }) => {
+        // saveLyric(musicInfo, data.lyricInfo)
+        if (!isFromCache && qualityDeclared) void saveMusicUrl(targetMusicInfo, targetQuality, url)
 
-      // TODO: save url ?
-      return url
-    })
+        return url
+      }
+    )
   })
 }
 
@@ -314,127 +242,48 @@ export const getPicUrl = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<string> => {
   const isWebDAVMusic = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
-  
+  console.log(
+    `[LOCAL][pic] start id=${musicInfo.id} filePath=${musicInfo.meta.filePath} webdav=${isWebDAVMusic} refresh=${isRefresh} skipFilePic=${!!skipFilePic}`
+  )
+
   if (!isRefresh && !skipFilePic) {
     if (isWebDAVMusic) {
-      const { picCachePath, readPic: extractPic } = await import('@/utils/localMediaMetadata')
-      
-      // 第1步：优先检查 local-media-covers 目录下是否有同名图片
-      const audioFileName = musicInfo.meta.fileName?.replace(/\.[^/.]+$/, '') || musicInfo.name
-      const coverExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp']
-      let foundPicUrl = ''
-      
-      try {
-        const coverFiles = await readDir(picCachePath).catch(() => [])
-        for (const file of coverFiles) {
-          const fileName = file.name || ''
-          const ext = fileName.substring(fileName.lastIndexOf('.')).toLowerCase()
-          const baseName = fileName.substring(0, fileName.lastIndexOf('.'))
-          
-          if (coverExtensions.includes(ext) && baseName.includes(audioFileName)) {
-            foundPicUrl = `file://${picCachePath}/${fileName}`
-            break
-          }
-        }
-      } catch (err) {
-        webDAVLog?.warn('getPicUrl: failed to read cover cache dir', { err })
-      }
-      
-      // 如果找到封面，直接返回
-      if (foundPicUrl) {
-        return foundPicUrl
-      }
-      
-      // 第2步：如果没有找到，检查 WebDAV 下载路径下是否有 MP3 文件
-      const webdavPath = settingState.setting['webdav.downloadPath']
-      let downloadDir = ''
-      if (webdavPath && typeof webdavPath === 'string' && webdavPath.trim()) {
-        downloadDir = webdavPath.trim()
-      } else {
-        const { getWebDAVPrivateDirectory } = await import('@/utils/fs')
-        downloadDir = getWebDAVPrivateDirectory()
-      }
-      const audioFilePath = musicInfo.meta.filePath
-      let targetFilePath = audioFilePath
-      
-      // 如果音频文件路径不存在，尝试在下载目录查找
-      if (audioFilePath) {
-        const audioExists = await existsFile(audioFilePath).catch(() => false)
-        if (!audioExists) {
-          targetFilePath = `${downloadDir}/${musicInfo.meta.fileName}`
-        }
-      } else {
-        targetFilePath = `${downloadDir}/${musicInfo.meta.fileName}`
-      }
-      
-      // 第3步：检查目标文件是否存在，如果存在则提取封面
-      const targetExists = await existsFile(targetFilePath).catch(() => false)
-      if (targetExists) {
-        try {
-          const pic = await extractPic(targetFilePath)
-          if (pic) {
-            const picUrl = pic.startsWith('/') ? `file://${pic}` : pic
-            webDAVLog?.info('getPicUrl: extracted cover from audio', { picUrl })
-            
-            // 保存封面路径到配置
-            const module = await loadWebDAVModule()
-            void module.updateWebDAVMusicMeta(musicInfo.id, { picUrl })
-            
-            // 触发全局事件通知列表页和详情页更新
-            appEvent.webdavPicUpdated(musicInfo.id, picUrl)
-            
-            return picUrl
-          }
-        } catch (err) {
-          webDAVLog?.warn('getPicUrl: failed to extract cover', { err })
-        }
-      } else {
-        webDAVLog?.warn('getPicUrl: audio file not found in download dir', { targetFilePath })
-      }
-      
-      // 第4步：尝试使用配置中的 picUrl
       if (musicInfo.meta.picUrl) {
-        if (musicInfo.meta.picUrl.startsWith('file://')) {
-          const picFilePath = musicInfo.meta.picUrl.replace('file://', '')
-          const picExists = await existsFile(picFilePath).catch(() => false)
-          if (picExists) {
-            webDAVLog?.info('getPicUrl: using cached picUrl', { picUrl: musicInfo.meta.picUrl })
-            return musicInfo.meta.picUrl
-          }
-        } else {
-          webDAVLog?.info('getPicUrl: using online picUrl', { picUrl: musicInfo.meta.picUrl })
-          return musicInfo.meta.picUrl
-        }
+        return musicInfo.meta.picUrl
       }
-      
-      // 第5步：都没有，返回空
-      webDAVLog?.info('getPicUrl: no cover found, return empty')
       return ''
     }
 
-    // 非 WebDAV 音乐的封面获取逻辑保持不变
-    let pic = await readPic(musicInfo.meta.filePath).catch(() => null)        
+    let pic = await readPic(musicInfo.meta.filePath).catch(() => null)
     if (pic) {
       if (pic.startsWith('/')) pic = `file://${pic}`
+      console.log(`[LOCAL][pic] route=embedded_file pic=${pic}`)
       return pic
     }
 
-    if (musicInfo.meta.picUrl) return musicInfo.meta.picUrl
+    if (musicInfo.meta.picUrl && !musicInfo.meta.picUrl.includes('local-media-covers')) {
+      console.log(`[LOCAL][pic] route=cached_meta pic=${musicInfo.meta.picUrl}`)
+      return musicInfo.meta.picUrl
+    }
   }
 
   if (isWebDAVMusic) {
-    webDAVLog?.info('getPicUrl: WebDAV music has no local cover, return empty (use manual fetch)')
     return ''
   }
 
+  console.log('[LOCAL][pic] route=online_match action=search_by_tag')
   try {
     const result = await getOnlineOtherSourcePicByLocal(musicInfo)
-    webDAVLog?.info('getPicUrl: fetched online cover', { url: result.url })
+    console.log(`[LOCAL][pic] route=online_match result=hit pic=${result.url || 'empty'}`)
     return result.url
   } catch (err) {
+    console.log(
+      `[LOCAL][pic] route=online_match result=miss reason=${err instanceof Error ? err.message : String(err)}`
+    )
     webDAVLog?.warn('getPicUrl: getOnlineOtherSourcePicByLocal failed', { err })
   }
 
+  console.log('[LOCAL][pic] route=toggle_source action=search_cross_platform')
   onToggleSource()
   return getOtherSourceByLocal(musicInfo, async (otherSource) => {
     return getOnlineOtherSourcePicUrl({
@@ -447,12 +296,158 @@ export const getPicUrl = async ({
   })
 }
 
-const getMusicFileLyric = async (filePath: string) => {
-  const lyric = await readLyric(filePath).catch(() => null)
-  if (!lyric) return null
-  return {
-    lyric,
+const parseInlineTagTime = (minutes: string, seconds: string, fraction = ''): number => {
+  const ms = fraction ? Number(fraction.padEnd(3, '0')) : 0
+  return Number(minutes) * 60000 + Number(seconds) * 1000 + ms
+}
+
+const formatLxTime = (time: number): string => {
+  const minutes = Math.floor(time / 60000)
+    .toString()
+    .padStart(2, '0')
+  const seconds = Math.floor((time % 60000) / 1000)
+    .toString()
+    .padStart(2, '0')
+  return `${minutes}:${seconds}.${Math.floor(time % 1000)
+    .toString()
+    .padStart(3, '0')}`
+}
+
+const INLINE_TAG_LINE = /^(.+?)\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]/
+
+interface InlineTagWord {
+  text: string
+  start: number
+  end: number
+}
+
+interface ParsedInlineTagLine {
+  lineTime: number
+  words: InlineTagWord[]
+}
+
+const parseInlineTagLine = (line: string): ParsedInlineTagLine | null => {
+  let rest = line
+  let lineTime: number | null = null
+  const leadMatch = rest.match(/^\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]/)
+  if (leadMatch) {
+    lineTime = parseInlineTagTime(leadMatch[1], leadMatch[2], leadMatch[3])
+    rest = rest.slice(leadMatch[0].length)
   }
+  const rawWords: { text: string; time: number }[] = []
+  while (rest.length) {
+    const match = rest.match(INLINE_TAG_LINE)
+    if (!match) return null
+    rawWords.push({ text: match[1], time: parseInlineTagTime(match[2], match[3], match[4]) })
+    rest = rest.slice(match[0].length)
+  }
+  if (!rawWords.length) return null
+  const words: InlineTagWord[] = rawWords.map((word, index) => {
+    if (lineTime != null) {
+      const start = index === 0 ? lineTime : rawWords[index - 1].time
+      return { text: word.text, start, end: Math.max(word.time, start + 30) }
+    }
+    const start = word.time
+    const end = index + 1 < rawWords.length ? rawWords[index + 1].time : word.time + 500
+    return { text: word.text, start, end: Math.max(end, start + 30) }
+  })
+  return { lineTime: lineTime ?? rawWords[0].time, words }
+}
+
+const convertInlineTagLyric = (lyric: string): { lyric: string; lxlyric: string } | null => {
+  const rawLines = lyric.split(/\r\n|\n|\r/)
+  const parsed = rawLines.map((line) => (line.trim() ? parseInlineTagLine(line) : null))
+  if (!parsed.some(Boolean)) return null
+
+  interface LyricEntry {
+    isConverted: boolean
+    time: number | null
+    text: string
+    lrc: string
+    lx: string | null
+  }
+  const entries: LyricEntry[] = []
+  rawLines.forEach((line, i) => {
+    const parsedLine = parsed[i]
+    if (!parsedLine) {
+      if (!line.trim()) return
+      const trimmed = line.trim()
+      const tagMatch = trimmed.match(/^\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]/)
+      entries.push({
+        isConverted: false,
+        time: tagMatch ? parseInlineTagTime(tagMatch[1], tagMatch[2], tagMatch[3]) : null,
+        text: trimmed.replace(/^\[[^\]]*\]/, '').trim(),
+        lrc: line,
+        lx: null,
+      })
+      return
+    }
+    const { lineTime, words } = parsedLine
+    const lineTag = `[${formatLxTime(lineTime)}]`
+    const text = words.map((word) => word.text).join('')
+    const wordSeg = words
+      .map(
+        (word) =>
+          `<${Math.max(word.start - lineTime, 0)},${Math.max(30, word.end - word.start)}>${word.text}`
+      )
+      .join('')
+    entries.push({
+      isConverted: true,
+      time: lineTime,
+      text,
+      lrc: `${lineTag}${text}`,
+      lx: `${lineTag}${wordSeg}`,
+    })
+  })
+
+  const norm = (text: string) => text.replace(/\s+/g, '')
+  const convertedEntries = entries.filter((entry) => entry.isConverted)
+  const lrcLines: string[] = []
+  const lxLines: string[] = []
+  const keptConverted: { time: number; text: string }[] = []
+  for (const entry of entries) {
+    if (entry.isConverted) {
+      const duplicated = keptConverted.some(
+        (kept) =>
+          Math.abs(kept.time - (entry.time ?? 0)) <= 2000 && norm(kept.text) === norm(entry.text)
+      )
+      if (duplicated) continue
+      keptConverted.push({ time: entry.time ?? 0, text: entry.text })
+      lrcLines.push(entry.lrc)
+      lxLines.push(entry.lx ?? '')
+    } else {
+      const rawTime = entry.time
+      const duplicated =
+        rawTime != null &&
+        convertedEntries.some(
+          (converted) =>
+            converted.time != null &&
+            Math.abs(converted.time - rawTime) <= 2000 &&
+            norm(converted.text) === norm(entry.text)
+        )
+      if (duplicated) continue
+      lrcLines.push(entry.lrc)
+    }
+  }
+  return { lyric: lrcLines.join('\n'), lxlyric: lxLines.join('\n') }
+}
+
+const getMusicFileLyric = async (
+  filePath: string
+): Promise<{ lyric: string; lxlyric?: string } | null> => {
+  const lyric = await readLyric(filePath).catch((err) => {
+    console.log('[LOCAL][lyric] read_failed:', filePath, err instanceof Error ? err.message : err)
+    return null
+  })
+  if (!lyric) {
+    return null
+  }
+
+  const converted = convertInlineTagLyric(lyric)
+  if (converted) {
+    return converted
+  }
+  return { lyric }
 }
 export const getLyricInfo = async ({
   musicInfo,
@@ -466,55 +461,26 @@ export const getLyricInfo = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<LX.Player.LyricInfo> => {
   const isWebDAVMusic = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
+  console.log(
+    `[LOCAL][lyric] start id=${musicInfo.id} filePath=${musicInfo.meta.filePath} webdav=${isWebDAVMusic} refresh=${isRefresh} skipFileLyric=${!!skipFileLyric}`
+  )
 
   if (!isRefresh && !skipFileLyric) {
-    // WebDAV 音乐特殊处理
     if (isWebDAVMusic) {
-      // 第1步：检查缓存歌词
+      const playerLyricInfo = await getPlayerLyric(musicInfo)
+      if (playerLyricInfo?.lyric && playerLyricInfo.rawlrcInfo?.lyric !== playerLyricInfo.lyric) {
+        return buildLyricInfo(playerLyricInfo)
+      }
+
       const lyricInfo = await getCachedLyricInfo(musicInfo)
       if (lyricInfo?.lyric) {
-        webDAVLog?.info('getLyricInfo: WebDAV music using cached lyric', { musicId: musicInfo.id })
         return buildLyricInfo(lyricInfo)
       }
 
-      // 第2步：检查本地下载的文件是否有内嵌歌词
-      const webdavPath = settingState.setting['webdav.downloadPath']
-      let downloadDir = ''
-      if (webdavPath && typeof webdavPath === 'string' && webdavPath.trim()) {
-        downloadDir = webdavPath.trim()
-      } else {
-        const { getWebDAVPrivateDirectory } = await import('@/utils/fs')
-        downloadDir = getWebDAVPrivateDirectory()
-      }
-      const audioFilePath = musicInfo.meta.filePath
-      let targetFilePath = audioFilePath
-
-      if (audioFilePath) {
-        const audioExists = await existsFile(audioFilePath).catch(() => false)
-        if (!audioExists) {
-          targetFilePath = `${downloadDir}/${musicInfo.meta.fileName}`
-        }
-      } else {
-        targetFilePath = `${downloadDir}/${musicInfo.meta.fileName}`
-      }
-
-      const targetExists = await existsFile(targetFilePath).catch(() => false)
-      if (targetExists) {
-        webDAVLog?.info('getLyricInfo: WebDAV music reading lyric from local file', { targetFilePath })
-        const rawlrcInfo = await getMusicFileLyric(targetFilePath)
-        if (rawlrcInfo) {
-          webDAVLog?.info('getLyricInfo: WebDAV music found embedded lyric', { musicId: musicInfo.id })
-          return buildLyricInfo(rawlrcInfo)
-        }
-      }
-
-      // 第3步：尝试在线获取歌词（AI识别）
-      webDAVLog?.info('getLyricInfo: WebDAV music fetching lyric from online source', { musicId: musicInfo.id })
       try {
         return await getOnlineOtherSourceLyricByLocal(musicInfo, isRefresh).then(
           ({ lyricInfo, isFromCache }) => {
             if (!isFromCache) void saveLyric(musicInfo, lyricInfo)
-            webDAVLog?.info('getLyricInfo: WebDAV music fetched lyric successfully', { musicId: musicInfo.id })
             return buildLyricInfo(lyricInfo)
           }
         )
@@ -522,7 +488,6 @@ export const getLyricInfo = async ({
         webDAVLog?.warn('getLyricInfo: WebDAV music online lyric fetch failed', { err })
       }
 
-      // 第4步：尝试其他来源
       onToggleSource()
       return getOtherSourceByLocal(musicInfo, async (otherSource) => {
         return getOnlineOtherSourceLyricInfo({
@@ -537,23 +502,38 @@ export const getLyricInfo = async ({
       })
     }
 
-    // 非 WebDAV 音乐的歌词获取逻辑保持不变
+    const playerLyricInfo = await getPlayerLyric(musicInfo)
+    if (playerLyricInfo?.lyric && playerLyricInfo.rawlrcInfo?.lyric !== playerLyricInfo.lyric) {
+      return buildLyricInfo(playerLyricInfo)
+    }
+
     const rawlrcInfo = await getMusicFileLyric(musicInfo.meta.filePath)
-    if (rawlrcInfo) return buildLyricInfo(rawlrcInfo)
+    if (rawlrcInfo) {
+      return buildLyricInfo(rawlrcInfo)
+    }
 
     const lyricInfo = await getCachedLyricInfo(musicInfo)
-    if (lyricInfo?.lyric) return buildLyricInfo(lyricInfo)
+    if (lyricInfo?.lyric) {
+      return buildLyricInfo(lyricInfo)
+    }
   }
 
+  console.log('[LOCAL][lyric] route=online_match action=search_by_tag')
   try {
     return await getOnlineOtherSourceLyricByLocal(musicInfo, isRefresh).then(
       ({ lyricInfo, isFromCache }) => {
+        console.log(`[LOCAL][lyric] route=online_match result=hit cache=${isFromCache}`)
         if (!isFromCache) void saveLyric(musicInfo, lyricInfo)
         return buildLyricInfo(lyricInfo)
       }
     )
-  } catch {}
+  } catch (err) {
+    console.log(
+      `[LOCAL][lyric] route=online_match result=miss reason=${err instanceof Error ? err.message : String(err)}`
+    )
+  }
 
+  console.log('[LOCAL][lyric] route=toggle_source action=search_cross_platform')
   onToggleSource()
   return getOtherSourceByLocal(musicInfo, async (otherSource) => {
     return getOnlineOtherSourceLyricInfo({

@@ -10,8 +10,51 @@ import settingState from '@/store/setting/state'
 import { onScreenStateChange } from '@/utils/nativeModules/utils'
 import { AppState } from 'react-native'
 import { updateScrobblePlayTime, updateScrobbleTotalTime } from '@/core/player/scrobble'
-import { LIST_IDS } from "@/config/constant.ts"
+import { LIST_IDS } from '@/config/constant.ts'
 import listState from '@/store/list/state'
+import { syncLyricClock, stopLyricClock } from '@/core/player/lyricClock'
+import { addPlayHistory } from '@/core/player/playHistory'
+
+const HISTORY_MIN_PLAY_TIME = 5
+
+let historySnapshot: {
+  musicInfo: LX.Music.MusicInfo
+  listId: string | null
+  playTime: number
+  maxTime: number
+} | null = null
+
+const snapshotPlayHistory = (position: number) => {
+  const raw = playerState.playMusicInfo.musicInfo
+  if (!raw) return
+  const musicInfo = 'progress' in raw ? raw.metadata.musicInfo : raw
+  if ('progress' in musicInfo) return
+  const listId = playerState.playMusicInfo.listId
+  historySnapshot = {
+    musicInfo,
+    listId: listId === LIST_IDS.TEMP ? listState.tempListMeta.id : listId,
+    playTime: position,
+    maxTime: playerState.progress.maxPlayTime,
+  }
+}
+
+const flushPlayHistory = () => {
+  const snapshot = historySnapshot
+  historySnapshot = null
+  if (!snapshot || snapshot.playTime < HISTORY_MIN_PLAY_TIME) return
+  void addPlayHistory({
+    musicInfo: snapshot.musicInfo,
+    playTime: Math.floor(snapshot.playTime),
+    maxTime: Math.floor(snapshot.maxTime || 0),
+    listId: snapshot.listId,
+  })
+}
+
+const currentMusicId = () => {
+  const raw = playerState.playMusicInfo.musicInfo
+  if (!raw) return null
+  return 'progress' in raw ? raw.metadata.musicInfo.id : raw.id
+}
 
 const delaySavePlayInfo = throttleBackgroundTimer(() => {
   const listIdToSave = playerState.playMusicInfo.listId
@@ -20,9 +63,10 @@ const delaySavePlayInfo = throttleBackgroundTimer(() => {
     maxTime: playerState.progress.maxPlayTime,
     listId: listIdToSave!,
     index: playerState.playInfo.playIndex,
+    sourceListId: playerState.playMusicInfo.sourceListId ?? null,
+    musicId: currentMusicId(),
   }
 
-  // 如果当前播放的是临时列表，则附加其元数据
   if (listIdToSave === LIST_IDS.TEMP) {
     playInfoToSave.tempMeta = listState.tempListMeta
   }
@@ -31,8 +75,6 @@ const delaySavePlayInfo = throttleBackgroundTimer(() => {
 }, 2000)
 
 export default () => {
-  // const updateMusicInfo = useCommit('list', 'updateMusicInfo')
-
   let updateTimeout: number | null = null
   let isScreenOn = true
 
@@ -41,14 +83,17 @@ export default () => {
     void getPosition().then((position) => {
       if (!position || id != playerState.musicInfo.id) return
       setNowPlayTime(position)
-      updateScrobblePlayTime(position) // 实时更新打点记录的播放时间
+      snapshotPlayHistory(position)
+      updateScrobblePlayTime(position)
+
+      syncLyricClock(
+        position * 1000,
+        playerState.isPlay,
+        settingState.setting['player.playbackRate'] || 1
+      )
 
       if (!playerState.isPlay) return
-      if (
-        settingState.setting['player.isSavePlayTime'] &&
-        !playerState.playMusicInfo.isTempPlay &&
-        isScreenOn
-      ) {
+      if (!playerState.playMusicInfo.isTempPlay && isScreenOn) {
         delaySavePlayInfo()
       }
     })
@@ -89,7 +134,7 @@ export default () => {
     clearUpdateTimeout()
     updateTimeout = BackgroundTimer.setInterval(() => {
       getCurrentTime()
-    }, 1000 / settingState.setting['player.playbackRate'])
+    }, 200 / settingState.setting['player.playbackRate'])
     getCurrentTime()
   }
 
@@ -97,6 +142,11 @@ export default () => {
     if (!playerState.musicInfo.id) return
     setNowPlayTime(time)
     updateScrobblePlayTime(time)
+    syncLyricClock(
+      time * 1000,
+      playerState.isPlay,
+      settingState.setting['player.playbackRate'] || 1
+    )
     void setCurrentTime(time)
     if (maxTime != null) {
       setMaxplayTime(maxTime)
@@ -106,41 +156,31 @@ export default () => {
 
   const handlePlay = () => {
     void getMaxTime()
-    // prevProgressStatus = 'normal'
-    // handleSetTaskBarState(playProgress.progress, prevProgressStatus)
     startUpdateTimeout()
   }
 
   const handlePause = () => {
-    // prevProgressStatus = 'paused'
-    // handleSetTaskBarState(playProgress.progress, prevProgressStatus)
-    // clearBufferTimeout()
     clearUpdateTimeout()
+    flushPlayHistory()
+    stopLyricClock(playerState.progress.nowPlayTime * 1000)
   }
 
   const handleStop = () => {
     clearUpdateTimeout()
+    flushPlayHistory()
     setNowPlayTime(0)
     setMaxplayTime(0)
-    // prevProgressStatus = 'none'
-    // handleSetTaskBarState(playProgress.progress, prevProgressStatus)
+    stopLyricClock(0)
   }
 
   const handleError = () => {
-    // if (!restorePlayTime) restorePlayTime = getCurrentTime() // 记录出错的播放时间
-    // console.log('handleError')
-    // prevProgressStatus = 'error'
-    // handleSetTaskBarState(playProgress.progress, prevProgressStatus)
     clearUpdateTimeout()
   }
 
   const handleSetPlayInfo = () => {
-    // restorePlayTime = playProgress.nowPlayTime
-    // void setCurrentTime(playerState.progress.nowPlayTime)
-    // setMaxplayTime(playProgress.maxPlayTime)
     handlePause()
     if (!playerState.playMusicInfo.isTempPlay) {
-      const playMusicInfo = playerState.playMusicInfo;
+      const playMusicInfo = playerState.playMusicInfo
       if (!playMusicInfo.listId) return
 
       const playInfoToSave: LX.Player.SavedPlayInfo = {
@@ -148,6 +188,8 @@ export default () => {
         maxTime: playerState.progress.maxPlayTime,
         listId: playMusicInfo.listId,
         index: playerState.playInfo.playIndex,
+        sourceListId: playMusicInfo.sourceListId ?? null,
+        musicId: currentMusicId(),
       }
 
       if (playMusicInfo.listId === LIST_IDS.TEMP) {
@@ -157,27 +199,6 @@ export default () => {
       void savePlayInfo(playInfoToSave)
     }
   }
-
-  // watch(() => playerState.progress.nowPlayTime, (newValue, oldValue) => {
-  //   if (settingState.setting['player.isSavePlayTime'] && !playMusicInfo.isTempPlay) {
-  //     delaySavePlayInfo({
-  //       time: newValue,
-  //       maxTime: playerState.progress.maxPlayTime,
-  //       listId: playMusicInfo.listId as string,
-  //       index: playInfo.playIndex,
-  //     })
-  //   }
-  // })
-  // watch(() => playerState.progress.maxPlayTime, maxPlayTime => {
-  //   if (!playMusicInfo.isTempPlay) {
-  //     delaySavePlayInfo({
-  //       time: playerState.progress.nowPlayTime,
-  //       maxTime: maxPlayTime,
-  //       listId: playMusicInfo.listId as string,
-  //       index: playInfo.playIndex,
-  //     })
-  //   }
-  // })
 
   const handleConfigUpdated: typeof global.state_event.configUpdated = (keys, settings) => {
     if (keys.includes('player.playbackRate')) startUpdateTimeout()
@@ -190,9 +211,9 @@ export default () => {
     } else clearUpdateTimeout()
   }
 
-  // 修复在某些设备上屏幕状态改变事件未触发导致的进度条未更新的问题
   AppState.addEventListener('change', (state) => {
     if (state == 'active' && !isScreenOn) handleScreenStateChanged('ON')
+    if (state == 'background') flushPlayHistory()
   })
 
   global.app_event.on('play', handlePlay)
@@ -200,11 +221,6 @@ export default () => {
   global.app_event.on('stop', handleStop)
   global.app_event.on('error', handleError)
   global.app_event.on('setProgress', setProgress)
-  // global.app_event.on(eventPlayerNames.restorePlay, handleRestorePlay)
-  // global.app_event.on('playerLoadeddata', handleLoadeddata)
-  // global.app_event.on('playerCanplay', handleCanplay)
-  // global.app_event.on('playerWaiting', handleWating)
-  // global.app_event.on('playerEmptied', handleEmpied)
   global.app_event.on('musicToggled', handleSetPlayInfo)
   global.state_event.on('configUpdated', handleConfigUpdated)
   onScreenStateChange(handleScreenStateChanged)

@@ -1,15 +1,12 @@
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
-// import { useIsPlay } from '@/store/player/hook'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
-// import { scaleSizeW } from '@/utils/pixelRatio'
 import { useIsPlay } from '@/store/player/hook'
 import { useLayout } from '@/utils/hooks'
-import { marginLeft } from '../constant'
-import { BTN_WIDTH } from '../MoreBtn/Btn'
-
-// const WIDTH = scaleSizeW(48)
+import { marginLeftRaw } from '../constant'
+import { BTN_WIDTH_RAW } from '../MoreBtn/Btn'
+import usePageScale from '../usePageScale'
 
 const PrevBtn = ({ size }: { size: number }) => {
   const theme = useTheme()
@@ -56,11 +53,12 @@ const TogglePlayBtn = ({ size }: { size: number }) => {
   )
 }
 
-const MIN_SIZE = BTN_WIDTH * 1.1
 export default () => {
+  const { s } = usePageScale()
+  const MIN_SIZE = s(BTN_WIDTH_RAW) * 1.1
   const { onLayout, height, width } = useLayout()
   const size = Math.max(
-    Math.min(height * 0.65, (width - marginLeft) * 0.52 * 0.3) * global.lx.fontSize,
+    Math.min(height * 0.65, (width - s(marginLeftRaw)) * 0.52 * 0.3) * global.lx.fontSize,
     MIN_SIZE
   )
   return (

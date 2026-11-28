@@ -1,11 +1,8 @@
 import { getMusicInfosByList } from './musicInfo'
+import { getBatchMusicQualityInfo } from './quality_detail'
 import { createHttpFetch } from './util'
-
-export default {
-  /**
-   * 通过AlbumId获取专辑信息
-   * @param {*} id
-   */
+const albumApi = {
+  supportsPaging: true,
   async getAlbumInfo(id) {
     const albumInfoRequest = await createHttpFetch(
       'http://kmrserviceretry.kugou.com/container/v1/album?dfid=1tT5He3kxrNC4D29ad1MMb6F&mid=22945702112173152889429073101964063697&userid=0&appid=1005&clientver=11589',
@@ -36,20 +33,39 @@ export default {
       // play_count: this.formatPlayCount(info.count),
     }
   },
-  /**
-   * 通过AlbumId获取专辑
-   * @param {*} id
-   * @param {*} page
-   */
-  async getAlbumDetail(id, page = 1, limit = 200) {
+  async getAlbumDetail(id, page = 1, limit = 200, withInfo = true) {
     const albumList = await createHttpFetch(
-      `http://mobiles.kugou.com/api/v3/album/song?version=9108&albumid=${id}&plat=0&pagesize=${limit}&area_code=0&page=${page}&with_res_tag=0`
+      `http://mobiles.kugou.com/api/v3/album/song?version=9108&albumid=${id}&plat=0&pagesize=${limit}&area_code=0&page=${page}&with_res_tag=0`,
+      {}
     )
-    if (!albumList.info) return Promise.reject(new Error('Get album list failed.'))
-
     let result = await getMusicInfosByList(albumList.info)
+    let qualityInfoMap = {}
+    try {
+      qualityInfoMap = await getBatchMusicQualityInfo(
+        result.map((item) => item.hash).filter(Boolean)
+      ).promise
+    } catch (error) {
+      console.warn(
+        '[KuGou] 专辑歌曲音质详情获取失败，保留基础歌曲信息:',
+        error instanceof Error ? error.message : error
+      )
+    }
+    result = result.map((item) => {
+      const qualityInfo = qualityInfoMap[item.hash]
+      if (!qualityInfo || !Object.keys(qualityInfo._types).length) return item
+      return {
+        ...item,
+        types: qualityInfo.types,
+        _types: qualityInfo._types,
+        meta: {
+          ...item.meta,
+          qualitys: qualityInfo.types,
+          _qualitys: qualityInfo._types,
+        },
+      }
+    })
 
-    const info = await this.getAlbumInfo(id)
+    const info = withInfo ? await this.getAlbumInfo(id) : {}
 
     return {
       list: result || [],
@@ -66,4 +82,35 @@ export default {
       },
     }
   },
+  async getAlbum(id) {
+    const limit = 200
+    const all = []
+    let total = 0
+    let firstInfo = null
+    let page = 1
+    while (page <= 50) {
+      const data = await this.getAlbumDetail(id, page, limit, page === 1)
+      if (!firstInfo) firstInfo = data.info
+      total = Number(data.total) || total
+      const list = data.list || []
+      if (!list.length) break
+      all.push(...list)
+      if (total > 0 ? all.length >= total : list.length < limit) break
+      page++
+    }
+    return {
+      list: all,
+      info: {
+        id: id,
+        name: firstInfo?.name || '',
+        img: firstInfo?.img || '',
+        desc: firstInfo?.desc || '',
+        author: firstInfo?.author || '',
+        source: 'kg',
+        size: total || all.length,
+      },
+    }
+  },
 }
+
+export default albumApi

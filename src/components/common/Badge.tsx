@@ -2,8 +2,6 @@ import { memo, useMemo } from 'react'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import Text from './Text'
-// const menuItemHeight = 42
-// const menuItemWidth = 100
 
 const styles = createStyle({
   text: {
@@ -21,41 +19,82 @@ const styles = createStyle({
   },
 })
 
-export type BadgeType = 'normal' | 'secondary' | 'tertiary' | 'sq' | 'hq' | 'vip'
+export type BadgeType =
+  | 'normal'
+  | 'secondary'
+  | 'tertiary'
+  | 'sq'
+  | 'hq'
+  | 'vip'
+  | 'master'
+  | 'atmos_plus'
+  | 'atmos'
+  | 'hires'
+  | 'grey'
 
-export default memo(({ type = 'normal', children }: { type?: BadgeType; children: string }) => {
-  const theme = useTheme()
-  // console.log(visible)
-  const colors = useMemo(() => {
-    const colors = { textColor: '' }
-    switch (type) {
-      case 'normal':
-        // colors.bgColor = theme.primary
-        colors.textColor = theme['c-badge-primary']
-        break
-      case 'vip':
-        colors.textColor = 'rgb(214, 69, 65)' // A strong red color
-        break
-      case 'sq':
-        colors.textColor = '#ffa900' // Golden yellow
-        break
-      case 'hq':
-        colors.textColor = '#007aff' // Blue
-        break
-      case 'secondary':
-        colors.textColor = '#b22222' // Brownish red / Dark red (24bit)
-        break
-      case 'tertiary':
-        // colors.bgColor = theme.primary
-        colors.textColor = theme['c-badge-secondary']
-        break
-    }
-    return colors
-  }, [type, theme])
+export default memo(
+  ({
+    type = 'normal',
+    children,
+    size = 9,
+    bold = false,
+  }: {
+    type?: BadgeType
+    children: string
+    size?: number
+    bold?: boolean
+  }) => {
+    const theme = useTheme()
+    const colors = useMemo(() => {
+      const colors = { textColor: '' }
+      switch (type) {
+        case 'normal':
+          // colors.bgColor = theme.primary
+          colors.textColor = theme['c-badge-primary']
+          break
+        case 'vip':
+          colors.textColor = 'rgb(214, 69, 65)' // A strong red color
+          break
+        case 'sq':
+          colors.textColor = '#ffc107' // Bright yellow
+          break
+        case 'hq':
+          colors.textColor = '#007aff' // Blue
+          break
+        case 'secondary':
+          colors.textColor = '#b22222' // Brownish red / Dark red (24bit)
+          break
+        case 'tertiary':
+          // colors.bgColor = theme.primary
+          colors.textColor = theme['c-badge-secondary']
+          break
+        case 'master':
+          colors.textColor = '#d32f2f' // Red for Master
+          break
+        case 'atmos_plus':
+          colors.textColor = '#9c27b0' // Purple for Atmos+
+          break
+        case 'atmos':
+          colors.textColor = '#ff9800' // Orange for Atmos
+          break
+        case 'hires':
+          colors.textColor = '#e91e63' // Pink for Hi-Res
+          break
+        case 'grey':
+          colors.textColor = '#888888' // Grey
+          break
+      }
+      return colors
+    }, [type, theme])
 
-  return (
-    <Text style={styles.text} size={9} color={colors.textColor}>
-      {children}
-    </Text>
-  )
-})
+    return (
+      <Text
+        style={[styles.text, bold && { fontWeight: 'bold' }]}
+        size={size}
+        color={colors.textColor}
+      >
+        {children}
+      </Text>
+    )
+  }
+)

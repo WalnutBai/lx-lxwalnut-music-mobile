@@ -1,36 +1,33 @@
-import { memo, useRef, useEffect } from 'react'
-import { Animated, Easing, View } from 'react-native'
+import { memo, useEffect } from 'react'
+import { View } from 'react-native'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { useProgress } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 
-const MiniProgressBar = () => {
+const MiniProgressBar = ({ inset = 0 }: { inset?: number }) => {
   const theme = useTheme()
   const { progress } = useProgress()
-  const progressAnim = useRef(new Animated.Value(progress)).current
+  const progressValue = useSharedValue(progress)
 
   useEffect(() => {
-    const isJump = Math.abs(progress - (progressAnim as any)._value) > 0.05
-
-    Animated.timing(progressAnim, {
-      toValue: progress,
+    const isJump = Math.abs(progress - progressValue.value) > 0.05
+    progressValue.value = withTiming(progress, {
       duration: isJump ? 200 : 1000,
       easing: Easing.linear,
-      useNativeDriver: false,
-    }).start()
-  }, [progress, progressAnim])
+    })
+  }, [progress, progressValue])
 
-  const progressStyle = {
-    width: progressAnim.interpolate({
-      inputRange: [0, 1],
-      outputRange: ['0%', '100%'],
-    }),
-    backgroundColor: theme['c-primary'],
-  }
+  const barStyle = useAnimatedStyle(() => ({ width: `${progressValue.value * 100}%` }))
 
   return (
-    <View style={{ ...styles.track, backgroundColor: 'transparent' }}>
-      <Animated.View style={[styles.progress, progressStyle]} />
+    <View style={[styles.track, { backgroundColor: 'transparent', left: inset, right: inset }]}>
+      <Animated.View style={[styles.progress, { backgroundColor: theme['c-primary'] }, barStyle]} />
     </View>
   )
 }
@@ -38,13 +35,15 @@ const MiniProgressBar = () => {
 const styles = createStyle({
   track: {
     position: 'absolute',
-    top: 0,
+    bottom: 0,
     left: 0,
     right: 0,
-    height: 2,
+    height: 3,
   },
   progress: {
     height: '100%',
+    borderTopLeftRadius: 2,
+    borderTopRightRadius: 2,
   },
 })
 

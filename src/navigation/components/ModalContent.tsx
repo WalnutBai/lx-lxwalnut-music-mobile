@@ -1,7 +1,9 @@
-import { View } from 'react-native'
+import { useEffect, useRef } from 'react'
+
+import { Animated, Easing, View } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
-// import { useWindowSize } from '@/utils/hooks'
+
 const HEADER_HEIGHT = 20
 
 interface Props {
@@ -10,15 +12,36 @@ interface Props {
 
 export default ({ children }: Props) => {
   const theme = useTheme()
+  const anim = useRef(new Animated.Value(0)).current
+
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: 1,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start()
+  }, [anim])
+
+  const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] })
 
   return (
-    <View style={{ ...styles.centeredView, backgroundColor: 'rgba(50,50,50,.3)' }}>
-      <View style={{ ...styles.modalView, backgroundColor: theme['c-content-background'] }}>
+    <View style={styles.centeredView}>
+      <Animated.View
+        style={[
+          styles.modalView,
+          {
+            backgroundColor: theme['c-popup-background'],
+            opacity: anim,
+            transform: [{ scale }],
+          },
+        ]}
+      >
         <View
           style={{ ...styles.header, backgroundColor: theme['c-primary-light-100-alpha-100'] }}
         ></View>
         {children}
-      </View>
+      </Animated.View>
     </View>
   )
 }
@@ -28,21 +51,13 @@ const styles = createStyle({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: 'transparent',
   },
   modalView: {
     maxWidth: '90%',
-    minWidth: '60%',
+    minWidth: 320,
     maxHeight: '78%',
-    // backgroundColor: 'white',
     borderRadius: 4,
-    // shadowColor: '#000',
-    // shadowOffset: {
-    //   width: 0,
-    //   height: 2,
-    // },
-    // shadowOpacity: 0.25,
-    // shadowRadius: 4,
-    elevation: 3,
   },
   header: {
     flexGrow: 0,

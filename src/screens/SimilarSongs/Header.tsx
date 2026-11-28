@@ -12,7 +12,9 @@ const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
 export default memo(({ componentId, title }: { componentId: string; title: string }) => {
   const statusBarHeight = useStatusbarHeight()
-  const back = () => { void pop(componentId) }
+  const back = () => {
+    void pop(componentId)
+  }
 
   return (
     <View style={{ height: HEADER_HEIGHT + statusBarHeight, paddingTop: statusBarHeight }}>
@@ -20,7 +22,9 @@ export default memo(({ componentId, title }: { componentId: string; title: strin
         <TouchableOpacity onPress={back} style={{ ...styles.button, width: HEADER_HEIGHT }}>
           <Icon name="chevron-left" size={18} />
         </TouchableOpacity>
-        <Text numberOfLines={1} size={16} style={styles.title}>{title}</Text>
+        <Text numberOfLines={1} size={16} style={styles.title}>
+          {title}
+        </Text>
         <View style={{ width: HEADER_HEIGHT }} />
       </View>
     </View>

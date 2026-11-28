@@ -18,39 +18,83 @@ import {
   getPicUrl as getOneDrivePicUrl,
   getLyricInfo as getOneDriveLyricInfo,
 } from '@/core/oneDrive/music'
-import { webDAVLog } from '@/core/webdavMusic/logger'
+import {
+  handleGetOnlinePicUrl,
+  findOnlineCoverUrl,
+  logLyricInfo,
+  NO_LYRIC_ERROR_MESSAGE,
+} from './utils'
+import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
+import { getLogFilter } from '@/utils/debugLog'
+import { convertAbsoluteWordLyric } from '@/plugins/lyricWord'
+import { isQmcRef, isQmcRelayUrl, qmcRequestContextOf, resolvePlayableUrl } from '@/core/qmc'
 
-export const getMusicUrl = async ({
-  musicInfo,
-  quality,
-  isRefresh = false,
-  onToggleSource,
-  allowToggleSource,
-}: {
+export { handleGetOnlinePicUrl, findOnlineCoverUrl }
+
+const isNoLyricError = (err: unknown): boolean =>
+  err instanceof Error && err.message === NO_LYRIC_ERROR_MESSAGE
+
+const buildNoLyricInfo = (): LX.Player.LyricInfo => {
+  const emptyLyricInfo: LX.Music.LyricInfo = { lyric: '', tlyric: '', rlyric: '', lxlyric: '' }
+  return {
+    ...emptyLyricInfo,
+    lyric: `[00:00.000]${global.i18n.t('lyric__no_lyric')}`,
+    rawlrcInfo: emptyLyricInfo,
+  }
+}
+
+type GetMusicUrlParams = {
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
   isRefresh?: boolean
   quality?: LX.Quality
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
   allowToggleSource?: boolean
-}): Promise<string> => {
-  webDAVLog.info('index.ts: getMusicUrl called', {
-    isDownload: 'progress' in musicInfo,
-    source: 'source' in musicInfo ? musicInfo.source : 'N/A',
-    musicId: 'id' in musicInfo ? musicInfo.id : 'N/A',
-  })
+  isPreload?: boolean
+  silent?: boolean
+}
+
+const resolveRawMusicUrl = async ({
+  musicInfo,
+  quality,
+  isRefresh = false,
+  onToggleSource,
+  allowToggleSource,
+  isPreload = false,
+  silent = false,
+}: GetMusicUrlParams): Promise<string> => {
   if ('progress' in musicInfo) {
     return getDownloadMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else if (musicInfo.source == 'local') {
-    if ('oneDrive' in musicInfo.meta) {
+    if (isOneDriveMusicInfo(musicInfo)) {
       return getOneDriveMusicUrl({ musicInfo: musicInfo as LX.OneDrive.MusicInfo, isRefresh })
-    }
-    if ('webdav' in musicInfo.meta && (musicInfo.meta as any).webdav) {
-      webDAVLog.info('index.ts: Detected WebDAV music', { source: musicInfo.source, meta: JSON.stringify(musicInfo.meta) })
     }
     return getLocalMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else {
-    return getOnlineMusicUrl({ musicInfo, isRefresh, quality, onToggleSource, allowToggleSource })
+    return getOnlineMusicUrl({
+      musicInfo,
+      isRefresh,
+      quality,
+      onToggleSource,
+      allowToggleSource,
+      isPreload,
+      silent,
+    })
   }
+}
+
+const qmcRequestContext = (musicInfo: GetMusicUrlParams['musicInfo']) => {
+  const source =
+    'progress' in musicInfo
+      ? (musicInfo as LX.Download.ListItem).metadata?.musicInfo?.source
+      : musicInfo.source
+  return qmcRequestContextOf(source)
+}
+
+export const getMusicUrl = async (params: GetMusicUrlParams): Promise<string> => {
+  const url = await resolveRawMusicUrl(params)
+  if (!url || (!isQmcRef(url) && !isQmcRelayUrl(url))) return url
+  const playable = await resolvePlayableUrl(url, qmcRequestContext(params.musicInfo))
+  return playable || url
 }
 
 export const getPicPath = async ({
@@ -67,7 +111,7 @@ export const getPicPath = async ({
   if ('progress' in musicInfo) {
     return getDownloadPicUrl({ musicInfo, isRefresh, listId, onToggleSource })
   } else if (musicInfo.source == 'local') {
-    if ('oneDrive' in musicInfo.meta) {
+    if (isOneDriveMusicInfo(musicInfo)) {
       return getOneDrivePicUrl({ musicInfo: musicInfo as LX.OneDrive.MusicInfo, isRefresh, listId })
     }
     return getLocalPicUrl({ musicInfo, isRefresh, listId, onToggleSource })
@@ -85,14 +129,55 @@ export const getLyricInfo = async ({
   isRefresh?: boolean
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<LX.Player.LyricInfo> => {
+  let lyricInfo: LX.Player.LyricInfo
+  let route: 'download' | 'local' | 'onedrive' | 'online'
   if ('progress' in musicInfo) {
-    return getDownloadLyricInfo({ musicInfo, isRefresh, onToggleSource })
+    route = 'download'
+    lyricInfo = await getDownloadLyricInfo({ musicInfo, isRefresh, onToggleSource })
   } else if (musicInfo.source == 'local') {
-    if ('oneDrive' in musicInfo.meta) {
-      return getOneDriveLyricInfo({ musicInfo: musicInfo as LX.OneDrive.MusicInfo, isRefresh })
+    if (isOneDriveMusicInfo(musicInfo)) {
+      route = 'onedrive'
+      lyricInfo = await getOneDriveLyricInfo({
+        musicInfo: musicInfo as LX.OneDrive.MusicInfo,
+        isRefresh,
+      })
+    } else {
+      route = 'local'
+      lyricInfo = await getLocalLyricInfo({ musicInfo, isRefresh, onToggleSource })
     }
-    return getLocalLyricInfo({ musicInfo, isRefresh, onToggleSource })
   } else {
-    return getOnlineLyricInfo({ musicInfo, isRefresh, onToggleSource })
+    route = 'online'
+    try {
+      lyricInfo = await getOnlineLyricInfo({ musicInfo, isRefresh, onToggleSource })
+    } catch (err) {
+      if (isNoLyricError(err)) {
+        if (getLogFilter('lyric')) {
+          console.log(
+            `[LYRIC][parse] no_lyric_placeholder | source=${musicInfo.source} id=${musicInfo.id}`
+          )
+        }
+        return buildNoLyricInfo()
+      }
+      throw err
+    }
   }
+
+  let result = lyricInfo
+  if (route === 'download' || route === 'local') {
+    const converted = convertAbsoluteWordLyric(lyricInfo.lyric ?? '')
+    if (converted) {
+      result = {
+        ...lyricInfo,
+        lyric: converted.lyric,
+        tlyric: lyricInfo.tlyric || converted.tlyric,
+        lxlyric: converted.lxlyric,
+      }
+    }
+  }
+  logLyricInfo(
+    `fetch_done(${route})`,
+    'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo,
+    result
+  )
+  return result
 }

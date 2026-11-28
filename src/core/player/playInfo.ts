@@ -7,6 +7,7 @@ import { LIST_IDS, MUSIC_TOGGLE_MODE } from '@/config/constant'
 import settingState from '@/store/setting/state'
 import listState from '@/store/list/state'
 import { updateSetting } from '@/core/common'
+import { logPlayback } from '@/core/listLocateLog'
 
 export const setMusicInfo = (musicInfo: Partial<LX.Player.MusicInfo>) => {
   playerActions.setMusicInfo(musicInfo)
@@ -24,22 +25,17 @@ export const setPlayListId = (listId: string | null) => {
   playerActions.setPlayListId(listId)
 }
 
-/**
- * 更新播放位置
- * @returns 播放位置
- */
 export const updatePlayIndex = () => {
   const indexInfo = getPlayIndex(
     playerState.playMusicInfo.listId,
     playerState.playMusicInfo.musicInfo,
     playerState.playMusicInfo.isTempPlay
   )
-  // console.log('indexInfo', indexInfo)
   playerActions.updatePlayIndex(indexInfo.playIndex, indexInfo.playerPlayIndex)
   return indexInfo
 }
 
-export const getPlayIndex = (
+const getPlayIndex = (
   listId: string | null,
   musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null,
   isTempPlay: boolean
@@ -78,7 +74,7 @@ export const getPlayIndex = (
   }
 }
 
-export const resetPlayerMusicInfo = () => {
+const resetPlayerMusicInfo = () => {
   setMusicInfo({
     id: null,
     pic: null,
@@ -95,6 +91,11 @@ export const resetPlayerMusicInfo = () => {
 
 const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem | null) => {
   if (musicInfo) {
+    const onlineMusicInfo =
+      'progress' in musicInfo
+        ? musicInfo.metadata.musicInfo
+        : (musicInfo as LX.Music.MusicInfoOnline)
+
     setMusicInfo(
       'progress' in musicInfo
         ? {
@@ -104,6 +105,7 @@ const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
             alias: musicInfo.metadata.musicInfo.alias,
             singer: musicInfo.metadata.musicInfo.singer,
             album: musicInfo.metadata.musicInfo.meta.albumName ?? '',
+            artists: musicInfo.metadata.musicInfo.artists,
             lrc: null,
             tlrc: null,
             rlrc: null,
@@ -117,6 +119,7 @@ const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
             alias: musicInfo.alias,
             singer: musicInfo.singer,
             album: musicInfo.meta.albumName ?? '',
+            artists: onlineMusicInfo.artists,
             lrc: null,
             tlrc: null,
             rlrc: null,
@@ -128,17 +131,27 @@ const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
 }
 
 /**
- * 设置当前播放歌曲的信息
- * @param listId 歌曲所属的列表id
- * @param musicInfo 歌曲信息
- * @param isTempPlay 是否临时播放
+ * Set right before a "single song" play so the next `setPlayMusicInfo` remembers which
+ * playlist the song was picked from (the queue itself becomes the temp list).
  */
+let pendingSourceListId: string | null = null
+
+export const setPlaySourceListId = (listId: string | null) => {
+  pendingSourceListId = listId
+}
+
+/** Playlist the current song was picked from, null when it plays from its own queue. */
+export const getPlayingSourceListId = (): string | null =>
+  playerState.playMusicInfo.sourceListId ?? null
+
 export const setPlayMusicInfo = (
   listId: string | null,
   musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null,
   isTempPlay: boolean = false
 ) => {
-  playerActions.setPlayMusicInfo(listId, musicInfo, isTempPlay)
+  const sourceListId = pendingSourceListId
+  playerActions.setPlayMusicInfo(listId, musicInfo, isTempPlay, sourceListId)
+  pendingSourceListId = null
   setPlayerMusicInfo(musicInfo)
 
   if (settingState.setting['player.togglePlayMethod'] === 'heartbeat') {
@@ -152,10 +165,12 @@ export const setPlayMusicInfo = (
   if (musicInfo == null) {
     playerActions.updatePlayIndex(-1, -1)
     setPlayListId(null)
+    logPlayback(listId, null, -1, sourceListId)
   } else {
     const { playIndex, playerPlayIndex } = getPlayIndex(listId, musicInfo, isTempPlay)
 
     playerActions.updatePlayIndex(playIndex, playerPlayIndex)
+    logPlayback(listId, musicInfo, playIndex, sourceListId)
     global.app_event.musicToggled()
   }
 }

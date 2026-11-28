@@ -1,39 +1,115 @@
 import { memo, useRef } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { View, TouchableOpacity, StyleSheet } from 'react-native'
 import Text from '@/components/common/Text'
 import Badge, { type BadgeType } from '@/components/common/Badge'
 import { Icon } from '@/components/common/Icon'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { useFontSize } from '@/store/common/hook'
+import { getPageScale, scaleSizeH, setSpText } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { createStyle, type RowInfo } from '@/utils/tools'
 import Image from '@/components/common/Image'
 import PlayingIcon from '@/components/common/PlayingIcon'
-import { useIsWyLiked } from '@/store/user/hook'
-import { handleLikeMusic } from './listAction'
+import { useIsWyLiked, useIsTxLiked, useIsKgLiked } from '@/store/user/hook'
+import SelectionCheck from '@/components/Selection/SelectionCheck'
+import { handleLikeMusic, handleTxLikeMusic, handleKgLikeMusic } from './listAction'
 
 export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
+
+const createScaledStyles = (k: number) =>
+  StyleSheet.create({
+    listItem: {
+      flexDirection: 'row',
+      flexWrap: 'nowrap',
+      paddingRight: Math.round(2 * k),
+      alignItems: 'center',
+    },
+    listItemLeft: {
+      flex: 1,
+      flexGrow: 1,
+      flexShrink: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    checkWrap: {
+      paddingLeft: Math.round(12 * k),
+      paddingRight: Math.round(2 * k),
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    sn: {
+      width: Math.round(70 * k),
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingLeft: Math.round(5 * k),
+      paddingRight: Math.round(5 * k),
+    },
+    snIndex: {
+      width: Math.round(40 * k),
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingLeft: Math.round(5 * k),
+      paddingRight: Math.round(5 * k),
+    },
+    snNumber: {
+      width: Math.round(30 * k),
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    albumArt: {
+      width: Math.round(52 * k),
+      height: Math.round(52 * k),
+      borderRadius: Math.round(4 * k),
+    },
+    itemInfo: {
+      flexGrow: 1,
+      flexShrink: 1,
+      paddingLeft: Math.round(2 * k),
+      paddingRight: Math.round(2 * k),
+    },
+    listItemSingle: {
+      paddingTop: Math.round(2 * k),
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    listItemSingleText: {
+      flexGrow: 0,
+      flexShrink: 1,
+      fontWeight: '300',
+    },
+    likeButton: {
+      height: '80%',
+      paddingHorizontal: Math.round(8 * k),
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    moreButton: {
+      height: '80%',
+      paddingLeft: Math.round(10 * k),
+      paddingRight: Math.round(16 * k),
+      justifyContent: 'center',
+    },
+  })
 
 const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   const t = useI18n()
   let info: { type: BadgeType | null; text: string } = { type: null, text: '' }
-  const qualitys = (musicInfo.meta as LX.Music.MusicInfoMeta_online)._qualitys ?? {}
-  // if (musicInfo.meta._qualitys.master) {
-  //   info.type = 'secondary'
-  //   info.text = t('quality_lossless_master')
-  // } else if (musicInfo.meta._qualitys.atmos_plus) {
-  //   info.type = 'secondary'
-  //   info.text = t('quality_lossless_atmos_plus')
-  // } else if (musicInfo.meta._qualitys.atmos) {
-  //   info.type = 'secondary'
-  //   info.text = t('quality_lossless_atmos')
-  // } else
-  if (qualitys.hires) {
+  const qualitys = (musicInfo.meta as LX.Music.MusicInfoMeta_online)?._qualitys ?? {}
+  if (qualitys.master) {
+    info.type = 'secondary'
+    info.text = t('quality_lossless_master')
+  } else if (qualitys.atmos_plus) {
+    info.type = 'secondary'
+    info.text = t('quality_lossless_atmos_plus')
+  } else if (qualitys.atmos) {
+    info.type = 'secondary'
+    info.text = t('quality_lossless_atmos')
+  } else if (qualitys.hires) {
     info.type = 'secondary'
     info.text = t('quality_lossless_24bit')
   } else if (qualitys.flac) {
-    // info.type = 'secondary'
     info.type = 'sq'
     info.text = t('quality_lossless')
   } else if (qualitys['320k']) {
@@ -52,14 +128,16 @@ export default memo(
     onPress,
     onLongPress,
     onShowMenu,
-    selectedList,
+    selectionMode = false,
+    selected = false,
     rowInfo,
-    isShowAlbumName,
     playingId,
-    isShowInterval,
     listId,
     showCover = true,
     hideMenu = false,
+    hideLike = false,
+    showIndex = false,
+    height,
   }: {
     item: LX.Music.MusicInfoOnline
     index: number
@@ -71,19 +149,39 @@ export default memo(
       index: number,
       position: { x: number; y: number; w: number; h: number }
     ) => void
-    selectedList: LX.Music.MusicInfoOnline[]
+    selectionMode?: boolean
+    selected?: boolean
     rowInfo: RowInfo
-    isShowAlbumName: boolean
-    isShowInterval: boolean
-    playingId?: string | null;
+    playingId?: string | null
     listId?: string
     showCover?: boolean
     hideMenu?: boolean
+    hideLike?: boolean
+    showIndex?: boolean
+    height?: number
   }) => {
     const theme = useTheme()
-    const isPlaying = playingId === item.id;
-    const isSelected = selectedList.includes(item)
-    const isLiked = useIsWyLiked(item.meta.songId)
+    const { width: windowW } = useWindowSize()
+    const appFontSize = useFontSize()
+    const k = getPageScale(windowW)
+    const ft = (size: number) => (k > 1 ? setSpText(size) * k : undefined)
+    const rowStyles = k > 1 ? createScaledStyles(k) : styles
+    const rowHeight =
+      height ?? (k > 1 ? Math.round(LIST_ITEM_HEIGHT * k * appFontSize) : ITEM_HEIGHT)
+    const meta = (item.meta ?? {}) as Partial<LX.Music.MusicInfoMeta_online> & Record<string, any>
+    const bilibiliPageCount = meta._bilibiliData?.pageCount as number | undefined
+    const isPlaying = playingId === item.id
+    const isSelected = selected
+    const isWyLiked = useIsWyLiked(meta.songId ?? item.id)
+    const txSongId = meta.id
+    const isNumericId = txSongId && /^\d+$/.test(String(txSongId))
+    const txSongMid = isNumericId
+      ? String(txSongId)
+      : meta.songmid ||
+        meta.strMediaMid ||
+        (typeof item.id === 'string' && item.id.startsWith('tx_') ? item.id.slice(3) : item.id)
+    const isTxLiked = useIsTxLiked(txSongMid)
+    const isKgLiked = useIsKgLiked(meta.hash || meta.songId || item.id)
 
     const moreButtonRef = useRef<TouchableOpacity>(null)
     const handleShowMenu = () => {
@@ -99,80 +197,135 @@ export default memo(
       }
     }
 
-    const showLikeButton = item.source === 'wy'
+    const showLikeButton = item.source === 'wy' || item.source === 'tx' || item.source === 'kg'
+    const isLiked =
+      item.source === 'wy'
+        ? isWyLiked
+        : item.source === 'tx'
+          ? isTxLiked
+          : item.source === 'kg'
+            ? isKgLiked
+            : false
 
     const handleLike = () => {
-      handleLikeMusic(item)
+      if (item.source === 'wy') {
+        handleLikeMusic(item)
+      } else if (item.source === 'tx') {
+        handleTxLikeMusic(item)
+      } else if (item.source === 'kg') {
+        handleKgLikeMusic(item)
+      }
     }
 
     const tagInfo = useQualityTag(item)
-    const historySource = (item as LX.Music.MusicInfoOnline & { playHistorySource?: LX.Player.PlayHistorySource }).playHistorySource
-    const singer = `${item.singer}${isShowAlbumName && item.meta.albumName ? `·${item.meta.albumName}` : ''}`
+    const historySource = (
+      item as LX.Music.MusicInfoOnline & { playHistorySource?: LX.Player.PlayHistorySource }
+    ).playHistorySource
+    const singer = item.singer
 
     return (
       <View
         style={{
-          ...styles.listItem,
+          ...rowStyles.listItem,
           width: rowInfo.rowWidth,
-          height: ITEM_HEIGHT,
-          backgroundColor: isPlaying || isSelected ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)',
+          height: rowHeight,
+          backgroundColor:
+            isPlaying || isSelected ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)',
         }}
       >
         <TouchableOpacity
-          style={styles.listItemLeft}
+          style={rowStyles.listItemLeft}
           onPress={() => onPress(item, index)}
           onLongPress={() => onLongPress(item, index)}
         >
-
-
-          <View style={showCover ? styles.sn : styles.snIndex}>
+          {selectionMode ? (
+            <View style={rowStyles.checkWrap}>
+              <SelectionCheck selected={isSelected} size={20} />
+            </View>
+          ) : null}
+          {showCover && showIndex ? (
+            <View style={rowStyles.snNumber}>
+              <Text color={isPlaying ? theme['c-primary-font'] : theme['c-font-label']} size={12}>
+                {index + 1}
+              </Text>
+            </View>
+          ) : null}
+          <View style={showCover ? rowStyles.sn : rowStyles.snIndex}>
             {showCover ? (
-              <Image url={item.meta.picUrl} style={styles.albumArt} />
+              <Image url={meta.picUrl} style={rowStyles.albumArt} />
             ) : isPlaying ? (
               <PlayingIcon />
             ) : (
-              <Text color={theme['c-font']} size={12}>
+              <Text
+                color={theme['c-font']}
+                size={12}
+                style={ft(12) ? { fontSize: ft(12) } : undefined}
+              >
                 {index + 1}
               </Text>
             )}
           </View>
-          <View style={styles.itemInfo}>
-            <Text numberOfLines={1} color={isPlaying ? theme['c-primary-font'] : theme['c-font']}>
+          <View style={rowStyles.itemInfo}>
+            <Text
+              numberOfLines={1}
+              color={isPlaying ? theme['c-primary-font'] : theme['c-font']}
+              style={ft(15) ? { fontSize: ft(15) } : undefined}
+            >
               {item.name}
-              {item.alias ? <Text color={theme['c-font-label']}> ({item.alias})</Text> : null}
             </Text>
-            <View style={styles.listItemSingle}>
+            <View style={rowStyles.listItemSingle}>
               {showSource ? <Badge type="tertiary">{item.source.toUpperCase()}</Badge> : null}
               {tagInfo.type ? <Badge type={tagInfo.type}>{tagInfo.text}</Badge> : null}
-              {item.meta.fee === 1 ? <Badge type="vip">VIP</Badge> : null}
-              {item.source === 'wy' && item.meta.originCoverType === 2 ? <Badge type="normal">cover</Badge> : null}
+              {item.source === 'wy' && meta.originCoverType === 2 ? (
+                <Badge type="normal">cover</Badge>
+              ) : null}
+              {bilibiliPageCount && bilibiliPageCount > 1 ? (
+                <Badge type="normal">{`${bilibiliPageCount}P`}</Badge>
+              ) : null}
               {historySource ? <Badge type="normal">{historySource}</Badge> : null}
               <Text
-                style={styles.listItemSingleText}
+                style={[rowStyles.listItemSingleText, ft(11) ? { fontSize: ft(11) } : undefined]}
                 size={11}
-                color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']}
+                color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-font-label']}
                 numberOfLines={1}
               >
                 {singer}
               </Text>
             </View>
           </View>
-          {isShowInterval ? (
-            <Text size={11} color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']} numberOfLines={1}>
-              {item.interval}
-            </Text>
-          ) : null}
+          <Text
+            size={11}
+            color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-font-label']}
+            numberOfLines={1}
+            style={ft(11) ? { fontSize: ft(11) } : undefined}
+          >
+            {item.interval}
+          </Text>
         </TouchableOpacity>
 
-        {showLikeButton ? (
-          <TouchableOpacity onPress={handleLike} style={styles.likeButton}>
-            <Icon name={isLiked ? "love-filled" : "love"} size={16} color={isLiked ? theme['c-liked'] : theme['c-350']} />
+        {showLikeButton && !hideLike && !selectionMode ? (
+          <TouchableOpacity onPress={handleLike} style={rowStyles.likeButton}>
+            <Icon
+              name={isLiked ? 'love-filled' : 'love'}
+              size={16}
+              rawSize={k > 1 ? Math.round(16 * k) : undefined}
+              color={isLiked ? theme['c-liked'] : theme['c-font-label']}
+            />
           </TouchableOpacity>
         ) : null}
 
-        {hideMenu ? null : (
-          <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
-            <Icon name="dots-vertical" style={{ color: theme['c-350'] }} size={12} />
+        {hideMenu || selectionMode ? null : (
+          <TouchableOpacity
+            onPress={handleShowMenu}
+            ref={moreButtonRef}
+            style={rowStyles.moreButton}
+          >
+            <Icon
+              name="dots-vertical"
+              style={{ color: theme['c-font-label'] }}
+              size={12}
+              rawSize={k > 1 ? Math.round(12 * k) : undefined}
+            />
           </TouchableOpacity>
         )}
       </View>
@@ -183,15 +336,16 @@ export default memo(
       prevProps.item === nextProps.item &&
       prevProps.index === nextProps.index &&
       prevProps.showSource === nextProps.showSource &&
-      prevProps.isShowAlbumName === nextProps.isShowAlbumName &&
-      prevProps.isShowInterval === nextProps.isShowInterval &&
       prevProps.listId === nextProps.listId &&
       prevProps.playingId === nextProps.playingId &&
       prevProps.hideMenu === nextProps.hideMenu &&
+      prevProps.hideLike === nextProps.hideLike &&
       (prevProps.item as any).playHistorySource === (nextProps.item as any).playHistorySource &&
-      nextProps.selectedList.includes(nextProps.item) ==
-      prevProps.selectedList.includes(nextProps.item) &&
-      prevProps.showCover === nextProps.showCover
+      prevProps.selected === nextProps.selected &&
+      prevProps.selectionMode === nextProps.selectionMode &&
+      prevProps.showCover === nextProps.showCover &&
+      prevProps.showIndex === nextProps.showIndex &&
+      prevProps.height === nextProps.height
     )
   }
 )
@@ -210,6 +364,12 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  checkWrap: {
+    paddingLeft: 12,
+    paddingRight: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   sn: {
     width: 70,
     justifyContent: 'center',
@@ -224,6 +384,7 @@ const styles = createStyle({
     paddingLeft: 5,
     paddingRight: 5,
   },
+  snNumber: { width: 30, justifyContent: 'center', alignItems: 'center' },
   albumArt: {
     width: 52,
     height: 52,
@@ -240,25 +401,10 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  listItemTimeLabel: {
-    marginRight: 5,
-    fontWeight: '400',
-  },
   listItemSingleText: {
     flexGrow: 0,
     flexShrink: 1,
     fontWeight: '300',
-  },
-  listItemBadge: {
-    paddingLeft: 5,
-    paddingTop: 2,
-    alignSelf: 'flex-start',
-  },
-  listItemRight: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 'auto',
-    justifyContent: 'center',
   },
   likeButton: {
     height: '80%',

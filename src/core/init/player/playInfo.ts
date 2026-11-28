@@ -1,49 +1,34 @@
 import { getPlayInfo } from '@/utils/data'
 import { getListMusics } from '@/core/list'
 import { playList, play } from '@/core/player/player'
-import {LIST_IDS} from "@/config/constant.ts"
+import { setPlaySourceListId } from '@/core/player/playInfo'
+import { LIST_IDS } from '@/config/constant.ts'
 import listAction from '@/store/list/action'
+import { bootLog } from '@/utils/bootLog'
 
 export default async (setting: LX.AppSetting) => {
+  bootLog('Play info restore start.')
   const info = await getPlayInfo()
+  bootLog(`Play info loaded. listId=${info?.listId ?? 'none'} index=${info?.index ?? -1}`)
   global.lx.restorePlayInfo = null
   if (!info?.listId || info.index < 0) return
 
-  // 如果恢复的是临时列表，并且有元数据，则恢复元数据
   if (info.listId === LIST_IDS.TEMP && info.tempMeta) {
     listAction.setTempListMeta(info.tempMeta)
   }
   const list = await getListMusics(info.listId)
+  bootLog(`Play list loaded. count=${list.length}`)
   if (!list[info.index]) return
   global.lx.restorePlayInfo = info
 
+  // Only restore the "picked from" playlist when it still describes the restored song.
+  if (info.sourceListId && (!info.musicId || info.musicId === list[info.index].id)) {
+    setPlaySourceListId(info.sourceListId)
+    bootLog(`Locate source list restored. source=${info.sourceListId}`)
+  }
+
   await playList(info.listId, info.index)
+  bootLog('Play list restored to player.')
 
   if (setting['player.startupAutoPlay']) setTimeout(play)
-
-  // if (!info.list || !info.list[info.index]) {
-  //   const info2 = { ...info }
-  //   if (info2.list) {
-  //     info2.music = info2.list[info2.index]?.name
-  //     info2.list = info2.list.length
-  //   }
-  //   toast('恢复播放数据失败，请去错误日志查看', 'long')
-  //   log.warn('Restore Play Info failed: ', JSON.stringify(info2, null, 2))
-
-  //   return
-  // }
-
-  // let setting = store.getState().common.setting
-  // global.restorePlayInfo = {
-  //   info,
-  //   startupAutoPlay: setting.startupAutoPlay,
-  // }
-
-  // store.dispatch(playerAction.setList({
-  //   list: {
-  //     list: info.list,
-  //     id: info.listId,
-  //   },
-  //   index: info.index,
-  // }))
 }

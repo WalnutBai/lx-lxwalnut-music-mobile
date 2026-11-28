@@ -1,18 +1,25 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react'
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   View,
   TouchableOpacity,
-  Animated,
 } from 'react-native'
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { type Lines } from 'lrc-file-parser'
 import { useTheme } from '@/store/theme/hook'
 import { BorderWidths } from '@/theme'
 import { formatPlayTime2 } from '@/utils'
-import { Icon } from '@/components/common/Icon'
+import { parseColor, toCssRgba } from '@/utils/color'
+import useDynamicBgInk from '../useDynamicBgInk'
 
 export interface PlayLineType {
   updateScrollInfo: (
@@ -23,7 +30,7 @@ export interface PlayLineType {
   setVisible: (visible: boolean) => void
 }
 
-export interface PlayLineProps {
+interface PlayLineProps {
   onPlayLine: (time: number) => void
 }
 
@@ -31,6 +38,7 @@ const ANIMATION_DURATION = 300
 
 export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => {
   const theme = useTheme()
+  const dynamicInk = useDynamicBgInk()
   const [scrollInfo, setScrollInfo] = useState<
     NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null
   >(null)
@@ -40,15 +48,15 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   }>({ spaceHeight: 0, lineHeights: [] })
   const [lyricLines, setLyricLines] = useState<Lines>([])
   const [visible, setVisible] = useState(false)
-  const opsAnim = useRef<Animated.Value>(new Animated.Value(0)).current
+  const ops = useSharedValue(0)
+
+  const hide = useCallback(() => {
+    setVisible(false)
+  }, [])
 
   const setShow = (visible: boolean) => {
-    Animated.timing(opsAnim, {
-      toValue: visible ? 1 : 0,
-      duration: ANIMATION_DURATION,
-      useNativeDriver: true,
-    }).start(() => {
-      if (!visible) setVisible(false)
+    ops.value = withTiming(visible ? 1 : 0, { duration: ANIMATION_DURATION }, (finished) => {
+      if (finished && !visible) runOnJS(hide)()
     })
   }
 
@@ -69,9 +77,10 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
       requestAnimationFrame(() => {
         setShow(visible)
       })
-      // setVisible()
     },
   }))
+
+  const opsStyle = useAnimatedStyle(() => ({ opacity: ops.value }))
 
   const handlePlayLine = () => {
     onPlayLine(time / 1000)
@@ -91,12 +100,20 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   const time = lyricLines[targetLineNum]?.time ?? 0
   const timeLabel = formatPlayTime2(time / 1000)
   return (
-    <Animated.View style={{ ...styles.playLine, opacity: opsAnim }}>
-      <Text style={styles.label} color={theme['c-primary-font']} size={13}>
+    <Animated.View style={[styles.playLine, opsStyle]}>
+      <Text style={styles.label} color={dynamicInk ?? theme['c-primary-font']} size={13}>
         {timeLabel}
       </Text>
       <View style={styles.lineContent}>
-        <View style={{ ...styles.line, borderBottomColor: theme['c-primary-alpha-700'] }} />
+        <View
+          style={{
+            ...styles.line,
+            borderBottomColor:
+              dynamicInk != null
+                ? toCssRgba(parseColor(dynamicInk), 0.65)
+                : theme['c-primary-alpha-700'],
+          }}
+        />
         <TouchableOpacity style={styles.button} onPress={handlePlayLine}>
           <Icon name="play" color={theme['c-button-font']} size={18} />
         </TouchableOpacity>
@@ -112,9 +129,6 @@ const styles = createStyle({
     top: '40%',
     left: 0,
     height: 2,
-    // paddingTop: 5,
-    // paddingBottom: 5,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
   },
   label: {
     position: 'absolute',
@@ -125,7 +139,6 @@ const styles = createStyle({
     gap: 5,
   },
   lineContent: {
-    // backgroundColor: 'rgba(0,0,0,0.1)',
     position: 'absolute',
     width: '100%',
     height: 20,

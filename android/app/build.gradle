@@ -93,7 +93,11 @@ def reactNativeArchitectures() {
 
 // Get version number
 def getNpmPackageJson() {
-    def inputFile = new File("../package.json")
+    // Resolve relative to the root project (android/) so the path is independent
+    // of the Gradle working directory. Using new File("../package.json") broke
+    // Android Studio's Gradle sync, which runs with a different CWD and failed
+    // with: NoSuchFileException: ..\package.json
+    def inputFile = rootProject.file("../package.json")
     def packageJson = new JsonSlurper().parseText(inputFile.text)
     return packageJson
 }
@@ -102,15 +106,79 @@ def verCode = npmPackageJson["versionCode"]
 def verName = npmPackageJson["version"]
 def applicationName = npmPackageJson["name"]
 
+// Release signing values come from exactly two non-committed sources:
+//   1. -PMYAPP_UPLOAD_* properties (CI, injected from repository secrets)
+//   2. android/keystore.properties (local, listed in .gitignore)
+// Nothing here ever reads or prints a value from a tracked file. The property
+// names are public; the values must never appear in this script, in logs or in
+// build-info output. The key list lives inside the method on purpose: a script
+// method cannot see a `def` declared at script level.
+def resolveReleaseSigning() {
+    def keys = [
+        'MYAPP_UPLOAD_STORE_FILE',
+        'MYAPP_UPLOAD_STORE_PASSWORD',
+        'MYAPP_UPLOAD_KEY_ALIAS',
+        'MYAPP_UPLOAD_KEY_PASSWORD',
+    ]
+
+    if (keys.every { project.hasProperty(it) }) {
+        return [
+            storeFile: project.property('MYAPP_UPLOAD_STORE_FILE'),
+            storePassword: project.property('MYAPP_UPLOAD_STORE_PASSWORD'),
+            keyAlias: project.property('MYAPP_UPLOAD_KEY_ALIAS'),
+            keyPassword: project.property('MYAPP_UPLOAD_KEY_PASSWORD'),
+        ]
+    }
+
+    def propsFile = rootProject.file('keystore.properties')
+    if (!propsFile.exists()) return null
+
+    def props = new Properties()
+    propsFile.withInputStream { props.load(it) }
+
+    def missing = keys.findAll { !props.getProperty(it)?.trim() }
+    if (!missing.isEmpty()) {
+        throw new GradleException(
+            "keystore.properties is incomplete, missing keys: ${missing.join(', ')}. " +
+            'See android/keystore.properties.example for the required key names.'
+        )
+    }
+
+    return [
+        storeFile: props.getProperty('MYAPP_UPLOAD_STORE_FILE').trim(),
+        storePassword: props.getProperty('MYAPP_UPLOAD_STORE_PASSWORD').trim(),
+        keyAlias: props.getProperty('MYAPP_UPLOAD_KEY_ALIAS').trim(),
+        keyPassword: props.getProperty('MYAPP_UPLOAD_KEY_PASSWORD').trim(),
+    ]
+}
+
+def releaseSigning = resolveReleaseSigning()
+
+// A release variant is requested when the task name mentions release, or when a
+// lifecycle task aggregates it (build / assemble / bundle run every variant).
+def releaseRequested = project.gradle.startParameter.taskNames.any { task ->
+    def name = task.toLowerCase()
+    def tail = name.substring(name.lastIndexOf(':') + 1)
+    tail.contains('release') || tail == 'build' || tail == 'assemble' || tail == 'bundle'
+}
+
+if (releaseRequested && releaseSigning == null) {
+    throw new GradleException(
+        'Keystore file not set for signing config release: ' +
+        'provide android/keystore.properties (copy keystore.properties.example) ' +
+        'or pass the MYAPP_UPLOAD_* properties.'
+    )
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
 
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.lxnetease.music.mobile"
+    namespace "com.lxwalnut.music.mobile"
     defaultConfig {
-        applicationId "com.lxnetease.music.mobile"
+        applicationId "com.lxwalnut.music.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode verCode
@@ -127,23 +195,11 @@ android {
     }
     signingConfigs {
         release {
-            if (project.hasProperty('MYAPP_UPLOAD_STORE_FILE')) {
-                storeFile file(MYAPP_UPLOAD_STORE_FILE)
-                storePassword MYAPP_UPLOAD_STORE_PASSWORD
-                keyAlias MYAPP_UPLOAD_KEY_ALIAS
-                keyPassword MYAPP_UPLOAD_KEY_PASSWORD
-            } else {
-                def keystorePropertiesFile = rootProject.file("keystore.properties")
-                def keystoreProperties = new Properties()
-                if (keystorePropertiesFile.exists()) {
-                    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-                }
-                    if (keystoreProperties.containsKey('MYAPP_UPLOAD_STORE_FILE')) {
-                                storeFile file(keystoreProperties['MYAPP_UPLOAD_STORE_FILE'])
-                                storePassword keystoreProperties['MYAPP_UPLOAD_STORE_PASSWORD']
-                                keyAlias keystoreProperties['MYAPP_UPLOAD_KEY_ALIAS']
-                                keyPassword keystoreProperties['MYAPP_UPLOAD_KEY_PASSWORD']
-                  }
+            if (releaseSigning != null) {
+                storeFile file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
             }
         }
         debug {
@@ -159,34 +215,26 @@ android {
             applicationIdSuffix ".dev"
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Signing material is resolved before the android block: a release
+            // build without it aborts there with a message that never names the
+            // keystore path or any stored value.
+            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
-
-            signingConfig signingConfigs.release
         }
     }
 
     // applicationVariants are e.g. debug, release
     applicationVariants.all { variant ->
         variant.outputs.each { output ->
-            // For each separate APK per architecture, set a unique version code as described here:
-            // https://developer.android.com/studio/build/configure-apk-splits.html
-            // Example: versionCode 1 will generate 1001 for armeabi-v7a, 1002 for x86, etc.
-            def versionCodes = ["armeabi-v7a": 1, "x86": 2, "arm64-v8a": 3, "x86_64": 4]
             def abi = output.getFilter(OutputFile.ABI)
-            if (abi == null) {  // null for the universal-debug, universal-release variants
+            if (abi == null) {
                 output.outputFileName =
                         "${applicationName}-v${defaultConfig.versionName}-universal.apk"
             } else {
-                output.versionCodeOverride =
-                        defaultConfig.versionCode * 1000 + versionCodes.get(abi)
                 output.outputFileName =
                         "${applicationName}-v${defaultConfig.versionName}-${abi}.apk"
             }
-
         }
     }
 }
@@ -194,7 +242,9 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
-    implementation("com.facebook.react:flipper-integration")
+    if (System.getenv("NO_FLIPPER") != "1") {
+        implementation("com.facebook.react:flipper-integration")
+    }
     // implementation "androidx.javascriptengine:javascriptengine:1.0.0-alpha07"
     // implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
     implementation 'wang.harlon.quickjs:wrapper-android:2.4.0'

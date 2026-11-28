@@ -2,11 +2,11 @@ import { TouchableOpacity } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
-import { scaleSizeW } from '@/utils/pixelRatio'
 
-import { HEADER_HEIGHT } from '@/config/constant'
-export const BTN_WIDTH = scaleSizeW(HEADER_HEIGHT)
-export const BTN_ICON_SIZE = 20
+import usePageScale from '../usePageScale'
+
+export const BTN_WIDTH_RAW = 42
+export const BTN_ICON_SIZE_RAW = 20
 
 export default ({
   icon,
@@ -22,14 +22,16 @@ export default ({
   onLongPress?: () => void
 }) => {
   const theme = useTheme()
+  const { s } = usePageScale()
+  const btnWidth = s(BTN_WIDTH_RAW)
   return (
     <TouchableOpacity
-      style={{ ...styles.cotrolBtn, width: BTN_WIDTH, height: BTN_WIDTH }}
+      style={{ ...styles.cotrolBtn, width: btnWidth, height: btnWidth }}
       activeOpacity={0.5}
       onPress={onPress}
       onLongPress={onLongPress}
     >
-      <Icon name={icon} color={color ?? theme['c-550']} size={size ?? BTN_ICON_SIZE} />
+      <Icon name={icon} color={color ?? theme['c-550']} rawSize={s(size ?? BTN_ICON_SIZE_RAW)} />
     </TouchableOpacity>
   )
 }

@@ -3,7 +3,8 @@ import { View, TouchableOpacity } from 'react-native'
 import CheckBox from './Checkbox'
 
 import { createStyle, tipDialog } from '@/utils/tools'
-import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
+import { getIconSize, getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 import { useTheme } from '@/store/theme/hook'
 import Text from '../Text'
 import { Icon } from '../Icon'
@@ -37,6 +38,10 @@ export default ({
   size = 1,
 }: CheckBoxProps) => {
   const theme = useTheme()
+  const { width } = useWindowSize()
+  const k = getPageScaleSoft(width)
+  const s = (v: number) => Math.round(v * k)
+  const st = (v: number) => Math.round(setSpText(v) * k)
   const [isDisabled, setDisabled] = useState(false)
   const tintColors = {
     true: theme['c-primary'],
@@ -74,13 +79,13 @@ export default ({
     }
     return (helpTitle ?? helpDesc) ? (
       <TouchableOpacity style={styles.helpBtn} onPress={handleShowHelp}>
-        <Icon size={15 * size} name="help" />
+        <Icon rawSize={Math.round(getIconSize(15 * size) * k)} name="help" />
       </TouchableOpacity>
     ) : null
-  }, [helpTitle, helpDesc, size])
+  }, [helpTitle, helpDesc, size, k])
 
-  const contentStyle = { ...styles.content, marginBottom: scaleSizeH(marginBottom) }
-  const labelStyle = { ...styles.label, marginRight: scaleSizeW(marginRight) }
+  const contentStyle = { ...styles.content, marginBottom: s(marginBottom) }
+  const labelStyle = { ...styles.label, marginRight: s(marginRight) }
 
   return disabled ? (
     <View style={contentStyle}>
@@ -92,7 +97,11 @@ export default ({
       />
       <View style={labelStyle}>
         {label ? (
-          <Text style={styles.name} color={theme['c-500']} size={15 * size}>
+          <Text
+            style={[styles.name, { fontSize: st(15 * size) }]}
+            color={theme['c-500']}
+            size={15 * size}
+          >
             {label}
           </Text>
         ) : (
@@ -112,7 +121,7 @@ export default ({
       />
       <TouchableOpacity style={labelStyle} activeOpacity={0.3} onPress={handleLabelPress}>
         {label ? (
-          <Text style={styles.name} size={15 * size}>
+          <Text style={[styles.name, { fontSize: st(15 * size) }]} size={15 * size}>
             {label}
           </Text>
         ) : (

@@ -1,9 +1,9 @@
 import { useMemo, useRef, useImperativeHandle, forwardRef, useState } from 'react'
 import { useI18n } from '@/lang'
-import settingState from '@/store/setting/state'
 import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import { hasDislike } from '@/core/dislikeList'
-import {useSettingValue} from "@/store/setting/hook.ts";
+import { useSettingValue } from '@/store/setting/hook.ts'
+import { showPlaybackIdentity } from '@/utils/music'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfoOnline
@@ -19,17 +19,20 @@ export interface ListMenuProps {
   onAdd: (selectInfo: SelectInfo) => void
   onDownload: (selectInfo: SelectInfo) => void
   onCopyName: (selectInfo: SelectInfo) => void
-  onMusicSourceDetail: (selectInfo: SelectInfo) => void
-  onDislikeMusic: (selectInfo: SelectInfo) => void
+  onLike: (selectInfo: SelectInfo) => void
   onArtistDetail: (selectInfo: SelectInfo) => void
   onAlbumDetail: (selectInfo: SelectInfo) => void
   onSimilarSongs: (selectInfo: SelectInfo) => void
-  onLike: (selectInfo: SelectInfo) => void
+  onMusicSourceDetail: (selectInfo: SelectInfo) => void
+  onDislikeMusic: (selectInfo: SelectInfo) => void
   onPlayMv: (selectInfo: SelectInfo) => void
-  onMove?: (selectInfo: SelectInfo) => void
   onRemove?: (selectInfo: SelectInfo) => void
+  onClearCache?: (selectInfo: SelectInfo) => void
+  onChangePosition?: (selectInfo: SelectInfo) => void
+  onToggleSource?: (selectInfo: SelectInfo) => void
   listId?: string
   isCreator?: boolean
+  isTempList?: boolean
 }
 export interface ListMenuType {
   show: (selectInfo: SelectInfo, position: Position) => void
@@ -41,7 +44,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
   const t = useI18n()
   const [visible, setVisible] = useState(false)
   const menuRef = useRef<MenuType>(null)
-  const [selectInfo, setSelectInfo] = useState<SelectInfo>(initSelectInfo as SelectInfo);
+  const [selectInfo, setSelectInfo] = useState<SelectInfo>(initSelectInfo as SelectInfo)
   const [isDislikeMusic, setDislikeMusic] = useState(false)
 
   const menuSetting = {
@@ -52,10 +55,11 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     songDetail: useSettingValue('menu.songDetail'),
     dislike: useSettingValue('menu.dislike'),
   }
+  const showPlaybackIdentitySetting = useSettingValue('debug.showPlaybackIdentity')
 
   useImperativeHandle(ref, () => ({
     show(newSelectInfo, position) {
-      setSelectInfo(newSelectInfo);
+      setSelectInfo(newSelectInfo)
       setDislikeMusic(hasDislike(newSelectInfo.musicInfo))
       if (visible) menuRef.current?.show(position)
       else {
@@ -68,25 +72,51 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
   }))
 
   const menus = useMemo(() => {
+    const isTempList = props.isTempList
     const menu = []
-    if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') });
-    menu.push({ action: 'download', label: t('download') });
-    // if (menuSetting.addTo) menu.push({ action: 'add', label: t('add_to') });
-    menu.push({ action: 'add', label: t('add_to') });
-    if (props.isCreator) {
-      menu.push({ action: 'move', label: t('move_to') });
+    if (isTempList) {
+      if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
+      if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') })
+      menu.push({ action: 'remove', label: t('delete') })
+      return menu
     }
-    if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') });
 
-    const wyMenuItems = [];
+    if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
+    menu.push({ action: 'download', label: t('download') })
+    menu.push({ action: 'add', label: t('add_to') })
+    if (props.onChangePosition) menu.push({ action: 'changePosition', label: t('change_position') })
+    if (props.onToggleSource) menu.push({ action: 'toggleSource', label: t('toggle_source') })
+    if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') })
+
+    const wyMenuItems = []
     if (selectInfo.musicInfo?.source === 'wy') {
       wyMenuItems.push(
         { action: 'artistDetail', label: t('artist_detail') },
         { action: 'albumDetail', label: t('album_detail') },
-        { action: 'similarSongs', label: '相似歌曲' },
-      );
+        { action: 'similarSongs', label: '相似歌曲' }
+      )
       if (selectInfo.musicInfo.meta.mv && menuSetting.playMV) {
-        wyMenuItems.push({ action: 'playMv', label: '播放MV' });
+        wyMenuItems.push({ action: 'playMv', label: '播放MV' })
+      }
+    }
+
+    if (selectInfo.musicInfo?.source === 'tx') {
+      wyMenuItems.push(
+        { action: 'artistDetail', label: t('artist_detail') },
+        { action: 'albumDetail', label: t('album_detail') }
+      )
+      if (selectInfo.musicInfo.meta.vid && menuSetting.playMV) {
+        wyMenuItems.push({ action: 'playMv', label: '播放MV' })
+      }
+    }
+
+    if (selectInfo.musicInfo?.source === 'kg') {
+      wyMenuItems.push(
+        { action: 'artistDetail', label: t('artist_detail') },
+        { action: 'albumDetail', label: t('album_detail') }
+      )
+      if (menuSetting.playMV) {
+        wyMenuItems.push({ action: 'playMv', label: '播放MV' })
       }
     }
 
@@ -95,14 +125,25 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
       remainingMenu.push({ action: 'musicSourceDetail', label: t('music_source_detail') })
     if (menuSetting.dislike)
       remainingMenu.push({ action: 'dislike', label: t('dislike'), disabled: isDislikeMusic })
+    remainingMenu.push({ action: 'clearCache', label: t('clear_music_cache') })
 
-    if (props.isCreator) {
-      remainingMenu.push({ action: 'remove', label: t('delete') });
+    remainingMenu.push({ action: 'remove', label: t('delete') })
+
+    if (showPlaybackIdentitySetting && selectInfo.musicInfo) {
+      remainingMenu.push({ action: 'playbackIdentity', label: '播放标识' })
     }
 
-    return [...menu, ...wyMenuItems, ...remainingMenu];
-  }, [t, isDislikeMusic, selectInfo, menuSetting, props.isCreator]);
-
+    return [...menu, ...wyMenuItems, ...remainingMenu]
+  }, [
+    t,
+    isDislikeMusic,
+    selectInfo,
+    menuSetting,
+    props.isCreator,
+    props.onChangePosition,
+    props.onToggleSource,
+    showPlaybackIdentitySetting,
+  ])
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
     switch (action) {
       case 'play':
@@ -120,6 +161,12 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
       case 'add':
         props.onAdd(selectInfo)
         break
+      case 'changePosition':
+        props.onChangePosition?.(selectInfo)
+        break
+      case 'toggleSource':
+        props.onToggleSource?.(selectInfo)
+        break
       case 'copyName':
         props.onCopyName(selectInfo)
         break
@@ -135,22 +182,33 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
       case 'musicSourceDetail':
         props.onMusicSourceDetail(selectInfo)
         break
+      case 'playbackIdentity':
+        showPlaybackIdentity(selectInfo.musicInfo)
+        break
       case 'dislike':
         props.onDislikeMusic(selectInfo)
         break
       case 'playMv':
-        props.onPlayMv(selectInfo);
-        break;
-      case 'move':
-        props.onMove?.(selectInfo);
-        break;
+        props.onPlayMv(selectInfo)
+        break
       case 'remove':
-        props.onRemove?.(selectInfo);
-        break;
+        props.onRemove?.(selectInfo)
+        break
+      case 'clearCache':
+        props.onClearCache?.(selectInfo)
+        break
       default:
         break
     }
   }
 
-  return visible ? <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} /> : null
+  return (
+    <Menu
+      ref={menuRef}
+      menus={menus}
+      onPress={handleMenuPress}
+      presentation="sheet"
+      musicInfo={selectInfo.musicInfo}
+    />
+  )
 })

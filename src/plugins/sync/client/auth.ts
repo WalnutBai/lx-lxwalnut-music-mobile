@@ -23,8 +23,8 @@ const hello = async (urlInfo: LX.Sync.UrlInfo) =>
       return false
     })
     .catch((err: any) => {
-      log.error('[auth] hello', err.message)
-      console.log(err)
+      log.error(`hello_request_failed stage=hello reason=${err.message}`)
+      console.log(err instanceof Error ? err.message : err)
       return false
     })
 
@@ -35,14 +35,13 @@ const getServerId = async (urlInfo: LX.Sync.UrlInfo) =>
       return text.replace(SYNC_CODE.idPrefix, '')
     })
     .catch((err: any) => {
-      log.error('[auth] getServerId', err.message)
-      console.log(err)
+      log.error(`get_server_id_failed stage=get_server_id reason=${err.message}`)
+      console.log(err instanceof Error ? err.message : err)
       throw err
     })
 
 const codeAuth = async (urlInfo: LX.Sync.UrlInfo, serverId: string, authCode: string) => {
   let key = toMD5(authCode).substring(0, 16)
-  // const iv = Buffer.from(key.split('').reverse().join('')).toString('base64')
   key = Buffer.from(key).toString('base64')
   let { publicKey, privateKey } = await generateRsaKey()
   publicKey = publicKey
@@ -53,10 +52,8 @@ const codeAuth = async (urlInfo: LX.Sync.UrlInfo, serverId: string, authCode: st
     `${SYNC_CODE.authMsg}\n${publicKey}\n${await getDeviceName()}\nlx_music_mobile`,
     key
   )
-  // console.log(msg, key)
   return request(`${urlInfo.httpProtocol}//${urlInfo.hostPath}/ah`, { headers: { m: msg } }).then(
     async ({ text, code }) => {
-      // console.log(text)
       switch (text) {
         case SYNC_CODE.msgBlockedIp:
           throw new Error(SYNC_CODE.msgBlockedIp)
@@ -69,10 +66,9 @@ const codeAuth = async (urlInfo: LX.Sync.UrlInfo, serverId: string, authCode: st
       try {
         msg = rsaDecrypt(Buffer.from(text, 'base64'), privateKey).toString()
       } catch (err: any) {
-        log.error('[auth] codeAuth decryptMsg error', err.message)
+        log.error(`auth_decrypt_failed stage=code_auth reason=${err.message}`)
         throw new Error(SYNC_CODE.authFailed)
       }
-      // console.log(msg)
       if (!msg) return Promise.reject(new Error(SYNC_CODE.authFailed))
       const info = JSON.parse(msg) as LX.Sync.KeyInfo
       void setSyncAuthKey(serverId, info)
@@ -92,7 +88,7 @@ const keyAuth = async (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
     try {
       msg = aesDecrypt(text, keyInfo.key)
     } catch (err: any) {
-      log.error('[auth] keyAuth decryptMsg error', err.message)
+      log.error(`auth_decrypt_failed stage=key_auth reason=${err.message}`)
       throw new Error(SYNC_CODE.authFailed)
     }
     if (msg != SYNC_CODE.helloMsg) return Promise.reject(new Error(SYNC_CODE.authFailed))
@@ -108,8 +104,6 @@ const auth = async (urlInfo: LX.Sync.UrlInfo, serverId: string, authCode?: strin
 }
 
 export default async (urlInfo: LX.Sync.UrlInfo, authCode?: string) => {
-  console.log('connect: ', urlInfo.href, authCode)
-  console.log(`${urlInfo.httpProtocol}//${urlInfo.hostPath}/hello`)
   if (!(await hello(urlInfo))) throw new Error(SYNC_CODE.connectServiceFailed)
   const serverId = await getServerId(urlInfo)
   if (!serverId) throw new Error(SYNC_CODE.getServiceIdFailed)

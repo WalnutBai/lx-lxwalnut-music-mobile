@@ -1,7 +1,5 @@
 import { useState, useRef, forwardRef, useImperativeHandle } from 'react'
-// import { StyleSheet, View, Text, StatusBar, ScrollView } from 'react-native'
 
-// import { useGetter, useDispatch } from '@/store'
 import List, { type ListType } from './List'
 
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
@@ -24,11 +22,13 @@ export interface ReadOptions {
   isPersist?: boolean
   dirOnly?: boolean
   filter?: string[]
+  multiple?: boolean
 }
 const initReadOptions = {}
 
 interface ChoosePathProps {
   onConfirm: (path: string) => void
+  onConfirmMultiple?: (paths: string[]) => void
 }
 
 export interface ChoosePathType {
@@ -36,7 +36,7 @@ export interface ChoosePathType {
 }
 
 export default forwardRef<ChoosePathType, ChoosePathProps>(
-  ({ onConfirm = () => {} }: ChoosePathProps, ref) => {
+  ({ onConfirm = () => {}, onConfirmMultiple }: ChoosePathProps, ref) => {
     const t = useI18n()
     const listRef = useRef<ListType>(null)
     const confirmAlertRef = useRef<ConfirmAlertType>(null)
@@ -48,7 +48,13 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
       return checkStoragePermissions().then((isGranted) => {
         readOptions.current = options
         if (isGranted) {
-          listRef.current?.show(options.title, '', options.dirOnly, options.filter)
+          listRef.current?.show(
+            options.title,
+            '',
+            options.dirOnly,
+            options.filter,
+            options.multiple
+          )
         } else {
           confirmAlertRef.current?.setVisible(true)
         }
@@ -58,32 +64,42 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
     useImperativeHandle(ref, () => ({
       show(options) {
         if (!settingState.setting['common.useSystemFileSelector'] || options.dirOnly) {
-          // if (options.isPersist) {
           void handleOpenExternalStorage(options)
           // } else {
           //   void selectManagedFolder().then((dir) => {
-          //     if (!dir || isUnmounted.current) return
           //     listRef.current?.show(options.title, dir.path, options.dirOnly, options.filter)
           //   })
           // }
         } else {
           void selectFile({
             extTypes: options.filter,
+            multi: options.multiple,
             toPath: TEMP_FILE_PATH,
           })
-            .then((file) => {
-              // console.log(file)
-              if (!file || isUnmounted.current) return
-              if (options.filter && !options.filter.some(ext => file.data.toLowerCase().endsWith('.' + ext))) {
-                toast(t('storage_file_no_match'), 'long')
-                void unlink(file.data)
-                return
+            .then((result) => {
+              if (!result || isUnmounted.current) return
+              const files = Array.isArray(result) ? result : [result]
+              const paths = files.flatMap((file) => {
+                if (
+                  options.filter &&
+                  !options.filter.some((ext) => file.data.toLowerCase().endsWith('.' + ext))
+                ) {
+                  toast(t('storage_file_no_match'), 'long')
+                  void unlink(file.data)
+                  return []
+                }
+                return file.data
+              })
+              if (paths.length) {
+                if (options.multiple) onConfirmMultiple?.(paths)
+                else onConfirm(paths[0])
               }
-              onConfirm(file.data)
             })
             .catch((err) => {
               if (isUnmounted.current) return
-              log.warn('open document failed: ' + err.message)
+              log.warn(
+                `LIBRARY file_select_failed stage=system_selector reason=${err?.message ?? 'unknown'} fallback=internal_selector`
+              )
               void confirmDialog({
                 message: t('storage_file_no_select_file_failed_tip'),
                 bgClose: false,
@@ -106,23 +122,24 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
     const handleTipsConfirm = () => {
       confirmAlertRef.current?.setVisible(false)
       void requestStoragePermission().then((result) => {
-        // console.log(result)
         setDeny(result == null)
         if (result) {
           listRef.current?.show(
             readOptions.current.title,
             '',
             readOptions.current.dirOnly,
-            readOptions.current.filter
+            readOptions.current.filter,
+            readOptions.current.multiple
           )
         } else {
           toast(t('storage_permission_tip_disagree'), 'long')
         }
       })
     }
-    const onPathConfirm = (path: string) => {
+    const onPathConfirm = (path: string | string[]) => {
       listRef.current?.hide()
-      onConfirm(path)
+      if (Array.isArray(path)) onConfirmMultiple?.(path)
+      else onConfirm(path)
     }
 
     return (

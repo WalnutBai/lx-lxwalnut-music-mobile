@@ -3,12 +3,8 @@ import { View, PanResponder } from 'react-native'
 import { useDrag } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
-// import { scaleSizeW } from '@/utils/pixelRatio'
-// import { AppColors } from '@/theme'
 
 const DefaultBar = memo(() => {
-  // const theme = useTheme()
-
   return (
     <View
       style={{
@@ -24,7 +20,6 @@ const DefaultBar = memo(() => {
 })
 
 const BufferedBar = memo(({ progress }: { progress: number }) => {
-  // console.log(bufferedProgress)
   const theme = useTheme()
   return (
     <View
@@ -55,7 +50,6 @@ const PreassBar = memo(
       onDragState,
       setDragProgress
     )
-    // const handlePress = useCallback((event: GestureResponderEvent) => {
     //   onPress(event.nativeEvent.locationX)
     // }, [onPress])
 
@@ -69,15 +63,11 @@ const PreassBar = memo(
           onDrag(gestureState.dx)
         },
         onPanResponderGrant: (evt, gestureState) => {
-          // console.log(evt.nativeEvent.locationX, gestureState)
           onDragStart(gestureState.dx, evt.nativeEvent.locationX)
         },
         onPanResponderRelease: () => {
           onDragEnd()
         },
-        // onPanResponderTerminate: (evt, gestureState) => {
-        //   onDragEnd()
-        // },
       })
     ).current
 
@@ -90,18 +80,26 @@ const Progress = ({
   duration,
   buffered,
   paddingTop,
+  onDragChange,
+  activeColorOverride,
 }: {
   progress: number
   duration: number
   buffered: number
   paddingTop?: number
+  onDragChange?: (dragState: { isDraging: boolean; dragProgress: number }) => void
+  activeColorOverride?: string
 }) => {
-  // const { progress } = usePlayTimeBuffer()
   const theme = useTheme()
   const [draging, setDraging] = useState(false)
   const [dragProgress, setDragProgress] = useState(0)
-  // console.log(progress)
   const progressStr: `${number}%` = `${progress * 100}%`
+
+  const onDragChangeRef = useRef(onDragChange)
+  onDragChangeRef.current = onDragChange
+  useEffect(() => {
+    onDragChangeRef.current?.({ isDraging: draging, dragProgress })
+  }, [draging, dragProgress])
 
   const durationRef = useRef(duration)
   useEffect(() => {
@@ -121,7 +119,7 @@ const Progress = ({
             <View
               style={{
                 ...styles.progressBar,
-                backgroundColor: theme['c-primary-light-200-alpha-900'],
+                backgroundColor: activeColorOverride ?? theme['c-primary-light-200-alpha-900'],
                 width: progressStr,
                 position: 'absolute',
                 left: 0,
@@ -131,7 +129,7 @@ const Progress = ({
             <View
               style={{
                 ...styles.progressBar,
-                backgroundColor: theme['c-primary-light-100-alpha-800'],
+                backgroundColor: activeColorOverride ?? theme['c-primary-light-100-alpha-800'],
                 width: `${dragProgress * 100}%`,
                 position: 'absolute',
                 left: 0,
@@ -143,7 +141,7 @@ const Progress = ({
           <View
             style={{
               ...styles.progressBar,
-              backgroundColor: theme['c-primary-alpha-900'],
+              backgroundColor: activeColorOverride ?? theme['c-primary-alpha-900'],
               width: progressStr,
               position: 'absolute',
               left: 0,
@@ -162,8 +160,6 @@ const Progress = ({
   )
 }
 
-// const progressContentPadding = 9
-// const progressHeight = 3
 const styles = createStyle({
   progress: {
     flex: 1,

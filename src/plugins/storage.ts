@@ -1,58 +1,80 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { log } from '@/utils/log'
 
-const partKeyPrefix = '@___PART___'
-const partKeyArrPrefix = '@___PART_A___'
-const partKeyPrefixRxp = /^@___PART___/
-const partKeyArrPrefixRxp = /^@___PART_A___/
+const PART_MARKER = '@___PART_A___'
+const LEGACY_MARKER = '@___PART___'
 const keySplit = ','
 const limit = 500000
 
 const buildData = (key: string, value: any, datas: Array<[string, string]>) => {
-  let valueStr = JSON.stringify(value)
+  const valueStr = JSON.stringify(value)
   if (valueStr.length <= limit) {
     datas.push([key, valueStr])
     return
   }
 
-  const partKeys = []
+  const partKeys: string[] = []
   for (let i = 0, len = Math.floor(valueStr.length / limit); i <= len; i++) {
-    let partKey = `${partKeyArrPrefix}${key}${i}`
+    const partKey = `${PART_MARKER}${key}${i}`
     partKeys.push(partKey)
     datas.push([partKey, valueStr.substring(i * limit, (i + 1) * limit)])
   }
-  datas.push([key, partKeyArrPrefix + JSON.stringify(partKeys)])
+  datas.push([key, PART_MARKER + JSON.stringify(partKeys)])
 }
 
-// 1.4.0 之前的数据分片存储方式，存在key的内容与分隔符冲突的问题
-// 1.4.0 开始改用数组存储，不再使用分隔符的方式
-const handleGetDataOld = async <T>(partKeys: string): Promise<T> => {
-  const keys = partKeys.replace(partKeyPrefixRxp, '').split(keySplit)
-
-  return AsyncStorage.multiGet(keys).then((datas) => {
-    return JSON.parse(datas.map((data) => data[1]).join(''))
-  })
+const tryParse = <T>(raw: string, context?: string): T | null => {
+  try {
+    return JSON.parse(raw) as T
+  } catch (e: any) {
+    log.error(`STORAGE parse_failed stage=parse name=${context ?? 'unknown'} reason=${e.message}`)
+    return null
+  }
 }
 
-const handleGetData = async <T>(partKeys: string): Promise<T> => {
-  if (partKeys.startsWith(partKeyPrefix)) return handleGetDataOld<T>(partKeys)
+const parseMeta = (meta: string): string[] => {
+  if (meta.startsWith(PART_MARKER)) {
+    return tryParse<string[]>(meta.slice(PART_MARKER.length), 'parseMeta') ?? []
+  }
+  return meta.replace(LEGACY_MARKER, '').split(keySplit)
+}
 
-  const keys = JSON.parse(partKeys.replace(partKeyArrPrefixRxp, '')) as string[]
-  return AsyncStorage.multiGet(keys).then((datas) => {
-    return JSON.parse(datas.map((data) => data[1]).join(''))
-  })
+const handleGetData = async <T>(meta: string): Promise<T | null> => {
+  const keys = parseMeta(meta)
+  const datas = await AsyncStorage.multiGet(keys)
+  const missing = datas.filter(([, value]) => value == null).map(([key]) => key)
+  if (missing.length) {
+    log.error(
+      `STORAGE read_partial stage=read name=${keys[0]} missing=${missing.length} keys=${missing.join('|')}`
+    )
+    return null
+  }
+  return tryParse<T>(datas.map((data) => data[1]).join(''), keys[0])
 }
 
 export const saveData = async (key: string, value: any) => {
   const datas: Array<[string, string]> = []
   buildData(key, value, datas)
 
+  let oldPartKeys: string[] = []
   try {
-    await removeData(key)
+    const old = await AsyncStorage.getItem(key)
+    if (old && (old.startsWith(PART_MARKER) || old.startsWith(LEGACY_MARKER))) {
+      oldPartKeys = parseMeta(old)
+    }
+  } catch {}
+
+  try {
     await AsyncStorage.multiSet(datas)
+    const stale = oldPartKeys.filter((k) => !datas.some(([dk]) => dk === k))
+    if (stale.length) {
+      try {
+        await AsyncStorage.multiRemove(stale)
+      } catch {
+        /* ignore */
+      }
+    }
   } catch (e: any) {
-    // saving error
-    log.error('storage error[saveData]:', key, e.message)
+    log.error(`STORAGE save_data_failed stage=save name=${key} reason=${e.message}`)
     throw e
   }
 }
@@ -62,14 +84,14 @@ export const getData = async <T = unknown>(key: string): Promise<T | null> => {
   try {
     value = await AsyncStorage.getItem(key)
   } catch (e: any) {
-    // error reading value
-    log.error('storage error[getData]:', key, e.message)
+    log.error(`STORAGE get_data_failed stage=read name=${key} reason=${e.message}`)
     throw e
   }
-  if (value && (partKeyPrefixRxp.test(value) || partKeyArrPrefixRxp.test(value))) {
+  if (value == null) return value
+  if (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER)) {
     return handleGetData<T>(value)
-  } else if (value == null) return value
-  return JSON.parse(value)
+  }
+  return tryParse<T>(value, key)
 }
 
 export const removeData = async (key: string) => {
@@ -77,41 +99,17 @@ export const removeData = async (key: string) => {
   try {
     value = await AsyncStorage.getItem(key)
   } catch (e: any) {
-    // error reading value
-    log.error('storage error[removeData]:', key, e.message)
+    log.error(`STORAGE remove_data_failed stage=remove name=${key} reason=${e.message}`)
     throw e
   }
-  if (value) {
-    if (partKeyPrefixRxp.test(value)) {
-      let partKeys = value.replace(partKeyPrefixRxp, '').split(keySplit)
-      partKeys.push(key)
-      try {
-        await AsyncStorage.multiRemove(partKeys)
-      } catch (e: any) {
-        // remove error
-        log.error('storage error[removeData]:', key, e.message)
-        throw e
-      }
-      return
-    } else if (partKeyArrPrefixRxp.test(value)) {
-      let partKeys = JSON.parse(value.replace(partKeyArrPrefixRxp, '')) as string[]
-      partKeys.push(key)
-      try {
-        await AsyncStorage.multiRemove(partKeys)
-      } catch (e: any) {
-        // remove error
-        log.error('storage error[removeData]:', key, e.message)
-        throw e
-      }
-      return
-    }
+  const toRemove = [key]
+  if (value && (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER))) {
+    toRemove.push(...parseMeta(value))
   }
-
   try {
-    await AsyncStorage.removeItem(key)
+    await AsyncStorage.multiRemove(toRemove)
   } catch (e: any) {
-    // remove error
-    log.error('storage error[removeData]:', key, e.message)
+    log.error(`STORAGE remove_data_failed stage=remove name=${key} reason=${e.message}`)
     throw e
   }
 }
@@ -121,8 +119,7 @@ export const getAllKeys = async () => {
   try {
     keys = await AsyncStorage.getAllKeys()
   } catch (e: any) {
-    // read key error
-    log.error('storage error[getAllKeys]:', e.message)
+    log.error(`STORAGE get_keys_failed stage=list_keys reason=${e.message}`)
     throw e
   }
 
@@ -135,16 +132,15 @@ export const getDataMultiple = async <T extends readonly string[]>(keys: T) => {
   try {
     datas = (await AsyncStorage.multiGet(keys)) as RawData
   } catch (e: any) {
-    // read error
-    log.error('storage error[getDataMultiple]:', e.message)
+    log.error(`STORAGE get_data_failed stage=multi_read reason=${e.message}`)
     throw e
   }
-  const promises: Array<Promise<ReadonlyArray<[unknown | null]>>> = []
-  for (const [, value] of datas) {
-    if (value && (partKeyPrefixRxp.test(value) || partKeyArrPrefixRxp.test(value))) {
+  const promises: Array<Promise<unknown>> = []
+  for (const [key, value] of datas) {
+    if (value && (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER))) {
       promises.push(handleGetData(value))
     } else {
-      promises.push(Promise.resolve(value ? JSON.parse(value) : value))
+      promises.push(Promise.resolve(value ? tryParse(value, key) : value))
     }
   }
   return Promise.all(promises).then((values) => {
@@ -152,17 +148,58 @@ export const getDataMultiple = async <T extends readonly string[]>(keys: T) => {
   })
 }
 
+export const importDataSnapshot = async (
+  snapshot: Record<string, unknown>,
+  exclude: (key: string) => boolean = () => false
+) => {
+  const jsonEntries: Array<[string, unknown]> = []
+  const rawEntries: Array<[string, string]> = []
+  for (const [key, value] of Object.entries(snapshot)) {
+    if (exclude(key)) continue
+    if (
+      value &&
+      typeof value === 'object' &&
+      Object.keys(value).length === 1 &&
+      '__lxRawStorageValue' in value &&
+      typeof value.__lxRawStorageValue === 'string'
+    ) {
+      rawEntries.push([key, value.__lxRawStorageValue])
+    } else {
+      jsonEntries.push([key, value])
+    }
+  }
+  if (jsonEntries.length) await saveDataMultiple(jsonEntries)
+  if (rawEntries.length) await AsyncStorage.multiSet(rawEntries)
+}
+
 export const saveDataMultiple = async (datas: Array<[string, any]>) => {
   const allData: Array<[string, string]> = []
   for (const [key, value] of datas) {
     buildData(key, value, allData)
   }
+
+  let oldPartKeys: string[] = []
   try {
-    await removeDataMultiple(datas.map((k) => k[0]))
+    const olds = await AsyncStorage.multiGet(datas.map(([key]) => key))
+    for (const [, old] of olds) {
+      if (old && (old.startsWith(PART_MARKER) || old.startsWith(LEGACY_MARKER))) {
+        oldPartKeys.push(...parseMeta(old))
+      }
+    }
+  } catch {}
+
+  try {
     await AsyncStorage.multiSet(allData)
+    const stale = oldPartKeys.filter((k) => !allData.some(([dk]) => dk === k))
+    if (stale.length) {
+      try {
+        await AsyncStorage.multiRemove(stale)
+      } catch {
+        /* ignore */
+      }
+    }
   } catch (e: any) {
-    // save error
-    log.error('storage error[saveDataMultiple]:', e.message)
+    log.error(`STORAGE save_data_failed stage=multi_save reason=${e.message}`)
     throw e
   }
 }
@@ -170,32 +207,17 @@ export const saveDataMultiple = async (datas: Array<[string, any]>) => {
 export const removeDataMultiple = async (keys: string[]) => {
   if (!keys.length) return
   const datas = await AsyncStorage.multiGet(keys)
-  let allKeys = []
+  const allKeys: string[] = []
   for (const [key, value] of datas) {
     allKeys.push(key)
-    if (value) {
-      if (partKeyPrefixRxp.test(value)) {
-        allKeys.push(...value.replace(partKeyPrefixRxp, '').split(keySplit))
-      } else if (partKeyArrPrefixRxp.test(value)) {
-        allKeys.push(...(JSON.parse(value.replace(partKeyArrPrefixRxp, '')) as string[]))
-      }
+    if (value && (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER))) {
+      allKeys.push(...parseMeta(value))
     }
   }
   try {
     await AsyncStorage.multiRemove(allKeys)
   } catch (e: any) {
-    // remove error
-    log.error('storage error[removeDataMultiple]:', e.message)
-    throw e
-  }
-}
-
-export const clearAll = async () => {
-  try {
-    await AsyncStorage.clear()
-  } catch (e: any) {
-    // clear error
-    log.error('storage error[clearAll]:', e.message)
+    log.error(`STORAGE remove_data_failed stage=multi_remove reason=${e.message}`)
     throw e
   }
 }

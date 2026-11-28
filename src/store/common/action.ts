@@ -12,12 +12,18 @@ export default {
     global.state_event.statusbarHeightUpdated(size)
   },
   setComponentId(name: COMPONENT_IDS, id: string) {
+    if (state.componentIds.some((item) => item.id === id)) return
     state.componentIds.push({ name, id })
+    global.state_event.componentIdsUpdated([...state.componentIds])
+  },
+  resetComponentIds() {
+    if (!state.componentIds.length) return
+    state.componentIds = []
     global.state_event.componentIdsUpdated([...state.componentIds])
   },
   removeComponentId(id: string) {
     const initialLength = state.componentIds.length
-    state.componentIds = state.componentIds.filter(item => item.id !== id)
+    state.componentIds = state.componentIds.filter((item) => item.id !== id)
     if (state.componentIds.length < initialLength) {
       global.state_event.componentIdsUpdated([...state.componentIds])
     }
@@ -31,6 +37,9 @@ export default {
     state.lastNavActiveId = id
   },
   setBgPic(pic: string | null) {
+    if (state.bgPic === pic) {
+      return
+    }
     state.bgPic = pic
     global.state_event.bgPicUpdated(pic)
   },
@@ -38,8 +47,35 @@ export default {
     state.sourceNames = names
     global.state_event.sourceNamesUpdated(names)
   },
-  setIsLandscapeImmersion(isLandscapeImmersion: boolean) {
-    state.isLandscapeImmersion = isLandscapeImmersion
-    global.state_event.isLandscapeImmersionUpdated(isLandscapeImmersion)
+  setPlaylistTitle(title: string | null) {
+    state.playlistTitle = title
+    global.state_event.playlistTitleUpdated(title)
+  },
+  setSettingDetailTitle(title: string | null) {
+    state.settingDetailTitle = title
+    global.lx.settingDetailTitle = title
+    global.lx.settingDetailActive = Boolean(title)
+    global.state_event.settingDetailTitleUpdated(title)
+  },
+  requestFullscreenDetail(navId: string) {
+    const counts = { ...state.fullscreenDetailCounts }
+    counts[navId] = (counts[navId] ?? 0) + 1
+    state.fullscreenDetailCounts = counts
+    global.state_event.fullscreenDetailUpdated(counts)
+  },
+  releaseFullscreenDetail(navId: string) {
+    const current = state.fullscreenDetailCounts[navId] ?? 0
+    if (current <= 0) return
+    const counts = { ...state.fullscreenDetailCounts }
+    const next = current - 1
+    if (next > 0) counts[navId] = next
+    else delete counts[navId]
+    state.fullscreenDetailCounts = counts
+    global.state_event.fullscreenDetailUpdated(counts)
+  },
+  resetFullscreenDetail() {
+    if (!Object.keys(state.fullscreenDetailCounts).length) return
+    state.fullscreenDetailCounts = {}
+    global.state_event.fullscreenDetailUpdated(state.fullscreenDetailCounts)
   },
 }

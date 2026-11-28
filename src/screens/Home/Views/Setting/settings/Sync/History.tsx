@@ -1,6 +1,5 @@
 import { memo, useRef, useState, useCallback, useImperativeHandle, forwardRef } from 'react'
 import { View, TouchableOpacity, ScrollView } from 'react-native'
-// import { gzip, ungzip } from 'pako'
 import { Icon } from '@/components/common/Icon'
 
 import Button from '../../components/Button'
@@ -29,14 +28,6 @@ const HistoryListItem = ({
   const theme = useTheme()
   const handleSetHost = () => {
     onSelect(index)
-    // setHost({
-    //   host: item.host,
-    //   port: item.port,
-    // })
-    // setSyncHost({
-    //   host: item.host,
-    //   port: item.port,
-    // })
   }
   const handleRemove = () => {
     onRemove(index)
@@ -48,7 +39,7 @@ const HistoryListItem = ({
         <Text numberOfLines={1}>{item}</Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={handleRemove} style={styles.listBtn}>
-        <Icon name="remove" color={theme['c-font-label']} size={12} />
+        <Icon name="trash-outline" color={theme['c-font-label']} size={12} />
       </TouchableOpacity>
     </View>
   )
@@ -64,7 +55,6 @@ const HistoryList = forwardRef<HistoryListType, HistoryListProps>(({ onSelect },
   const popupRef = useRef<PopupType>(null)
   const [visible, setVisible] = useState(false)
   const [list, setList] = useState<SyncHistoryItem[]>([])
-  // const isUnmountedRef = useRef(true)
   const theme = useTheme()
   const t = useI18n()
 

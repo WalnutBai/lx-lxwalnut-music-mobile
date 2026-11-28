@@ -13,7 +13,6 @@ export interface SelectInfo {
 }
 const initSelectInfo = {}
 
-// export interface ListImportExportProps {
 //   // onRename: (listInfo: LX.List.UserListInfo) => void
 //   // onImport: (index: number) => void
 //   // onExport: (listInfo: LX.List.MyListInfo) => void
@@ -30,7 +29,6 @@ export default forwardRef<ListImportExportType, {}>((props, ref) => {
   const [visible, setVisible] = useState(false)
   const choosePathRef = useRef<ChoosePathType>(null)
   const selectInfoRef = useRef<SelectInfo>(initSelectInfo as SelectInfo)
-  // console.log('render import export')
 
   useImperativeHandle(ref, () => ({
     import(listInfo, index) {

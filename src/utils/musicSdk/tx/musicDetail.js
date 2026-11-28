@@ -1,0 +1,94 @@
+import getTxMusicInfo from './musicInfo'
+import { log } from '@/utils/log'
+import { updateListMusics } from '@/core/list'
+import playerState from '@/store/player/state'
+import { allMusicList } from '@/utils/listManage'
+
+const fetchingDetails = new Set()
+
+export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, silent = false) => {
+  let latestMusicInfo = null
+  for (const list of allMusicList.values()) {
+    const found = list.find((item) => item.id === musicInfo.id)
+    if (found) {
+      latestMusicInfo = found
+      break
+    }
+  }
+  const currentMusicInfo = latestMusicInfo || musicInfo
+  if (currentMusicInfo.meta?._full) return currentMusicInfo
+
+  const songmid =
+    currentMusicInfo.meta?.songmid ||
+    currentMusicInfo.songmid ||
+    currentMusicInfo.meta?.songId ||
+    currentMusicInfo.meta?.id ||
+    currentMusicInfo.id
+  if (!songmid) return currentMusicInfo
+
+  const fetchKey = String(songmid)
+  if (fetchingDetails.has(fetchKey) && retryNum === 0) return currentMusicInfo
+  if (retryNum === 0) fetchingDetails.add(fetchKey)
+
+  try {
+    const detail = await getTxMusicInfo(String(songmid))
+    if (!detail || !detail._types || !Object.keys(detail._types).length) {
+      throw new Error('获取歌曲音质信息失败')
+    }
+
+    const oldMeta = currentMusicInfo.meta || {}
+    const newTypes = Object.keys(detail._types).map((type) => ({
+      type,
+      size: detail._types[type].size,
+    }))
+    const newMeta = {
+      ...oldMeta,
+      ...(detail.songmid ? { songmid: detail.songmid } : {}),
+      ...(detail.strMediaMid ? { strMediaMid: detail.strMediaMid } : {}),
+      ...(detail.songId ? { songId: detail.songId } : {}),
+      ...(detail.vid ? { vid: detail.vid } : {}),
+      ...(detail.albumMid ? { albumMid: detail.albumMid } : {}),
+      ...(detail.albumId ? { albumId: detail.albumId } : {}),
+      ...(detail.albumName ? { albumName: detail.albumName } : {}),
+      qualitys: newTypes,
+      _qualitys: detail._types,
+      _full: true,
+    }
+    const updatedMusicInfo = {
+      ...currentMusicInfo,
+      meta: newMeta,
+      types: newTypes,
+      _types: detail._types,
+    }
+
+    const listIdsToUpdate = []
+    for (const [listId, list] of allMusicList.entries()) {
+      if (list.some((item) => item.id === currentMusicInfo.id)) listIdsToUpdate.push(listId)
+    }
+    if (listIdsToUpdate.length) {
+      void updateListMusics(listIdsToUpdate.map((id) => ({ id, musicInfo: updatedMusicInfo })))
+    }
+
+    if (playerState.playMusicInfo.musicInfo?.id === currentMusicInfo.id) {
+      playerState.playMusicInfo.musicInfo.meta = updatedMusicInfo.meta
+    }
+
+    fetchingDetails.delete(fetchKey)
+    return updatedMusicInfo
+  } catch (error) {
+    if (++retryNum > 2) {
+      log.error(
+        `SEARCH quality_detail_failed musicId=${songmid} reason=${error?.message ?? 'unknown'}`
+      )
+      fetchingDetails.delete(fetchKey)
+      return { ...currentMusicInfo, meta: { ...currentMusicInfo.meta, _full: false } }
+    }
+
+    const delay = 200
+    await new Promise((resolve) => setTimeout(resolve, delay))
+
+    return fetchAndApplyTxDetailedQuality(currentMusicInfo, retryNum, silent)
+  }
+}
+
+export default fetchAndApplyTxDetailedQuality

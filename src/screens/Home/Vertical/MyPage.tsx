@@ -1,0 +1,1390 @@
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Animated as RNAnimated,
+  FlatList,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+  type ListRenderItem,
+} from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated'
+import { useI18n } from '@/lang'
+import SlideInFromRight from '@/components/common/SlideInFromRight'
+import { useSurface, useTheme } from '@/store/theme/hook'
+import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
+import { EnterAnimProvider, EnterBlock } from '@/screens/Home/Views/Setting/components/EnterAnim'
+import { useMyList } from '@/store/list/hook'
+import { useSettingValue } from '@/store/setting/hook'
+import {
+  usePlatformAccount,
+  checkPlatformAccount,
+  type PlatformAccountView,
+  type PlatformCookieStatus,
+} from '@/core/platformAccount'
+import { getListMusics, playOnlineList, updateUserListPosition } from '@/core/list'
+import { startRecommendStream } from '@/core/recommendStream'
+import { LIST_IDS } from '@/config/constant'
+import { createStyle, toast } from '@/utils/tools'
+import { log } from '@/utils/log'
+import { setNavActiveId, updateSetting } from '@/core/common'
+import { persistAvatar } from '@/core/localAvatar'
+import { getActiveNavId, isOnlinePlaylistNav, registerListOpener } from '@/core/listLocator'
+import { logLocateInfo } from '@/core/listLocateLog'
+import settingState from '@/store/setting/state'
+import wyApi from '@/utils/musicSdk/wy'
+import txApi from '@/utils/musicSdk/tx'
+import kgApi from '@/utils/musicSdk/kg'
+import { recPlaylistNames, recSongsCache, saveSongsAsPlaylist } from '@/core/recPlaylist'
+import { useLikedCount } from '@/store/user/hook'
+
+import WyCookie from '@/screens/Home/Views/Setting/settings/Basic/WyCookie'
+import TxCookie from '@/screens/Home/Views/Setting/settings/Basic/TxCookie'
+import KgCookie from '@/screens/Home/Views/Setting/settings/Basic/KgCookie'
+import SerpApiKey from '@/screens/Home/Views/Setting/settings/Basic/SerpApiKey'
+import Text from '@/components/common/Text'
+import Input from '@/components/common/Input'
+import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
+import Image from '@/components/common/Image'
+import AppLogo from '@/components/common/AppLogo'
+import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
+import StatusBar from '@/components/common/StatusBar'
+import SonglistDetail from '@/screens/SonglistDetail'
+import {
+  usePlaylistManage,
+  useMineListRows,
+  PlaylistTabs,
+  MineListRowItem,
+  PlaylistTools,
+  PlatformPlaylistDialogs,
+  ROW_STEP,
+  type MineListRow,
+} from './PlaylistManage'
+import {
+  usePlatformUserData,
+  MY_PAGE_SOURCES,
+  type MyPageSource,
+  type OnlinePlaylistInfo,
+} from './platformUserData'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
+import PageTopBar from './PageTopBar'
+
+import { MINE } from '@/theme/sectionMetrics'
+import { useHorizontalMode } from '@/utils/hooks'
+import { navigations } from '@/navigation'
+import commonState from '@/store/common/state'
+
+const getStatusText = (status: PlatformCookieStatus) =>
+  ({
+    loggedOut: global.i18n.t('cookie_status_logged_out'),
+    unchecked: global.i18n.t('cookie_status_unchecked'),
+    checking: global.i18n.t('cookie_status_checking'),
+    valid: global.i18n.t('cookie_status_valid'),
+    expired: global.i18n.t('cookie_status_expired'),
+    error: global.i18n.t('cookie_status_error'),
+  })[status]
+const LOCAL_SUBTITLE = 'Ciallo'
+
+/**
+ * Every platform playlist this page can open, keyed by its play-list id
+ * (`<source>__<id>`). The overlay that shows them is owned by this page, so this
+ * map is the only way the locate opener can rebuild one after it was closed.
+ */
+const openedOnlineLists = new Map<string, OnlinePlaylistInfo>()
+
+const onlineListKeyOf = (info: { id: string; source?: string }) => `${info.source}__${info.id}`
+
+/** Keys this page is able to reopen: platform playlists plus the in-memory recommendation lists. */
+const isMinePageListKey = (listId: string) =>
+  openedOnlineLists.has(listId) || recSongsCache.has(listId) || recPlaylistNames.has(listId)
+
+let loveCountCache: number | null = null
+
+let auditionCountCache: number | null = null
+
+const ROW_ENTER_MAX_STAGGER = 6
+
+const MineRowEnter = memo(({ index, children }: { index: number; children: ReactNode }) => {
+  const progress = useSharedValue(0)
+
+  useEffect(() => {
+    progress.value = 0
+    progress.value = withDelay(
+      index < ROW_ENTER_MAX_STAGGER ? index * 60 : 0,
+      withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) })
+    )
+    return () => {
+      cancelAnimation(progress)
+    }
+  }, [index, progress])
+
+  const enterStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateY: 12 * (1 - progress.value) }, { scale: 0.94 + 0.06 * progress.value }],
+  }))
+
+  return <Animated.View style={enterStyle}>{children}</Animated.View>
+})
+
+export default memo(
+  ({
+    onOpenPlaylist,
+    onOpenNav,
+    onOpenMylist,
+  }: {
+    onOpenPlaylist: (listId: string) => void
+    onOpenNav?: (navId: string) => void
+    onOpenMylist?: () => void
+  }) => {
+    const theme = useTheme()
+    const surface = useSurface()
+    const isHorizontal = useHorizontalMode()
+    const listColumns = isHorizontal ? 2 : 1
+    const t = useI18n()
+    const statusBarHeight = useStatusbarHeight()
+    const allLists = useMyList()
+    const playlistCount = Math.max(allLists.length - 2, 0)
+    const [loveCount, setLoveCount] = useState(() => loveCountCache ?? 0)
+    const [auditionCount, setAuditionCount] = useState(() => auditionCountCache ?? 0)
+
+    const source = useSettingValue('common.myPageSource') as MyPageSource
+    const localUserName = useSettingValue('my_page.localUserName')
+    const localUserAvatar = useSettingValue('my_page.localUserAvatar')
+    const avatarPickerRef = useRef<FileSelectType>(null)
+    const [renameOpen, setRenameOpen] = useState(false)
+    const [renameText, setRenameText] = useState('')
+    const openRename = useCallback(() => {
+      setRenameText(localUserName || '')
+      setRenameOpen(true)
+    }, [localUserName])
+    const commitRename = useCallback(() => {
+      const text = renameText.trim()
+      updateSetting({ 'my_page.localUserName': text })
+      setRenameOpen(false)
+    }, [renameText])
+    const pickAvatar = useCallback(() => {
+      avatarPickerRef.current?.show(
+        { title: '选择头像', filter: ['png', 'jpg', 'jpeg', 'webp'] },
+        (path: string) => {
+          if (!path) return
+          void persistAvatar(path)
+            .then((persisted) => {
+              updateSetting({ 'my_page.localUserAvatar': persisted })
+            })
+            .catch((err: any) => {
+              log.warn(`[UI][my_page] avatar_persist_failed reason=${err?.message ?? 'unknown'}`)
+              toast('设置头像失败，请重新选择', 'long')
+            })
+        }
+      )
+    }, [])
+    const setSource = useCallback((id: MyPageSource) => {
+      if (__DEV__) console.log(`[UI][my_page] switch_user -> ${id}`)
+      updateSetting({ 'common.myPageSource': id })
+    }, [])
+    // Logged from an effect: in the render body this ran on every render of a page that
+    // lives inside the pager, and fired an extra copy per switch.
+    useEffect(() => {
+      if (__DEV__)
+        console.log(`[UI][my_page] current_user=${source} (from setting common.myPageSource)`)
+    }, [source])
+    const [configSource, setConfigSource] = useState<MyPageSource | null>(null)
+    const [platformSheetOpen, setPlatformSheetOpen] = useState(false)
+
+    const navActiveId = useNavActiveId()
+    useEffect(() => {
+      setPlatformSheetOpen(false)
+    }, [navActiveId])
+    const platformData = usePlatformUserData(source)
+    const wyCookie = useSettingValue('common.wy_cookie')
+    const txCookie = useSettingValue('common.tx_cookie')
+    const kgCookie = useSettingValue('common.kg_cookie')
+    const wyAccount = usePlatformAccount('wy', wyCookie)
+    const txAccount = usePlatformAccount('tx', txCookie)
+    const kgAccount = usePlatformAccount('kg', kgCookie)
+    const accountMap: Record<Exclude<MyPageSource, 'local'>, PlatformAccountView> = {
+      wy: wyAccount,
+      tx: txAccount,
+      kg: kgAccount,
+    }
+    const activeAccount = source === 'local' ? null : accountMap[source]
+
+    const statFav = source === 'local' ? loveCount : platformData.favCount
+    const statLists =
+      source === 'local'
+        ? playlistCount
+        : platformData.created.length + platformData.collected.length
+    const cardTitle =
+      source === 'local'
+        ? localUserName || t('my_page_user_name')
+        : activeAccount?.profile?.name || t('not_logged_in')
+    const cardSubtitle =
+      source === 'local'
+        ? LOCAL_SUBTITLE
+        : activeAccount
+          ? getStatusText(activeAccount.status)
+          : t('not_logged_in')
+    const platformIcon = MY_PAGE_SOURCES.find((item) => item.id === source)?.icon ?? 'artist'
+
+    const handlePlayStatsPress = useCallback(() => {
+      navigations.pushPlayStatsScreen(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!
+      )
+    }, [])
+
+    const selectSource = (id: MyPageSource) => {
+      setPlatformSheetOpen(false)
+      setSource(id)
+    }
+
+    const SHEET_AVATAR_SIZE = 36
+
+    const renderSourceAvatar = (id: MyPageSource) => {
+      const size = SHEET_AVATAR_SIZE
+      if (id === 'local') {
+        return (
+          <View
+            style={[
+              styles.sheetAvatar,
+              {
+                width: size,
+                height: size,
+                backgroundColor: theme['c-primary-light-700-alpha-500'],
+              },
+            ]}
+          >
+            <AppLogo size={Math.round(size * 0.62)} />
+          </View>
+        )
+      }
+      const avatar = accountMap[id].profile?.avatar
+      if (avatar) {
+        return <Image url={avatar} style={{ width: size, height: size, borderRadius: size / 2 }} />
+      }
+      const icon = MY_PAGE_SOURCES.find((item) => item.id === id)?.icon ?? 'artist'
+      return (
+        <View
+          style={[
+            styles.sheetAvatar,
+            { width: size, height: size, backgroundColor: theme['c-primary-light-700-alpha-500'] },
+          ]}
+        >
+          <SvgIcon name={icon} size={18} color={theme['c-primary-font-active']} />
+        </View>
+      )
+    }
+    const loginTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    useEffect(() => {
+      return () => {
+        if (loginTimerRef.current) clearTimeout(loginTimerRef.current)
+        if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
+        loginTimerRef.current = null
+        refreshTimerRef.current = null
+      }
+    }, [])
+
+    const handleAvatarLogin = (id: MyPageSource) => {
+      if (id === 'local') return
+      const event =
+        id === 'wy' ? 'showWyLoginChoice' : id === 'tx' ? 'showTxLoginChoice' : 'showKgWebLogin'
+      setPlatformSheetOpen(false)
+      if (loginTimerRef.current) clearTimeout(loginTimerRef.current)
+      loginTimerRef.current = setTimeout(() => {
+        loginTimerRef.current = null
+        ;(global.app_event as any).emit(event)
+      }, 120)
+    }
+
+    useEffect(() => {
+      let mounted = true
+      const refresh = () => {
+        void getListMusics(LIST_IDS.LOVE).then((musics) => {
+          if (!mounted) return
+          const count = musics.length
+          if (loveCountCache !== count) {
+            loveCountCache = count
+            setLoveCount(count)
+          }
+        })
+        void getListMusics(LIST_IDS.DEFAULT).then((musics) => {
+          if (!mounted) return
+          const count = musics.length
+          if (auditionCountCache !== count) {
+            auditionCountCache = count
+            setAuditionCount(count)
+          }
+        })
+      }
+      refresh()
+      global.app_event.on('myListMusicUpdate', refresh)
+      return () => {
+        mounted = false
+        global.app_event.off('myListMusicUpdate', refresh)
+      }
+    }, [])
+
+    const favRow = source === 'local' ? null : platformData.favorites
+    const likedIdCount = useLikedCount(source === 'local' ? null : source)
+    /*
+      songCount comes from the platform playlist API (trackCount) and is the accurate
+      value. likedIdCount tracks the id set returned by `/weapi/song/like/get`, which is
+      incomplete and stale (measured 280 while the real count was 290), lives only in
+      memory, and gets patched by runtime like actions. Keep songCount first and fall
+      back to the set size only when the API gives no number.
+    */
+    const favCardSongs = source === 'local' ? loveCount : (favRow?.songCount ?? likedIdCount ?? 0)
+    const favCardLists =
+      source === 'local'
+        ? playlistCount
+        : platformData.created.length + platformData.collected.length
+    const openFavCard = () => {
+      if (source === 'local') onOpenPlaylist(LIST_IDS.LOVE)
+      else if (favRow) openOnlinePlaylist(favRow.info)
+    }
+
+    const openAuditionList = () => {
+      onOpenPlaylist(LIST_IDS.DEFAULT)
+    }
+
+    const [onlineDetail, setOnlineDetail] = useState<OnlinePlaylistInfo | null>(null)
+
+    const openOnlinePlaylist = useCallback((info: OnlinePlaylistInfo) => {
+      openedOnlineLists.set(onlineListKeyOf(info), info)
+      setOnlineDetail(info)
+    }, [])
+    const closeOnlineDetail = () => {
+      setOnlineDetail(null)
+    }
+
+    useEffect(() => {
+      const rows = [platformData.favorites, ...platformData.created, ...platformData.collected]
+      for (const row of rows) {
+        if (row) openedOnlineLists.set(onlineListKeyOf(row.info), row.info)
+      }
+    }, [platformData])
+
+    /*
+      Platform playlists and the recommendation cards are rendered by an overlay owned by
+      this page, so once it is closed nothing answers a long-press for them and the song
+      falls back to the audition list. Registering them as openable restores the jump.
+    */
+    useEffect(() => {
+      const open = (listId: string) => {
+        const info = openedOnlineLists.get(listId)
+        const isRecList = recSongsCache.has(listId) || recPlaylistNames.has(listId)
+        if (!info && !isRecList) return false
+        if (!isOnlinePlaylistNav(getActiveNavId())) setNavActiveId('nav_my_playlist')
+        if (info) {
+          logLocateInfo(`mine_page_opener: open_online_playlist key=${listId}`)
+          openOnlinePlaylist(info)
+          return true
+        }
+        logLocateInfo(`mine_page_opener: open_rec_list key=${listId}`)
+        onOpenPlaylist(listId)
+        return true
+      }
+      return registerListOpener(isMinePageListKey, open)
+    }, [onOpenPlaylist, openOnlinePlaylist])
+
+    const manage = usePlaylistManage({
+      source,
+      platformData,
+      onOpenPlaylist,
+      onOpenOnlinePlaylist: openOnlinePlaylist,
+    })
+
+    const { rows: listData, refresh: refreshCurrentTab } = useMineListRows(manage)
+
+    const [refreshing, setRefreshing] = useState(false)
+    const handleRefresh = useCallback(() => {
+      setRefreshing(true)
+      const startedAt = Date.now()
+      /*
+        Pull-to-refresh also re-checks the current platform account. The status used to
+        be checked only on launch, on platform switch and after login, so a stale
+        session kept showing "valid" until the app was restarted.
+      */
+      console.log(`[ACCOUNT] refresh_trigger platform=${source} (pull-to-refresh)`)
+      void Promise.all([
+        source === 'local' ? Promise.resolve() : checkPlatformAccount(source),
+        getListMusics(LIST_IDS.LOVE).then((musics) => {
+          const count = musics.length
+          if (loveCountCache !== count) {
+            loveCountCache = count
+            setLoveCount(count)
+          }
+        }),
+        getListMusics(LIST_IDS.DEFAULT).then((musics) => {
+          const count = musics.length
+          if (auditionCountCache !== count) {
+            auditionCountCache = count
+            setAuditionCount(count)
+          }
+        }),
+      ])
+        .catch((err: unknown) => {
+          log.warn(
+            `MINE refresh_failed platform=${source} reason=${err instanceof Error ? err.message : String(err)}`
+          )
+        })
+        .finally(() => {
+          const remain = Math.max(0, 600 - (Date.now() - startedAt))
+          if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
+          refreshTimerRef.current = setTimeout(() => {
+            refreshTimerRef.current = null
+            setRefreshing(false)
+          }, remain)
+        })
+      refreshCurrentTab()
+      // keep `source` in the deps: otherwise refresh after a switch checks the old one
+    }, [refreshCurrentTab, source])
+
+    const keyExtractor = useCallback((item: MineListRow) => item.key, [])
+
+    const dragAnimsRef = useRef(new Map<string, RNAnimated.Value>())
+    const animOf = useCallback((key: string) => {
+      let v = dragAnimsRef.current.get(key)
+      if (!v) {
+        v = new RNAnimated.Value(0)
+        dragAnimsRef.current.set(key, v)
+      }
+      return v
+    }, [])
+    const [dragKey, setDragKey] = useState<string | null>(null)
+    const dragFromRef = useRef<number | null>(null)
+    const dragToRef = useRef<number | null>(null)
+    const dragIndexRef = useRef<number | null>(null)
+    const renderCell = useCallback(
+      ({ children, style, index, ...rest }: any) => (
+        <View
+          style={[
+            style,
+            index === dragIndexRef.current ? { zIndex: 99, overflow: 'visible' } : null,
+          ]}
+          {...rest}
+        >
+          {children}
+        </View>
+      ),
+      []
+    )
+    const listDataRef = useRef<MineListRow[]>([])
+    listDataRef.current = listData
+
+    const resetDragAnims = useCallback(() => {
+      listDataRef.current.forEach((row) => {
+        const anim = dragAnimsRef.current.get(row.key)
+        if (anim) anim.setValue(0)
+      })
+    }, [])
+
+    const handleDragStart = useCallback((index: number) => {
+      const row = listDataRef.current[index]
+      if (!row) return
+      dragFromRef.current = index
+      dragToRef.current = index
+      dragIndexRef.current = index
+      setDragKey(row.key)
+      dragAnimsRef.current.get(row.key)?.stopAnimation()
+    }, [])
+
+    const handleDragMove = useCallback((dy: number) => {
+      const from = dragFromRef.current
+      if (from == null) return
+      const rows = listDataRef.current
+      const source = rows[from]
+      if (!source) return
+      dragAnimsRef.current.get(source.key)?.setValue(dy)
+
+      const to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / ROW_STEP)))
+      if (to === dragToRef.current) return
+      dragToRef.current = to
+      rows.forEach((row, i) => {
+        if (i === from) return
+        const anim = dragAnimsRef.current.get(row.key)
+        if (!anim) return
+        let target = 0
+        if (from < to && i > from && i <= to) target = -ROW_STEP
+        else if (from > to && i >= to && i < from) target = ROW_STEP
+        RNAnimated.spring(anim, {
+          toValue: target,
+          useNativeDriver: true,
+          friction: 9,
+          tension: 70,
+        }).start()
+      })
+    }, [])
+
+    const handleDragEnd = useCallback(() => {
+      const from = dragFromRef.current
+      const to = dragToRef.current
+      dragFromRef.current = null
+      dragToRef.current = null
+      dragIndexRef.current = null
+      setDragKey(null)
+      resetDragAnims()
+      if (from == null || to == null || from === to) return
+      const moved = listDataRef.current[from]
+      const target = listDataRef.current[to]
+      if (moved?.kind !== 'playlist' || target?.kind !== 'playlist') return
+      const fromUser = moved.row.userIndex
+      const toUser = target.row.userIndex
+      const position = fromUser < toUser ? toUser - 1 : toUser
+      void updateUserListPosition(position, [moved.row.id]).then(() => {
+        refreshCurrentTab()
+      })
+    }, [resetDragAnims, refreshCurrentTab])
+
+    const handleDragCancel = useCallback(() => {
+      dragFromRef.current = null
+      dragToRef.current = null
+      dragIndexRef.current = null
+      setDragKey(null)
+      resetDragAnims()
+    }, [resetDragAnims])
+
+    const renderPlaylistRow = useCallback<ListRenderItem<MineListRow>>(
+      ({ item, index }) => {
+        const content = (
+          <MineListRowItem
+            row={item}
+            onOpenPlaylist={onOpenPlaylist}
+            onOpenOnlinePlaylist={manage.onOpenOnlinePlaylist}
+            platformTitle={manage.platformTitle}
+            onShowMenu={manage.handleShowMenu}
+            rowIndex={listColumns === 1 && item.kind === 'playlist' ? index : undefined}
+            dragSource={dragKey === item.key}
+            translateY={animOf(item.key)}
+            onDragStart={
+              listColumns === 1 &&
+              item.kind === 'playlist' &&
+              (manage.tab === 'created' || manage.tab === 'collected')
+                ? handleDragStart
+                : undefined
+            }
+            onDragMove={handleDragMove}
+            onDragEnd={handleDragEnd}
+            onDragCancel={handleDragCancel}
+          />
+        )
+        const animated = <MineRowEnter index={index}>{content}</MineRowEnter>
+        return listColumns > 1 ? <View style={styles.listCell}>{animated}</View> : animated
+      },
+      [
+        listColumns,
+        onOpenPlaylist,
+        manage.onOpenOnlinePlaylist,
+        manage.platformTitle,
+        manage.handleShowMenu,
+        manage.tab,
+        dragKey,
+        animOf,
+        handleDragStart,
+        handleDragMove,
+        handleDragEnd,
+        handleDragCancel,
+      ]
+    )
+
+    const listFooter = <PlaylistTools toolsRef={manage.toolsRef} onJumpToList={onOpenMylist} />
+
+    const openOnlineRec = useCallback(
+      async (kind: 'daily' | 'cloud' | 'guess') => {
+        if (source === 'local') return
+        if (kind === 'cloud' && source !== 'wy') return
+        const name =
+          kind === 'cloud'
+            ? t('wy_cloud_drive')
+            : kind === 'guess'
+              ? t('my_page_card_guess')
+              : t('my_page_card_daily')
+        const listId = `rec_${source}_${kind}`
+        try {
+          if (kind === 'guess' && source === 'tx') {
+            const result: any = await txApi.dailyRec.getGuessRecommend()
+            const guessSongs: LX.Music.MusicInfoOnline[] = result?.list ?? []
+            if (!guessSongs.length) {
+              toast(t('no_content_available'))
+              return
+            }
+            await startRecommendStream('guess', name, guessSongs)
+            return
+          }
+          let songs: any[] = []
+          if (kind === 'cloud') {
+            songs = await wyApi.extended.getCloudMusicList()
+          } else if (source === 'wy') {
+            const result = await wyApi.dailyRec.getList(settingState.setting['common.wy_cookie'])
+            songs = result?.list ?? []
+          } else if (source === 'tx' && kind === 'daily') {
+            const playlistId = await txApi.dailyRec.findDailyPlaylistCardId()
+            if (!playlistId) {
+              toast(t('no_content_available'))
+              return
+            }
+            openOnlinePlaylist({
+              id: String(playlistId),
+              source: 'tx',
+              name,
+              author: '',
+              img: '',
+              play_count: '',
+              desc: '',
+            })
+            return
+          } else {
+            const result = await kgApi.dailyRec.getRecommendSongs()
+            songs = Array.isArray(result) ? result : (result?.list ?? [])
+          }
+          if (kind === 'guess') {
+            if (!songs.length) {
+              toast(t('no_content_available'))
+              return
+            }
+            await playOnlineList(listId, songs as LX.Music.MusicInfoOnline[], 0)
+            return
+          }
+          const id = await saveSongsAsPlaylist(listId, name, songs)
+          if (id) onOpenPlaylist(id)
+          else toast(t('no_content_available'))
+        } catch (err: any) {
+          toast(t('load_failed_colon', { message: err?.message ?? err }))
+        }
+      },
+      [onOpenPlaylist, openOnlinePlaylist, source]
+    )
+
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions()
+    const onlineCardWidth = Math.round(
+      (windowWidth - MINE.pagePaddingH * 2) * MINE.quickCard.widthRatio
+    )
+    const dailySubtitle = t('my_page_card_daily_sub', {
+      date: t('my_page_date_md', {
+        month: new Date().getMonth() + 1,
+        day: new Date().getDate(),
+      }),
+    })
+
+    const renderQuickCard = ({
+      title,
+      subtitle,
+      onPress,
+      fixedWidth,
+    }: {
+      title: string
+      subtitle: string
+      onPress: () => void
+      fixedWidth?: number
+    }) => (
+      <TouchableOpacity
+        key={title}
+        style={[
+          fixedWidth == null ? styles.musicCard : styles.musicCardH,
+          fixedWidth == null ? null : { width: fixedWidth },
+          {
+            backgroundColor: surface.surface,
+            borderColor: surface.border,
+            borderWidth: StyleSheet.hairlineWidth,
+          },
+        ]}
+        activeOpacity={0.7}
+        onPress={onPress}
+      >
+        <Text size={MINE.quickCard.titleFont} color={theme['c-font']} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text
+          size={MINE.quickCard.subFont}
+          color={theme['c-font-label']}
+          style={styles.cardSub}
+          numberOfLines={1}
+        >
+          {subtitle}
+        </Text>
+        <View style={styles.cardFooterRow}>
+          <View style={styles.cardFooterSpacer} />
+          <View
+            style={[styles.cardFooter, { backgroundColor: theme['c-primary-light-700-alpha-500'] }]}
+          >
+            <Icon name="chevron-right" size={MINE.quickCard.iconInner} color={theme['c-font']} />
+          </View>
+        </View>
+      </TouchableOpacity>
+    )
+
+    const bottomPadding = useBottomPlayerSafePadding()
+
+    return (
+      <>
+        <StatusBar />
+        <PageTopBar
+          title={t('bottom_nav_mine')}
+          right={
+            <TouchableOpacity
+              style={styles.titleAction}
+              activeOpacity={0.6}
+              accessibilityRole="button"
+              accessibilityLabel={t('nav_play_stats')}
+              onPress={handlePlayStatsPress}
+            >
+              <SvgIcon name="analytics-trend" size={22} color={theme['c-font']} />
+            </TouchableOpacity>
+          }
+        />
+        <FlatList
+          key={isHorizontal ? 'mine-rows-h2' : 'mine-rows-v1'}
+          numColumns={listColumns}
+          columnWrapperStyle={isHorizontal ? styles.columnWrapper : undefined}
+          style={styles.container}
+          data={listData}
+          renderItem={renderPlaylistRow}
+          keyExtractor={keyExtractor}
+          CellRendererComponent={renderCell}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          scrollEventThrottle={16}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={theme['c-font']}
+              colors={[theme['c-primary']]}
+            />
+          }
+          ListHeaderComponent={
+            <EnterAnimProvider>
+              <EnterBlock>
+                <View
+                  style={[
+                    styles.userCard,
+                    {
+                      backgroundColor: surface.surface,
+                      borderColor: surface.border,
+                      borderWidth: StyleSheet.hairlineWidth,
+                    },
+                  ]}
+                >
+                  <TouchableOpacity
+                    style={styles.userCardMain}
+                    activeOpacity={0.8}
+                    onPress={() => setPlatformSheetOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: platformSheetOpen }}
+                  >
+                    {source === 'local' ? (
+                      <TouchableOpacity activeOpacity={0.8} onPress={pickAvatar}>
+                        {localUserAvatar ? (
+                          <Image url={localUserAvatar} style={styles.avatar} />
+                        ) : (
+                          <View
+                            style={[
+                              styles.avatar,
+                              { backgroundColor: theme['c-primary-light-700-alpha-500'] },
+                            ]}
+                          >
+                            <AppLogo size={Math.round(MINE.accountCard.avatar * 0.66)} />
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                    ) : activeAccount?.profile?.avatar ? (
+                      <Image url={activeAccount.profile.avatar} style={styles.platformAvatar} />
+                    ) : (
+                      <View
+                        style={[
+                          styles.avatar,
+                          { backgroundColor: theme['c-primary-light-700-alpha-500'] },
+                        ]}
+                      >
+                        <SvgIcon
+                          name={platformIcon}
+                          size={26}
+                          color={theme['c-primary-font-active']}
+                        />
+                      </View>
+                    )}
+                    <View style={styles.userMeta}>
+                      <TouchableOpacity
+                        activeOpacity={source === 'local' ? 0.7 : 1}
+                        disabled={source !== 'local'}
+                        onPress={openRename}
+                      >
+                        <Text
+                          size={MINE.accountFont.name}
+                          color={theme['c-font']}
+                          numberOfLines={1}
+                        >
+                          {cardTitle}
+                        </Text>
+                      </TouchableOpacity>
+                      <Text
+                        size={MINE.accountFont.status}
+                        color={theme['c-font-label']}
+                        numberOfLines={1}
+                      >
+                        {cardSubtitle}
+                      </Text>
+                      <Text
+                        size={MINE.accountFont.stat}
+                        color={theme['c-font-label']}
+                        numberOfLines={1}
+                      >
+                        {t('my_page_stat_love', { num: statFav })} /{' '}
+                        {t('my_page_stat_playlists', { num: statLists })}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+              </EnterBlock>
+
+              <EnterBlock>
+                <Text
+                  size={MINE.sectionTitle.font}
+                  color={theme['c-font-label']}
+                  style={styles.sectionTitle}
+                >
+                  {t('my_page_section_music')}
+                </Text>
+              </EnterBlock>
+
+              <EnterBlock>
+                {source === 'local' ? (
+                  <View style={styles.cardsRow}>
+                    {renderQuickCard({
+                      title: t('list_name_default'),
+                      subtitle: t('my_page_count_songs', { num: auditionCount }),
+                      onPress: openAuditionList,
+                    })}
+                    {renderQuickCard({
+                      title: t('list_name_love'),
+                      subtitle: `${t('my_page_count_songs', { num: favCardSongs })} · ${t(
+                        'my_page_count_lists',
+                        {
+                          num: favCardLists,
+                        }
+                      )}`,
+                      onPress: openFavCard,
+                    })}
+                  </View>
+                ) : source === 'tx' || source === 'kg' ? (
+                  /*
+                    Platforms with only two cards (QQ: daily recommendation / my favorites;
+                    kugou: the same two). 2026-11-06 user request:
+                      · QQ drops "guess you like" (it used to have three cards);
+                      · kugou has only two cards but their width was still computed for
+                        three (`onlineCardWidth`), so they looked too narrow.
+                    Both now use the exact same `cardsRow` as the local user (flex split):
+                    size, gap and radius match the local cards and no longer depend on
+                    `onlineCardWidth`.
+                  */
+                  <View style={styles.cardsRow}>
+                    {renderQuickCard({
+                      title: t('my_page_card_daily'),
+                      subtitle: dailySubtitle,
+                      onPress: () => openOnlineRec('daily'),
+                    })}
+                    {renderQuickCard({
+                      title: t('list_name_love'),
+                      subtitle: t('my_page_count_songs', { num: favCardSongs }),
+                      onPress: openFavCard,
+                    })}
+                  </View>
+                ) : (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.cardsRowScroll}
+                  >
+                    {renderQuickCard({
+                      title: t('my_page_card_daily'),
+                      subtitle: dailySubtitle,
+                      onPress: () => openOnlineRec('daily'),
+                      fixedWidth: onlineCardWidth,
+                    })}
+                    {renderQuickCard({
+                      title: t('list_name_love'),
+                      subtitle: t('my_page_count_songs', { num: favCardSongs }),
+                      onPress: openFavCard,
+                      fixedWidth: onlineCardWidth,
+                    })}
+                    {source === 'wy'
+                      ? renderQuickCard({
+                          title: t('my_page_card_cloud'),
+                          subtitle: t('my_page_card_cloud_sub'),
+                          onPress: () => openOnlineRec('cloud'),
+                          fixedWidth: onlineCardWidth,
+                        })
+                      : null}
+                  </ScrollView>
+                )}
+              </EnterBlock>
+
+              <EnterBlock>
+                <PlaylistTabs state={manage} onOpenMylist={onOpenMylist} />
+              </EnterBlock>
+            </EnterAnimProvider>
+          }
+          contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
+          showsVerticalScrollIndicator={false}
+        />
+        {/*
+          These menu tools used to live in ListFooterComponent. The footer is not
+          mounted on the first frame, so toolsRef.current was null and the first tap on
+          a playlist's "more" did nothing until a tab switch forced a re-render.
+          Keeping them outside the list mounts them as soon as the page opens.
+        */}
+        {listFooter}
+        <Modal
+          transparent
+          visible={platformSheetOpen}
+          animationType="fade"
+          onRequestClose={() => setPlatformSheetOpen(false)}
+        >
+          <TouchableOpacity
+            style={styles.sheetBackdrop}
+            activeOpacity={1}
+            onPress={() => setPlatformSheetOpen(false)}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={() => {}}
+              style={[
+                styles.sheetPanel,
+                {
+                  backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+                  borderColor: theme['c-surface-border'],
+                },
+              ]}
+            >
+              <ScrollView
+                bounces={false}
+                showsVerticalScrollIndicator={false}
+                style={{ maxHeight: Math.round(windowHeight * 0.72) }}
+                keyboardShouldPersistTaps="handled"
+              >
+                {MY_PAGE_SOURCES.map((item) => {
+                  const selected = item.id === source
+                  const isLocal = item.id === 'local'
+                  const account = isLocal
+                    ? null
+                    : accountMap[item.id as Exclude<MyPageSource, 'local'>]
+                  const loggedIn =
+                    account?.status === 'valid' ||
+                    account?.status === 'unchecked' ||
+                    account?.status === 'checking'
+                  return (
+                    <View key={item.id}>
+                      <View style={styles.switchOption}>
+                        <TouchableOpacity
+                          style={styles.switchAvatarBtn}
+                          activeOpacity={0.7}
+                          onPress={() => handleAvatarLogin(item.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            isLocal
+                              ? t('my_page_user_name')
+                              : t('platform_login_a11y', { name: item.title })
+                          }
+                        >
+                          {renderSourceAvatar(item.id)}
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.switchOptionMeta}
+                          activeOpacity={0.72}
+                          onPress={() => selectSource(item.id)}
+                          accessibilityRole="button"
+                        >
+                          <Text
+                            size={14}
+                            style={selected ? styles.switchOptionBold : null}
+                            color={selected ? theme['c-primary'] : theme['c-font']}
+                            numberOfLines={1}
+                          >
+                            {isLocal ? t('my_page_user_name') : item.title}
+                          </Text>
+                          <Text size={12} color={theme['c-font-label']} numberOfLines={1}>
+                            {isLocal ? LOCAL_SUBTITLE : getStatusText(account!.status)}
+                          </Text>
+                        </TouchableOpacity>
+                        {isLocal ? null : (
+                          <TouchableOpacity
+                            style={[
+                              styles.loginBtn,
+                              {
+                                backgroundColor: surface.surface,
+                                borderColor: surface.border,
+                                borderWidth: StyleSheet.hairlineWidth,
+                              },
+                            ]}
+                            activeOpacity={0.7}
+                            onPress={() => handleAvatarLogin(item.id)}
+                            accessibilityRole="button"
+                          >
+                            <Text size={13} color={theme['c-primary']}>
+                              {loggedIn ? t('logged_in') : t('login')}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                        {isLocal ? null : (
+                          <TouchableOpacity
+                            style={[
+                              styles.configToggle,
+                              {
+                                borderColor: surface.border,
+                                backgroundColor:
+                                  configSource === item.id ? theme['c-primary'] : 'transparent',
+                              },
+                            ]}
+                            activeOpacity={0.7}
+                            onPress={() =>
+                              setConfigSource(configSource === item.id ? null : item.id)
+                            }
+                            accessibilityRole="button"
+                            accessibilityLabel={t('platform_account_config', { name: item.title })}
+                          >
+                            <Text
+                              size={12}
+                              color={
+                                configSource === item.id
+                                  ? theme['c-on-primary']
+                                  : theme['c-font-label']
+                              }
+                            >
+                              CK
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                      {configSource === item.id ? (
+                        <View
+                          style={[
+                            styles.sheetConfig,
+                            { borderTopColor: theme['c-border-background'] },
+                          ]}
+                        >
+                          {item.id === 'wy' ? <WyCookie /> : null}
+                          {item.id === 'tx' ? <TxCookie /> : null}
+                          {item.id === 'kg' ? <KgCookie /> : null}
+                          {item.id === 'wy' ? <SerpApiKey /> : null}
+                          <View style={styles.sheetConfigActions}>
+                            <TouchableOpacity
+                              style={[
+                                styles.configBtn,
+                                {
+                                  backgroundColor: theme['c-primary'],
+                                  borderColor: theme['c-primary'],
+                                },
+                              ]}
+                              activeOpacity={0.7}
+                              onPress={() => {
+                                handleAvatarLogin(item.id)
+                              }}
+                            >
+                              <Text size={13} color={theme['c-on-primary']}>
+                                {t('go_login')}
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[
+                                styles.configBtn,
+                                {
+                                  backgroundColor: 'transparent',
+                                  borderColor: theme['c-border-background'],
+                                },
+                              ]}
+                              activeOpacity={0.7}
+                              onPress={() => {
+                                const cookieKey =
+                                  item.id === 'wy'
+                                    ? 'common.wy_cookie'
+                                    : item.id === 'tx'
+                                      ? 'common.tx_cookie'
+                                      : 'common.kg_cookie'
+                                updateSetting({ [cookieKey]: '' } as any)
+                                toast(t('logout_success'))
+                              }}
+                            >
+                              <Text size={13} color={theme['c-font']}>
+                                {t('logout')}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ) : null}
+                    </View>
+                  )
+                })}
+              </ScrollView>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+        <PlatformPlaylistDialogs state={manage} />
+
+        <FileSelect ref={avatarPickerRef} />
+
+        <Modal
+          transparent
+          visible={renameOpen}
+          animationType="fade"
+          onRequestClose={() => setRenameOpen(false)}
+        >
+          <TouchableOpacity
+            style={styles.sheetBackdrop}
+            activeOpacity={1}
+            onPress={() => setRenameOpen(false)}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={() => {}}
+              style={[
+                styles.sheetPanel,
+                {
+                  backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+                  borderColor: theme['c-surface-border'],
+                },
+              ]}
+            >
+              <Text size={16} color={theme['c-font']} style={styles.renameTitle}>
+                修改名称
+              </Text>
+              <Input
+                value={renameText}
+                onChangeText={setRenameText}
+                placeholder={t('my_page_user_name')}
+                autoFocus
+                maxLength={20}
+                style={[
+                  styles.renameInput,
+                  { backgroundColor: theme['c-primary-input-background'] },
+                ]}
+              />
+              <View style={styles.sheetConfigActions}>
+                <TouchableOpacity
+                  style={[styles.configBtn, { borderColor: theme['c-surface-border'] }]}
+                  activeOpacity={0.7}
+                  onPress={() => setRenameOpen(false)}
+                >
+                  <Text size={13} color={theme['c-font']}>
+                    {t('cancel')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.configBtn,
+                    { backgroundColor: theme['c-primary'], borderColor: theme['c-primary'] },
+                  ]}
+                  activeOpacity={0.7}
+                  onPress={commitRename}
+                >
+                  <Text size={13} color={theme['c-on-primary']}>
+                    {t('confirm')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+
+        {onlineDetail && (
+          <SlideInFromRight onClosed={closeOnlineDetail}>
+            {(close) => (
+              <SonglistDetail
+                info={onlineDetail}
+                onBack={close}
+                initialScrollToInfo={null}
+                showSubscribe
+                collectedView
+              />
+            )}
+          </SlideInFromRight>
+        )}
+      </>
+    )
+  }
+)
+
+const styles = createStyle({
+  container: {
+    flex: 1,
+    paddingHorizontal: MINE.pagePaddingH,
+  },
+  content: {},
+  listCell: {
+    width: '49%',
+  },
+  columnWrapper: {
+    justifyContent: 'space-between',
+  },
+  titleAction: {
+    padding: 6,
+  },
+  detailOverlay: {
+    zIndex: 10,
+  },
+  userCard: {
+    marginTop: 6,
+    paddingHorizontal: MINE.accountCard.paddingH,
+    paddingVertical: MINE.accountCard.paddingV,
+    borderRadius: MINE.accountCard.radius,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    backgroundColor: 'transparent',
+  },
+  sheetPanel: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  configToggle: {
+    minWidth: 40,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 4,
+  },
+  sheetConfig: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 10,
+    paddingBottom: 12,
+    paddingRight: 12,
+  },
+  sheetConfigActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+  configBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userCardMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  renameTitle: {
+    marginBottom: 12,
+  },
+  renameInput: {
+    height: 40,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+  },
+  switchOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+  },
+  switchAvatarBtn: {
+    width: 48,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  loginBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    marginRight: 8,
+  },
+  sheetAvatar: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+  },
+  switchOptionMeta: {
+    flex: 1,
+    minWidth: 0,
+  },
+  switchOptionBold: {
+    fontWeight: '600',
+  },
+  avatar: {
+    width: MINE.accountCard.avatar,
+    height: MINE.accountCard.avatar,
+    borderRadius: MINE.accountCard.avatar / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  platformAvatar: {
+    width: MINE.accountCard.avatar,
+    height: MINE.accountCard.avatar,
+    borderRadius: MINE.accountCard.avatar / 2,
+  },
+  userMeta: {
+    marginLeft: MINE.accountCard.avatarGap,
+    gap: 4,
+  },
+  sectionTitle: {
+    marginTop: MINE.blockGap,
+    marginBottom: MINE.blockGap,
+    paddingHorizontal: MINE.sectionTitle.paddingH,
+    paddingVertical: MINE.sectionTitle.paddingV,
+  },
+  cardsRow: {
+    flexDirection: 'row',
+    gap: MINE.blockGap,
+  },
+  musicCard: {
+    flex: 1,
+    padding: MINE.quickCard.padding,
+    borderRadius: MINE.quickCard.radius,
+    minHeight: 100,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  musicCardH: {
+    padding: MINE.quickCard.padding,
+    borderRadius: MINE.quickCard.radius,
+    minHeight: 100,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  cardsRowScroll: {
+    flexDirection: 'row',
+    gap: MINE.blockGap,
+    paddingRight: MINE.blockGap,
+  },
+  cardSub: {
+    marginTop: 6,
+  },
+  cardFooter: {
+    marginTop: 'auto',
+    width: MINE.quickCard.iconBtn,
+    height: MINE.quickCard.iconBtn,
+    borderRadius: MINE.quickCard.iconBtn / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardFooterRow: {
+    marginTop: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  cardFooterSpacer: {
+    flex: 1,
+  },
+})

@@ -1,31 +1,23 @@
-import { updateSetting } from '@/core/common'
-import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { memo } from 'react'
 import { View } from 'react-native'
-import { useSettingValue } from '@/store/setting/hook'
 
-import CheckBoxItem from '../../components/CheckBoxItem'
+import ToggleSettingItem from '@/components/setting/ToggleSettingItem'
+import { updateSetting } from '@/core/common'
 import { toggleTranslation } from '@/core/lyric'
+import { createStyle } from '@/utils/tools'
 
-export default memo(() => {
-  const t = useI18n()
-  const isShowLyricTranslation = useSettingValue('player.isShowLyricTranslation')
-  const setShowLyricTranslation = (isShowLyricTranslation: boolean) => {
-    updateSetting({ 'player.isShowLyricTranslation': isShowLyricTranslation })
-    void toggleTranslation(isShowLyricTranslation)
-  }
-
-  return (
-    <View style={styles.content}>
-      <CheckBoxItem
-        check={isShowLyricTranslation}
-        onChange={setShowLyricTranslation}
-        label={t('setting_play_show_translation')}
-      />
-    </View>
-  )
-})
+export default memo(() => (
+  <View style={styles.content}>
+    <ToggleSettingItem
+      settingKey="player.isShowLyricTranslation"
+      label="setting_play_show_translation"
+      onChange={(next) => {
+        updateSetting({ 'player.isShowLyricTranslation': next })
+        void toggleTranslation(next)
+      }}
+    />
+  </View>
+))
 
 const styles = createStyle({
   content: {

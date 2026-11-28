@@ -4,6 +4,17 @@ import { formatPlayTime, sizeFormate, dateFormat, formatPlayCount } from '../../
 import musicDetailApi from './musicDetail'
 import { eapiRequest } from './utils/index'
 import { formatSingerName } from '../utils'
+import settingState from '@/store/setting/state'
+import { sanitizeCookieWithLog } from '@/utils/cookie'
+
+/**
+ * Real code/status of the last failed playlist-detail attempt.
+ *
+ * Before 2026-11-05 a failed retry loop surfaced a bare `try max num`, so the UI showed
+ * "load failed" while the account card still said "cookie valid" - both true, but nobody could
+ * tell throttling from a genuinely missing playlist. The reason is now carried into the message.
+ */
+let lastDetailFailReason = ''
 
 export default {
   _requestObj_tags: null,
@@ -58,35 +69,128 @@ export default {
   },
 
   async getListDetail(rawId, page, tryNum = 0) {
-    // 获取歌曲列表内的音乐
-    if (tryNum > 2) return Promise.reject(new Error('try max num'))
+    if (tryNum > 2) {
+      // Stop throwing a bare `try max num`: carry the real code/status so the UI can tell
+      // throttling apart from other causes.
+      return Promise.reject(
+        new Error(
+          lastDetailFailReason
+            ? `网易歌单详情获取失败（${lastDetailFailReason}），请稍后重试`
+            : 'try max num'
+        )
+      )
+    }
 
     const { id, cookie } = await this.getListId(rawId)
     if (cookie) this.cookie = cookie
+    /*
+      2026-11-05 fix for "playlist detail occasionally empty / response_not_json":
+      this used to rely only on the cookie parsed by `getListId()` (usually empty), so the detail
+      request went out anonymously (log `[WY][list] detail_start ... cookie=none`); once throttled
+      the body came back empty, JSON parsing failed, the fallback retried, and `try max num` surfaced.
+      The login cookie from settings is now used as a fallback (sanitized), matching song detail.
+    */
+    const effectiveCookie =
+      cookie || sanitizeCookieWithLog(settingState.setting['common.wy_cookie'], 'wy/list')
+    // Diagnostic: did this playlist open carry a login cookie? (Logcat filter `[WY][list]`)
+    console.log(
+      `[WY][list] detail_start id=${id} page=${page} cookie=${cookie ? `yes(len=${String(cookie).length})` : 'none'} try=${tryNum}`
+    )
 
-    // 将 linuxapi 调用替换为 weapi 调用
-    const requestObj_listDetail = httpFetch('https://music.163.com/weapi/v3/playlist/detail', {
-      method: 'post',
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
-        origin: 'https://music.163.com',
-        Referer: 'https://music.163.com',
-        cookie: this.cookie,
-      },
-      form: weapi({
-        id,
-        n: this.limit_song,
-        s: 8,
-        csrf_token: '',
-      }),
-    })
+    const headersBase = {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
+      origin: 'https://music.163.com',
+      Referer: 'https://music.163.com',
+    }
+    if (effectiveCookie) headersBase.cookie = effectiveCookie
 
-    const { statusCode, body } = await requestObj_listDetail.promise
-    if (statusCode !== 200 || body.code !== this.successCode) {
-      if (body.code === 401) {
-        throw new Error(body.message || '该歌单为隐私歌单或需要登录')
+    let body = null
+    let terminalError = null
+    try {
+      const requestObj_listDetail = httpFetch('https://music.163.com/weapi/v3/playlist/detail', {
+        method: 'post',
+        headers: headersBase,
+        credentials: 'omit',
+        cache: 'default',
+        form: weapi({
+          id,
+          n: this.limit_song,
+          s: 8,
+          csrf_token: '',
+        }),
+      })
+
+      const r = await requestObj_listDetail.promise
+      if (r.statusCode === 200 && r.body?.code === this.successCode && r.body?.playlist) {
+        body = r.body
+      } else if (r.body?.code === 401) {
+        terminalError = new Error(r.body.message || '该歌单为隐私歌单或需要登录')
+      } else if (r.body?.code === -462) {
+        terminalError = new Error(
+          '网易风控：当前网络被要求人机验证，填写网易云 Cookie 可绕过，或更换网络后重试'
+        )
+      } else if (r.body?.code === 460 || r.statusCode === 429) {
+        /*
+          460 means "too many requests". The cookie is not expired (the account endpoint still
+          works) and the playlist does exist, so a bare `try max num` would be misleading.
+        */
+        terminalError = new Error('网易接口请求过于频繁（code=460），请稍后重试')
+      } else {
+        lastDetailFailReason = `weapi code=${r.body?.code ?? 'null'} status=${r.statusCode}`
+        console.log(
+          `[wy 歌单详情] weapi 主端点失败（code=${r.body?.code} status=${r.statusCode}），改走 linux/forward 兜底`
+        )
       }
+    } catch (err) {
+      console.log('[WY][playlist_detail] weapi_primary_endpoint_error:', err.message)
+    }
+    if (terminalError) throw terminalError
+
+    if (!body) {
+      try {
+        const requestObj_listDetailFallback = httpFetch('https://music.163.com/api/linux/forward', {
+          method: 'post',
+          headers: {
+            ...headersBase,
+            'User-Agent':
+              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
+          },
+          credentials: 'omit',
+          cache: 'default',
+          form: linuxapi({
+            method: 'POST',
+            url: 'https://music.163.com/api/v3/playlist/detail',
+            params: {
+              id,
+              n: this.limit_song,
+              s: 8,
+            },
+          }),
+        })
+
+        const r = await requestObj_listDetailFallback.promise
+        if (r.statusCode === 200 && r.body?.code === this.successCode && r.body?.playlist) {
+          body = r.body
+        } else if (r.body?.code === 401) {
+          terminalError = new Error(r.body.message || '该歌单为隐私歌单或需要登录')
+        } else if (r.body?.code === -462) {
+          terminalError = new Error(
+            '网易风控：当前网络被要求人机验证，填写网易云 Cookie 可绕过，或更换网络后重试'
+          )
+        } else {
+          console.log(
+            `[wy 歌单详情] linux/forward 兜底也失败（code=${r.body?.code} status=${r.statusCode}）`
+          )
+        }
+      } catch (err) {
+        console.log('[WY][playlist_detail] linux_forward_fallback_error:', err.message)
+      }
+    }
+    if (terminalError) throw terminalError
+
+    if (!body) {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
       return this.getListDetail(rawId, page, ++tryNum)
     }
     if (!body.playlist.trackIds || body.playlist.trackIds.length === 0) {
@@ -102,31 +206,34 @@ export default {
           img: body.playlist.coverImgUrl,
           desc: body.playlist.description,
           author: body.playlist.creator.nickname,
+          authorAvatar: body.playlist.creator.avatarUrl || '',
           userId: body.playlist.userId,
         },
       }
     }
 
-    let limit = 1000
-    let rangeStart = (page - 1) * limit
+    /*
+      2026-11-05 fix for "opening certain NetEase playlists always fails (try max num)":
+      this used to hardcode `limit = 1000`, so the first page fetched 1000 song details at once
+      (`musicDetail.getList` splits that into two concurrent 500-item `weapi/v3/song/detail`
+      requests). NetEase rate-limits that endpoint, all three retries failed, `try max num` surfaced.
+      1000 also contradicts the paging semantics (30-50 per page).
+      Now 100: the first screen needs a single song/detail request, and `maxPage = ceil(total / 100)`
+      matches load-more.
+    */
+    const limit = 100
+    const rangeStart = (page - 1) * limit
     let list
-    if (body.playlist.trackIds.length == body.privileges.length) {
-      list = this.filterListDetail(body)
-    } else {
-      try {
-        list = (
-          await musicDetailApi.getList(
-            body.playlist.trackIds.slice(rangeStart, limit * page).map((trackId) => trackId.id)
-          )
-        ).list
-      } catch (err) {
-        console.log(err)
-        if (err.message == 'try max num') {
-          throw err
-        } else {
-          return this.getListDetail(rawId, page, ++tryNum)
-        }
-      }
+    try {
+      list = (
+        await musicDetailApi.getList(
+          body.playlist.trackIds.slice(rangeStart, limit * page).map((trackId) => trackId.id)
+        )
+      ).list
+    } catch (err) {
+      console.log(err instanceof Error ? err.message : err)
+      if (err.message == 'try max num') throw err
+      return this.getListDetail(rawId, page, ++tryNum)
     }
 
     return {
@@ -141,9 +248,10 @@ export default {
         img: body.playlist.coverImgUrl,
         desc: body.playlist.description,
         author: body.playlist.creator.nickname,
+        authorAvatar: body.playlist.creator.avatarUrl || '',
         userId: body.playlist.userId,
       },
-    };
+    }
   },
   filterListDetail({ playlist: { tracks }, privileges }) {
     // console.log(tracks, privileges)
@@ -165,7 +273,7 @@ export default {
       }
       switch (privilege.maxbr) {
         case 999000:
-          size = item.sq ? sizeFormate(item.sq.size) : null;
+          size = item.sq ? sizeFormate(item.sq.size) : null
           types.push({ type: 'flac', size })
           _types.flac = {
             size,
@@ -245,22 +353,21 @@ export default {
             originCoverType: item.originCoverType,
             noCopyrightRcmd: item.noCopyrightRcmd,
             mv: item.mv,
-          }
+          },
         })
       }
     })
     return list
   },
 
-  // 获取列表数据
   getList(sortId, tagId, page, tryNum = 0) {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
     if (this._requestObj_list) this._requestObj_list.cancelHttp()
     this._requestObj_list = httpFetch('https://music.163.com/weapi/playlist/list', {
       method: 'post',
       form: weapi({
-        cat: tagId || '全部', // 全部,华语,欧美,日语,韩语,粤语,小语种,流行,摇滚,民谣,电子,舞曲,说唱,轻音乐,爵士,乡村,R&B/Soul,古典,民族,英伦,金属,朋克,蓝调,雷鬼,世界音乐,拉丁,另类/独立,New Age,古风,后摇,Bossa Nova,清晨,夜晚,学习,工作,午休,下午茶,地铁,驾车,运动,旅行,散步,酒吧,怀旧,清新,浪漫,性感,伤感,治愈,放松,孤独,感动,兴奋,快乐,安静,思念,影视原声,ACG,儿童,校园,游戏,70后,80后,90后,网络歌曲,KTV,经典,翻唱,吉他,钢琴,器乐,榜单,00后
-        order: sortId, // hot,new
+        cat: tagId || '全部',
+        order: sortId,
         limit: this.limit_list,
         offset: this.limit_list * (page - 1),
         total: true,
@@ -295,7 +402,6 @@ export default {
     }))
   },
 
-  // 获取标签
   getTag(tryNum = 0) {
     if (this._requestObj_tags) this._requestObj_tags.cancelHttp()
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
@@ -333,7 +439,6 @@ export default {
     return list
   },
 
-  // 获取热门标签
   getHotTag(tryNum = 0) {
     if (this._requestObj_hotTags) this._requestObj_hotTags.cancelHttp()
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
@@ -371,7 +476,7 @@ export default {
   search(text, page, limit = 20) {
     return eapiRequest('/api/cloudsearch/pc', {
       s: text,
-      type: 1000, // 1: 单曲, 10: 专辑, 100: 歌手, 1000: 歌单, 1002: 用户, 1004: MV, 1006: 歌词, 1009: 电台, 1014: 视频
+      type: 1000,
       limit,
       total: page == 1,
       offset: limit * (page - 1),
@@ -387,7 +492,3 @@ export default {
     })
   },
 }
-
-// getList
-// getTags
-// getListDetail

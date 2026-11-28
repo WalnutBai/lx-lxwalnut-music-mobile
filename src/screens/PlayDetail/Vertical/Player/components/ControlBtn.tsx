@@ -1,54 +1,49 @@
 import { TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
-import { useTheme } from '@/store/theme/hook'
-// import { useIsPlay } from '@/store/player/hook'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { useIsPlay } from '@/store/player/hook'
 import { createStyle } from '@/utils/tools'
-import { useWindowSize } from '@/utils/hooks'
+import { useWindowDimensions } from 'react-native'
+
 import { BTN_WIDTH } from './MoreBtn/Btn'
 import { useMemo } from 'react'
 
+import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
+import ControlBtnNew from './ControlBtnNew'
+
+const MAX_SIZE = BTN_WIDTH * 1.6
+const MIN_SIZE = BTN_WIDTH * 1.2
+
 const PrevBtn = ({ size }: { size: number }) => {
-  const theme = useTheme()
-  const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary'];
-  const handlePlayPrev = () => {
-    void playPrev()
-  }
+  const activeColor = usePlayerForeground()
   return (
     <TouchableOpacity
-      style={{ ...styles.cotrolBtn, width: size, height: size }}
+      style={{ ...styles.controlBtn, width: size, height: size }}
       activeOpacity={0.5}
-      onPress={handlePlayPrev}
+      onPress={() => void playPrev()}
     >
       <Icon name="prevMusic" color={activeColor} rawSize={size * 0.7} />
     </TouchableOpacity>
   )
 }
 const NextBtn = ({ size }: { size: number }) => {
-  const theme = useTheme()
-  const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary'];
-  const handlePlayNext = () => {
-    void playNext()
-  }
+  const activeColor = usePlayerForeground()
   return (
     <TouchableOpacity
-      style={{ ...styles.cotrolBtn, width: size, height: size }}
+      style={{ ...styles.controlBtn, width: size, height: size }}
       activeOpacity={0.5}
-      onPress={handlePlayNext}
+      onPress={() => void playNext()}
     >
       <Icon name="nextMusic" color={activeColor} rawSize={size * 0.7} />
     </TouchableOpacity>
   )
 }
-
 const TogglePlayBtn = ({ size }: { size: number }) => {
-  const theme = useTheme()
-  const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary'];
+  const activeColor = usePlayerForeground()
   const isPlay = useIsPlay()
   return (
     <TouchableOpacity
-      style={{ ...styles.cotrolBtn, width: size, height: size }}
+      style={{ ...styles.controlBtn, width: size, height: size }}
       activeOpacity={0.5}
       onPress={togglePlay}
     >
@@ -57,18 +52,16 @@ const TogglePlayBtn = ({ size }: { size: number }) => {
   )
 }
 
-const MAX_SIZE = BTN_WIDTH * 1.6
-const MIN_SIZE = BTN_WIDTH * 1.2
-
-export default () => {
-  const winSize = useWindowSize()
+const ControlBtnOld = () => {
+  const winSize = useWindowDimensions()
   const maxHeight = Math.max(winSize.height * 0.11, MIN_SIZE)
-  const containerStyle = useMemo(() => {
-    return {
-      ...styles.conatiner,
+  const containerStyle = useMemo(
+    () => ({
+      ...styles.oldContainer,
       maxHeight,
-    }
-  }, [maxHeight])
+    }),
+    [maxHeight]
+  )
   const size = Math.min(
     Math.max(winSize.width * 0.33 * global.lx.fontSize * 0.4, MIN_SIZE),
     MAX_SIZE,
@@ -84,8 +77,18 @@ export default () => {
   )
 }
 
+export default ({ isNewUI }: { isNewUI: boolean }) => {
+  return isNewUI ? <ControlBtnNew /> : <ControlBtnOld />
+}
+
 const styles = createStyle({
-  conatiner: {
+  controlBtn: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowOpacity: 1,
+    textShadowRadius: 1,
+  },
+  oldContainer: {
     flexDirection: 'row',
     justifyContent: 'space-evenly',
     alignItems: 'center',
@@ -93,14 +96,5 @@ const styles = createStyle({
     flexShrink: 1,
     paddingHorizontal: '4%',
     paddingVertical: 22,
-    // backgroundColor: 'rgba(0, 0, 0, .1)',
-  },
-  cotrolBtn: {
-    justifyContent: 'center',
-    alignItems: 'center',
-
-    // backgroundColor: '#ccc',
-    shadowOpacity: 1,
-    textShadowRadius: 1,
   },
 })

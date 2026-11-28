@@ -1,17 +1,15 @@
 export interface InitState {
   playMusicInfo: {
-    /**
-     * 当前播放歌曲的列表 id
-     */
     musicInfo: LX.Player.PlayMusicInfo['musicInfo'] | null
-    /**
-     * 当前播放歌曲的列表 id
-     */
     listId: LX.Player.PlayMusicInfo['listId'] | null
     /**
-     * 是否属于 “稍后播放”
+     * When the queue is not a list itself (single song played from a list, which then lands in
+     * the temp list), record the list the song was picked from. It is only used for long-press
+     * locate; `listId` stays the real playback queue.
      */
+    sourceListId: string | null
     isTempPlay: boolean
+    actualSource: string | null
   }
   playInfo: LX.Player.PlayInfo
   musicInfo: LX.Player.MusicInfo
@@ -35,6 +33,7 @@ export interface InitState {
   }
 
   lastLyric: string | undefined
+  playQuality: LX.Quality
 }
 
 const state: InitState = {
@@ -46,7 +45,9 @@ const state: InitState = {
   playMusicInfo: {
     listId: null,
     musicInfo: null,
+    sourceListId: null,
     isTempPlay: false,
+    actualSource: null,
   },
   musicInfo: {
     id: null,
@@ -81,6 +82,7 @@ const state: InitState = {
   },
 
   lastLyric: undefined,
+  playQuality: '320k',
 }
 
 export default state

@@ -1,18 +1,20 @@
-import { getData, saveData } from '@/plugins/storage';
-import { storageDataPrefix } from '@/config/constant';
+import { getData, saveData } from '@/plugins/storage'
+import { storageDataPrefix } from '@/config/constant'
 
-const DOWNLOAD_TASKS_KEY = storageDataPrefix.downloadList;
+const DOWNLOAD_TASKS_KEY = storageDataPrefix.downloadList
 
-export const normalizeDownloadTasks = (tasks: LX.Download.DownloadTask[]): LX.Download.DownloadTask[] =>
-  tasks.map(task => {
+const normalizeDownloadTasks = (tasks: LX.Download.DownloadTask[]): LX.Download.DownloadTask[] =>
+  tasks.map((task) => {
     if (task.status === 'downloading' || task.status === 'waiting') {
-      return { ...task, status: 'paused' };
+      return { ...task, status: 'paused' }
     }
-    return task;
-  });
+    return task
+  })
 
-export const normalizeDownloadTasksForSync = (tasks: LX.Download.DownloadTask[]): LX.Download.DownloadTask[] =>
-  tasks.map(task => ({
+export const normalizeDownloadTasksForSync = (
+  tasks: LX.Download.DownloadTask[]
+): LX.Download.DownloadTask[] =>
+  tasks.map((task) => ({
     ...task,
     status: 'paused',
     errorMsg: '',
@@ -28,19 +30,21 @@ export const normalizeDownloadTasksForSync = (tasks: LX.Download.DownloadTask[])
       lyric: 'pending',
       tags: 'pending',
     },
-  }));
+  }))
 
-export const normalizeRemoteSyncedDownloadTasks = (tasks: LX.Download.DownloadTask[]): LX.Download.DownloadTask[] =>
-  normalizeDownloadTasksForSync(tasks).map(task => ({
+export const normalizeRemoteSyncedDownloadTasks = (
+  tasks: LX.Download.DownloadTask[]
+): LX.Download.DownloadTask[] =>
+  normalizeDownloadTasksForSync(tasks).map((task) => ({
     ...task,
     isRemoteSynced: true,
-  }));
+  }))
 
 export const getDownloadTasks = async (): Promise<LX.Download.DownloadTask[]> => {
-  const tasks = await getData<LX.Download.DownloadTask[]>(DOWNLOAD_TASKS_KEY);
-  return normalizeDownloadTasks(tasks || []);
-};
+  const tasks = await getData<LX.Download.DownloadTask[]>(DOWNLOAD_TASKS_KEY)
+  return normalizeDownloadTasks(tasks || [])
+}
 
 export const saveDownloadTasks = async (tasks: LX.Download.DownloadTask[]) => {
-  await saveData(DOWNLOAD_TASKS_KEY, tasks);
-};
+  await saveData(DOWNLOAD_TASKS_KEY, tasks)
+}

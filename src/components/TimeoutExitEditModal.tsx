@@ -1,10 +1,12 @@
 import { useRef, useImperativeHandle, forwardRef, useState, useEffect } from 'react'
-import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Text from '@/components/common/Text'
-import { View } from 'react-native'
+import { TouchableOpacity, View } from 'react-native'
+import SubPanel, {
+  type SubPanelType,
+} from '@/screens/PlayDetail/components/SettingPopup/components/SubPanel'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import Input, { type InputType } from '@/components/common/Input'
 import { createStyle, toast } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
 import {
   cancelTimeoutExit,
   getTimeoutExitTime,
@@ -22,7 +24,6 @@ import settingState from '@/store/setting/state'
 const MAX_MIN = 1440
 const rxp = /([1-9]\d*)/
 const formatTime = (time: number) => {
-  // let d = parseInt(time / 86400)
   // d = d ? d.toString() + ':' : ''
   // time = time % 86400
   let h = Math.trunc(time / 3600)
@@ -121,10 +122,10 @@ export const useTimeInfo = () => {
     let active: boolean | null = null
     const remove = onTimeUpdate((time, isPlayedStop) => {
       if (time < 0) {
-        if (active) {
+        if (active !== false) {
           setExitTimeInfo({
             cancelText: isPlayedStop ? t('timeout_exit_btn_wait_cancel') : '',
-            confirmText: '',
+            confirmText: t('btn_confirm'),
             isPlayedStop,
             active: false,
           })
@@ -160,30 +161,20 @@ interface TimeoutExitEditModalProps {
 
 export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
   ({ timeInfo }, ref) => {
-    const alertRef = useRef<ConfirmAlertType>(null)
+    const subPanelRef = useRef<SubPanelType>(null)
     const timeInputRef = useRef<TimeInputType>(null)
-    const [visible, setVisible] = useState(false)
     const t = useI18n()
+    const theme = useTheme()
 
-    const handleShow = () => {
-      alertRef.current?.setVisible(true)
-      requestAnimationFrame(() => {
-        if (settingState.setting['player.timeoutExit'])
-          timeInputRef.current?.setText(settingState.setting['player.timeoutExit'])
-        //   setTimeout(() => {
-        //     timeInputRef.current?.focus()
-        //   }, 300)
-      })
-    }
+    const surface = useSurface()
+
     useImperativeHandle(ref, () => ({
       show() {
-        if (visible) handleShow()
-        else {
-          setVisible(true)
-          requestAnimationFrame(() => {
-            handleShow()
-          })
-        }
+        subPanelRef.current?.show()
+        requestAnimationFrame(() => {
+          if (settingState.setting['player.timeoutExit'])
+            timeInputRef.current?.setText(settingState.setting['player.timeoutExit'])
+        })
       },
     }))
 
@@ -199,7 +190,6 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
     const handleConfirm = () => {
       let timeStr = timeInputRef.current?.getText() ?? ''
       if (rxp.test(timeStr)) {
-        // if (timeStr != RegExp.$1) toast(t('input_error'))
         timeStr = RegExp.$1
         if (parseInt(timeStr) > MAX_MIN) {
           toast(t('timeout_exit_tip_max', { num: MAX_MIN }))
@@ -216,27 +206,51 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
       startTimeoutExit(time * 60)
       toast(t('timeout_exit_tip_on', { time: formatTime(getTimeoutExitTime()) }))
       updateSetting({ 'player.timeoutExit': String(time) })
-      alertRef.current?.setVisible(false)
+      subPanelRef.current?.hide?.()
     }
 
-    return visible ? (
-      <ConfirmAlert
-        ref={alertRef}
-        cancelText={timeInfo.cancelText}
-        confirmText={timeInfo.confirmText}
-        onCancel={handleCancel}
-        onConfirm={handleConfirm}
-      >
-        <View style={styles.alertContent}>
+    return (
+      <SubPanel ref={subPanelRef} title={t('timeout_exit_title')} height={340}>
+        <View style={{ paddingHorizontal: 16 }}>
           <Status />
           <View style={styles.inputContent}>
             <TimeInput ref={timeInputRef} />
             <Text style={styles.inputLabel}>{t('timeout_exit_min')}</Text>
           </View>
           <Setting />
+          <View style={styles.btnRow}>
+            {timeInfo.cancelText ? (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={handleCancel}
+                style={[
+                  styles.btn,
+                  { backgroundColor: surface.surface, borderColor: surface.border },
+                ]}
+              >
+                <Text size={13} color={theme['c-primary']}>
+                  {timeInfo.cancelText}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+            {timeInfo.confirmText ? (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={handleConfirm}
+                style={[
+                  styles.btn,
+                  { backgroundColor: theme['c-primary'], borderColor: theme['c-primary'] },
+                ]}
+              >
+                <Text size={13} color={theme['c-on-primary']}>
+                  {timeInfo.confirmText}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         </View>
-      </ConfirmAlert>
-    ) : null
+      </SubPanel>
+    )
   }
 )
 
@@ -266,5 +280,19 @@ const styles = createStyle({
   },
   inputLabel: {
     marginLeft: 8,
+  },
+
+  btnRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 16,
+  },
+  btn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
   },
 })

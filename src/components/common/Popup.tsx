@@ -16,7 +16,6 @@ const styles = createStyle({
     // alignItems: 'center',
   },
   modalView: {
-    elevation: 6,
     flexGrow: 0,
     flexShrink: 1,
   },
@@ -47,7 +46,7 @@ const styles = createStyle({
   },
 })
 
-export interface PopupProps {
+interface PopupProps {
   onHide?: () => void
   keyHide?: boolean
   bgHide?: boolean
@@ -198,7 +197,7 @@ export default forwardRef<PopupType, PopupProps>(
             style={{
               ...styles.modalView,
               ...modalViewStyle,
-              backgroundColor: theme['c-content-background'],
+              backgroundColor: theme['c-popup-background'],
             }}
             onStartShouldSetResponder={() => true}
           >

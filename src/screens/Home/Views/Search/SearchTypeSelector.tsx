@@ -9,7 +9,7 @@ import { useTheme } from '@/store/theme/hook'
 import { getSearchSetting } from '@/utils/data'
 import { BorderWidths } from '@/theme'
 
-const SEARCH_TYPE_LIST = ['music', 'songlist', 'singer', 'album'] as const
+const SEARCH_TYPE_LIST = ['music', 'songlist', 'singer', 'album', 'mv'] as const
 
 export default () => {
   const t = useI18n()
@@ -20,6 +20,14 @@ export default () => {
     void getSearchSetting().then((info) => {
       setType(info.type)
     })
+
+    const handleTypeChange = (newType: SearchType) => {
+      setType(newType)
+    }
+    global.app_event.on('searchTypeChanged', handleTypeChange)
+    return () => {
+      global.app_event.off('searchTypeChanged', handleTypeChange)
+    }
   }, [])
 
   const list = useMemo(() => {
@@ -44,8 +52,7 @@ export default () => {
           <Text
             style={{
               ...styles.buttonText,
-              borderBottomColor:
-                type == t.id ? theme['c-font-label'] : 'transparent',
+              borderBottomColor: type == t.id ? theme['c-font-label'] : 'transparent',
             }}
             color={type == t.id ? theme['c-font-label'] : theme['c-font']}
           >
@@ -62,9 +69,6 @@ const styles = createStyle({
     height: '100%',
     flexGrow: 0,
     flexShrink: 1,
-    // paddingLeft: 5,
-    // paddingRight: 5,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
   },
   button: {
     // height: 38,

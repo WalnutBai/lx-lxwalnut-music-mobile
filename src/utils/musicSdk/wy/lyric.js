@@ -1,38 +1,13 @@
 import { httpFetch } from '../../request'
 import { eapi } from './utils/crypto'
-// import { decodeName } from '../..'
-
-// const parseLyric = (str, lrc) => {
-//   if (!str) return ''
+import { getLogFilter } from '@/utils/debugLog'
 
 //   str = str.replace(/\r/g, '')
 
-//   let lxlyric = str.replace(/\[((\d+),\d+)\].*/g, str => {
-//     let result = str.match(/\[((\d+),\d+)\].*/)
-//     let time = parseInt(result[2])
-//     let ms = time % 1000
-//     time /= 1000
-//     let m = parseInt(time / 60).toString().padStart(2, '0')
-//     time %= 60
-//     let s = parseInt(time).toString().padStart(2, '0')
-//     time = `${m}:${s}.${ms}`
-//     str = str.replace(result[1], time)
-
-//     let startTime = 0
-//     str = str.replace(/\(0,1\) /g, ' ').replace(/\(\d+,\d+\)/g, time => {
-//       const [start, end] = time.replace(/^\((\d+,\d+)\)$/, '$1').split(',')
-
 //       time = `<${parseInt(startTime + parseInt(start))},${end}>`
 //       startTime = parseInt(startTime + parseInt(end))
-//       return time
-//     })
-
-//     return str
-//   })
 
 //   lxlyric = decodeName(lxlyric)
-//   return lxlyric.trim()
-// }
 
 const eapiRequest = (url, data) => {
   return httpFetch('https://interface3.music.163.com/eapi/song/lyric/v1', {
@@ -45,15 +20,9 @@ const eapiRequest = (url, data) => {
     },
     form: eapi(url, data),
   })
-  // requestObj.promise = requestObj.promise.then(({ body }) => {
-  //   // console.log(raw)
-  //   console.log(body)
-  //   // console.log(eapiDecrypt(raw))
-  //   // return eapiDecrypt(raw)
-  //   return body
-  // })
-  // return requestObj
 }
+
+const LYRIC_ALIGN_TOLERANCE_MS = 1500
 
 const parseTools = {
   rxps: {
@@ -130,42 +99,111 @@ const parseTools = {
   },
   getIntv(interval) {
     if (!interval) return 0
-    if (!interval.includes('.')) interval += '.0'
     let arr = interval.split(/:|\./)
     while (arr.length < 3) arr.unshift('0')
-    const [m, s, ms] = arr
-    return parseInt(m) * 3600000 + parseInt(s) * 1000 + parseInt(ms)
+    const [h, m, s, ms] = arr.length > 3 ? arr : ['0', ...arr]
+    return parseInt(h) * 3600000 + parseInt(m) * 60000 + parseInt(s) * 1000 + parseInt(ms)
   },
-  fixTimeTag(lrc, targetlrc) {
-    let lrcLines = lrc.split('\n')
-    const targetlrcLines = targetlrc.split('\n')
-    const timeRxp = /^\[([\d:.]+)\]/
-    let temp = []
-    let newLrc = []
-    targetlrcLines.forEach((line) => {
-      const result = timeRxp.exec(line)
-      if (!result) return
-      const words = line.replace(timeRxp, '')
-      if (!words.trim()) return
-      const t1 = this.getIntv(result[1])
+  getAlignOffset(mainLines, targetLines) {
+    const count = Math.min(mainLines.length, targetLines.length)
+    if (count < 4) return 0
+    const deltas = []
+    for (let index = 0; index < count; index++) {
+      deltas.push(mainLines[index].time - targetLines[index].time)
+    }
+    const sorted = [...deltas].sort((a, b) => a - b)
+    const median = sorted[Math.floor(sorted.length / 2)]
+    if (Math.abs(median) < 200) return 0
+    const consistent = deltas.filter((delta) => Math.abs(delta - median) <= 300).length
+    return consistent >= deltas.length * 0.8 ? median : 0
+  },
+  alignLyric(lrc, targetlrc) {
+    const parseTimedLines = (text) =>
+      text
+        .split(/\r\n|\n|\r/)
+        .map((line) => {
+          const result = /^\[([\d:.]+)\]/.exec(line)
+          const text = result ? line.replace(/^\[[\d:.]+\]/, '').trim() : ''
+          return result && text ? { tag: result[0], time: this.getIntv(result[1]), text } : null
+        })
+        .filter(Boolean)
 
-      while (lrcLines.length) {
-        const lrcLine = lrcLines.shift()
-        const lrcLineResult = timeRxp.exec(lrcLine)
-        if (!lrcLineResult) continue
-        const t2 = this.getIntv(lrcLineResult[1])
-        if (Math.abs(t1 - t2) < 100) {
-          const lrc = line.replace(timeRxp, lrcLineResult[0]).trim()
-          if (!lrc) continue
-          newLrc.push(lrc)
-          break
+    const mainLines = parseTimedLines(lrc)
+    let targetLines = parseTimedLines(targetlrc).filter((line) => !/^[/／]+$/.test(line.text))
+    if (!mainLines.length || !targetLines.length) {
+      return { lyric: '', mainCount: mainLines.length, total: 0, matched: 0, offset: 0, head: [] }
+    }
+
+    const offset = this.getAlignOffset(mainLines, targetLines)
+    if (offset) {
+      targetLines = targetLines.map((line) => ({ ...line, time: line.time + offset }))
+    }
+
+    const matched = []
+    let cursor = 0
+    for (const targetLine of targetLines) {
+      let matchIndex = -1
+      let closestDelta = Infinity
+      for (let index = cursor; index < mainLines.length; index++) {
+        const delta = Math.abs(mainLines[index].time - targetLine.time)
+        if (delta < closestDelta) {
+          closestDelta = delta
+          matchIndex = index
         }
-        temp.push(lrcLine)
+        if (mainLines[index].time > targetLine.time && delta > closestDelta) break
       }
-      lrcLines = [...temp, ...lrcLines]
-      temp = []
-    })
-    return newLrc.join('\n')
+      if (matchIndex < 0 || closestDelta > LYRIC_ALIGN_TOLERANCE_MS) continue
+      matched.push({ index: matchIndex, text: targetLine.text })
+      cursor = matchIndex + 1
+    }
+
+    return {
+      lyric: matched.map((pair) => `${mainLines[pair.index].tag}${pair.text}`).join('\n'),
+      mainCount: mainLines.length,
+      total: targetLines.length,
+      matched: matched.length,
+      offset,
+      head: matched.slice(0, 5).map((pair) => ({
+        tag: mainLines[pair.index].tag,
+        main: mainLines[pair.index].text.slice(0, 24),
+        trans: pair.text.slice(0, 24),
+      })),
+    }
+  },
+  logAlign(label, result) {
+    if (!getLogFilter('lyric')) return
+    console.log(
+      `[LYRIC][align] wy ${label} | main=${result.mainCount} target=${result.total} offset=${result.offset}ms matched=${result.matched} dropped=${result.total - result.matched}`
+    )
+    console.log(`[LYRIC][align] wy ${label} head5=${JSON.stringify(result.head)}`)
+  },
+  fixTimeTag(lrc, targetlrc, label = '') {
+    const result = this.alignLyric(lrc, targetlrc)
+    if (label) this.logAlign(label, result)
+    return result.lyric
+  },
+  joinHeaderInfo(text) {
+    if (!text) return ''
+    const lines = this.parseHeaderInfo(text)
+    return lines ? lines.join('\n') : ''
+  },
+  pickBestTranslation(mainLyric, candidates) {
+    let best = null
+    for (const candidate of candidates) {
+      if (!candidate.text) continue
+      const result = this.alignLyric(mainLyric, candidate.text)
+      if (!result.total) continue
+      const score = result.matched / result.total
+      if (!best || score > best.score) best = { label: candidate.label, score, result }
+    }
+    if (!best) return ''
+    this.logAlign(best.label, best.result)
+    if (getLogFilter('lyric')) {
+      console.log(
+        `[LYRIC][align] wy choose_translation_source=${best.label} score=${best.score.toFixed(2)}`
+      )
+    }
+    return best.result.lyric
   },
   parse(ylrc, ytlrc, yrlrc, lrc, tlrc, rlrc) {
     const info = {
@@ -175,29 +213,30 @@ const parseTools = {
       lxlyric: '',
     }
     if (ylrc) {
-      let lines = this.parseHeaderInfo(ylrc)
+      const lines = this.parseHeaderInfo(ylrc)
       if (lines) {
         const result = this.parseLyric(lines)
-        if (ytlrc) {
-          const lines = this.parseHeaderInfo(ytlrc)
-          if (lines) {
-            // if (lines.length == result.lyricLines.length) {
-            info.tlyric = this.fixTimeTag(result.lyric, lines.join('\n'))
-            // } else info.tlyric = lines.join('\n')
-          }
-        }
-        if (yrlrc) {
-          const lines = this.parseHeaderInfo(yrlrc)
-          if (lines) {
-            // if (lines.length == result.lyricLines.length) {
-            info.rlyric = this.fixTimeTag(result.lyric, lines.join('\n'))
-            // } else info.rlyric = lines.join('\n')
+        info.tlyric = this.pickBestTranslation(result.lyric, [
+          { label: 'ytlrc', text: this.joinHeaderInfo(ytlrc) },
+          { label: 'tlrc', text: this.joinHeaderInfo(tlrc) },
+        ])
+        if (yrlrc || rlrc) {
+          const parseTimedLines = (text) =>
+            (this.parseHeaderInfo(text) ?? []).filter((line) => {
+              return /^\[[\d:.]+\]/.test(line) && line.replace(/^\[[\d:.]+\]/, '').trim()
+            })
+          const yromaLines = parseTimedLines(yrlrc)
+          const romaLines = parseTimedLines(rlrc)
+          const romaSource = yromaLines.length >= romaLines.length ? yromaLines : romaLines
+          const alignmentSource = lrc || result.lyric
+          if (romaSource.length && alignmentSource) {
+            info.rlyric = this.fixTimeTag(alignmentSource, romaSource.join('\n'), 'roma')
           }
         }
 
         const timeRxp = /^\[[\d:.]+\]/
-        const headers = lines.filter((l) => timeRxp.test(l)).join('\n')
-        info.lyric = `${headers}\n${result.lyric}`
+        const headers = lines.filter((line) => line.trim() && !timeRxp.test(line)).join('\n')
+        info.lyric = headers ? `${headers}\n${result.lyric}` : result.lyric
         info.lxlyric = result.lxlyric
         return info
       }
@@ -206,11 +245,17 @@ const parseTools = {
       const lines = this.parseHeaderInfo(lrc)
       if (lines) info.lyric = lines.join('\n')
     }
-    if (tlrc) {
+    if (tlrc && lrc) {
+      const lines = this.parseHeaderInfo(tlrc)
+      if (lines) info.tlyric = this.fixTimeTag(lrc, lines.join('\n'), 'tlrc')
+    } else if (tlrc) {
       const lines = this.parseHeaderInfo(tlrc)
       if (lines) info.tlyric = lines.join('\n')
     }
-    if (rlrc) {
+    if (rlrc && lrc) {
+      const lines = this.parseHeaderInfo(rlrc)
+      if (lines) info.rlyric = this.fixTimeTag(lrc, lines.join('\n'), 'rlrc')
+    } else if (rlrc) {
       const lines = this.parseHeaderInfo(rlrc)
       if (lines) info.rlyric = lines.join('\n')
     }
@@ -220,34 +265,6 @@ const parseTools = {
 }
 
 // https://github.com/Binaryify/NeteaseCloudMusicApi/pull/1523/files
-// export default songmid => {
-//   const requestObj = httpFetch('https://music.163.com/api/linux/forward', {
-//     method: 'post',
-//     'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-//     form: linuxapi({
-//       method: 'POST',
-//       url: 'https://music.163.com/api/song/lyric?_nmclfl=1',
-//       params: {
-//         id: songmid,
-//         tv: -1,
-//         lv: -1,
-//         rv: -1,
-//         kv: -1,
-//       },
-//     }),
-//   })
-//   requestObj.promise = requestObj.promise.then(({ body }) => {
-//     if (body.code !== 200 || !body?.lrc?.lyric) return Promise.reject(new Error('Get lyric failed'))
-//     // console.log(body)
-//     return {
-//       lyric: body.lrc.lyric,
-//       tlyric: body.tlyric?.lyric ?? '',
-//       rlyric: body.romalrc?.lyric ?? '',
-//       // lxlyric: parseLyric(body.klyric.lyric),
-//     }
-//   })
-//   return requestObj
-// }
 
 // https://github.com/lyswhut/lx-music-mobile/issues/370
 const fixTimeLabel = (lrc, tlrc, romalrc) => {
@@ -283,43 +300,69 @@ const getLyricWithRetry = (songmid, retryNum = 0) => {
 
   const promise = new Promise((resolve, reject) => {
     const attempt = (num) => {
-      requestObj.promise.then(({ body, statusCode }) => {
-        if (statusCode !== 200 || body.code !== 200) {
-          throw new Error('获取歌词响应码无效');
-        }
+      requestObj.promise
+        .then(({ body, statusCode }) => {
+          if (statusCode !== 200 || body.code !== 200) {
+            throw new Error('获取歌词响应码无效')
+          }
 
-        if (body?.lrc?.lyric) {
-          const fixTimeLabelLrc = fixTimeLabel(body.lrc.lyric, body.tlyric?.lyric, body.romalrc?.lyric);
-          const info = parseTools.parse(
-            body.yrc?.lyric,
-            body.ytlrc?.lyric,
-            body.yromalrc?.lyric,
-            fixTimeLabelLrc.lrc,
-            fixTimeLabelLrc.tlrc,
-            fixTimeLabelLrc.romalrc,
-          );
-          resolve(info);
-        } else {
-          resolve({ lyric: '', tlyric: '', rlyric: '', lxlyric: '' });
-        }
-      }).catch(error => {
-        if (num >= 2) {
-          console.error(`获取歌词失败 (已达最大重试次数): ${songmid}`, error);
-          reject(new Error('Get lyric failed'));
-        } else {
-          console.log(`获取歌词失败，将在200ms后进行第 ${num + 2} 次重试...`);
-          setTimeout(() => {
-            const nextRequest = eapiRequest('/api/song/lyric/v1', { id: songmid, cp: false, tv: 0, lv: 0, rv: 0, kv: 0, yv: 0, ytv: 0, yrv: 0 });
-            requestObj.promise = nextRequest.promise;
-            requestObj.cancelHttp = nextRequest.cancelHttp;
-            attempt(num + 1);
-          }, 200);
-        }
-      });
-    };
+          if (body?.lrc?.lyric) {
+            if (getLogFilter('lyric')) {
+              const size = (value) => (value ? String(value).length : 0)
+              console.log(
+                `[LYRIC][align] wy payload | lrc=${size(body.lrc?.lyric)} tlyric=${size(body.tlyric?.lyric)} yrc=${size(body.yrc?.lyric)} ytlrc=${size(body.ytlrc?.lyric)} romalrc=${size(body.romalrc?.lyric)} yromalrc=${size(body.yromalrc?.lyric)}`
+              )
+            }
+            const fixed = fixTimeLabel(body.lrc.lyric, body.tlyric?.lyric, body.romalrc?.lyric)
+            const info = parseTools.parse(
+              body.yrc?.lyric,
+              body.ytlrc?.lyric,
+              body.yromalrc?.lyric,
+              fixed.lrc,
+              fixed.tlrc,
+              fixed.romalrc
+            )
+            resolve(info)
+          } else {
+            if (getLogFilter('lyric')) {
+              console.log(
+                `[LYRIC][parse] wy empty_lyric | nolyric=${body?.nolyric ?? '-'} uncollected=${body?.uncollected ?? '-'} lrcCode=${body?.lrc?.code ?? '-'} keys=${Object.keys(body ?? {}).join('|')}`
+              )
+            }
+            resolve({ lyric: '', tlyric: '', rlyric: '', lxlyric: '' })
+          }
+        })
+        .catch((error) => {
+          if (num >= 2) {
+            console.error(
+              `[LYRIC][parse] wy get_lyric_failed max_retries_reached: ${songmid}`,
+              error
+            )
+            reject(new Error('Get lyric failed'))
+          } else {
+            console.log(`[LYRIC][parse] wy get_lyric_failed, retry_in_200ms attempt=${num + 2}...`)
+            setTimeout(() => {
+              const nextRequest = eapiRequest('/api/song/lyric/v1', {
+                id: songmid,
+                cp: false,
+                tv: 0,
+                lv: 0,
+                rv: 0,
+                kv: 0,
+                yv: 0,
+                ytv: 0,
+                yrv: 0,
+              })
+              requestObj.promise = nextRequest.promise
+              requestObj.cancelHttp = nextRequest.cancelHttp
+              attempt(num + 1)
+            }, 200)
+          }
+        })
+    }
 
-    attempt(0);
-  });
+    attempt(0)
+  })
 
   return {
     promise,

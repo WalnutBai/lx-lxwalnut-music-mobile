@@ -49,7 +49,12 @@ export interface ListNameEditType {
 }
 const initSelectInfo = {}
 
-export default forwardRef<ListNameEditType, {}>((props, ref) => {
+interface ListNameEditProps {
+  onJumpToList?: () => void
+}
+
+export default forwardRef<ListNameEditType, ListNameEditProps>((props, ref) => {
+  const { onJumpToList } = props
   const alertRef = useRef<ConfirmAlertType>(null)
   const nameInputRef = useRef<NameInputType>(null)
   const [position, setPosition] = useState(0)
@@ -106,14 +111,29 @@ export default forwardRef<ListNameEditType, {}>((props, ref) => {
       ).then((confirmed) => {
         if (!confirmed) return
         const now = Date.now()
-        void createUserList(position, [{ id: `userlist_${now}`, name, locationUpdateTime: now }])
+        void createUserList(position, [
+          { id: `userlist_${now}`, name, locationUpdateTime: now, origin: 'created' },
+        ])
       })
     }
     alertRef.current?.setVisible(false)
   }
 
+  const handleJump = () => {
+    alertRef.current?.setVisible(false)
+    setTimeout(() => {
+      onJumpToList?.()
+    }, 120)
+  }
+
   return visible ? (
-    <ConfirmAlert ref={alertRef} onConfirm={handleRename}>
+    <ConfirmAlert
+      ref={alertRef}
+      onConfirm={handleRename}
+      showMiddle={Boolean(onJumpToList) && position != -1}
+      middleText="打开歌单界面"
+      onMiddle={handleJump}
+    >
       <View style={styles.renameContent}>
         <Text style={{ marginBottom: 5 }}>
           {position == -1 ? global.i18n.t('list_rename_title') : global.i18n.t('list_create')}

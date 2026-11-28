@@ -1,10 +1,9 @@
-import { useMemo, useRef, useImperativeHandle, forwardRef, useState } from 'react'
+import { useMemo, useRef, useImperativeHandle, forwardRef, useState, useEffect } from 'react'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useI18n } from '@/lang'
 import Menu, { type MenuType, type Position, type Menus } from '@/components/common/Menu'
-import settingState from '@/store/setting/state'
-import userState from '@/store/user/state'
-import {useSettingValue} from "@/store/setting/hook.ts";
-import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
+import { useSettingValue } from '@/store/setting/hook'
+import { showPlaybackIdentity } from '@/utils/music'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -12,111 +11,139 @@ export interface SelectInfo {
 
 const initSelectInfo = {}
 
-export interface PlayDetailMenuProps {
-  onAdd: (selectInfo: SelectInfo) => void
-  onDownload: (selectInfo: SelectInfo) => void
+interface PlayDetailMenuProps {
   onCopyName: (selectInfo: SelectInfo) => void
   onMusicSourceDetail: (selectInfo: SelectInfo) => void
-  onDislikeMusic: (selectInfo: SelectInfo) => void
-  onArtistDetail: (selectInfo: SelectInfo) => void
-  onAlbumDetail: (selectInfo: SelectInfo) => void
   onSimilarSongs: (selectInfo: SelectInfo) => void
-  onLike: (selectInfo: SelectInfo) => void
   onPlayMv: (selectInfo: SelectInfo) => void
+  onClearCache: (selectInfo: SelectInfo) => void
+  onDebugPlay: (selectInfo: SelectInfo) => void
+  onEditTag: (selectInfo: SelectInfo) => void
+  onFileInfo: (selectInfo: SelectInfo) => void
 }
 
 export interface PlayDetailMenuType {
-  show: (selectInfo: SelectInfo, position: Position) => void;
+  show: (selectInfo: SelectInfo, position: Position) => void
 }
 
 export type { Position }
 
 export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) => {
-  const t = useI18n();
-  const [visible, setVisible] = useState(false);
-  const menuRef = useRef<MenuType>(null);
-  const selectInfoRef = useRef<SelectInfo>(initSelectInfo as SelectInfo);
-  const [isLiked, setIsLiked] = useState(false);
+  const t = useI18n()
+  const [visible, setVisible] = useState(false)
+  const menuRef = useRef<MenuType>(null)
+  const selectInfoRef = useRef<SelectInfo>(initSelectInfo as SelectInfo)
+  const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false)
+  const menuShare = useSettingValue('menu.share')
+  const menuPlayMV = useSettingValue('menu.playMV')
+  const menuSongDetail = useSettingValue('menu.songDetail')
+  const showPlaybackIdentitySetting = useSettingValue('debug.showPlaybackIdentity')
 
-  const menuSetting = {
-    share: useSettingValue('menu.share'),
-    playMV: useSettingValue('menu.playMV'),
-    songDetail: useSettingValue('menu.songDetail'),
-  }
+  useEffect(() => {
+    void AsyncStorage.getItem('debug_player_mode').then((value) => {
+      setPlayerDebugEnabled(value === 'true')
+    })
+  }, [visible])
 
-  useImperativeHandle(ref, () => ({
-    show(selectInfo, position) {
-      selectInfoRef.current = selectInfo;
-      if (selectInfo.musicInfo.source === 'wy') {
-        setIsLiked(userState.wy_liked_song_ids.has(String(selectInfo.musicInfo.meta.songId)));
-      }
-      if (visible) {
-        menuRef.current?.show(position);
-      } else {
-        setVisible(true);
-        requestAnimationFrame(() => {
-          menuRef.current?.show(position);
-        });
-      }
-    },
-  }));
+  useImperativeHandle(
+    ref,
+    () => ({
+      show(selectInfo, position) {
+        selectInfoRef.current = selectInfo
+        if (visible) {
+          menuRef.current?.show(position)
+        } else {
+          setVisible(true)
+          requestAnimationFrame(() => {
+            menuRef.current?.show(position)
+          })
+        }
+      },
+    }),
+    [visible]
+  )
 
   const menus = useMemo((): Menus => {
-    const musicInfo = selectInfoRef.current.musicInfo;
-    const isOneDrive = isOneDriveMusicInfo(musicInfo);
-    const menuItems: Menus[number][] = [];
-    if (!isOneDrive) menuItems.push({ action: 'download', label: t('download') });
-    if (menuSetting.share) menuItems.push({ action: 'copyName', label: t('copy_name') });
+    const musicInfo = selectInfoRef.current.musicInfo
+    const menuItems: Menus[number][] = []
 
-    if (musicInfo?.source === 'wy') {
-      menuItems.push({ action: 'like', label: isLiked ? '❤️ 取消喜欢' : '🤍 喜欢',})
-      menuItems.push({ action: 'artistDetail', label: t('artist_detail') });
-      menuItems.push({ action: 'albumDetail', label: t('album_detail') });
-      menuItems.push({ action: 'similarSongs', label: '相似歌曲' });
-
-      if (musicInfo.meta.mv && menuSetting.playMV) {
-        menuItems.push({ action: 'playMv', label: '播放MV' })
-      }
+    if (musicInfo?.source === 'local') {
+      menuItems.push({ action: 'editTag', label: t('edit_metadata') })
+      menuItems.push({ action: 'fileInfo', label: t('local_music_view_file_info') })
+      if (showPlaybackIdentitySetting)
+        menuItems.push({ action: 'playbackIdentity', label: '播放标识' })
+      if (playerDebugEnabled) menuItems.push({ action: 'debugPlay', label: 'Debug 模式' })
+      return menuItems
     }
 
-    if (musicInfo && musicInfo.source !== 'local') {
-     if (menuSetting.songDetail) menuItems.push({ action: 'musicSourceDetail', label: t('music_source_detail') });
+    if (menuShare) menuItems.push({ action: 'copyName', label: t('copy_name') })
+
+    if (musicInfo?.source === 'wy' && musicInfo.meta.mv && menuPlayMV) {
+      menuItems.push({ action: 'playMv', label: '播放MV' })
+    }
+    if (musicInfo?.source === 'tx' && musicInfo.meta.vid && menuPlayMV) {
+      menuItems.push({ action: 'playMv', label: '播放MV' })
+    }
+    if (musicInfo?.source === 'kg' && menuPlayMV) {
+      menuItems.push({ action: 'playMv', label: '播放MV' })
     }
 
-    return menuItems;
-  }, [t, isLiked, selectInfoRef.current.musicInfo, menuSetting]);
+    if (menuSongDetail) {
+      menuItems.push({ action: 'musicSourceDetail', label: t('music_source_detail') })
+    }
+    menuItems.push({ action: 'similarSongs', label: '相似歌曲' })
+    menuItems.push({ action: 'clearCache', label: t('clear_music_cache') })
+    if (showPlaybackIdentitySetting)
+      menuItems.push({ action: 'playbackIdentity', label: '播放标识' })
+    if (playerDebugEnabled) menuItems.push({ action: 'debugPlay', label: 'Debug 模式' })
+
+    return menuItems
+  }, [menuPlayMV, menuShare, menuSongDetail, showPlaybackIdentitySetting, playerDebugEnabled, t])
 
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
-    const selectInfo = selectInfoRef.current;
+    const selectInfo = selectInfoRef.current
     switch (action) {
-      case 'like':
-        props.onLike(selectInfo);
-        break;
-      case 'download':
-        props.onDownload(selectInfo);
-        break;
-      case 'playMv':
-        props.onPlayMv(selectInfo);
-        break;
       case 'copyName':
-        props.onCopyName(selectInfo);
-        break;
-      case 'artistDetail':
-        props.onArtistDetail(selectInfo);
-        break;
-      case 'albumDetail':
-        props.onAlbumDetail(selectInfo);
-        break;
+        props.onCopyName(selectInfo)
+        break
+      case 'playMv':
+        props.onPlayMv(selectInfo)
+        break
       case 'similarSongs':
-        props.onSimilarSongs(selectInfo);
-        break;
+        props.onSimilarSongs(selectInfo)
+        break
       case 'musicSourceDetail':
-        props.onMusicSourceDetail(selectInfo);
-        break;
+        props.onMusicSourceDetail(selectInfo)
+        break
+      case 'clearCache':
+        props.onClearCache(selectInfo)
+        break
+      case 'pushToXiaomi':
+        break
+      case 'editTag':
+        props.onEditTag(selectInfo)
+        break
+      case 'fileInfo':
+        props.onFileInfo(selectInfo)
+        break
+      case 'debugPlay':
+        props.onDebugPlay(selectInfo)
+        break
+      case 'playbackIdentity':
+        showPlaybackIdentity(selectInfo.musicInfo)
+        break
       default:
-        break;
+        break
     }
-  };
+  }
 
-  return visible ? <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} /> : null;
-});
+  return visible ? (
+    <Menu
+      ref={menuRef}
+      menus={menus}
+      onPress={handleMenuPress}
+      presentation="sheet"
+      musicInfo={selectInfoRef.current.musicInfo}
+    />
+  ) : null
+})

@@ -1,4 +1,5 @@
 import { httpFetch } from '../../request'
+import { pickAuthorAvatar } from '../utils'
 import { formatPlayTime, decodeName } from '../../index'
 import { formatSinger, objStr2JSON } from './util'
 import album from './album'
@@ -52,7 +53,6 @@ export default {
       return this.filterTagInfo(body.data)
     })
   },
-  // 获取标签
   getHotTag(tryNum = 0) {
     if (this._requestObj_hotTags) this._requestObj_hotTags.cancelHttp()
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
@@ -82,7 +82,6 @@ export default {
     }))
   },
 
-  // 获取列表数据
   getList(sortId, tagId, page, tryNum = 0) {
     if (this._requestObj_list) this._requestObj_list.cancelHttp()
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
@@ -120,7 +119,7 @@ export default {
   },
 
   /**
-   * 格式化播放数量
+   * Format play count
    * @param {*} num
    */
   formatPlayCount(num) {
@@ -307,6 +306,12 @@ export default {
       img: infoData.data.pic,
       desc: infoData.data.description,
       author: infoData.data.creatorName,
+      authorAvatar: pickAuthorAvatar('kw', infoData.data, [
+        'creatorHeadImg',
+        'userInfo.headImg',
+        'headImg',
+        'creatorPic',
+      ]),
       play_count: infoData.data.playNum,
     }
   },
@@ -330,6 +335,7 @@ export default {
       img: infoData.data.userInfo.headImg,
       desc: '',
       author: infoData.data.userInfo.nickname,
+      authorAvatar: pickAuthorAvatar('kw', infoData.data.userInfo, ['headImg', 'headimg', 'pic']),
       play_count: '',
     }
   },
@@ -420,43 +426,43 @@ export default {
             case '20900':
               types.push({ type: 'master', size })
               _types.master = {
-                size
+                size,
               }
               break
             case '20501':
               types.push({ type: 'atmos_plus', size })
               _types.atmos_plus = {
-                size
+                size,
               }
               break
             case '20201':
               types.push({ type: 'atmos', size })
               _types.atmos = {
-                size
+                size,
               }
               break
             case '4000':
               types.push({ type: 'hires', size })
               _types.hires = {
-                size
+                size,
               }
               break
             case '2000':
               types.push({ type: 'flac', size })
               _types.flac = {
-                size
+                size,
               }
               break
             case '320':
               types.push({ type: '320k', size })
               _types['320k'] = {
-                size
+                size,
               }
               break
             case '128':
               types.push({ type: '128k', size })
               _types['128k'] = {
-                size
+                size,
               }
               break
           }

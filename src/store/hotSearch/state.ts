@@ -1,7 +1,5 @@
 import musicSdk from '@/utils/musicSdk'
 
-// import { deduplicationList } from '@common/utils/renderer'
-
 export declare type Source = LX.OnlineSource | 'all'
 
 type SourceLists = Partial<Record<Source, string[]>>
@@ -11,6 +9,8 @@ export interface InitState {
   sourceList: SourceLists
 }
 
+const HOT_SEARCH_SOURCES: LX.OnlineSource[] = ['kg', 'tx', 'wy', 'kw', 'mg']
+
 const state: InitState = {
   sources: [],
   sourceList: {
@@ -18,10 +18,13 @@ const state: InitState = {
   },
 }
 
-for (const source of musicSdk.sources) {
-  if (!musicSdk[source.id as LX.OnlineSource]?.hotSearch) continue
-  state.sources.push(source.id as LX.OnlineSource)
-  state.sourceList[source.id as LX.OnlineSource] = []
+export type HotSearchModule = { getList: () => Promise<{ list: string[] }> }
+
+for (const source of HOT_SEARCH_SOURCES) {
+  const hotSearch = (musicSdk[source] as { hotSearch?: HotSearchModule } | undefined)?.hotSearch
+  if (!hotSearch) continue
+  state.sources.push(source)
+  state.sourceList[source] = []
 }
 state.sources.push('all')
 

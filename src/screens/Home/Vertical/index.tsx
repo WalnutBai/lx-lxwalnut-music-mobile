@@ -1,12 +1,19 @@
 import Content from './Content'
-import PlayerBar from '@/components/player/PlayerBar'
-import commonState from '@/store/common/state'
 
-export default ({ componentId }: { componentId: string }) => {
+export default ({
+  componentId,
+  floatingPlayerSlot,
+  fixedPlayerSlot,
+}: {
+  componentId: string
+  floatingPlayerSlot?: React.ReactNode
+  fixedPlayerSlot?: React.ReactNode
+}) => {
   return (
-    <>
-      <Content />
-      <PlayerBar componentId={componentId} componentId={commonState.componentIds[commonState.componentIds.length - 1]?.id!} isHome />
-    </>
+    <Content
+      componentId={componentId}
+      floatingPlayerSlot={floatingPlayerSlot}
+      fixedPlayerSlot={fixedPlayerSlot}
+    />
   )
 }

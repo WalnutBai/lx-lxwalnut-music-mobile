@@ -1,4 +1,3 @@
-// 文件路径: src/screens/Home/Views/Setting/settings/Download/DownloadPath.tsx
 import { memo, useRef } from 'react'
 import { View } from 'react-native'
 import SubTitle from '../../components/SubTitle'
@@ -16,7 +15,7 @@ export default memo(() => {
   const downloadPath = useSettingValue('download.path')
   const fileSelectRef = useRef<FileSelectType>(null)
 
-  const defaultDownloadPath = RNFetchBlob.fs.dirs.MusicDir + '/LX-N Music'
+  const defaultDownloadPath = RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
 
   const handleSelectPath = () => {
     fileSelectRef.current?.show(
@@ -28,7 +27,7 @@ export default memo(() => {
         if (!path) return
         updateSetting({ 'download.path': path })
         toast(t('setting_download_path_set_success'))
-      },
+      }
     )
   }
 
@@ -41,7 +40,6 @@ export default memo(() => {
     <>
       <SubTitle title={t('setting_download_path')}>
         <Text style={styles.path} numberOfLines={2}>
-          {/* 修改此处，显示具体路径 */}
           {t('setting_download_path_label', { path: downloadPath || defaultDownloadPath })}
         </Text>
         <View style={styles.btns}>

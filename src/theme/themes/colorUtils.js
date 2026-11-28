@@ -1,12 +1,5 @@
 // https://github.com/PimpTrizkit/PJs/wiki/12.-Shade,-Blend-and-Convert-a-Web-Color-(pSBC.js)#micro-functions-version-4
 
-/**
- * Blend color (Lighten or Darken)
- * @param {number} p 混合百分比 范围 0.0 - 1.0
- * @param {string} c0 rgb(a) color1
- * @param {string} c1 rgb(a) color2
- * @returns color
- */
 exports.RGB_Linear_Blend = (p, c0, c1) => {
   var i = parseInt,
     r = Math.round,
@@ -29,13 +22,6 @@ exports.RGB_Linear_Blend = (p, c0, c1) => {
   )
 }
 
-/**
- * Blend color (Lighten or Darken)
- * @param {number} p 混合百分比 范围 0.0 - 1.0
- * @param {string} c0 rgb(a) color1
- * @param {string} c1 rgb(a) color2
- * @returns color
- */
 exports.RGB_Log_Blend = (p, c0, c1) => {
   var i = parseInt,
     r = Math.round,
@@ -62,12 +48,6 @@ exports.RGB_Log_Blend = (p, c0, c1) => {
   )
 }
 
-/**
- * Shade color (Lighten or Darken)
- * @param {number} p Shade 百分比范围为 -1.0 - 1.0 负为黑色，正为白色
- * @param {string} c0 rgb(a) color
- * @returns color
- */
 exports.RGB_Linear_Shade = (p, c0) => {
   var i = parseInt,
     r = Math.round,
@@ -87,12 +67,6 @@ exports.RGB_Linear_Shade = (p, c0) => {
   )
 }
 
-/**
- * Shade color (Lighten or Darken)
- * @param {number} p Shade 百分比范围为 -1.0 - 1.0 负为黑色，正为白色
- * @param {string} c0 rgb(a) color
- * @returns color
- */
 exports.RGB_Log_Shade = (p, c0) => {
   var i = parseInt,
     r = Math.round,
@@ -112,12 +86,6 @@ exports.RGB_Log_Shade = (p, c0) => {
   )
 }
 
-/**
- * 修改透明度
- * @param {number} p 透明度 -1.0 - 1.0
- * @param {string} color
- * @returns color
- */
 exports.RGB_Alpha_Shade = (p, color) => {
   var i = parseInt
   var n = p < 0

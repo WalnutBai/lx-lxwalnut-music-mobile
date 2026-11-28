@@ -1,22 +1,20 @@
-import { log as writeLog } from '@/utils/log'
+import { createLog, LOG_SOURCE } from '@/utils/log'
+
+const writer = createLog(LOG_SOURCE.SYNC, 'sync')
 
 export default {
-  r_info(...params: any[]) {
-    writeLog.info(...params)
+  r_info(..._params: unknown[]) {},
+  r_warn(...params: unknown[]) {
+    writer.warn(...params)
   },
-  r_warn(...params: any[]) {
-    writeLog.warn(...params)
+  r_error(...params: unknown[]) {
+    writer.error(...params)
   },
-  r_error(...params: any[]) {
-    writeLog.error(...params)
+  info(..._params: unknown[]) {},
+  warn(...params: unknown[]) {
+    writer.warn(...params)
   },
-  info(...params: any[]) {
-    if (global.lx.isEnableSyncLog) writeLog.info(...params)
-  },
-  warn(...params: any[]) {
-    if (global.lx.isEnableSyncLog) writeLog.warn(...params)
-  },
-  error(...params: any[]) {
-    if (global.lx.isEnableSyncLog) writeLog.error(...params)
+  error(...params: unknown[]) {
+    writer.error(...params)
   },
 }

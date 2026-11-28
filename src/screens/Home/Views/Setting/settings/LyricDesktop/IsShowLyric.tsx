@@ -12,7 +12,6 @@ import DesktopLyricEnable, { type DesktopLyricEnableType } from '@/components/De
 export default memo(() => {
   const t = useI18n()
   const isEnable = useSettingValue('desktopLyric.enable')
-  // const setIsShowDesktopLyric = useDispatch('common', 'setIsShowDesktopLyric')
   const desktopLyricEnableRef = useRef<DesktopLyricEnableType>(null)
 
   const handleChangeEnableDesktopLyric = async (isEnable: boolean) => {

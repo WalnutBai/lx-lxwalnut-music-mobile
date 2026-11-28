@@ -5,6 +5,7 @@ import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import HistorySearch, { type HistorySearchType } from './HistorySearch'
 import HotSearch, { type HotSearchType } from './HotSearch'
 
@@ -18,7 +19,6 @@ export interface BlankViewType {
 }
 
 export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => {
-  // const [listType, setListType] = useState<SearchState['searchType']>('music')
   const [visible, setVisible] = useState(false)
   const hotSearchRef = useRef<HotSearchType>(null)
   const historySearchRef = useRef<HistorySearchType>(null)
@@ -26,9 +26,10 @@ export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => 
   const isShowHistorySearch = useSettingValue('search.isShowHistorySearch')
   const t = useI18n()
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
 
-  const handleShow = (source: Source) => {
-    hotSearchRef.current?.show(source)
+  const handleShow = (_source: Source) => {
+    hotSearchRef.current?.show('all')
     historySearchRef.current?.show()
   }
 
@@ -50,12 +51,12 @@ export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => 
 
   return visible ? (
     isShowHotSearch || isShowHistorySearch ? (
-      <ScrollView>
+      <ScrollView contentContainerStyle={{ paddingBottom: bottomSafePadding }}>
         <View style={styles.content}>
-          {/*{isShowHotSearch ? <HotSearch ref={hotSearchRef} onSearch={onSearch} /> : null}*/}
-          {/*{isShowHistorySearch ? (*/}
+          {isShowHotSearch ? <HotSearch ref={hotSearchRef} onSearch={onSearch} /> : null}
+          {isShowHistorySearch ? (
             <HistorySearch ref={historySearchRef} onSearch={onSearch} />
-          {/*) : null}*/}
+          ) : null}
         </View>
       </ScrollView>
     ) : (

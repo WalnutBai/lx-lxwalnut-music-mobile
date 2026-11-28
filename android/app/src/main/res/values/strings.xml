@@ -1,4 +1,16 @@
 <resources>
-    <string name="app_name">LX-N Music</string>
-    <string name="widget_description">LX-N Widget</string>
+    <string name="app_name">LX-X Music</string>
+    <string name="widget_description">LX-X Widget</string>
+    <string name="widget_description_4x2">LX-X Music 4x2 Widget</string>
+    <string name="shortcut_recognition">识曲</string>
+    <string name="shortcut_recognition_long">听歌识曲</string>
+    <string name="shortcut_setting">设置</string>
+    <string name="shortcut_setting_long">打开设置</string>
+    <string name="xiaoai_service_channel_name">小爱同步服务</string>
+    <string name="xiaoai_service_channel_desc">小爱语音点歌后台同步保活</string>
+    <string name="xiaoai_service_title">小爱同步服务</string>
+    <string name="xiaoai_service_text">正在后台同步语音指令，保持运行</string>
+    <string name="recognition_capture_channel_name">听歌识曲</string>
+    <string name="recognition_capture_title">正在识别系统内声音</string>
+    <string name="recognition_capture_text">仅捕获设备播放的音频，不录入麦克风</string>
 </resources>

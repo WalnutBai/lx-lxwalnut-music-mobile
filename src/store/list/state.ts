@@ -1,7 +1,6 @@
 import { LIST_IDS } from '@/config/constant'
 
 export interface InitState {
-  allMusicList: Map<string, LX.Music.MusicInfo[]>
   defaultList: LX.List.MyDefaultListInfo
   loveList: LX.List.MyLoveListInfo
   tempList: LX.List.MyTempListInfo
@@ -18,7 +17,6 @@ export interface InitState {
 }
 
 const state: InitState = {
-  allMusicList: new Map(),
   defaultList: {
     id: LIST_IDS.DEFAULT,
     name: '试听列表',
@@ -29,7 +27,7 @@ const state: InitState = {
   },
   tempList: {
     id: LIST_IDS.TEMP,
-    name: '临时列表',
+    name: '播放列表',
     meta: {},
   },
   userList: [],

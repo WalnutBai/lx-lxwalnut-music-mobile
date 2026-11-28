@@ -1,95 +1,102 @@
-import React, { memo, useRef, useEffect, useState } from 'react';
-import { View, Animated, Easing, StyleSheet } from 'react-native';
-import Text, { type TextProps } from '@/components/common/Text';
+import React, { memo, useEffect, useRef, useState } from 'react'
+import { View, StyleSheet } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated'
+import Text, { type TextProps } from '@/components/common/Text'
 
 interface MarqueeProps extends TextProps {
   children: React.ReactNode
 }
 
+const GAP = 50
+const SPEED = 35
+
 export default memo(({ children, style, ...props }: MarqueeProps) => {
-  const containerWidth = useRef(0);
-  const textWidth = useRef(0);
-  const [isAnimating, setAnimating] = useState(false);
-  const animatedValue = useRef(new Animated.Value(0)).current;
+  const containerWidth = useRef(0)
+  const textWidth = useRef(0)
+  const [isAnimating, setAnimating] = useState(false)
+  const progress = useSharedValue(0)
 
   useEffect(() => {
     if (textWidth.current <= containerWidth.current) {
-      setAnimating(false);
-      animatedValue.setValue(0);
-      return;
+      setAnimating(false)
+      cancelAnimation(progress)
+      progress.value = 0
+      return
     }
-    setAnimating(true);
-  }, [children, animatedValue]);
+    setAnimating(true)
+  }, [children, progress])
 
   useEffect(() => {
-    if (!isAnimating) return;
+    if (!isAnimating) return
 
-    const duration = (textWidth.current + 50) * 35;
-    const animation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(animatedValue, {
-          toValue: 1,
-          duration,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-        Animated.timing(animatedValue, {
-          toValue: 0,
-          duration: 0, // Reset instantly
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    animation.start();
-    return () => animation.stop();
-  }, [isAnimating, animatedValue, textWidth]);
+    const total = textWidth.current + GAP
+    progress.value = 0
+    progress.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: total * SPEED, easing: Easing.linear }),
+        withTiming(0, { duration: 0 })
+      ),
+      -1
+    )
+    return () => {
+      cancelAnimation(progress)
+    }
+  }, [isAnimating, progress, textWidth.current])
 
-  const translateX = animatedValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, -(textWidth.current + 50)], // 50 is padding between repeats
-  });
+  const offset = textWidth.current + GAP
+  const marqueeStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -progress.value * offset }],
+  }))
 
   return (
     <View
       style={styles.container}
       onLayout={(e) => {
-        const newWidth = e.nativeEvent.layout.width;
-        if (newWidth === containerWidth.current) return;
-        containerWidth.current = newWidth;
+        const newWidth = e.nativeEvent.layout.width
+        if (newWidth === containerWidth.current) return
+        containerWidth.current = newWidth
         if (textWidth.current > containerWidth.current) {
-          setAnimating(true);
+          setAnimating(true)
         } else {
-          setAnimating(false);
+          setAnimating(false)
         }
       }}
     >
-      <Animated.View style={[styles.marqueeWrapper, { transform: [{ translateX }] }]}>
+      <Animated.View style={[styles.marqueeWrapper, marqueeStyle]}>
         <Text
           {...props}
           style={style}
           numberOfLines={1}
           onLayout={(e) => {
-            const newWidth = e.nativeEvent.layout.width;
-            if (newWidth === textWidth.current) return;
-            textWidth.current = newWidth;
+            const newWidth = e.nativeEvent.layout.width
+            if (newWidth === textWidth.current) return
+            textWidth.current = newWidth
             if (textWidth.current > containerWidth.current) {
-              setAnimating(true);
+              setAnimating(true)
             } else {
-              setAnimating(false);
+              setAnimating(false)
             }
           }}
         >
           {children}
         </Text>
         {isAnimating && (
-          <Text {...props} style={[style, { paddingLeft: 50 }]}>
+          <Text {...props} style={[style, { paddingLeft: GAP }]}>
             {children}
           </Text>
         )}
       </Animated.View>
     </View>
-  );
-});
+  )
+})
 
 const styles = StyleSheet.create({
   container: {
@@ -99,6 +106,6 @@ const styles = StyleSheet.create({
   },
   marqueeWrapper: {
     flexDirection: 'row',
-    width: '1000%', // Provide ample space for long text and repetition
+    width: '1000%',
   },
-});
+})

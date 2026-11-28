@@ -3,6 +3,7 @@ import type { InitState as CommonState } from '@/store/common/state'
 import type { InitState as ListState } from '@/store/list/state'
 import type { InitState as PlayerState } from '@/store/player/state'
 import type { InitState as VersionState } from '@/store/version/state'
+import type { InitState as AnnouncementState } from '@/store/announcement/state'
 import { type I18n } from '@/lang'
 
 // {
@@ -14,21 +15,36 @@ import { type I18n } from '@/lang'
 //   // },
 // }
 
-export class StateEvent extends Event {
+class StateEvent extends Event {
   configUpdated(keys: Array<keyof LX.AppSetting>, setting: Partial<LX.AppSetting>) {
     this.emit('configUpdated', keys, setting)
   }
   wyLikedListChanged() {
     this.emit('wyLikedListChanged')
   }
+  txLikedListChanged() {
+    this.emit('txLikedListChanged')
+  }
+  kgLikedListChanged() {
+    this.emit('kgLikedListChanged')
+  }
   wyFollowedListChanged() {
     this.emit('wyFollowedListChanged')
   }
   wySubscribedAlbumsChanged() {
-    this.emit('wySubscribedAlbumsChanged');
+    this.emit('wySubscribedAlbumsChanged')
   }
   wySubscribedPlaylistsChanged() {
-    this.emit('wySubscribedPlaylistsChanged');
+    this.emit('wySubscribedPlaylistsChanged')
+  }
+  txSubscribedPlaylistsChanged() {
+    this.emit('txSubscribedPlaylistsChanged')
+  }
+  txSubscribedAlbumsChanged() {
+    this.emit('txSubscribedAlbumsChanged')
+  }
+  kgSubscribedPlaylistsChanged() {
+    this.emit('kgSubscribedPlaylistsChanged')
   }
 
   languageChanged(locale: I18n['locale']) {
@@ -54,9 +70,14 @@ export class StateEvent extends Event {
   bgPicUpdated(bgPic: string | null) {
     this.emit('bgPicUpdated', bgPic)
   }
-
-  isLandscapeImmersionUpdated(isLandscapeImmersion: boolean) {
-    this.emit('isLandscapeImmersionUpdated', isLandscapeImmersion)
+  playlistTitleUpdated(title: string | null) {
+    this.emitSync('playlistTitleUpdated', title)
+  }
+  settingDetailTitleUpdated(title: string | null) {
+    this.emitSync('settingDetailTitleUpdated', title)
+  }
+  settingDetailBackRequested() {
+    this.emit('settingDetailBackRequested')
   }
 
   playerMusicInfoChanged(musicInfo: PlayerState['musicInfo']) {
@@ -91,18 +112,16 @@ export class StateEvent extends Event {
     this.emit('playTempPlayListChanged', tempPlayList)
   }
 
-  /**
-   * 我的列表更新
-   */
+  playQualityChanged(quality: LX.Quality) {
+    this.emit('playQualityChanged', quality)
+  }
+
   mylistUpdated(
     lists: Array<LX.List.MyDefaultListInfo | LX.List.MyLoveListInfo | LX.List.UserListInfo>
   ) {
     this.emit('mylistUpdated', lists)
   }
 
-  /**
-   * 我的列表切换
-   */
   mylistToggled(id: string) {
     this.emit('mylistToggled', id)
   }
@@ -138,6 +157,14 @@ export class StateEvent extends Event {
   sourceNamesUpdated(names: CommonState['sourceNames']) {
     this.emit('sourceNamesUpdated', names)
   }
+
+  fullscreenDetailUpdated(counts: CommonState['fullscreenDetailCounts']) {
+    this.emitSync('fullscreenDetailUpdated', counts)
+  }
+
+  announcementUpdated(info: AnnouncementState) {
+    this.emit('announcementUpdated', info)
+  }
 }
 
 type EventMethods = Omit<EventType, keyof Event>
@@ -147,7 +174,7 @@ declare class EventType extends StateEvent {
   off<K extends keyof EventMethods>(event: K, listener: EventMethods[K]): any
 }
 
-export type StateEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
+type StateEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
 export const createStateEventHub = (): StateEventTypes => {
   return new StateEvent()
 }

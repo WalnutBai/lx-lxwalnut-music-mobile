@@ -1,19 +1,19 @@
 import music from '@/utils/musicSdk'
 
-export declare interface SortInfo {
+declare interface SortInfo {
   name: string
   tid: 'recommend' | 'hot' | 'new' | 'hot_collect' | 'rise'
   id: string
 }
 
-export declare interface TagInfoItem<T extends LX.OnlineSource = LX.OnlineSource> {
+declare interface TagInfoItem<T extends LX.OnlineSource = LX.OnlineSource> {
   parent_id: string
   parent_name: string
   id: string
   name: string
   source: T
 }
-export declare interface TagInfoTypeItem<T extends LX.OnlineSource = LX.OnlineSource> {
+declare interface TagInfoTypeItem<T extends LX.OnlineSource = LX.OnlineSource> {
   name: string
   list: Array<TagInfoItem<T>>
 }
@@ -29,6 +29,7 @@ export declare interface ListInfoItem {
   play_count?: string
   id: string
   author: string
+  authorAvatar?: string
   name: string
   time?: string
   img?: string
@@ -37,6 +38,7 @@ export declare interface ListInfoItem {
   source: LX.OnlineSource
   total?: string | number
   userId?: string | number
+  isFavorites?: boolean
 }
 export declare interface ListInfo {
   list: ListInfoItem[]
@@ -65,12 +67,12 @@ export declare interface ListDetailInfo {
     img?: string
     desc?: string
     author?: string
+    authorAvatar?: string
     play_count?: string
     userId?: string | number
   }
 }
 
-// export const openSongListInputInfo = markRaw({
 //   text: '',
 //   source: '',
 // })
@@ -116,6 +118,7 @@ const state: InitState = {
 for (const source of music.sources) {
   const songList = music[source.id as Source]?.songList
   if (!songList) continue
+  if (source.id === 'bilibili') continue
   state.sources.push(source.id as Source)
   state.sortList[source.id as Source] = songList.sortList as SortInfo[]
 }

@@ -3,11 +3,9 @@ import { compareVer } from '@/utils'
 export default (setting: any): Partial<LX.AppSetting> => {
   setting = { ...setting }
 
-  // 迁移 v1 之前的配置
   if (compareVer(setting.version as string, '2.0') < 0) {
     setting['player.startupAutoPlay'] = setting.startupAutoPlay
     setting['player.togglePlayMethod'] = setting.player?.togglePlayMethod
-    setting['player.isSavePlayTime'] = setting.player?.isSavePlayTime
     setting['player.cacheSize'] = setting.player?.cacheSize
     setting['player.timeoutExit'] = setting.player?.timeoutExit
     setting['player.timeoutExitPlayed'] = setting.player?.timeoutExitPlayed
@@ -31,7 +29,6 @@ export default (setting: any): Partial<LX.AppSetting> => {
     setting['desktopLyric.textPosition.y'] = setting.desktopLyric?.textPosition?.y
     setting['desktopLyric.style.fontSize'] = setting.desktopLyric?.style?.fontSize
     setting['desktopLyric.style.opacity'] = setting.desktopLyric?.style?.opacity
-    setting['list.isClickPlayList'] = setting.list?.isClickPlayList
     setting['list.isShowSource'] = setting.list?.isShowSource
     setting['list.isSaveScrollLocation'] = setting.list?.isSaveScrollLocation
     setting['list.addMusicLocationType'] = setting.list?.addMusicLocationType
@@ -39,11 +36,22 @@ export default (setting: any): Partial<LX.AppSetting> => {
     setting['common.isAutoTheme'] = setting.isAutoTheme
     setting['common.langId'] = setting.langId
     setting['common.apiSource'] = setting.apiSource
-    setting['common.sourceNameType'] = setting.sourceNameType
     setting['common.shareType'] = setting.shareType
     setting['common.isAgreePact'] = setting.isAgreePact
     setting['sync.enable'] = setting.sync?.enable
     setting['theme.id'] = setting.themeId
+  }
+
+  delete setting['theme.mylistDynamicBg']
+  delete setting['theme.sidebarDynamicBg']
+  delete setting['theme.sidebarFollowCustomTheme']
+  delete setting['theme.sidebarFollowGlobal']
+  delete setting['list.isOldMyListUI']
+  if (typeof setting['playDetail.style.newUI'] === 'boolean') {
+    setting['playDetail.style.newUI'] = setting['playDetail.style.newUI'] ? 'v2' : 'v1'
+  }
+  if (typeof setting['common.hideStatusBar'] !== 'boolean') {
+    setting['common.hideStatusBar'] = setting['common.hideNavigationBar'] === true
   }
 
   return setting

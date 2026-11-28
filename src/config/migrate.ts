@@ -1,7 +1,13 @@
 import { filterMusicList, toNewMusicInfo } from '@/utils'
 import { LIST_IDS, storageDataPrefix, storageDataPrefixOld } from '@/config/constant'
 import { getAllKeys, getData, getDataMultiple, removeData, saveData } from '@/plugins/storage'
-import { allMusicList, listDataOverwrite, userLists } from '@/utils/listManage'
+import {
+  allMusicList,
+  getListMusics,
+  listDataOverwrite,
+  userLists,
+  setMusicList,
+} from '@/utils/listManage'
 import { saveListMusics, saveUserList } from '@/utils/data'
 
 interface OldUserListInfo {
@@ -10,6 +16,7 @@ interface OldUserListInfo {
   source?: LX.OnlineSource
   sourceListId?: string
   locationUpdateTime?: number
+  origin?: LX.List.UserListInfo['origin']
   list: any[]
 }
 
@@ -55,7 +62,7 @@ interface OldUserListInfo {
   }
 }
  */
-export const getAllListData = async (): Promise<{
+const getAllListData = async (): Promise<{
   defaultList?: { list: any[] }
   loveList?: { list: any[] }
   tempList?: { list: any[] }
@@ -108,10 +115,6 @@ export const getAllListData = async (): Promise<{
   }
 }
 
-/**
- * 迁移 v1.0.0 之前的 list data
- * @returns
- */
 export const migrateListData = async () => {
   const playList = await getAllListData()
   let listDataAll: LX.List.ListDataFull = {
@@ -167,22 +170,65 @@ const migratePlayInfo = async () => {
   if (playInfo.maxTime) playInfo.maxTime = timeStr2Intv(playInfo.maxTime as string)
   await saveData(storageDataPrefix.playInfo, playInfo)
 }
-/**
- * 迁移 v1.0.0 之前的 meta 数据
- * @returns
- */
+export const fixCorruptedSourceFields = async () => {
+  const MIGRATE_KEY = 'migrate_source_fix_v1'
+  if (await getData(MIGRATE_KEY)) return
+
+  const sourceMap: Record<string, LX.OnlineSource> = {
+    wy_: 'wy',
+    tx_: 'tx',
+    kg_: 'kg',
+    kw_: 'kw',
+    mg_: 'mg',
+  }
+
+  let fixedCount = 0
+  let suspectEmpty = 0
+  const allListIds = [LIST_IDS.DEFAULT, LIST_IDS.LOVE, ...userLists.map((l) => l.id)]
+
+  for (const listId of allListIds) {
+    const list = await getListMusics(listId)
+    if (!list.length) {
+      if (listId !== LIST_IDS.TEMP) suspectEmpty++
+      continue
+    }
+
+    let listNeedsUpdate = false
+    for (let i = 0; i < list.length; i++) {
+      const musicInfo = list[i]
+      if (!musicInfo || !musicInfo.id || !('source' in musicInfo)) continue
+
+      for (const [prefix, correctSource] of Object.entries(sourceMap)) {
+        if (musicInfo.id.startsWith(prefix) && (musicInfo as any).source !== correctSource) {
+          console.log(
+            `[APP][data_fix] fixed_source: ${musicInfo.id} (${(musicInfo as any).source} -> ${correctSource})`
+          )
+          list[i] = { ...musicInfo, source: correctSource } as LX.Music.MusicInfoOnline
+          listNeedsUpdate = true
+          fixedCount++
+          break
+        }
+      }
+    }
+
+    if (listNeedsUpdate) {
+      setMusicList(listId, list)
+    }
+  }
+
+  if (fixedCount > 0) {
+    console.log(`[APP][data_fix] total_fixed=${fixedCount} songs source field`)
+    await saveListMusics(
+      allListIds
+        .map((id) => ({ id, musics: allMusicList.get(id) }))
+        .filter((l): l is { id: string; musics: LX.List.ListMusics } => l.musics != null)
+    )
+  }
+
+  if (!(fixedCount === 0 && suspectEmpty > 0)) await saveData(MIGRATE_KEY, 1)
+}
+
 export const migrateMetaData = async () => {
   await migratePlayInfo()
-  // const [playInfo] = await getDataMultiple([
-  //   storageDataPrefixOld.listPosition,
-  //   storageDataPrefixOld.playInfo,
-  // ])
-
-  // await saveDataMultiple([
-  //   // [storageDataPrefix.listScrollPosition, listPosition[1]],
-  //   [storageDataPrefix.playInfo, migratePlayInfo(playInfo[1])],
-  // ])
-  // await removeDataMultiple([
-  //   storageDataPrefix.listScrollPosition,
-  // ])
+  await fixCorruptedSourceFields()
 }

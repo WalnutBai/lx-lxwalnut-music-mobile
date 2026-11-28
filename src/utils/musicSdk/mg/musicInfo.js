@@ -11,25 +11,29 @@ const createGetMusicInfosTask = (ids) => {
     list = list.slice(100)
   }
   let url = 'https://c.musicapp.migu.cn/MIGUM2.0/v1.0/content/resourceinfo.do?resourceType=2'
-  return Promise.all(tasks.map(task => createHttpFetch(url, {
-    method: 'POST',
-    form: {
-      resourceId: task.join('|'),
-    },
-  }).then(data => data.resource)))
+  return Promise.all(
+    tasks.map((task) =>
+      createHttpFetch(url, {
+        method: 'POST',
+        form: {
+          resourceId: task.join('|'),
+        },
+      }).then((data) => data.resource)
+    )
+  )
 }
 
 export const filterMusicInfoList = (rawList) => {
   // console.log(rawList)
   let ids = new Set()
   const list = []
-  rawList.forEach(item => {
+  rawList.forEach((item) => {
     if (!item.songId || ids.has(item.songId)) return
     ids.add(item.songId)
     const types = []
     const _types = {}
-    item.newRateFormats?.forEach(type => {
-      let size = sizeFormate(type.asize ?? type.isize ?? type.size ?? type.androidSize ?? 0);
+    item.newRateFormats?.forEach((type) => {
+      let size = sizeFormate(type.asize ?? type.isize ?? type.size ?? type.androidSize ?? 0)
       switch (type.formatType) {
         case 'PQ':
           types.push({ type: '128k', size })
@@ -88,31 +92,31 @@ export const filterMusicInfoListV5 = (rawList) => {
   // console.log(rawList)
   let ids = new Set()
   const list = []
-  rawList.forEach(item => {
+  rawList.forEach((item) => {
     if (!item.songId || ids.has(item.songId)) return
     ids.add(item.songId)
     const types = []
     const _types = {}
-    item.audioFormats?.forEach(type => {
-      let size = sizeFormate(type.asize ?? type.isize ?? type.size ?? 0);
+    item.audioFormats?.forEach((type) => {
+      let size = sizeFormate(type.asize ?? type.isize ?? type.size ?? 0)
       switch (type.formatType) {
         case 'PQ':
-          types.push({ type: '128k', size });
-          _types['128k'] = { size };
-          break;
+          types.push({ type: '128k', size })
+          _types['128k'] = { size }
+          break
         case 'HQ':
-          types.push({ type: '320k', size });
-          _types['320k'] = { size };
-          break;
+          types.push({ type: '320k', size })
+          _types['320k'] = { size }
+          break
         case 'SQ':
-          types.push({ type: 'flac', size });
-          _types.flac = { size };
-          break;
+          types.push({ type: 'flac', size })
+          _types.flac = { size }
+          break
         case 'ZQ':
         case 'ZQ24':
-          types.push({ type: 'hires', size });
-          _types.hires = { size };
-          break;
+          types.push({ type: 'hires', size })
+          _types.hires = { size }
+          break
       }
     })
 
@@ -143,11 +147,12 @@ export const filterMusicInfoListV5 = (rawList) => {
   return list
 }
 
-
-export const getMusicInfo = async(copyrightId) => {
-  return getMusicInfos([copyrightId]).then(data => data[0])
+export const getMusicInfo = async (copyrightId) => {
+  return getMusicInfos([copyrightId]).then((data) => data[0])
 }
 
-export const getMusicInfos = async(copyrightIds) => {
-  return filterMusicInfoList(await Promise.all(createGetMusicInfosTask(copyrightIds)).then(data => data.flat()))
+export const getMusicInfos = async (copyrightIds) => {
+  return filterMusicInfoList(
+    await Promise.all(createGetMusicInfosTask(copyrightIds)).then((data) => data.flat())
+  )
 }

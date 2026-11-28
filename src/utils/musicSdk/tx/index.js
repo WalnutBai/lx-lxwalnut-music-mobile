@@ -2,27 +2,35 @@ import leaderboard from './leaderboard'
 import lyric from './lyric'
 import songList from './songList'
 import musicSearch from './musicSearch'
+import album from './album'
+import artist from './artist'
 import { apis } from '../api-source'
 import hotSearch from './hotSearch'
 import comment from './comment'
-import {resolveQualityAlias} from "@/utils/musicSdk/utils";
-// import tipSearch from './tipSearch'
+import user from './user'
+import dailyRec from './dailyRec'
+import homeFeed from './homeFeed'
+import { resolveQualityAlias } from '@/utils/musicSdk/utils'
 
 const tx = {
   // tipSearch,
   leaderboard,
   songList,
   musicSearch,
+  album,
+  artist,
   hotSearch,
   comment,
+  user,
+  dailyRec,
+  homeFeed,
 
   getMusicUrl(songInfo, type) {
-    const qualityToRequest = resolveQualityAlias('tx', type);
-    return apis('tx').getMusicUrl(songInfo, qualityToRequest);
+    const qualityToRequest = resolveQualityAlias('tx', type)
+    return apis('tx').getMusicUrl(songInfo, qualityToRequest)
   },
   getLyric(songInfo) {
-    // let singer = songInfo.singer.indexOf('、') > -1 ? songInfo.singer.split('、')[0] : songInfo.singer
-    return lyric.getLyric(songInfo.songmid)
+    return lyric.getLyric(songInfo.songId)
   },
   async getPic(songInfo) {
     if (songInfo.albumId) {

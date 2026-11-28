@@ -1,36 +1,27 @@
 import { memo } from 'react'
 import { View } from 'react-native'
-import { useSettingValue } from '@/store/setting/hook'
-import { useI18n } from '@/lang'
+
+import ToggleSettingItem from '@/components/setting/ToggleSettingItem'
+import { updateSetting } from '@/core/common'
+import { setDesktopLyricSingleLine } from '@/core/desktopLyric'
 import { createStyle } from '@/utils/tools'
 
-import CheckBoxItem from '../../components/CheckBoxItem'
-import { setDesktopLyricSingleLine } from '@/core/desktopLyric'
-import { updateSetting } from '@/core/common'
-
-export default memo(() => {
-  const t = useI18n()
-  const isSingleLine = useSettingValue('desktopLyric.isSingleLine')
-  const update = (isSingleLine: boolean) => {
-    void setDesktopLyricSingleLine(isSingleLine).then(() => {
-      updateSetting({ 'desktopLyric.isSingleLine': isSingleLine })
-    })
-  }
-
-  return (
-    <View style={styles.content}>
-      <CheckBoxItem
-        check={isSingleLine}
-        onChange={update}
-        label={t('setting_lyric_desktop_single_line')}
-      />
-    </View>
-  )
-})
+export default memo(() => (
+  <View style={styles.content}>
+    <ToggleSettingItem
+      settingKey="desktopLyric.isSingleLine"
+      label="setting_lyric_desktop_single_line"
+      onChange={(next) => {
+        void setDesktopLyricSingleLine(next).then(() => {
+          updateSetting({ 'desktopLyric.isSingleLine': next })
+        })
+      }}
+    />
+  </View>
+))
 
 const styles = createStyle({
   content: {
     marginTop: 5,
-    marginBottom: 15,
   },
 })

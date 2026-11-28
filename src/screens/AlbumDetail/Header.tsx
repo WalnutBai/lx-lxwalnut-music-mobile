@@ -1,140 +1,294 @@
-import { memo, useState } from 'react';
-import { View, TouchableOpacity } from 'react-native';
-import Image from '@/components/common/Image';
-import ImagePreviewModal from '@/components/common/ImagePreviewModal';
-import Text from '@/components/common/Text';
-import { useTheme } from '@/store/theme/hook';
-import { createStyle, toast } from '@/utils/tools';
-import { dateFormat } from '@/utils/common';
-import { useStatusbarHeight } from '@/store/common/hook';
-import { Icon } from '@/components/common/Icon';
-import { navigations } from '@/navigation';
-import { useIsWyAlbumSubscribed } from '@/store/user/hook';
-import wyApi from '@/utils/musicSdk/wy/user';
-import { addWySubscribedAlbum, removeWySubscribedAlbum } from '@/store/user/action';
-import { type SubscribedAlbumInfo } from '@/store/user/state';
+import { memo, useMemo, useState } from 'react'
+import { StyleSheet, TouchableOpacity, View } from 'react-native'
+import Image from '@/components/common/Image'
+import ImagePreviewModal from '@/components/common/ImagePreviewModal'
+import Text from '@/components/common/Text'
+import ListControlPanel from '@/components/ListControlPanel'
+import ListHeaderBottomArea from '@/components/ListHeaderBottomArea'
+import { SelectionActionChips } from '@/components/Selection/SelectionContext'
+import { createStyle } from '@/utils/tools'
+import { dateFormat } from '@/utils/common'
+import { useTheme } from '@/store/theme/hook'
+import { useHorizontalMode } from '@/utils/hooks'
+import { useStatusbarHeight } from '@/store/common/hook'
+import { navigations } from '@/navigation'
+import {
+  COVER_RADIUS,
+  COVER_SIZE,
+  LANDSCAPE_DESC_MAX_HEIGHT,
+} from '@/components/listDetailHeaderLayout'
 
-interface Props {
-  albumInfo: any
-  componentId: string
+export interface AlbumArtistItem {
+  id?: string | number
+  mid?: string
+  name: string
+  picUrl?: string
 }
 
-export default memo(({ albumInfo, componentId }: Props) => {
-  const theme = useTheme();
-  const statusBarHeight = useStatusbarHeight();
-  const isSubscribed = useIsWyAlbumSubscribed(albumInfo.id);
-  const [isPreviewVisible, setPreviewVisible] = useState(false);
-  const albumPic = albumInfo.picUrl || albumInfo.img;
+export interface AlbumDetailInfo {
+  name: string
+  picUrl?: string
+  publishTime?: string | number
+  desc?: string
+  total: number
+  artists: AlbumArtistItem[]
+  source: string
+}
 
-  const handleArtistPress = (artist: any) => {
-    if (!artist.id) return;
-    navigations.pushArtistDetailScreen(componentId, { id: String(artist.id), name: artist.name });
-  };
+interface Props {
+  detailInfo: AlbumDetailInfo
+  componentId: string
+  collectMode: 'online' | 'local'
+  isCollected: boolean
+  collectLabel: string
+  /** Platform collect callback; when omitted the left "collect album" button is not rendered
+   *  (KuGou / KuWo / Migu / Bilibili and similar platforms) */
+  onCollect?: () => void
+  onSubscribePress?: () => void
+  isSubscribed?: boolean
+  showSearchBar: boolean
+  searchText: string
+  isFuzzySearch: boolean
+  onToggleSearch: () => void
+  onSearchTextChanged: (text: string) => void
+  onToggleSearchMode: () => void
+  onBatchOperate: () => void
+  onPlayAll: () => void
+}
 
-  const toggleSubscribe = () => {
-    if (!albumInfo.id) {
-      toast('正在加载专辑信息，请稍后...');
-      return;
+export default memo(
+  ({
+    detailInfo,
+    componentId,
+    collectMode,
+    isCollected,
+    collectLabel,
+    onCollect,
+    onSubscribePress,
+    isSubscribed,
+    showSearchBar,
+    searchText,
+    isFuzzySearch,
+    onToggleSearch,
+    onSearchTextChanged,
+    onToggleSearchMode,
+    onBatchOperate,
+    onPlayAll,
+  }: Props) => {
+    const theme = useTheme()
+    const statusBarHeight = useStatusbarHeight()
+    const [isPreviewVisible, setPreviewVisible] = useState(false)
+
+    const isLandscape = useHorizontalMode()
+
+    const handleArtistPress = (artist: AlbumArtistItem) => {
+      if (!artist.id && !artist.mid) return
+      navigations.pushArtistDetailScreen(componentId, {
+        id: String(artist.id || artist.mid),
+        mid: artist.mid ? String(artist.mid) : undefined,
+        name: artist.name,
+        picUrl: artist.picUrl,
+        source: detailInfo.source,
+      })
     }
-    const newSubState = !isSubscribed;
-    wyApi.subAlbum(String(albumInfo.id), newSubState).then(() => {
-      toast(newSubState ? '收藏成功' : '取消收藏成功');
-      if (newSubState) {
-        const albumInfoForStore: SubscribedAlbumInfo = {
-          id: albumInfo.id,
-          name: albumInfo.name,
-          picUrl: albumInfo.picUrl,
-          artists: albumInfo.artists,
-          publishTime: albumInfo.publishTime,
-          size: albumInfo.size,
-        };
-        addWySubscribedAlbum(albumInfoForStore);
-      } else {
-        removeWySubscribedAlbum(albumInfo.id);
-      }
-    }).catch((err: any) => {
-      toast(`操作失败: ${err.message}`);
-    });
-  };
 
-
-  const artists = albumInfo.artists?.map((artist: any, index: number) => (
-      <TouchableOpacity key={artist.id || `${artist.name}_${index}`} onPress={() => handleArtistPress(artist)}>
-        <Text style={styles.artistName} size={14} color="rgba(255,255,255,0.9)">
-          {artist.name}{index < albumInfo.artists.length - 1 ? ' / ' : ''}
-        </Text>
-      </TouchableOpacity>
-  ))
-
-  return (
-    <View style={{ paddingTop: statusBarHeight, backgroundColor: 'rgba(0,0,0,0.2)' }}>
-      <View style={styles.headerContainer}>
-        <TouchableOpacity activeOpacity={0.85} disabled={!albumPic} onPress={() => setPreviewVisible(true)}>
-          <Image url={albumPic} style={styles.albumArt} />
-        </TouchableOpacity>
-        <View style={styles.infoContainer}>
-          <Text style={styles.albumName} size={18} color="#FFF" numberOfLines={2}>{albumInfo.name}</Text>
-          <View style={styles.artistContainer}>{artists}</View>
-          <Text style={styles.metaInfo} size={12} color="rgba(255,255,255,0.8)">
-            {albumInfo.publishTime ? dateFormat(albumInfo.publishTime, 'Y.M.D') : ''} • {albumInfo.size || albumInfo.total} tracks
-          </Text>
+    const artistsNode = useMemo(() => {
+      const artists = detailInfo.artists.filter((a) => a.name)
+      if (!artists.length) return null
+      return (
+        <View style={styles.artistRow}>
+          {artists.map((artist, index) => {
+            const clickable = Boolean(artist.id || artist.mid)
+            const label = `${artist.name}${index < artists.length - 1 ? ' / ' : ''}`
+            return clickable ? (
+              <TouchableOpacity
+                key={`${artist.id ?? artist.mid ?? artist.name}_${index}`}
+                onPress={() => handleArtistPress(artist)}
+              >
+                <Text
+                  style={styles.artistNameClickable}
+                  size={14}
+                  color={theme['c-font-label']}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <Text
+                key={`${artist.name}_${index}`}
+                size={14}
+                color={theme['c-font-label']}
+                numberOfLines={1}
+              >
+                {label}
+              </Text>
+            )
+          })}
         </View>
-        <TouchableOpacity style={styles.followButton} onPress={toggleSubscribe}>
-          <Icon name={isSubscribed ? 'love-filled' : 'love'} color={isSubscribed ? theme['c-liked'] : '#fff'} size={18} />
-        </TouchableOpacity>
+      )
+    }, [detailInfo.artists, detailInfo.source, componentId, theme])
+
+    const publishText = useMemo(() => {
+      const raw = detailInfo.publishTime
+      if (!raw) return ''
+      return dateFormat(raw, 'Y.M.D') || String(raw)
+    }, [detailInfo.publishTime])
+
+    return (
+      <View style={styles.container}>
+        <View style={[styles.content, { paddingTop: 12 }]} pointerEvents="box-none">
+          <View
+            style={[
+              styles.mainRow,
+              styles.infoCard,
+              { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
+            ]}
+          >
+            <TouchableOpacity
+              activeOpacity={0.85}
+              disabled={!detailInfo.picUrl}
+              onPress={() => setPreviewVisible(true)}
+              style={styles.coverBox}
+            >
+              <Image url={detailInfo.picUrl} style={styles.coverImage} />
+            </TouchableOpacity>
+            <View style={styles.infoBox}>
+              <View style={styles.nameRow}>
+                <Text style={styles.name} size={22} color={theme['c-font-label']} numberOfLines={2}>
+                  {detailInfo.name}
+                </Text>
+              </View>
+              <View style={styles.infoBottom}>
+                {artistsNode}
+                {!!publishText && (
+                  <Text
+                    style={styles.metaText}
+                    size={12}
+                    color={theme['c-font-label']}
+                    numberOfLines={1}
+                  >
+                    {publishText}
+                  </Text>
+                )}
+                {!!detailInfo.desc && (
+                  <View style={[styles.descWrapper, isLandscape && styles.descWrapperLandscape]}>
+                    <Text size={12} color={theme['c-font-label']} numberOfLines={3}>
+                      {detailInfo.desc}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          </View>
+
+          <ListHeaderBottomArea
+            isLandscape={isLandscape}
+            showSearchBar={showSearchBar}
+            searchText={searchText}
+            onSearchTextChanged={onSearchTextChanged}
+            panel={
+              <ListControlPanel
+                songCount={detailInfo.total}
+                onPlayAll={onPlayAll}
+                onBatchOperate={onBatchOperate}
+                onSearchPress={onToggleSearch}
+                /*
+                  2026-11-05 fix for "NetEase albums have no collect button": this used to pick
+                  by `collectMode` — only `local` put collect on the left, while `online`
+                  (NetEase / QQ) relied on the heart on the right (`onSubscribePress`). That
+                  heart was removed entirely on user request, so an online album ended up with
+                  no collect anywhere. Platform collect now always goes through the left button
+                  and `onCollect` is passed straight through; the caller `AlbumDetail` already
+                  filters by platform, passing a callback only for wy / tx, so other platforms
+                  get undefined and render nothing.
+                */
+                onCollect={onCollect}
+                collectLabel={collectLabel}
+                isCollected={isCollected}
+                isSubscribed={isSubscribed}
+              />
+            }
+          />
+          <SelectionActionChips />
+        </View>
+
+        <ImagePreviewModal
+          visible={isPreviewVisible}
+          url={detailInfo.picUrl}
+          name={detailInfo.name || 'album'}
+          onClose={() => setPreviewVisible(false)}
+        />
       </View>
-      <ImagePreviewModal
-        visible={isPreviewVisible}
-        url={albumPic}
-        name={albumInfo.name || 'album'}
-        onClose={() => setPreviewVisible(false)}
-      />
-    </View>
-  )
-})
+    )
+  }
+)
 
 const styles = createStyle({
-  backBtn: {
-    position: 'absolute',
-    top: 35,
-    left: 10,
-    zIndex: 10,
-    padding: 5,
+  container: {
+    width: '100%',
   },
-  headerContainer: {
-    padding: 20,
+  content: {
+    width: '100%',
+    paddingHorizontal: 9,
+    paddingBottom: 10,
+  },
+
+  infoCard: {
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 12,
+  },
+  mainRow: {
+    minHeight: COVER_SIZE,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+  },
+  coverBox: {
+    width: COVER_SIZE,
+    height: COVER_SIZE,
+    borderRadius: COVER_RADIUS,
+    overflow: 'hidden',
+  },
+  coverImage: {
+    width: '100%',
+    height: '100%',
+  },
+  infoBox: {
+    flex: 1,
+    marginLeft: 14,
+    justifyContent: 'flex-end',
+  },
+  nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  albumArt: {
-    width: 96,
-    height: 96,
-    borderRadius: 8,
-  },
-  infoContainer: {
-    flex: 1,
-    marginLeft: 20,
-    justifyContent: 'center',
-  },
-  albumName: {
+  name: {
     fontWeight: 'bold',
+    flexShrink: 1,
   },
-  artistContainer: {
+  infoBottom: {
+    flexShrink: 1,
+  },
+  artistRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: 8,
+    marginTop: 6,
   },
-  artistName: {
+  artistNameClickable: {
     textDecorationLine: 'underline',
   },
-  metaInfo: {
-    marginTop: 8,
+  metaText: {
+    marginTop: 4,
+    flexShrink: 1,
   },
-  followButton: {
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    marginLeft: 10,
+  descWrapper: {
+    flexShrink: 1,
+    maxHeight: 54,
+    marginTop: 6,
   },
-});
+  descWrapperLandscape: {
+    maxHeight: LANDSCAPE_DESC_MAX_HEIGHT,
+    marginTop: 4,
+  },
+})

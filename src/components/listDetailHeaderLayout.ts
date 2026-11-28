@@ -1,0 +1,13 @@
+const HEADER_RATIO = 0.48
+
+const LANDSCAPE_MIN_HEADER_HEIGHT = 280
+
+const PORTRAIT_MIN_HEADER_HEIGHT = 384
+
+export const LANDSCAPE_DESC_MAX_HEIGHT = 40
+
+const SEARCH_BAR_EXTRA = 46
+
+export const COVER_SIZE = 130
+
+export const COVER_RADIUS = 12

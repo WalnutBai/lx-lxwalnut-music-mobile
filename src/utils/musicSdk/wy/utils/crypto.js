@@ -11,21 +11,16 @@ import { toMD5 } from '../../utils'
 const iv = btoa('0102030405060708')
 const presetKey = btoa('0CoJUm6Qyw8W8jud')
 const linuxapiKey = btoa('rFgB&h#%2?^eDg:Q')
-// const base62 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 const publicKey =
   '-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB\n-----END PUBLIC KEY-----'
 const eapiKey = btoa('e82ckenh8dichen8')
 
 const aesEncrypt = (b64, mode, key, iv) => {
   // console.log(b64, mode, key, iv)
-  // const cipher = createCipheriv(mode, key, iv)
-  // return Buffer.concat([cipher.update(buffer), cipher.final()])
   return aesEncryptSync(b64, key, iv, mode)
 }
 
 const aesDecrypt = (b64, mode, key, iv) => {
-  // let decipher = createDecipheriv(mode, key, iv)
-  // return Buffer.concat([decipher.update(b64), decipher.final()])
   return aesDecryptSync(b64, key, iv, mode)
 }
 
@@ -39,7 +34,6 @@ const rsaEncrypt = (buffer, key) => {
 
 export const weapi = (object) => {
   const text = JSON.stringify(object)
-  console.log(object)
   const secretKey = String(Math.random()).substring(2, 18)
   return {
     params: aesEncrypt(
@@ -84,8 +78,4 @@ export const eapi = (url, object) => {
       .toString('hex')
       .toUpperCase(),
   }
-}
-
-export const eapiDecrypt = (cipherBuffer) => {
-  return aesDecrypt(cipherBuffer, AES_MODE.ECB_128_NoPadding, eapiKey, '').toString()
 }

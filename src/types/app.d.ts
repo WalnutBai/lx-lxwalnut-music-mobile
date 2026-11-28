@@ -5,6 +5,7 @@ import type { StateEventTypes } from '@/event/stateEvent'
 import type { I18n } from '@/lang/i18n'
 import type { Buffer as _Buffer } from 'buffer'
 import type { SettingScreenIds } from '@/screens/Home/Views/Setting'
+import type { MvPlaybackRequest } from '@/core/mv'
 
 // interface Process {
 //   env: {
@@ -19,7 +20,7 @@ interface GlobalData {
   gettingUrlId: string
   isCarMode: boolean
 
-  playerError: boolean;
+  playerError: boolean
   // event_app: AppType
   // event_list: ListType
 
@@ -31,9 +32,15 @@ interface GlobalData {
   restorePlayInfo: LX.Player.SavedPlayInfo | null
   isScreenKeepAwake: boolean
   isPlayedStop: boolean
+  isEnableLog: boolean
+  isEnableAccountLog: boolean
+  isEnablePlayerLog: boolean
+  isEnableSearchLog: boolean
   isEnableSyncLog: boolean
-  isEnableUserApiLog: boolean
+  isEnableXiaoaiLog: boolean
   playerTrackId: string
+
+  playerResolvedMusicId: string
 
   qualityList: LX.QualityList
   apis: Partial<LX.UserApi.UserApiSources>
@@ -42,10 +49,10 @@ interface GlobalData {
   jumpMyListPosition: boolean
 
   settingActiveId: SettingScreenIds
+  settingDetailTitle: string | null
+  settingDetailBackHandler: (() => boolean) | null
+  settingDetailActive: boolean
 
-  /**
-   * 首页是否正在滚动中，用于防止意外误触播放歌曲
-   */
   homePagerIdle: boolean
 
   // windowInfo: {
@@ -60,21 +67,28 @@ interface GlobalData {
   // syncKeyInfo: LX.Sync.KeyInfo
 }
 interface Artist {
-  id: string | number;
-  name: string;
+  id: string | number
+  name: string
 }
 declare global {
   var isDev: boolean
   var lx: GlobalData
   var i18n: I18n
   var app_event: AppEventTypes & {
-    showArtistSelector: (artists: Artist[], onSelect: (artist: Artist) => void) => void;
-    triggerSearch: (text: string) => void;
+    showArtistSelector: (artists: Artist[], onSelect: (artist: Artist) => void) => void
+    triggerSearch: (text: string) => void
     'wy-cookie-set': (cookie: string) => void
-    'yt-cookie-set': (cookie: string) => void
+    'tx-cookie-set': (cookie: string) => void
+    'kg-cookie-set': (cookie: string) => void
+    'xiaomi-cookie-set': (cookie: string) => void
+    showWyLoginChoice: () => void
     showWebLogin: () => void
-    showYouTubeLogin: () => void
-    showVideoPlayer: (url: string) => void
+    showWyPhoneLogin: () => void
+    showTxLoginChoice: () => void
+    showTxWebLogin: () => void
+    showKgWebLogin: () => void
+    showXiaomiWebLogin: () => void
+    showVideoPlayer: (request: string | MvPlaybackRequest) => void
   }
   var list_event: ListEventTypes
   var dislike_event: DislikeEventTypes

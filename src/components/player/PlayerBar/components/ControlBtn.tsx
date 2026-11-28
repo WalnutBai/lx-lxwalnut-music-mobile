@@ -4,32 +4,64 @@ import { useIsPlay } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { createStyle } from '@/utils/tools'
-import { useHorizontalMode } from '@/utils/hooks'
+import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
+import { getIconSize, getPlayerBarScale } from '@/utils/pixelRatio'
 
 const BTN_SIZE = 24
+
+const useControlScale = () => {
+  const { width } = useWindowSize()
+  const barScale = getPlayerBarScale(width)
+  return {
+    btnSize: Math.round(getIconSize(BTN_SIZE) * barScale),
+    boxSize: Math.round(46 * barScale),
+  }
+}
+
 const handlePlayPrev = () => {
   void playPrev()
 }
 const handlePlayNext = () => {
   void playNext()
 }
+const handleTogglePlay = () => {
+  togglePlay()
+}
 
 const PlayPrevBtn = () => {
   const theme = useTheme()
+  const { btnSize, boxSize } = useControlScale()
 
   return (
-    <TouchableOpacity style={styles.cotrolBtn} activeOpacity={0.5} onPress={handlePlayPrev}>
-      <Icon name="prevMusic" color={theme['c-button-font']} size={BTN_SIZE} />
+    <TouchableOpacity
+      style={[styles.cotrolBtn, { width: boxSize, height: boxSize }]}
+      activeOpacity={0.5}
+      onPress={handlePlayPrev}
+    >
+      <Icon
+        name="prevMusic"
+        color={theme['c-music-bar-font'] || theme['c-button-font']}
+        rawSize={btnSize}
+      />
     </TouchableOpacity>
   )
 }
 
 const PlayNextBtn = () => {
   const theme = useTheme()
+  const { btnSize, boxSize } = useControlScale()
 
   return (
-    <TouchableOpacity style={styles.cotrolBtn} activeOpacity={0.5} onPress={handlePlayNext}>
-      <Icon name="nextMusic" color={theme['c-button-font']} size={BTN_SIZE} />
+    <TouchableOpacity
+      style={[styles.cotrolBtn, { width: boxSize, height: boxSize }]}
+      activeOpacity={0.5}
+      onPress={handlePlayNext}
+    >
+      <Icon
+        name="nextMusic"
+        color={theme['c-music-bar-font'] || theme['c-button-font']}
+        rawSize={btnSize}
+      />
     </TouchableOpacity>
   )
 }
@@ -37,10 +69,19 @@ const PlayNextBtn = () => {
 const TogglePlayBtn = () => {
   const isPlay = useIsPlay()
   const theme = useTheme()
+  const { btnSize, boxSize } = useControlScale()
 
   return (
-    <TouchableOpacity style={styles.cotrolBtn} activeOpacity={0.5} onPress={togglePlay}>
-      <Icon name={isPlay ? 'pause' : 'play'} color={theme['c-button-font']} size={BTN_SIZE} />
+    <TouchableOpacity
+      style={[styles.cotrolBtn, { width: boxSize, height: boxSize }]}
+      activeOpacity={0.5}
+      onPress={handleTogglePlay}
+    >
+      <Icon
+        name={isPlay ? 'pause' : 'play'}
+        color={theme['c-music-bar-font'] || theme['c-button-font']}
+        rawSize={btnSize}
+      />
     </TouchableOpacity>
   )
 }

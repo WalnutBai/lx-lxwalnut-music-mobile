@@ -1,7 +1,14 @@
 import { httpFetch } from '../../request'
 import musicDetailApi from './musicDetail'
 import { weapi } from './utils/crypto'
-import settingState from "@/store/setting/state"
+import settingState from '@/store/setting/state'
+import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
+import { stringMd5 } from 'react-native-quick-md5'
+
+function isWyLoginExpired(body) {
+  if (!body || typeof body.code === 'undefined') return false
+  return body.code === 301 || body.code === -462 || body.code === -480
+}
 
 export default {
   _requestObj: null,
@@ -14,7 +21,8 @@ export default {
       const _requestObj = httpFetch('https://music.163.com/weapi/v3/discovery/recommend/songs', {
         method: 'post',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0',
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0',
           origin: 'https://music.163.com',
           Referer: 'https://music.163.com',
           cookie,
@@ -29,16 +37,29 @@ export default {
       const { body, statusCode } = await _requestObj.promise
 
       if (statusCode !== 200 || body.code !== 200 || !body.data) {
-        throw new Error('获取每日推荐失败或返回数据无效');
+        if (isWyLoginExpired(body))
+          markCookieExpired(
+            'wy',
+            stringMd5(cookie),
+            '网易云音乐 Cookie 已过期或未设置，请前往设置更新'
+          )
+        throw new Error('获取每日推荐失败或返回数据无效')
       }
 
-      const filteredList = await musicDetailApi.filterList({ songs: body.data.dailySongs, privileges: [] });
+      const filteredList = await musicDetailApi.filterList({
+        songs: body.data.dailySongs,
+        privileges: [],
+        forceQualityDetail: true,
+      })
       return {
         list: filteredList,
         source: 'wy',
       }
     } catch (error) {
-      console.log(`获取日推失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
+      console.log(
+        `[WY][daily_rec] get_daily_recommend_failed, retry_attempt=${retryNum + 1}...`,
+        error.message
+      )
       return this.getList(cookie, retryNum + 1)
     }
   },
@@ -49,28 +70,38 @@ export default {
     try {
       const csrfToken = (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1]
       const tagsStr = JSON.stringify({ categoryId, tagIds })
-      const requestObj = httpFetch(`https://music.163.com/weapi/homepage/daily/song/tag/save?csrf_token=${csrfToken || ''}`, {
-        method: 'post',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0',
-          origin: 'https://music.163.com',
-          Referer: 'https://music.163.com',
-          cookie,
-        },
-        form: weapi({
-          tags: tagsStr,
-          csrf_token: csrfToken || '',
-        }),
-      })
+      const requestObj = httpFetch(
+        `https://music.163.com/weapi/homepage/daily/song/tag/save?csrf_token=${csrfToken || ''}`,
+        {
+          method: 'post',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0',
+            origin: 'https://music.163.com',
+            Referer: 'https://music.163.com',
+            cookie,
+          },
+          form: weapi({
+            tags: tagsStr,
+            csrf_token: csrfToken || '',
+          }),
+        }
+      )
       const { body, statusCode } = await requestObj.promise
 
       if (statusCode !== 200 || body.code !== 200) {
-        throw new Error('保存风格化标签失败');
+        if (isWyLoginExpired(body))
+          markCookieExpired(
+            'wy',
+            stringMd5(cookie),
+            '网易云音乐 Cookie 已过期或未设置，请前往设置更新'
+          )
+        throw new Error('保存风格化标签失败')
       }
 
       return true
     } catch (error) {
-      console.log(`保存风格化标签失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
+      console.log(`[WY][stylized_tag] save_failed, retry_attempt=${retryNum + 1}...`, error.message)
       return this.saveStylizedTag(cookie, categoryId, tagIds, retryNum + 1)
     }
   },
@@ -82,32 +113,46 @@ export default {
     try {
       const csrfToken = (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1]
 
-      const _requestObj = httpFetch(`https://music.163.com/weapi/homepage/category/daily/song/list?csrf_token=${csrfToken || ''}`, {
-        method: 'post',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0',
-          origin: 'https://music.163.com',
-          Referer: 'https://music.163.com',
-          cookie,
-        },
-        form: weapi({
-          csrf_token: csrfToken || '',
-        }),
-      })
+      const _requestObj = httpFetch(
+        `https://music.163.com/weapi/homepage/category/daily/song/list?csrf_token=${csrfToken || ''}`,
+        {
+          method: 'post',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0',
+            origin: 'https://music.163.com',
+            Referer: 'https://music.163.com',
+            cookie,
+          },
+          form: weapi({
+            csrf_token: csrfToken || '',
+          }),
+        }
+      )
       this._requestObj = _requestObj
       const { body, statusCode } = await _requestObj.promise
 
       if (statusCode !== 200 || body.code !== 200 || !body.data) {
-        throw new Error('获取风格化推荐失败或返回数据无效');
+        if (isWyLoginExpired(body))
+          markCookieExpired(
+            'wy',
+            stringMd5(cookie),
+            '网易云音乐 Cookie 已过期或未设置，请前往设置更新'
+          )
+        throw new Error('获取风格化推荐失败或返回数据无效')
       }
 
-      const filteredList = await musicDetailApi.filterList({ songs: body.data.dailySongs, privileges: [] });
+      const filteredList = await musicDetailApi.filterList({
+        songs: body.data.dailySongs,
+        privileges: [],
+        forceQualityDetail: true,
+      })
       return {
         list: filteredList,
         source: 'wy',
       }
     } catch (error) {
-      console.log(`获取风格化推荐失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
+      console.log(`[WY][stylized_rec] get_failed, retry_attempt=${retryNum + 1}...`, error.message)
       return this.getStylizedList(cookie, retryNum + 1)
     }
   },
@@ -130,10 +175,18 @@ export default {
         }),
       })
       const { body, statusCode } = await _requestObj.promise
-      if (statusCode !== 200 || body.code !== 200) throw new Error('获取每日推荐歌单失败')
+      if (statusCode !== 200 || body.code !== 200) {
+        if (isWyLoginExpired(body))
+          markCookieExpired(
+            'wy',
+            stringMd5(cookie),
+            '网易云音乐 Cookie 已过期或未设置，请前往设置更新'
+          )
+        throw new Error('获取每日推荐歌单失败')
+      }
       return body.recommend || []
     } catch (error) {
-      return this.getRecPlaylists(cookie, retryNum + 1);
+      return this.getRecPlaylists(cookie, retryNum + 1)
     }
   },
 
@@ -148,7 +201,8 @@ export default {
       const requestObj = httpFetch('https://music.163.com/weapi/v1/discovery/simiSong', {
         method: 'post',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
           origin: 'https://music.163.com',
           Referer: 'https://music.163.com',
           cookie,
@@ -163,14 +217,24 @@ export default {
       if (statusCode !== 200 || body.code !== 200) {
         throw new Error((body && body.message) || '获取相似歌曲失败')
       }
-      return body.songs
+      return await musicDetailApi.filterList({
+        songs: body.songs ?? [],
+        privileges: [],
+        forceQualityDetail: true,
+      })
     } catch (error) {
-      console.error(`获取相似歌曲失败 (尝试 ${retryNum + 1}/${maxRetries}):`, error)
+      console.error(
+        `获取相似歌曲失败 (尝试 ${retryNum + 1}/${maxRetries}):`,
+        error instanceof Error ? error.message : error
+      )
       if (retryNum < maxRetries - 1) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay))
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.getSimilarSongs(songId, limit, offset, retryNum + 1)
       } else {
-        console.error('获取相似歌曲失败 (已达最大重试次数)', error)
+        console.error(
+          '获取相似歌曲失败 (已达最大重试次数)',
+          error instanceof Error ? error.message : error
+        )
         throw error
       }
     }
@@ -181,23 +245,27 @@ export default {
 
     try {
       const csrfToken = (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1]
-      const requestObj = httpFetch(`https://music.163.com/weapi/playmode/intelligence/list?csrf_token=${csrfToken || ''}`, {
-        method: 'post',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
-          origin: 'https://music.163.com',
-          Referer: 'https://music.163.com',
-          cookie,
-        },
-        form: weapi({
-          playlistId,
-          songId,
-          type: 'fromPlayOne',
-          startMusicId: songId,
-          count: '150',
-          csrf_token: csrfToken || '',
-        }),
-      })
+      const requestObj = httpFetch(
+        `https://music.163.com/weapi/playmode/intelligence/list?csrf_token=${csrfToken || ''}`,
+        {
+          method: 'post',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
+            origin: 'https://music.163.com',
+            Referer: 'https://music.163.com',
+            cookie,
+          },
+          form: weapi({
+            playlistId,
+            songId,
+            type: 'fromPlayOne',
+            startMusicId: songId,
+            count: '150',
+            csrf_token: csrfToken || '',
+          }),
+        }
+      )
 
       const { body, statusCode } = await requestObj.promise
 
@@ -205,11 +273,14 @@ export default {
         throw new Error('获取心动模式列表失败')
       }
 
-      const ids = (body.data || []).map(item => item.id || item.songInfo?.id).filter(id => id)
+      const ids = (body.data || []).map((item) => item.id || item.songInfo?.id).filter((id) => id)
       if (!ids.length) return { list: [], source: 'wy' }
-      return await musicDetailApi.getList(ids)
+      return await musicDetailApi.getList(ids, 0, true)
     } catch (error) {
-      console.log(`获取心动模式列表失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
+      console.log(
+        `[WY][heart_mode] get_list_failed, retry_attempt=${retryNum + 1}...`,
+        error.message
+      )
       return this.getHeartbeatModeList(cookie, playlistId, songId, retryNum + 1)
     }
   },

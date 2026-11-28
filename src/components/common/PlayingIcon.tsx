@@ -1,90 +1,90 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, View } from 'react-native';
-import { createStyle } from '@/utils/tools';
-import { useIsPlay } from '@/store/player/hook';
+import { useEffect } from 'react'
+import { View } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated'
+import { createStyle } from '@/utils/tools'
+import { useIsPlay } from '@/store/player/hook'
 
 export default ({ color = '#1cd0a6' }: { color?: string }) => {
-    const isPlay = useIsPlay();
-    const anim1 = useRef(new Animated.Value(0.3)).current;
-    const anim2 = useRef(new Animated.Value(0.8)).current;
-    const anim3 = useRef(new Animated.Value(0.5)).current;
-    const anim4 = useRef(new Animated.Value(0.2)).current;
+  const isPlay = useIsPlay()
+  const bar1 = useSharedValue(0.3)
+  const bar2 = useSharedValue(0.8)
+  const bar3 = useSharedValue(0.5)
+  const bar4 = useSharedValue(0.2)
 
-    useEffect(() => {
-        let a1: Animated.CompositeAnimation;
-        let a2: Animated.CompositeAnimation;
-        let a3: Animated.CompositeAnimation;
-        let a4: Animated.CompositeAnimation;
+  useEffect(() => {
+    if (isPlay) {
+      bar1.value = withRepeat(
+        withSequence(withTiming(1, { duration: 400 }), withTiming(0.2, { duration: 400 })),
+        -1
+      )
+      bar2.value = withDelay(
+        100,
+        withRepeat(
+          withSequence(withTiming(1, { duration: 500 }), withTiming(0.2, { duration: 500 })),
+          -1
+        )
+      )
+      bar3.value = withDelay(
+        200,
+        withRepeat(
+          withSequence(withTiming(1, { duration: 350 }), withTiming(0.2, { duration: 350 })),
+          -1
+        )
+      )
+      bar4.value = withDelay(
+        50,
+        withRepeat(
+          withSequence(withTiming(1, { duration: 450 }), withTiming(0.2, { duration: 450 })),
+          -1
+        )
+      )
+      return
+    }
 
-        if (isPlay) {
-            const createAnimation = (anim: Animated.Value, duration: number, delay: number = 0) => {
-                return Animated.loop(
-                    Animated.sequence([
-                        Animated.timing(anim, {
-                            toValue: 1,
-                            duration: duration,
-                            useNativeDriver: true,
-                            delay,
-                        }),
-                        Animated.timing(anim, {
-                            toValue: 0.2,
-                            duration: duration,
-                            useNativeDriver: true,
-                        })
-                    ])
-                );
-            };
+    cancelAnimation(bar1)
+    cancelAnimation(bar2)
+    cancelAnimation(bar3)
+    cancelAnimation(bar4)
+    bar1.value = withTiming(0.2, { duration: 200 })
+    bar2.value = withTiming(0.4, { duration: 200 })
+    bar3.value = withTiming(0.2, { duration: 200 })
+    bar4.value = withTiming(0.3, { duration: 200 })
+  }, [isPlay, bar1, bar2, bar3, bar4])
 
-            a1 = createAnimation(anim1, 400);
-            a2 = createAnimation(anim2, 500, 100);
-            a3 = createAnimation(anim3, 350, 200);
-            a4 = createAnimation(anim4, 450, 50);
+  const style1 = useAnimatedStyle(() => ({ transform: [{ scaleY: bar1.value }] }))
+  const style2 = useAnimatedStyle(() => ({ transform: [{ scaleY: bar2.value }] }))
+  const style3 = useAnimatedStyle(() => ({ transform: [{ scaleY: bar3.value }] }))
+  const style4 = useAnimatedStyle(() => ({ transform: [{ scaleY: bar4.value }] }))
 
-            a1.start();
-            a2.start();
-            a3.start();
-            a4.start();
-        } else {
-            anim1.stopAnimation();
-            anim2.stopAnimation();
-            anim3.stopAnimation();
-            anim4.stopAnimation();
-
-            Animated.timing(anim1, { toValue: 0.2, duration: 200, useNativeDriver: true }).start();
-            Animated.timing(anim2, { toValue: 0.4, duration: 200, useNativeDriver: true }).start();
-            Animated.timing(anim3, { toValue: 0.2, duration: 200, useNativeDriver: true }).start();
-            Animated.timing(anim4, { toValue: 0.3, duration: 200, useNativeDriver: true }).start();
-        }
-
-        return () => {
-            a1?.stop();
-            a2?.stop();
-            a3?.stop();
-            a4?.stop();
-        };
-    }, [isPlay, anim1, anim2, anim3, anim4]);
-
-    return (
-        <View style={styles.container}>
-            <Animated.View style={[styles.bar, { backgroundColor: color, transform: [{ scaleY: anim1 }] }]} />
-            <Animated.View style={[styles.bar, { backgroundColor: color, transform: [{ scaleY: anim2 }] }]} />
-            <Animated.View style={[styles.bar, { backgroundColor: color, transform: [{ scaleY: anim3 }] }]} />
-            <Animated.View style={[styles.bar, { backgroundColor: color, transform: [{ scaleY: anim4 }] }]} />
-        </View>
-    );
-};
+  return (
+    <View style={styles.container}>
+      <Animated.View style={[styles.bar, { backgroundColor: color }, style1]} />
+      <Animated.View style={[styles.bar, { backgroundColor: color }, style2]} />
+      <Animated.View style={[styles.bar, { backgroundColor: color }, style3]} />
+      <Animated.View style={[styles.bar, { backgroundColor: color }, style4]} />
+    </View>
+  )
+}
 
 const styles = createStyle({
-    container: {
-        flexDirection: 'row',
-        alignItems: 'flex-end',
-        justifyContent: 'space-between',
-        width: 14,
-        height: 14,
-    },
-    bar: {
-        width: 2.5,
-        height: '100%',
-        borderRadius: 1,
-    },
-});
+  container: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    width: 14,
+    height: 14,
+  },
+  bar: {
+    width: 2.5,
+    height: '100%',
+    borderRadius: 1,
+  },
+})

@@ -1,17 +1,10 @@
-import { setNavActiveId } from '@/core/common'
 import Event from './Event'
-import commonState from '@/store/common/state'
 import { type Source as SonglistSource } from '@/store/songlist/state'
 import { type SearchType } from '@/store/search/state'
 import DownloadTask = LX.Download.DownloadTask
-import playerState from '@/store/player/state'
-import listState from '@/store/list/state'
-import userState from '@/store/user/state'
-import {COMPONENT_IDS, LIST_IDS, type NAV_ID_Type} from '@/config/constant'
-import {navigations} from "@/navigation";
-import {getDailyRecCache} from "@/utils/data.ts";
-import {toast} from "@/utils/tools.ts";
-import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
+import type { MvPlaybackRequest } from '@/core/mv'
+import { locatePlayingList } from '@/core/listLocator'
+import { ensureListLocateOpeners } from '@/core/listLocateRoutes'
 
 // {
 //   // sync: {
@@ -22,7 +15,7 @@ import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 //   // },
 // }
 
-export class AppEvent extends Event {
+class AppEvent extends Event {
   // configUpdate() {
   //   this.emit('configUpdate')
   // }
@@ -32,53 +25,52 @@ export class AppEvent extends Event {
   }
 
   /**
-   * 我的列表更新
+   * My list updated
    */
   mylistUpdated(
-    lists: Array<LX.List.MyDefaultListInfo | LX.List.MyLoveListInfo | LX.List.UserListInfo>,
+    lists: Array<LX.List.MyDefaultListInfo | LX.List.MyLoveListInfo | LX.List.UserListInfo>
   ) {
     this.emit('mylistUpdated', lists)
   }
 
   /**
-   * 我的列表切换
+   * My list toggled
    */
   mylistToggled(id: string) {
     this.emit('listToggled', id)
   }
 
   /**
-   * 音乐信息切换
+   * Music info toggled
    */
   musicToggled() {
     this.emit('musicToggled')
   }
 
   /**
-   * 手动改变进度
-   * @param progress 进度
+   * Manually change progress
+   * @param progress progress
    */
   setProgress(progress: number, maxPlayTime?: number) {
     this.emit('setProgress', progress, maxPlayTime)
   }
 
   /**
-   * 设置音量大小
-   * @param volume 音量大小
+   * Set volume level
+   * @param volume volume level
    */
   setVolume(volume: number) {
     this.emit('setVolume', volume)
   }
 
   /**
-   * 设置是否静音
-   * @param isMute 是否静音
+   * Set whether to mute
+   * @param isMute whether to mute
    */
   setVolumeIsMute(isMute: boolean) {
     this.emit('setVolumeIsMute', isMute)
   }
 
-  // 播放器事件
   play() {
     this.emit('play')
   }
@@ -95,7 +87,6 @@ export class AppEvent extends Event {
     this.emit('error')
   }
 
-  // 播放器原始事件
   playerPlaying() {
     this.emit('playerPlaying')
   }
@@ -136,38 +127,31 @@ export class AppEvent extends Event {
     this.emit('playerWaiting')
   }
 
-  // 更新图片事件
   picUpdated() {
     this.emit('picUpdated')
   }
 
-  // WebDAV 音乐封面更新事件
   webdavPicUpdated(musicId: string, picUrl: string) {
     this.emit('webdavPicUpdated', musicId, picUrl)
   }
 
-  // 更新歌词事件
   lyricUpdated() {
     this.emit('lyricUpdated')
   }
 
-  // 更新歌词偏移
   lyricOffsetUpdate() {
     this.emit('lyricOffsetUpdate')
   }
 
-  // 我的列表内歌曲改变事件
   myListMusicUpdate(ids: string[]) {
     if (!ids.length) return
     this.emit('myListMusicUpdate', ids)
   }
 
-  // 下载列表改变事件
   downloadListUpdate() {
     this.emit('downloadListUpdate')
   }
 
-  // 列表里的音乐信息改变事件
   musicInfoUpdate(musicInfo: LX.Music.MusicInfo) {
     this.emit('musicInfoUpdate', musicInfo)
   }
@@ -176,105 +160,43 @@ export class AppEvent extends Event {
     this.emit('playHistoryUpdated')
   }
 
+  playStatsUpdated() {
+    this.emit('playStatsUpdated')
+  }
+
+  webdavSyncChanged(
+    domain: 'lists' | 'playStats' | 'downloadTasks' | 'settings' | 'themes' | 'images' | 'cookies'
+  ) {
+    this.emit('webdavSyncChanged', domain)
+  }
+
   changeMenuVisible(visible: boolean) {
     this.emit('changeMenuVisible', visible)
   }
 
   /**
-   * 搜索类型改变事件
+   * Search type changed event
    * @param type
    */
   searchTypeChanged(type: SearchType) {
     this.emit('searchTypeChanged', type)
   }
 
-  async jumpListPosition() {
-    const playMusicInfo = playerState.playMusicInfo
-    let listId = playMusicInfo.listId
-    const rawMusicInfo = playMusicInfo.musicInfo
-    const musicInfo = rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
-
-    if (isOneDriveMusicInfo(musicInfo)) {
-      if (commonState.navActiveId !== 'nav_onedrive') setNavActiveId('nav_onedrive')
-      setTimeout(() => {
-        this.emit('jumpOneDrivePosition')
-      }, 200)
-      return
-    }
-
-    if (!listId || !musicInfo) {
-      if (commonState.navActiveId === 'nav_love') {
-        this.emit('jumpListPosition')
-      } else {
-        setNavActiveId('nav_love')
-        setTimeout(() => this.emit('jumpListPosition'), 200)
-      }
-      return
-    }
-
-    if (listId === LIST_IDS.TEMP) {
-      listId = listState.tempListMeta.id
-    }
-
-    const currentComponentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
-    if (!currentComponentId) return
-
-    let navigatedToDetail = false
-    const currentComponent = commonState.componentIds[commonState.componentIds.length - 1];
-
-    if (listId.startsWith('artist_detail_')) {
-      const artistId = listId.replace('artist_detail_', '')
-      console.log(currentComponent?.name)
-      if (currentComponent?.name !== COMPONENT_IDS.ARTIST_DETAIL) {
-        navigations.pushArtistDetailScreen(currentComponentId, { id: artistId, name: musicInfo.singer })
-        navigatedToDetail = true
-      }
-    } else if (listId.startsWith('album_')) {
-      const albumId = listId.replace('album_', '')
-      if (currentComponent?.name !== COMPONENT_IDS.ALBUM_DETAIL_SCREEN) {
-        navigations.pushAlbumDetailScreen(currentComponentId, { id: albumId, name: musicInfo.meta.albumName, source: musicInfo.source as LX.OnlineSource })
-        navigatedToDetail = true
-      }
-    } else if (listId.includes('__')) { // 处理歌单和排行榜
-      const [source, sourceId] = listId.split('__')
-      const isSubscribed = userState.wy_subscribed_playlists.some(p => String(p.id) === sourceId)
-      const targetNavId: NAV_ID_Type = isSubscribed ? 'nav_my_playlist' : 'nav_songlist'
-
-      if (commonState.navActiveId !== targetNavId) {
-        global.lx.jumpMyListPosition = true
-        setNavActiveId(targetNavId)
-      }
-    } else if (listId.startsWith('dailyrec_wy')) {
-      // 每日推荐，切换到对应 tab
-      setNavActiveId('nav_daily_rec')
-    } else if (listId === 'similar_songs_list') {
-      if (currentComponent?.name !== COMPONENT_IDS.SIMILAR_SONGS_SCREEN) {
-        const cache = await getDailyRecCache();
-        const allSimilarSongs = cache?.items.flatMap(item => item.similarSongs) ?? [];
-        if (allSimilarSongs.length === 0) {
-          toast('找不到相似歌曲列表');
-          return;
-        }
-        const uniqueSongs = Array.from(new Map(allSimilarSongs.map(song => [song.id, song])).values());
-        navigations.pushSimilarSongsScreen(currentComponentId, uniqueSongs);
-        navigatedToDetail = true;
-      }
-    } else {
-      // 默认处理“我的列表”
-      const targetNavId: NAV_ID_Type = 'nav_love'
-      if (commonState.navActiveId !== targetNavId) {
-        global.lx.jumpMyListPosition = true
-        setNavActiveId(targetNavId)
-      }
-    }
-
-    setTimeout(() => {
-      this.emit('jumpListPosition')
-    }, navigatedToDetail ? 500 : 200) // PUSH 页面需要更长延时等待动画
+  searchDeepLink(keyword: string, source: string, type: string) {
+    this.emit('searchDeepLink', keyword, source, type)
   }
 
-  changeLoveListVisible(visible: boolean) {
-    this.emit('changeLoveListVisible', visible)
+  openSonglistImport() {
+    this.emit('openSonglistImport')
+  }
+
+  openMyList(listId: string) {
+    this.emit('openMyList', listId)
+  }
+
+  async jumpListPosition() {
+    ensureListLocateOpeners()
+    await locatePlayingList()
   }
 
   showSonglistTagList(source: SonglistSource, activeId: string) {
@@ -300,6 +222,24 @@ export class AppEvent extends Event {
   triggerSearch(text: string) {
     this.emit('triggerSearch', text)
   }
+  triggerContextSearch(
+    scope: 'mylist' | 'local' | 'webdav' | 'onedrive' | 'setting',
+    text: string
+  ) {
+    this.emit('triggerContextSearch', scope, text)
+  }
+
+  openLocalMusicSearchResult(kind: 'local-folder' | 'local-album' | 'local-artist', value: string) {
+    this.emit('openLocalMusicSearchResult', kind, value)
+  }
+
+  openSettingGroup(groupId: string) {
+    this.emit('openSettingGroup', groupId)
+  }
+
+  settingSoloBack() {
+    this.emit('settingSoloBack')
+  }
 
   download_list_changed() {
     this.emit('download_list_changed')
@@ -307,27 +247,38 @@ export class AppEvent extends Event {
   download_task_add(task: DownloadTask) {
     this.emit('download_task_add', task)
   }
-  download_progress_update(payload: { id: string, progress: DownloadTask['progress'] }) {
+  download_progress_update(payload: { id: string; progress: DownloadTask['progress'] }) {
     this.emit('download_progress_update', payload)
   }
-  download_status_update(payload: { id: string, status: DownloadTask['status'], errorMsg?: string }) {
+  download_status_update(payload: {
+    id: string
+    status: DownloadTask['status']
+    errorMsg?: string
+  }) {
     this.emit('download_status_update', payload)
   }
-  download_metadata_update(payload: { id: string, metadataStatus: DownloadTask['metadataStatus'] }) {
+  download_metadata_update(payload: {
+    id: string
+    metadataStatus: DownloadTask['metadataStatus']
+  }) {
     this.emit('download_metadata_update', payload)
   }
-  show_download_ball() {
-    this.emit('show_download_ball')
+  download_quality_update(payload: { id: string; quality: string }) {
+    this.emit('download_quality_update', payload)
   }
-  showVideoPlayer(url: string) {
-    this.emit('showVideoPlayer', url)
+  showVideoPlayer(request: string | MvPlaybackRequest) {
+    this.emit('showVideoPlayer', request)
   }
-  playlist_updated(data: { source: string, listId: string }) {
+  playlist_updated(data: { source: string; listId: string }) {
     this.emit('playlist_updated', data)
   }
 
-  jumpOneDrivePosition() {
-    this.emit('jumpOneDrivePosition')
+  showPlaylist() {
+    this.emit('showPlaylist')
+  }
+
+  switchToLyricPage() {
+    this.emit('switchToLyricPage')
   }
 }
 
@@ -338,7 +289,7 @@ declare class EventType extends AppEvent {
   off<K extends keyof EventMethods>(event: K, listener: EventMethods[K]): any
 }
 
-export type AppEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
+type AppEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
 export const createAppEventHub = (): AppEventTypes => {
   return new AppEvent()
 }

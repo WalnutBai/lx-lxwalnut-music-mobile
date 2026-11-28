@@ -154,8 +154,6 @@ export default memo(({ host, setHost }: { host: string; setHost: (host: string) 
     confirmAlertRef.current?.setVisible(false)
   }, [])
   const handleSetCode = useCallback(() => {
-    // const code = authCode.trim()
-    // if (code.length != 6) return
     void connectServer(host, authCode)
     setAuthCode('')
     confirmAlertRef.current?.setVisible(false)
@@ -222,25 +220,5 @@ const styles = createStyle({
     flexShrink: 1,
     minWidth: 260,
     borderRadius: 4,
-    // paddingTop: 2,
-    // paddingBottom: 2,
-    // fontSize: 14,
   },
-
-  // tagTypeList: {
-  //   flexDirection: 'row',
-  //   flexWrap: 'wrap',
-  // },
-  // tagButton: {
-  //   // marginRight: 10,
-  //   borderRadius: 4,
-  //   marginRight: 10,
-  //   marginBottom: 10,
-  // },
-  // tagButtonText: {
-  //   paddingLeft: 12,
-  //   paddingRight: 12,
-  //   paddingTop: 8,
-  //   paddingBottom: 8,
-  // },
 })

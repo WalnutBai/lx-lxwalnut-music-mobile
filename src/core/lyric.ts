@@ -17,7 +17,6 @@ import {
 } from '@/core/desktopLyric'
 import { getPosition } from '@/plugins/player'
 import playerState from '@/store/player/state'
-// import settingState from '@/store/setting/state'
 
 /**
  * init lyric
@@ -31,9 +30,14 @@ export const init = async () => {
  * @param lyric lyric str
  * @param translation lyric translation
  */
-const handleSetLyric = async (lyric: string, translation = '', romalrc = '') => {
-  lrcSetLyric(lyric, translation, romalrc)
-  await setDesktopLyric(lyric, translation, romalrc)
+const handleSetLyric = async (
+  lyric: string,
+  translation = '',
+  romalrc = '',
+  wordLyric?: string
+) => {
+  lrcSetLyric(lyric, translation, romalrc, wordLyric)
+  await setDesktopLyric(lyric, translation, romalrc, wordLyric)
 }
 
 /**
@@ -99,17 +103,22 @@ export const toggleRoma = async (isShowLyricRoma: boolean) => {
 export const play = () => {
   void getPosition().then((position) => {
     handlePlay(position * 1000)
+    setTimeout(() => {
+      if (!playerState.isPlay) return
+      void getPosition().then((pos) => {
+        handlePlay(pos * 1000)
+      })
+    }, 500)
   })
 }
 
 export const setLyric = async () => {
   if (!playerState.musicInfo.id) return
   if (playerState.musicInfo.lrc) {
-    let tlrc = ''
-    let rlrc = ''
-    if (playerState.musicInfo.tlrc) tlrc = playerState.musicInfo.tlrc
-    if (playerState.musicInfo.rlrc) rlrc = playerState.musicInfo.rlrc
-    await handleSetLyric(playerState.musicInfo.lrc, tlrc, rlrc)
+    const tlrc = playerState.musicInfo.tlrc ?? ''
+    const rlrc = playerState.musicInfo.rlrc ?? ''
+    const lxlrc = playerState.musicInfo.lxlrc ?? ''
+    await handleSetLyric(playerState.musicInfo.lrc, tlrc, rlrc, lxlrc)
   }
 
   if (playerState.isPlay) play()

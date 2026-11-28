@@ -260,10 +260,11 @@ declare global {
     }
 
     type ActiveTheme = ThemeColors &
-      Omit<Theme['config']['extInfo'], 'bg-image' | 'c-liked'> &
+      Omit<Theme['config']['extInfo'], 'bg-image' | 'bg-image-landscape' | 'c-liked'> &
       Pick<Theme, 'id' | 'name' | 'isDark'> & {
         'c-font': string
         'c-font-label': string
+        'c-on-primary': string
         'c-primary-font': string
         'c-primary-font-hover': string
         'c-primary-font-active': string
@@ -280,8 +281,26 @@ declare global {
         'c-list-header-border-bottom': string
         'c-content-background': string
         'c-border-background': string
-        'c-liked': string;
+        'c-surface': string
+        'c-surface-elevated': string
+        'c-surface-border': string
+        'c-surface-explicit': string
+        'c-app-bar': string
+        'c-app-bar-font': string
+        'c-music-bar': string
+        'c-music-bar-font': string
+        'c-backdrop': string
+        'c-root-background': string
+        'c-popup-background': string
+        'c-page-base': string
+
+        'c-card': string
+        'bg-blur': number
+        'bg-opacity': number
+        'c-input-background': string
+        'c-liked': string
         'bg-image'?: ImageSourcePropType
+        'bg-image-landscape'?: ImageSourcePropType
       }
 
     interface Theme {
@@ -295,14 +314,59 @@ declare global {
           'c-app-background': string
           'c-main-background': string
           'bg-image': string
+          'bg-image-landscape': string
           'bg-image-position': string
           'bg-image-size': string
 
           'c-liked'?: string
-          // 徽章颜色
           'c-badge-primary': string
           'c-badge-secondary': string
-          'c-badge-tertiary': string
+          'enable-dark-mask'?: string
+
+          'c-surface'?: string
+          'c-surface-elevated'?: string
+          'c-surface-border'?: string
+          'c-content-background'?: string
+          'c-border-background'?: string
+          'c-app-bar'?: string
+          'c-app-bar-font'?: string
+          'c-music-bar'?: string
+          'c-music-bar-font'?: string
+          'c-backdrop'?: string
+          'c-input-background'?: string
+          'bg-blur'?: string
+          'bg-opacity'?: string
+
+          'font-family'?: string
+          'font-name'?: string
+        }
+      }
+      darkConfig?: {
+        themeColors: ThemeColors
+        extInfo: {
+          'c-app-background': string
+          'c-main-background': string
+          'bg-image': string
+          'bg-image-landscape': string
+          'bg-image-position': string
+          'bg-image-size': string
+
+          'c-liked'?: string
+          'c-badge-primary': string
+          'c-badge-secondary': string
+          'enable-dark-mask'?: string
+
+          'c-surface'?: string
+          'c-surface-elevated'?: string
+          'c-surface-border'?: string
+          'c-content-background'?: string
+          'c-border-background'?: string
+          'c-app-bar'?: string
+          'c-app-bar-font'?: string
+          'c-music-bar'?: string
+          'c-music-bar-font'?: string
+          'c-backdrop'?: string
+          'c-input-background'?: string
         }
       }
     }
