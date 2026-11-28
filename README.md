@@ -42,7 +42,7 @@ lyswhut/lx-music-mobile                  原版，仅网易云单平台
 ```
 
 - **源码、Issue、PR、安装包都在本仓库**：安装包由 Actions 手动触发构建后发布到 [Releases](https://github.com/WalnutBai/lx-lxwalnut-music-mobile/releases)
-- **开发分支是 `main-debug`**，功能与修复先合到这里，再进 `main`
+- **默认分支是 `master`**，功能与修复直接向它提交 PR
 - 两个上游的文档、常见问题与音源格式说明同样适用，通用问题建议先查原版文档
 
 ## 快速开始
@@ -87,10 +87,10 @@ android/          Android 工程    scripts/        构建期补丁脚本
 
 修 bug、优化交互、补繁体文案、改文档，可以直接提 PR。想加新功能或调整架构，建议先在 Issue 里说下思路，省得做完方向不对。
 
-1. Fork 仓库，**基于 `main-debug`** 新建分支（如 `fix/kg-cookie-fallback`、`feat/xxx`）
+1. Fork 仓库，**基于 `master`** 新建分支（如 `fix/kg-cookie-fallback`、`feat/xxx`）
 2. 本地验证：`npm run dev`；改了原生代码再跑 `npm run pack:android:debug`
 3. 自检：`npx tsc --noEmit` 错误数不得增加，`npx --yes prettier@3.3.3 --write "src/**/*.{ts,tsx,js}"` 保持风格
-4. 推送分支，向 `main-debug` 发起 PR，写清解决什么问题、改了哪些文件、如何验证
+4. 推送分支，向 `master` 发起 PR，写清解决什么问题、改了哪些文件、如何验证
 
 > [!NOTE]
 > 一个 PR 只做一件事，不夹带无关改动；提交前说明要解决的问题、涉及的文件和验证方式；界面改动附截图或录屏；不要提交密钥、构建产物与依赖目录。改动面较大的，建议先开 Issue 交流思路，避免做完方向不一致。
