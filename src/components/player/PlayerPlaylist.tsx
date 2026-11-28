@@ -54,7 +54,16 @@ import {
   isRecommendStreamExhausted,
   loadMoreRecommendStream,
 } from '@/core/recommendStream'
-import { handleShowMusicSourceDetail } from '@/components/OnlineList/listAction'
+import {
+  handleDislikeMusic,
+  handleKgLikeMusic,
+  handleLikeMusic,
+  handleShowAlbumDetail,
+  handleShowArtistDetail,
+  handleShowMusicSourceDetail,
+  handleTxLikeMusic,
+} from '@/components/OnlineList/listAction'
+import commonState from '@/store/common/state'
 import { handleShare } from '@/screens/Home/Views/Mylist/MusicList/listAction'
 import settingState from '@/store/setting/state'
 
@@ -348,6 +357,45 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     void openMvFromMusicInfo(info.musicInfo)
   }
 
+  const getComponentId = () =>
+    commonState.componentIds[commonState.componentIds.length - 1]?.id ?? ''
+
+  const onArtistDetail = (info: SelectInfo) => {
+    panelRef.current?.setVisible(false)
+    requestAnimationFrame(() => {
+      void handleShowArtistDetail(getComponentId(), info.musicInfo)
+    })
+  }
+
+  const onAlbumDetail = (info: SelectInfo) => {
+    panelRef.current?.setVisible(false)
+    requestAnimationFrame(() => {
+      handleShowAlbumDetail(getComponentId(), info.musicInfo)
+    })
+  }
+
+  const onSimilarSongs = (info: SelectInfo) => {
+    panelRef.current?.setVisible(false)
+    requestAnimationFrame(() => {
+      similarSongsModalRef.current?.show(info.musicInfo)
+    })
+  }
+
+  const onDislikeMusic = (info: SelectInfo) => {
+    void handleDislikeMusic(info.musicInfo, playerInfo.playerListId ?? undefined)
+  }
+
+  const onLike = (info: SelectInfo) => {
+    const { musicInfo } = info
+    if (musicInfo.source === 'wy') {
+      void handleLikeMusic(musicInfo)
+    } else if (musicInfo.source === 'tx') {
+      void handleTxLikeMusic(musicInfo)
+    } else if (musicInfo.source === 'kg') {
+      void handleKgLikeMusic(musicInfo)
+    }
+  }
+
   const handlePanelHide = () => {
     setIsVisible(false)
   }
@@ -466,7 +514,12 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         onPlayLater={onPlayLater}
         onAdd={onAdd}
         onDownload={onDownload}
-        onCopyName={handleShare}
+        onCopyName={(info) => handleShare(info.musicInfo)}
+        onLike={onLike}
+        onArtistDetail={onArtistDetail}
+        onAlbumDetail={onAlbumDetail}
+        onSimilarSongs={onSimilarSongs}
+        onDislikeMusic={onDislikeMusic}
         onMusicSourceDetail={onMusicSourceDetail}
         onPlayMv={onPlayMv}
         onRemove={onRemove}
