@@ -38,10 +38,10 @@
 ```text
 lyswhut/lx-music-mobile                  原版，仅网易云单平台
    └── souvenp/lx-netease-music-mobile   Fork，本仓库的直接上游
-          └── WalnutBai/lx-x             本仓库
+          └── WalnutBai/lx-lxwalnut-music-mobile   本仓库
 ```
 
-- **源码、Issue、PR、安装包都在本仓库**：`main` 分支推送后由 Actions 自动构建并发布到 [Releases](https://github.com/WalnutBai/lx-x/releases)
+- **源码、Issue、PR、安装包都在本仓库**：安装包由 Actions 手动触发构建后发布到 [Releases](https://github.com/WalnutBai/lx-lxwalnut-music-mobile/releases)
 - **开发分支是 `main-debug`**，功能与修复先合到这里，再进 `main`
 - 两个上游的文档、常见问题与音源格式说明同样适用，通用问题建议先查原版文档
 
@@ -59,8 +59,8 @@ lyswhut/lx-music-mobile                  原版，仅网易云单平台
 ### 安装与运行
 
 ```bash
-git clone https://github.com/WalnutBai/lx-x.git
-cd lx-x
+git clone https://github.com/WalnutBai/lx-lxwalnut-music-mobile.git
+cd lx-lxwalnut-music-mobile
 npm install            # 必须用 npm，postinstall 会给原生依赖打补丁
 npm run dev            # 调试构建并安装到已连接设备
 ```
@@ -97,7 +97,7 @@ android/          Android 工程    scripts/        构建期补丁脚本
 
 ## 问题反馈
 
-请走 [Issues](https://github.com/WalnutBai/lx-x/issues)，附上 App 版本（设置 → 关于）、机型与系统版本、复现步骤、期望与实际表现。播放失败相关问题请一并附上 设置 → 日志 的记录，没有日志基本无法定位。
+请走 [Issues](https://github.com/WalnutBai/lx-lxwalnut-music-mobile/issues)，附上 App 版本（设置 → 关于）、机型与系统版本、复现步骤、期望与实际表现。播放失败相关问题请一并附上 设置 → 日志 的记录，没有日志基本无法定位。
 
 ## 文档
 
@@ -107,9 +107,9 @@ android/          Android 工程    scripts/        构建期补丁脚本
 
 ## 贡献者与致谢
 
-本项目全部代码已开源，欢迎任何人参与。对功能有新的想法、发现界面细节不顺、或者音源适配有问题，都可以在 [Issues](https://github.com/WalnutBai/lx-x/issues) 提出，也可以直接提交 [PR](https://github.com/WalnutBai/lx-x/pulls)，流程见上文「参与贡献」。
+本项目全部代码已开源，欢迎任何人参与。对功能有新的想法、发现界面细节不顺、或者音源适配有问题，都可以在 [Issues](https://github.com/WalnutBai/lx-lxwalnut-music-mobile/issues) 提出，也可以直接提交 [PR](https://github.com/WalnutBai/lx-lxwalnut-music-mobile/pulls)，流程见上文「参与贡献」。
 
-感谢所有提交过 PR 与反馈问题的朋友，完整名单见 [Contributors](https://github.com/WalnutBai/lx-x/graphs/contributors)。
+感谢所有提交过 PR 与反馈问题的朋友，完整名单见 [Contributors](https://github.com/WalnutBai/lx-lxwalnut-music-mobile/graphs/contributors)。
 
 本项目的完整来源链路：
 
