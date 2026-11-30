@@ -1,7 +1,6 @@
 import { httpFetch } from '../../request'
 import { formatPlayTime } from '../../index'
 import { searchLog } from '@/utils/searchLog'
-import { getConfiguredUserApiId, resolveUserApiAdapter } from '@/core/userApi'
 
 const log = searchLog
 
@@ -18,29 +17,15 @@ const headers = {
 // 所以固定一次取满 50 条，不再做翻页。
 const PAGE_SIZE = 50
 
-// 内置实现只出 AAC：highest≈257kbps / higher≈129kbps
+// 汽水搜索接口本身不返回逐首音质，内置只能保证 AAC 两档：
+// highest(Q06)≈257kbps → 320k，higher(Q08)≈129kbps → 128k。
+// 192k 是哔哩哔哩音源专用档位，汽水没有这一档；master/hires/flac 是否有取决于
+// 具体歌曲，不能提前硬塞给每首歌，否则列表里所有歌都会错误地显示成 Master。
+// 搜索列表统一只声明这两档；真实档位（含母带/无损）由下载弹窗和播放切换音质
+// 打开时通过网关 fetchActualQualities 按歌曲实际拥有情况重建。
 const BUILTIN_QUALITYS = ['320k', '128k']
-const QS_QUALITY_ORDER = ['master', 'hires', 'flac', '320k', '128k']
 
-const normalizeQuality = (quality) => (quality === 'flac24bit' ? 'hires' : quality)
-
-/**
- * 插件接管 qs 时，能提供的音质由插件声明（如 flac/hires/master）决定。
- * 搜索结果必须如实声明这些档位，否则播放器只会按 320k/128k 去请求。
- * 没有插件时仍只声明内置能保证的 AAC 两档。
- */
-const getQualitys = () => {
-  const apiId = getConfiguredUserApiId('qs')
-  if (!/^user_api/.test(apiId)) return BUILTIN_QUALITYS
-  const { adapter } = resolveUserApiAdapter('qs')
-  const declared = global.lx?.qualityList?.qs
-  if (!adapter?.getMusicUrl || !Array.isArray(declared) || !declared.length) {
-    return BUILTIN_QUALITYS
-  }
-  const normalized = declared.map(normalizeQuality)
-  const picked = QS_QUALITY_ORDER.filter((quality) => normalized.includes(quality))
-  return picked.length ? picked : BUILTIN_QUALITYS
-}
+const getQualitys = () => BUILTIN_QUALITYS
 
 const pickCover = (item) => {
   if (typeof item.cover_url === 'string' && item.cover_url) return item.cover_url
