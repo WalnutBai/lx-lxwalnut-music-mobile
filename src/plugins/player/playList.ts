@@ -253,7 +253,13 @@ export const initTrackInfo = async (musicInfo: LX.Player.PlayMusic, mInfo: LX.Pl
   delayUpdateMusicInfo(mInfo)
 }
 
-const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
+const handlePlayMusic = async (
+  musicInfo: LX.Player.PlayMusic,
+  url: string,
+  time: number,
+  shouldPlay: () => boolean
+) => {
+  if (!shouldPlay()) return
   const tracks = buildTracks(musicInfo, url)
   const track = tracks[0]
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
@@ -261,20 +267,13 @@ const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time
   const queue = (await TrackPlayer.getQueue()) as LX.Player.Track[]
   await TrackPlayer.skip(queue.findIndex((t) => t.id == track.id))
 
-  if (currentTrackIndex == null) {
-    if (!isTempTrack(track.id as string)) {
-      if (time) await TrackPlayer.seekTo(time)
-      if (global.lx.restorePlayInfo) {
-        await TrackPlayer.pause()
-        global.lx.restorePlayInfo = null
-      } else {
-        await TrackPlayer.play()
-      }
-    }
-  } else {
-    await TrackPlayer.pause()
-    if (!isTempTrack(track.id as string)) {
-      await TrackPlayer.seekTo(time)
+  if (currentTrackIndex != null) await TrackPlayer.pause()
+  if (!isTempTrack(track.id as string)) {
+    if (currentTrackIndex != null || time) await TrackPlayer.seekTo(time)
+    if (currentTrackIndex == null && global.lx.restorePlayInfo) {
+      global.lx.restorePlayInfo = null
+      await TrackPlayer.pause()
+    } else if (shouldPlay()) {
       await TrackPlayer.play()
     }
   }
@@ -291,11 +290,19 @@ const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time
 }
 let playPromise = Promise.resolve()
 let actionId = Math.random()
-export const playMusic = (musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
+export const playMusic = (
+  musicInfo: LX.Player.PlayMusic,
+  url: string,
+  time: number,
+  shouldPlay: () => boolean = () => true
+) => {
   const id = (actionId = Math.random())
   void playPromise.finally(() => {
     if (id != actionId) return
-    playPromise = handlePlayMusic(musicInfo, url, time)
+    playPromise = handlePlayMusic(musicInfo, url, time, shouldPlay).catch((error: unknown) => {
+      console.warn("[PLAYER] could not load track", error)
+      global.app_event.error()
+    })
   })
 }
 

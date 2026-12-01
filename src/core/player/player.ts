@@ -1,3 +1,5 @@
+import { isExternalPlaybackControl } from '@/core/init/playback'
+import { setProgress as setRestoredProgress } from './progress'
 import {
   isInitialized,
   initial as playerInitial,
@@ -688,7 +690,9 @@ export const setMusicUrl = (
           `WY_CLOUD event=play_submit song="${originalMusicInfo.name}" id=${originalMusicInfo.id} url=${result.url}`
         )
       }
-      setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime)
+      setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime, () => (
+        getPlayIntent() && playerState.playMusicInfo.musicInfo?.id === musicInfo.id
+      ))
       if (settingState.setting['player.enableCacheValidation']) {
         recordOfflineUrl(musicInfo, result.url, effectiveQuality)
       } else {
@@ -782,13 +786,11 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
     playerAction.setPlayQuality(preferredQuality)
   }
 
-  setTimeout(() => {
-    global.app_event.setProgress(restorePlayInfo.time, restorePlayInfo.maxTime)
-  })
+  setRestoredProgress(restorePlayInfo.time, restorePlayInfo.maxTime)
 
   const playMusicInfo = playerState.playMusicInfo
 
-  void initTrackInfo(musicInfo, playerState.musicInfo)
+  if (!isExternalPlaybackControl()) await initTrackInfo(musicInfo, playerState.musicInfo)
 
   void getPicPath({ musicInfo, listId: playMusicInfo.listId }).then((url: string) => {
     if (
@@ -860,8 +862,10 @@ const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
 
 export const handlePlay = async () => {
   if (!isInitialized()) {
-    await checkNotificationPermission()
-    void checkIgnoringBatteryOptimization()
+    if (!isExternalPlaybackControl()) {
+      await checkNotificationPermission()
+      void checkIgnoringBatteryOptimization()
+    }
     await playerInitial({
       volume: settingState.setting['player.volume'],
       playRate: settingState.setting['player.playbackRate'],
@@ -880,8 +884,9 @@ export const handlePlay = async () => {
   resetRandomNextMusicInfo()
 
   if (global.lx.restorePlayInfo) {
-    void handleRestorePlay(global.lx.restorePlayInfo)
+    const info = global.lx.restorePlayInfo
     global.lx.restorePlayInfo = null
+    await handleRestorePlay(info)
     return
   }
 
@@ -922,7 +927,7 @@ export const handlePlay = async () => {
     */
     if (getLogFilter('lyric')) console.log('[LYRIC][apply] same_track_replay action=reapply')
     applyLyric(musicInfo)
-    setResource(musicInfo, lastResolvedUrl, 0)
+    setResource(musicInfo, lastResolvedUrl, 0, getPlayIntent)
     return
   }
 

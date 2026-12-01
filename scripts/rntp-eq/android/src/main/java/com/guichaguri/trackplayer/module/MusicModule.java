@@ -8,6 +8,8 @@ import android.content.ServiceConnection;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.support.v4.media.RatingCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import android.util.Log;
@@ -48,9 +50,22 @@ import javax.annotation.Nullable;
 @UnstableApi
 public class MusicModule extends ReactContextBaseJavaModule implements ServiceConnection {
 
-    private MusicBinder binder;
+    private volatile MusicBinder binder;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private MusicEvents eventHandler;
-    private ArrayDeque<Runnable> initCallbacks = new ArrayDeque<>();
+    private static final class PendingCall {
+        final Promise promise;
+        final Runnable action;
+
+        PendingCall(Promise promise, Runnable action) {
+            this.promise = promise;
+            this.action = action;
+        }
+    }
+
+    private final ArrayDeque<PendingCall> initCallbacks = new ArrayDeque<>();
+    private boolean bound;
+    private final Runnable connectTimeout = () -> failConnection("Playback service connection timed out");
     private boolean connecting = false;
     private Bundle options;
     ReactApplicationContext reactAppContext;
@@ -78,6 +93,8 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
     public void onCatalystInstanceDestroy() {
         ReactContext context = getReactApplicationContext();
 
+        mainHandler.post(() -> failConnection("React instance destroyed"));
+
         if(eventHandler != null) {
             LocalBroadcastManager manager = LocalBroadcastManager.getInstance(context);
 
@@ -90,6 +107,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
     public void onServiceConnected(ComponentName name, IBinder service) {
         binder = (MusicBinder)service;
         connecting = false;
+        mainHandler.removeCallbacks(connectTimeout);
 
         // Reapply options that user set before with updateOptions
         if (options != null) {
@@ -98,16 +116,37 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
         // Triggers all callbacks
         while(!initCallbacks.isEmpty()) {
-            binder.post(initCallbacks.remove());
+            postToPlayer(initCallbacks.remove());
         }
     }
 
     @Override
     public void onServiceDisconnected(ComponentName name) {
-        binder = null;
-        connecting = false;
+        failConnection("Playback service disconnected");
     }
 
+    @Override
+    public void onBindingDied(ComponentName name) {
+        failConnection("Playback service binding died");
+    }
+
+    @Override
+    public void onNullBinding(ComponentName name) {
+        failConnection("Playback service did not provide a binder");
+    }
+
+    private void failConnection(String message) {
+        mainHandler.removeCallbacks(connectTimeout);
+        connecting = false;
+        binder = null;
+        if (bound) {
+            bound = false;
+            getReactApplicationContext().unbindService(this);
+        }
+        while (!initCallbacks.isEmpty()) {
+            initCallbacks.remove().promise.reject("playback_service_connection", message);
+        }
+    }
 
     private static boolean isAppForeground(android.content.Context context) {
         try {
@@ -129,33 +168,44 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
     /**
      * Waits for a connection to the service and/or runs the {@link Runnable} in the player thread
      */
-    private void waitForConnection(Runnable r) {
-        if(binder != null) {
-            binder.post(r);
-            return;
-        } else {
-            initCallbacks.add(r);
-        }
+    private void postToPlayer(PendingCall call) {
+        MusicBinder connected = binder;
+        connected.post(() -> {
+            if (binder == connected) call.action.run();
+            else call.promise.reject("playback_service_connection", "Playback service disconnected");
+        });
+    }
 
-        if(connecting) return;
-
-        ReactApplicationContext context = getReactApplicationContext();
-
-        // Binds the service to get a MediaWrapper instance
-        Intent intent = new Intent(context, MusicService.class);
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (isAppForeground(context)) context.startForegroundService(intent);
-            } else {
-                context.startService(intent);
+    private void waitForConnection(Promise promise, Runnable r) {
+        PendingCall call = new PendingCall(promise, r);
+        mainHandler.post(() -> {
+            if (binder != null) {
+                postToPlayer(call);
+                return;
             }
-        } catch (Exception e) {
-            Log.w("RNTP", "start service not allowed, fallback to bind only: " + e.getMessage());
-        }
-        intent.setAction(Utils.CONNECT_INTENT);
-        context.bindService(intent, this, 0);
+            initCallbacks.add(call);
+            if (connecting) return;
 
-        connecting = true;
+            connecting = true;
+            ReactApplicationContext context = getReactApplicationContext();
+            Intent intent = new Intent(context, MusicService.class);
+            try {
+                if (!MusicService.isRunning()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isAppForeground(context)) {
+                        context.startForegroundService(intent);
+                    } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                        context.startService(intent);
+                    }
+                }
+                intent.setAction(Utils.CONNECT_INTENT);
+                bound = context.bindService(intent, this, 0);
+                if (bound) mainHandler.postDelayed(connectTimeout, 10000);
+                else failConnection("Unable to bind to playback service");
+            } catch (RuntimeException e) {
+                Log.w(Utils.LOG, "Playback service connection rejected", e);
+                failConnection("Playback service connection rejected");
+            }
+        });
     }
 
     /* ****************************** API ****************************** */
@@ -205,23 +255,36 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
     }
 
     @ReactMethod
+    public void takePendingPlaybackCommands(Promise callback) {
+        waitForConnection(callback, () -> callback.resolve(binder.takePendingCommands()));
+    }
+
+    @ReactMethod
+    public void finishPlaybackControl(boolean keepService, Promise callback) {
+        waitForConnection(callback, () -> {
+            boolean stopped = binder.finishControlStartup(keepService);
+            if (stopped) failConnection("Playback control ended");
+            callback.resolve(stopped);
+        });
+    }
+
+    @ReactMethod
     public void setupPlayer(ReadableMap data, final Promise promise) {
         final Bundle options = Arguments.toBundle(data);
 
-        waitForConnection(() -> binder.setupPlayer(options, promise));
+        waitForConnection(promise, () -> binder.setupPlayer(options, promise));
     }
 
     @ReactMethod
     public void destroy(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             try {
                 if(binder != null) {
                     binder.destroy();
                     binder = null;
                 }
 
-                ReactContext context = getReactApplicationContext();
-                if(context != null) context.unbindService(this);
+                failConnection("Playback service destroyed");
             } catch(Exception ex) {
                 // This method shouldn't be throwing unhandled errors even if something goes wrong.
                 Log.e(Utils.LOG, "An error occurred while destroying the service", ex);
@@ -237,7 +300,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
         // keep options as we may need them for correct MetadataManager reinitialization later
         options = Arguments.toBundle(data);
 
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.updateOptions(options);
             callback.resolve(null);
         });
@@ -247,7 +310,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
     public void add(ReadableArray tracks, final Integer insertBeforeIndex, final Promise callback) {
         final ArrayList bundleList = Arguments.toList(tracks);
 
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             List<Track> trackList;
 
             try {
@@ -277,7 +340,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
     public void remove(ReadableArray tracks, final Promise callback) {
         final ArrayList trackList = Arguments.toList(tracks);
 
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             List<Track> queue = binder.getPlayback().getQueue();
             List<Integer> indexes = new ArrayList<>();
 
@@ -303,7 +366,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void updateMetadataForTrack(int index, ReadableMap map, final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             ExoPlayback playback = binder.getPlayback();
             List<Track> queue = playback.getQueue();
 
@@ -322,7 +385,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
     public void updateNowPlayingMetadata(ReadableMap map, boolean isPlaying, final Promise callback) {
         final Bundle data = Arguments.toBundle(map);
 
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             NowPlayingMetadata metadata = new NowPlayingMetadata(getReactApplicationContext(), data, binder.getRatingType());
             binder.updateNowPlayingMetadata(metadata, isPlaying);
             callback.resolve(null);
@@ -331,7 +394,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void clearNowPlayingMetadata(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.clearNowPlayingMetadata();
             callback.resolve(null);
         });
@@ -339,7 +402,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void updateNowPlayingTitles(float duration, String title, String artist, String album, final Promise callback) {
-      waitForConnection(() -> {
+      waitForConnection(callback, () -> {
         binder.updateNowPlayingTitles((long) duration, title, artist, album);
         callback.resolve(null);
       });
@@ -347,7 +410,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void removeUpcomingTracks(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().removeUpcomingTracks();
             callback.resolve(null);
         });
@@ -355,43 +418,43 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void isCached(String url, final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().isCached(url, callback);
         });
     }
 
     @ReactMethod
     public void getCacheSize(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().getCacheSize(callback);
         });
     }
 
     @ReactMethod
     public void clearCache(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().clearCache(callback);
         });
     }
 
     @ReactMethod
     public void skip(final int index, final Promise callback) {
-        waitForConnection(() -> binder.getPlayback().skip(index, callback));
+        waitForConnection(callback, () -> binder.getPlayback().skip(index, callback));
     }
 
     @ReactMethod
     public void skipToNext(final Promise callback) {
-        waitForConnection(() -> binder.getPlayback().skipToNext(callback));
+        waitForConnection(callback, () -> binder.getPlayback().skipToNext(callback));
     }
 
     @ReactMethod
     public void skipToPrevious(final Promise callback) {
-        waitForConnection(() -> binder.getPlayback().skipToPrevious(callback));
+        waitForConnection(callback, () -> binder.getPlayback().skipToPrevious(callback));
     }
 
     @ReactMethod
     public void reset(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().reset();
             callback.resolve(null);
         });
@@ -399,7 +462,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void play(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().play();
             callback.resolve(null);
         });
@@ -407,7 +470,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void pause(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().pause();
             callback.resolve(null);
         });
@@ -415,7 +478,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void stop(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().stop();
             callback.resolve(null);
         });
@@ -423,7 +486,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void seekTo(final float seconds, final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             long secondsToSkip = Utils.toMillis(seconds);
             binder.getPlayback().seekTo(secondsToSkip);
             callback.resolve(null);
@@ -432,7 +495,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void setVolume(final float volume, final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().setVolume(volume);
             callback.resolve(null);
         });
@@ -440,12 +503,12 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void getVolume(final Promise callback) {
-        waitForConnection(() -> callback.resolve(binder.getPlayback().getVolume()));
+        waitForConnection(callback, () -> callback.resolve(binder.getPlayback().getVolume()));
     }
 
     @ReactMethod
     public void setRate(final float rate, final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().setRate(rate);
             callback.resolve(null);
         });
@@ -453,12 +516,12 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void getRate(final Promise callback) {
-        waitForConnection(() -> callback.resolve(binder.getPlayback().getRate()));
+        waitForConnection(callback, () -> callback.resolve(binder.getPlayback().getRate()));
     }
 
     @ReactMethod
     public void setRepeatMode(int mode, final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             binder.getPlayback().setRepeatMode(mode);
             callback.resolve(null);
         });
@@ -466,12 +529,12 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void getRepeatMode(final Promise callback) {
-        waitForConnection(() -> callback.resolve(binder.getPlayback().getRepeatMode()));
+        waitForConnection(callback, () -> callback.resolve(binder.getPlayback().getRepeatMode()));
     }
 
     @ReactMethod
     public void getTrack(final int index, final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             List<Track> tracks = binder.getPlayback().getQueue();
 
             if (index >= 0 && index < tracks.size()) {
@@ -484,7 +547,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void getQueue(Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             List queue = new ArrayList();
             List<Track> tracks = binder.getPlayback().getQueue();
 
@@ -498,12 +561,12 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void getCurrentTrack(final Promise callback) {
-        waitForConnection(() -> callback.resolve(binder.getPlayback().getCurrentTrackIndex()));
+        waitForConnection(callback, () -> callback.resolve(binder.getPlayback().getCurrentTrackIndex()));
     }
 
     @ReactMethod
     public void getDuration(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             long duration = binder.getPlayback().getDuration();
 
             if(duration == C.TIME_UNSET) {
@@ -516,7 +579,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void getBufferedPosition(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             long position = binder.getPlayback().getBufferedPosition();
 
             if(position == C.INDEX_UNSET) {
@@ -529,7 +592,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
     @ReactMethod
     public void getPosition(final Promise callback) {
-        waitForConnection(() -> {
+        waitForConnection(callback, () -> {
             long position = binder.getPlayback().getPosition();
 
             if(position == C.INDEX_UNSET) {
@@ -545,7 +608,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
         if (binder == null) {
             callback.resolve(PlaybackStateCompat.STATE_NONE);
         } else {
-            waitForConnection(() -> callback.resolve(binder.getPlayback().getState()));
+            waitForConnection(callback, () -> callback.resolve(binder.getPlayback().getState()));
         }
     }
 
@@ -554,7 +617,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
         if (binder == null) {
             callback.resolve(0);
         } else {
-            waitForConnection(() -> {
+            waitForConnection(callback, () -> {
                 try {
                     callback.resolve(binder.getPlayback().getAudioSessionId());
                 } catch (Exception e) {

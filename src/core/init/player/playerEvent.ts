@@ -95,7 +95,7 @@ export default () => {
           void retrySameSourceUrl(musicInfo, playerState.playQuality, musicInfo.id).then((url) => {
             if (playerState.playMusicInfo.musicInfo?.id !== musicInfo.id) return
             if (url) {
-              setResource(musicInfo, url, playerState.progress.nowPlayTime)
+              setResource(musicInfo, url, playerState.progress.nowPlayTime, getPlayIntent)
               return
             }
             handleError()
@@ -124,7 +124,7 @@ export default () => {
           if (result) {
             strategyStartIndex = result.index + 1
             playerAction.setActualSource(result.actualSource)
-            setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime)
+            setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime, getPlayIntent)
           } else {
             triedUrls = null
             strategyStartIndex = 0

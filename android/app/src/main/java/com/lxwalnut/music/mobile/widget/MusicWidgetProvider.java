@@ -19,7 +19,6 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.Process;
 import android.util.Log;
 import android.widget.RemoteViews;
 
@@ -38,11 +37,6 @@ public class MusicWidgetProvider extends AppWidgetProvider {
     public static final String ACTION_PREV = "com.lxwalnut.music.mobile.widget.PREV";
     public static final String ACTION_NEXT = "com.lxwalnut.music.mobile.widget.NEXT";
     public static final String ACTION_UPDATE_WIDGET = "com.lxwalnut.music.mobile.widget.UPDATE";
-
-    // Internal actions to forward to JS to avoid loop
-    public static final String INTERNAL_ACTION_PLAY_PAUSE = "com.lxwalnut.music.mobile.widget.INTERNAL_PLAY_PAUSE";
-    public static final String INTERNAL_ACTION_PREV = "com.lxwalnut.music.mobile.widget.INTERNAL_PREV";
-    public static final String INTERNAL_ACTION_NEXT = "com.lxwalnut.music.mobile.widget.INTERNAL_NEXT";
 
     private static final String PREFS_NAME = "MusicWidgetPrefs";
     private static final String KEY_TITLE = "widget_title";
@@ -63,15 +57,6 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    // Only our own process may drive playback through the widget buttons.
-    // APPWIDGET_UPDATE / ACTION_UPDATE_WIDGET come from the system and are never
-    // uid-checked; a signature-permission approach would block the system's own
-    // broadcasts, so the check lives here instead of in the manifest.
-    private boolean isTrustedControlSender() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true;
-        return getSentFromUid() == Process.myUid();
-    }
-
     @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
@@ -79,19 +64,6 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         if (action == null) return;
 
         switch (action) {
-            case ACTION_PLAY_PAUSE:
-            case ACTION_PREV:
-            case ACTION_NEXT:
-                if (!isTrustedControlSender()) {
-                    Log.w(TAG, "dropped widget control action from uid=" + (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ? getSentFromUid() : -1));
-                    break;
-                }
-                // Forward the action to the music service via INTERNAL broadcast
-                String internalAction = action.replace("widget.", "widget.INTERNAL_");
-                Intent serviceIntent = new Intent(internalAction);
-                serviceIntent.setPackage(context.getPackageName());
-                context.sendBroadcast(serviceIntent);
-                break;
             case ACTION_UPDATE_WIDGET:
                 String title = intent.getStringExtra("title");
                 String artist = intent.getStringExtra("artist");
@@ -160,9 +132,9 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         }
 
         // Set button click intents
-        views.setOnClickPendingIntent(R.id.widget_btn_prev, getPendingIntent(context, ACTION_PREV));
-        views.setOnClickPendingIntent(R.id.widget_btn_play, getPendingIntent(context, ACTION_PLAY_PAUSE));
-        views.setOnClickPendingIntent(R.id.widget_btn_next, getPendingIntent(context, ACTION_NEXT));
+        views.setOnClickPendingIntent(R.id.widget_btn_prev, WidgetPlaybackReceiver.pendingIntent(context, "previous"));
+        views.setOnClickPendingIntent(R.id.widget_btn_play, WidgetPlaybackReceiver.pendingIntent(context, "toggle"));
+        views.setOnClickPendingIntent(R.id.widget_btn_next, WidgetPlaybackReceiver.pendingIntent(context, "next"));
 
         // Click on widget body to open the app
         Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
@@ -272,12 +244,6 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         });
     }
 
-    private PendingIntent getPendingIntent(Context context, String action) {
-        Intent intent = new Intent(context, MusicWidgetProvider.class);
-        intent.setAction(action);
-        return PendingIntent.getBroadcast(context, action.hashCode(), intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
 
     /**
      * Static helper to update all widgets (4x1 + 4x2) from anywhere in the app
