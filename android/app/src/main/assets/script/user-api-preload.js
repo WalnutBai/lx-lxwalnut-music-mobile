@@ -148,13 +148,16 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
   const events = {
     request: null,
   }
-  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'git', 'local']
+  // qs（汽水音乐）允许插件接管取流：插件按 { source: 'qs', action: 'musicUrl' }
+  // 收到 musicInfo.songmid（即汽水 track_id）和 type（音质），返回播放地址。
+  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'git', 'local']
   const supportQualitys = {
     kw: ['128k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus', 'master'],
     kg: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
     tx: ['128k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus', 'master'],
     wy: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
     mg: ['128k', '320k', 'flac', 'hires'],
+    qs: ['128k', '320k', 'flac', 'flac24bit', 'hires', 'master'],
     git: ['128k', '320k', 'flac'],
     local: [],
   }
@@ -164,6 +167,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     tx: ['musicUrl'],
     wy: ['musicUrl'],
     mg: ['musicUrl'],
+    qs: ['musicUrl'],
     git: ['musicUrl'],
     local: ['musicUrl', 'lyric', 'pic'],
   }
@@ -270,6 +274,22 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
                 }
                 const ekey =
                   pickEkey(musicUrl, payload, musicUrl.extra, payload && payload.extra) || null
+                // 汽水 CENC 加密档（hi_res/spatial）：插件返回 { url, spade_a, kid, format }。
+                // spade_a 是解密密钥，必须原样透传给客户端做 CENC 解密，否则播放器拿到
+                // 密文 VOD 直链会 Error decoding 并自动换源。字段可能在顶层 / data / extra。
+                const pickStr = (key, ...sources) => {
+                  for (const source of sources) {
+                    if (!source || typeof source != 'object') continue
+                    const value = source[key]
+                    if (typeof value == 'string' && value.trim()) return value.trim()
+                  }
+                  return null
+                }
+                const pickSpadeA = (...sources) =>
+                  pickStr('spade_a', ...sources) || pickStr('spadeA', ...sources)
+                const candidates = [musicUrl, payload, musicUrl.extra, payload && payload.extra]
+                const spadeA = pickSpadeA(...candidates)
+                const kid = pickStr('kid', ...candidates)
                 const formatSource = [musicUrl, payload].find(
                   (item) => item && typeof item.format == 'string' && item.format
                 )
@@ -280,6 +300,8 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
                     type: data.info.type,
                     url: musicUrl.url,
                     ...(ekey ? { ekey } : {}),
+                    ...(spadeA ? { spade_a: spadeA } : {}),
+                    ...(kid ? { kid } : {}),
                     ...(formatSource ? { format: formatSource.format } : {}),
                     ...(quality ? { extra: { quality } } : {}),
                   },

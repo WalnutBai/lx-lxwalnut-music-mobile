@@ -1,6 +1,6 @@
 import { memo, useRef, useState, useEffect } from 'react'
 import { View, Clipboard, Text as RNText } from 'react-native'
-import { getLogs, clearLogs } from '@/utils/log'
+import { getLogs, clearLogs, exportLogs } from '@/utils/log'
 
 import SubTitle from '../../components/SubTitle'
 import Button from '../../components/Button'
@@ -45,6 +45,16 @@ export default memo(() => {
   const handleCopyAll = () => {
     const text = logLines.join('\n\n')
     copyToClipboard(text)
+  }
+
+  const handleExport = () => {
+    void exportLogs()
+      .then((path) => {
+        toast(`${t('setting_other_log_tip_export_success')}\n${path}`)
+      })
+      .catch(() => {
+        toast(t('setting_other_log_tip_export_failed'))
+      })
   }
 
   const getErrorLog = () => {
@@ -196,6 +206,9 @@ export default memo(() => {
           </View>
           <View style={styles.logButton}>
             <Button onPress={openLogModal}>{t('setting_other_log_btn_show')}</Button>
+          </View>
+          <View style={styles.logButton}>
+            <Button onPress={handleExport}>{t('setting_other_log_btn_export')}</Button>
           </View>
         </View>
       </SubTitle>
