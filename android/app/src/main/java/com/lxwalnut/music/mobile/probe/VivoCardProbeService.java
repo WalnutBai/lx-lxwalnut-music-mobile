@@ -7,6 +7,7 @@ import android.content.IntentFilter;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.browse.MediaBrowser.MediaItem;
+import android.media.session.MediaSessionManager;
 import android.media.session.MediaSessionManager.RemoteUserInfo;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -28,6 +29,8 @@ public final class VivoCardProbeService extends MediaBrowserService {
     private static final String TAG = "LxVivoCardProbe";
     private static final String CARD = "com.vivo.musicwidgetmix";
     private static final String CARD_ACTION = CARD + ".support.service";
+    private static final long TRACK_ACTIONS = PlaybackState.ACTION_SEEK_TO
+            | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS;
     private MediaSession probeSession;
     private MediaController playbackController;
     private final MediaController.Callback playbackUpdates = new MediaController.Callback() {
@@ -65,7 +68,7 @@ public final class VivoCardProbeService extends MediaBrowserService {
     private void publishState(PlaybackState state) {
         // The placeholder can seek only after the real player is attached and seekable.
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE;
-        if (canSeek(state)) actions |= PlaybackState.ACTION_SEEK_TO;
+        if (playbackController != null && state != null) actions |= state.getActions() & TRACK_ACTIONS;
         PlaybackState.Builder cardState = new PlaybackState.Builder().setActions(actions);
         if (state == null) {
             cardState.setState(PlaybackState.STATE_PAUSED, 0, 0);
@@ -77,9 +80,22 @@ public final class VivoCardProbeService extends MediaBrowserService {
         probeSession.setPlaybackState(cardState.build());
     }
 
-    private boolean canSeek(PlaybackState state) {
-        return playbackController != null && state != null
-                && (state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0;
+    private MediaController.TransportControls trackControls(long action) {
+        if (playbackController == null || !isReadyCaller()) return null;
+        PlaybackState state = playbackController.getPlaybackState();
+        return state != null && (state.getActions() & action) != 0
+                ? playbackController.getTransportControls()
+                : null;
+    }
+
+    private boolean isReadyCaller() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
+        RemoteUserInfo caller = probeSession.getCurrentControllerInfo();
+        String pkg = caller.getPackageName();
+        if (CARD.equals(pkg)) return true;
+        // System controls can target this session on OriginOS even if it is inactive.
+        return ("com.android.systemui".equals(pkg) || "com.vivo.systemuiplugin".equals(pkg))
+                && getSystemService(MediaSessionManager.class).isTrustedForMediaControl(caller);
     }
 
     @Override
@@ -111,16 +127,27 @@ public final class VivoCardProbeService extends MediaBrowserService {
 
             @Override
             public void onSeekTo(long pos) {
-                if (pos >= 0 && isCardCaller() && playbackController != null
-                        && canSeek(playbackController.getPlaybackState())) {
-                    playbackController.getTransportControls().seekTo(pos);
-                }
+                if (pos < 0) return;
+                MediaController.TransportControls controls = trackControls(PlaybackState.ACTION_SEEK_TO);
+                if (controls != null) controls.seekTo(pos);
+            }
+
+            @Override
+            public void onSkipToNext() {
+                MediaController.TransportControls controls = trackControls(PlaybackState.ACTION_SKIP_TO_NEXT);
+                if (controls != null) controls.skipToNext();
+            }
+
+            @Override
+            public void onSkipToPrevious() {
+                MediaController.TransportControls controls = trackControls(PlaybackState.ACTION_SKIP_TO_PREVIOUS);
+                if (controls != null) controls.skipToPrevious();
             }
 
             @Override
             public boolean onMediaButtonEvent(Intent intent) {
-                Log.i(TAG, "media_button_requested_noop");
-                return true;
+                // Allow the platform to map supported media keys once a real player exists.
+                return playbackController == null || !isReadyCaller() || super.onMediaButtonEvent(intent);
             }
         });
         setSessionToken(probeSession.getSessionToken());
@@ -137,7 +164,7 @@ public final class VivoCardProbeService extends MediaBrowserService {
     }
 
     private void forwardFromCard(String command) {
-        if (!isCardCaller()) {
+        if (!isCardCaller() && (playbackController == null || !isReadyCaller())) {
             Log.w(TAG, "play_rejected_controller");
             return;
         }
