@@ -262,7 +262,9 @@ const recomputeLyricPrefix = (infos: ListLayoutInfo) => {
 
 const wait = async () => new Promise((resolve) => setTimeout(resolve, 100))
 
-export default ({ active = true, foliaActive = active }: { active?: boolean; foliaActive?: boolean }) => {
+export default ({ active = true, foliaActive = active, immersive = false }: {
+  active?: boolean; foliaActive?: boolean; immersive?: boolean
+}) => {
   const lyricLines = useLrcSet()
   const wordLines = useLrcWordSet()
   const { line } = useLrcPlay()
@@ -625,7 +627,7 @@ export default ({ active = true, foliaActive = active }: { active?: boolean; fol
         onScroll={handleScroll}
       />
       </FoliaSurface>
-      {isShowPlayerOnLyric ? null : (
+      {!immersive && !isShowPlayerOnLyric && (
         <TouchableOpacity
           style={[
             styles.floatPlayBtn,

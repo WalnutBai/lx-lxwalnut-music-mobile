@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 import { Navigation } from 'react-native-navigation'
 
 import Header, { HEADER_HEIGHT } from './components/Header'
+import ImmersiveLyricsButton from './components/ImmersiveLyricsButton'
 import Player from './Player'
 import PagerView, {
   type PagerViewOnPageSelectedEvent,
@@ -245,16 +246,6 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
   )
 }
 
-const LyricPage = ({
-  activeIndex,
-  lyricPageIndex,
-}: {
-  activeIndex: number
-  lyricPageIndex: number
-}) => {
-  return <Lyric active={activeIndex === lyricPageIndex} />
-}
-
 const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   const playMusicInfo = usePlayMusicInfo()
   const rawMusicInfo = playMusicInfo.musicInfo
@@ -268,6 +259,10 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     setComponentId(COMPONENT_IDS.playDetail, componentId)
   }, [componentId])
   const [pageIndex, setPageIndex] = useState(playerPageIndex)
+  const [lyricImmersive, setLyricImmersive] = useState(false)
+  const isLyricPage = pageIndex === lyricPageIndex
+  const immersive = isLyricPage && lyricImmersive
+  const toggleLyricImmersive = useCallback(() => setLyricImmersive(value => !value), [])
   const pagerViewRef = useRef<PagerView>(null)
   const showLyricRef = useRef(false)
   const pageIndexRef = useRef(playerPageIndex)
@@ -478,69 +473,74 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
 
   return (
     <>
-      <Header isNewUI={true} pageIndex={pageIndex} pageCount={showInfoPage ? 3 : 2} />
+      {immersive ? <View style={{ height: statusBarHeight }} /> : (
+        <Header isNewUI={true} pageIndex={pageIndex} pageCount={showInfoPage ? 3 : 2} />
+      )}
       <View ref={containerRef} style={styles.container} onLayout={measureLyricOverlay}>
-        <PagerView
-          key={showInfoPage ? 'three-page' : 'two-page'}
-          initialPage={restorePage}
-          offscreenPageLimit={keepFoliaPage ? lyricPageIndex : undefined}
-          onPageScroll={onPageScroll}
-          onPageScrollStateChanged={onPageScrollStateChanged}
-          onPageSelected={onPageSelected}
-          style={styles.pagerView}
-          ref={pagerViewRef}
-        >
-          {[
-            ...(showInfoPage
-              ? [<StyleTwoInfoPage key="info-page" componentId={componentId} />]
-              : []),
-            <View key="player-page" collapsable={false} style={styles.pageContainer}>
-              <View
-                collapsable={false}
-                style={[styles.picPageContainerNew, { paddingTop: containerPaddingH }]}
-              >
-                {isStyleThree ? (
-                  <View style={[styles.coverSlotSpacer, { height: coverSlotHeight }]} />
-                ) : (
-                  <View style={styles.picContainer}>
-                    <Pic componentId={componentId} maxCoverHeight={maxCoverHeight} />
-                  </View>
-                )}
+        <View style={styles.pagerView}>
+          <PagerView
+            key={showInfoPage ? 'three-page' : 'two-page'}
+            initialPage={restorePage}
+            offscreenPageLimit={keepFoliaPage ? lyricPageIndex : undefined}
+            onPageScroll={onPageScroll}
+            onPageScrollStateChanged={onPageScrollStateChanged}
+            onPageSelected={onPageSelected}
+            style={styles.pagerView}
+            ref={pagerViewRef}
+          >
+            {[
+              ...(showInfoPage
+                ? [<StyleTwoInfoPage key="info-page" componentId={componentId} />]
+                : []),
+              <View key="player-page" collapsable={false} style={styles.pageContainer}>
                 <View
-                  style={[
-                    styles.infoContainer,
-                    {
-                      paddingHorizontal: containerPaddingH,
-                      marginTop: isStyleThree ? 0 : containerPaddingH,
-                    },
-                  ]}
+                  collapsable={false}
+                  style={[styles.picPageContainerNew, { paddingTop: containerPaddingH }]}
                 >
-                  <SongInfo />
+                  {isStyleThree ? (
+                    <View style={[styles.coverSlotSpacer, { height: coverSlotHeight }]} />
+                  ) : (
+                    <View style={styles.picContainer}>
+                      <Pic componentId={componentId} maxCoverHeight={maxCoverHeight} />
+                    </View>
+                  )}
                   <View
-                    ref={lyricAnchorRef}
-                    collapsable={false}
-                    onLayout={measureLyricOverlay}
-                    style={styles.lyricAnchor}
-                  />
-                  <TouchableOpacity
-                    activeOpacity={0.6}
-                    onPress={handleSwitchToLyricPage}
                     style={[
-                      styles.miniLyricContainerNew,
-                      miniLyricAlignStyle,
-                      { height: placeholderHeight },
+                      styles.infoContainer,
+                      {
+                        paddingHorizontal: containerPaddingH,
+                        marginTop: isStyleThree ? 0 : containerPaddingH,
+                      },
                     ]}
-                  />
+                  >
+                    <SongInfo />
+                    <View
+                      ref={lyricAnchorRef}
+                      collapsable={false}
+                      onLayout={measureLyricOverlay}
+                      style={styles.lyricAnchor}
+                    />
+                    <TouchableOpacity
+                      activeOpacity={0.6}
+                      onPress={handleSwitchToLyricPage}
+                      style={[
+                        styles.miniLyricContainerNew,
+                        miniLyricAlignStyle,
+                        { height: placeholderHeight },
+                      ]}
+                    />
+                  </View>
                 </View>
-              </View>
-            </View>,
-            <View key="lyric-page" collapsable={false}>
-              <LyricPage activeIndex={pageIndex} lyricPageIndex={lyricPageIndex} />
-            </View>,
-          ]}
-        </PagerView>
+              </View>,
+              <View key="lyric-page" collapsable={false}>
+                <Lyric active={isLyricPage} immersive={immersive} />
+              </View>,
+            ]}
+          </PagerView>
+          <ImmersiveLyricsButton visible={isLyricPage} immersive={immersive} onToggle={toggleLyricImmersive} />
+        </View>
         {(pageIndex === playerPageIndex ||
-          (pageIndex === lyricPageIndex && isShowPlayerOnLyric)) && (
+          (isLyricPage && isShowPlayerOnLyric && !immersive)) && (
           <View
             collapsable={false}
             onLayout={({ nativeEvent }) => {

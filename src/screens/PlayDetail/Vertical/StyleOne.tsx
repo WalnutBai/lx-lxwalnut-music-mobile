@@ -4,6 +4,7 @@ import { memo, useState, useRef, useEffect, useCallback } from 'react'
 import { View, AppState } from 'react-native'
 
 import Header from './components/Header'
+import ImmersiveLyricsButton from './components/ImmersiveLyricsButton'
 import Player from './Player'
 import PagerView, {
   type PagerViewOnPageSelectedEvent,
@@ -18,6 +19,7 @@ import commonState, { type InitState as CommonState } from '@/store/common/state
 import { createStyle } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
+import { useStatusbarHeight } from '@/store/common/hook'
 import { lyricMaskProgressFromScroll, setLyricMaskFadeProgress } from '../lyricMaskFade'
 import { immersiveCoverFadeFromScroll, setImmersiveCoverFadeProgress } from '../immersiveCoverFade'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
@@ -27,6 +29,11 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
     setComponentId(COMPONENT_IDS.playDetail, componentId)
   }, [componentId])
   const [pageIndex, setPageIndex] = useState(0)
+  const [lyricImmersive, setLyricImmersive] = useState(false)
+  const isLyricPage = pageIndex === 1
+  const immersive = isLyricPage && lyricImmersive
+  const statusBarHeight = useStatusbarHeight()
+  const toggleLyricImmersive = useCallback(() => setLyricImmersive(value => !value), [])
   const pagerViewRef = useRef<PagerView>(null)
   const showLyricRef = useRef(false)
   const isScrollingRef = useRef(false)
@@ -123,36 +130,39 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
   }, [isKeepAwake, handleSwitchToLyricPage, handleShowPlaylist])
   return (
     <>
-      <Header isNewUI={false} pageIndex={pageIndex} />
+      {immersive ? <View style={{ height: statusBarHeight }} /> : <Header isNewUI={false} pageIndex={pageIndex} />}
       <View style={styles.container}>
-        <PagerView
-          offscreenPageLimit={keepFoliaPage ? 1 : undefined}
-          onPageScroll={onPageScroll}
-          onPageScrollStateChanged={onPageScrollStateChanged}
-          onPageSelected={onPageSelected}
-          style={styles.pagerView}
-          ref={pagerViewRef}
-        >
-          <View collapsable={false} style={styles.pageContainer}>
-            <View collapsable={false} style={styles.picPageContainerOld}>
-              <Pic componentId={componentId} />
-              <MiniLyric
-                onPress={handleSwitchToLyricPage}
-                labelPrefix="页内"
-                style={[
-                  styles.miniLyricContainer,
-                  styles[
-                    `miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`
-                  ],
-                ]}
-              />
+        <View style={styles.pagerView}>
+          <PagerView
+            offscreenPageLimit={keepFoliaPage ? 1 : undefined}
+            onPageScroll={onPageScroll}
+            onPageScrollStateChanged={onPageScrollStateChanged}
+            onPageSelected={onPageSelected}
+            style={styles.pagerView}
+            ref={pagerViewRef}
+          >
+            <View collapsable={false} style={styles.pageContainer}>
+              <View collapsable={false} style={styles.picPageContainerOld}>
+                <Pic componentId={componentId} />
+                <MiniLyric
+                  onPress={handleSwitchToLyricPage}
+                  labelPrefix="页内"
+                  style={[
+                    styles.miniLyricContainer,
+                    styles[
+                      `miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`
+                    ],
+                  ]}
+                />
+              </View>
             </View>
-          </View>
-          <View collapsable={false}>
-            <Lyric active={pageIndex === 1} />
-          </View>
-        </PagerView>
-        {(pageIndex === 0 || (pageIndex === 1 && isShowPlayerOnLyric)) && (
+            <View collapsable={false}>
+              <Lyric active={isLyricPage} immersive={immersive} />
+            </View>
+          </PagerView>
+          <ImmersiveLyricsButton visible={isLyricPage} immersive={immersive} onToggle={toggleLyricImmersive} />
+        </View>
+        {(pageIndex === 0 || (isLyricPage && isShowPlayerOnLyric && !immersive)) && (
           <Player componentId={componentId} isNewUI={false} />
         )}
       </View>
