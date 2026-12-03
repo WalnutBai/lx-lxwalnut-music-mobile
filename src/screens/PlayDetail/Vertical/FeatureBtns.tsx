@@ -8,7 +8,6 @@ import { scaleSizeW } from '@/utils/pixelRatio'
 import { navigations } from '@/navigation'
 
 import playerState from '@/store/player/state'
-import { useSettingValue } from '@/store/setting/hook'
 import PlayDetailMenu, {
   type PlayDetailMenuType,
   type SelectInfo,
@@ -17,7 +16,7 @@ import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModa
 import MusicDownloadModal, {
   type MusicDownloadModalType,
 } from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
-import DesktopLyricEnable, { type DesktopLyricEnableType } from '@/components/DesktopLyricEnable'
+import { useFoliaSettings } from '../folia/FoliaSettings'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
 import DebugPlayModal, {
   type DebugPlayModalType,
@@ -54,8 +53,6 @@ const parseInterval = (interval: string | number | null | undefined): number => 
   return 0
 }
 
-const OFF_OPACITY = 0.55
-
 export default memo(({ componentId }: { componentId: string }) => {
   const foreground = usePlayerForeground()
   const { height: winHeight } = useWindowDimensions()
@@ -63,18 +60,13 @@ export default memo(({ componentId }: { componentId: string }) => {
   const menuRef = useRef<PlayDetailMenuType>(null)
   const musicAddModalRef = useRef<MusicAddModalType>(null)
   const musicDownloadModalRef = useRef<MusicDownloadModalType>(null)
-  const desktopLyricEnableRef = useRef<DesktopLyricEnableType>(null)
+  const folia = useFoliaSettings()
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
   const debugPlayModalRef = useRef<DebugPlayModalType>(null)
   const metadataEditRef = useRef<MetadataEditType>(null)
   const fileInfoModalRef = useRef<FileInfoModalType>(null)
   const moreBtnRef = useRef<TouchableOpacity>(null)
   const playMusicInfo = usePlayMusicInfo()
-  const enabledLyric = useSettingValue('desktopLyric.enable')
-
-  const handleLyricPress = useCallback(() => {
-    desktopLyricEnableRef.current?.setEnabled(!enabledLyric)
-  }, [enabledLyric])
 
   const handleDownloadPress = useCallback(() => {
     const info = playerState.playMusicInfo.musicInfo
@@ -181,11 +173,11 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   return (
     <View style={[styles.container, isSmallWindow && { paddingVertical: 6 }]}>
-      <TouchableOpacity style={styles.btnItem} onPress={handleLyricPress} activeOpacity={0.6}>
+      <TouchableOpacity style={styles.btnItem} onPress={folia.open} activeOpacity={0.6}
+        accessibilityRole="button" accessibilityLabel="Folia 设置">
         <SvgIcon
           name="lyric"
           color={foreground}
-          style={{ opacity: enabledLyric ? 1 : OFF_OPACITY }}
           rawSize={BTN_SIZE * 0.55}
         />
       </TouchableOpacity>
@@ -221,7 +213,7 @@ export default memo(({ componentId }: { componentId: string }) => {
       {settingState.setting['download.enable'] && (
         <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />
       )}
-      <DesktopLyricEnable ref={desktopLyricEnableRef} />
+      {folia.panel}
       <SimilarSongsModal ref={similarSongsModalRef} />
       <DebugPlayModal ref={debugPlayModalRef} />
       <MetadataEditModal ref={metadataEditRef} onUpdate={() => {}} />

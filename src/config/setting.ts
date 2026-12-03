@@ -12,6 +12,7 @@ import settingState from '@/store/setting/state'
 import { migrateMetaData, migrateListData } from './migrate'
 import { exitApp, tipDialog } from '@/utils/tools'
 import { compareVer } from '@/utils'
+import { normalizeFoliaTypographyBackup } from '@/screens/PlayDetail/folia/typography'
 
 const primitiveType = ['string', 'boolean', 'number']
 const checkPrimitiveType = (val: any): boolean => val === null || primitiveType.includes(typeof val)
@@ -36,6 +37,8 @@ const DEEP_KEYS = [
   'player.relayBySource',
   'download.qualityBySource',
   'playDetail.profiles',
+  'playDetail.foliaRandomModes',
+  'playDetail.foliaTypography',
   'playDetail.bgTune',
   'online.platformVisibility',
 ]
@@ -56,7 +59,10 @@ const mergeSetting = (
     const targetSettingKeys = Object.keys(targetSetting)
 
     const processKey = (key: keyof LX.AppSetting) => {
-      const targetValue: any = targetSetting[key]
+      const targetValue: any = key === 'playDetail.foliaTypography'
+        ? normalizeFoliaTypographyBackup(targetSetting[key])
+        : targetSetting[key]
+      if (key === 'playDetail.foliaTypography' && targetValue === null) return
       const isPrimitive = checkPrimitiveType(targetValue)
       let shouldSkip = false
 

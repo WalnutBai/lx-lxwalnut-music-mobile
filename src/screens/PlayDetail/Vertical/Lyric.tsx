@@ -24,6 +24,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { AnimatedColorText } from '@/components/common/Text'
 import LyricWord from '../components/LyricWord'
+import FoliaSurface from '../folia/FoliaSurface'
 import InterludeDots, { isBreathingInterlude } from '../components/InterludeDots'
 import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
@@ -261,7 +262,7 @@ const recomputeLyricPrefix = (infos: ListLayoutInfo) => {
 
 const wait = async () => new Promise((resolve) => setTimeout(resolve, 100))
 
-export default ({ active = true }: { active?: boolean }) => {
+export default ({ active = true, foliaActive = active }: { active?: boolean; foliaActive?: boolean }) => {
   const lyricLines = useLrcSet()
   const wordLines = useLrcWordSet()
   const { line } = useLrcPlay()
@@ -596,6 +597,7 @@ export default ({ active = true }: { active?: boolean }) => {
 
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
+      <FoliaSurface direction="vertical" active={foliaActive} canSeek={isShowLyricProgressSetting}>
       <FlatList
         data={lyricLines}
         renderItem={renderItem}
@@ -621,6 +623,7 @@ export default ({ active = true }: { active?: boolean }) => {
         onScrollToIndexFailed={handleScrollToIndexFailed}
         onScroll={handleScroll}
       />
+      </FoliaSurface>
       {isShowPlayerOnLyric ? null : (
         <TouchableOpacity
           style={[

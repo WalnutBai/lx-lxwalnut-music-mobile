@@ -14,12 +14,14 @@ export default ({
   color,
   onPress,
   onLongPress,
+  accessibilityLabel,
 }: {
   icon: string
   size?: number
   color?: string
   onPress: () => void
   onLongPress?: () => void
+  accessibilityLabel?: string
 }) => {
   const theme = useTheme()
   const { s } = usePageScale()
@@ -30,6 +32,7 @@ export default ({
       activeOpacity={0.5}
       onPress={onPress}
       onLongPress={onLongPress}
+      accessibilityLabel={accessibilityLabel}
     >
       <Icon name={icon} color={color ?? theme['c-550']} rawSize={s(size ?? BTN_ICON_SIZE_RAW)} />
     </TouchableOpacity>

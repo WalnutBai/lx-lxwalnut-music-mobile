@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
+import LinearGradient from 'react-native-linear-gradient'
 import useOrientation from '@/hooks/useOrientation'
 
 import Vertical from './Vertical'
@@ -20,6 +21,7 @@ import {
   endPlayDetailProfileSync,
 } from '@/core/playDetailProfile'
 import usePlainBlurBackground from './usePlainBlurBackground'
+import { FoliaBackgroundContext } from './folia/FoliaSurface'
 
 export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useOrientation() === 'horizontal'
@@ -30,6 +32,8 @@ export default ({ componentId }: { componentId: string }) => {
     | undefined
   const plainBlurBackground = usePlainBlurBackground()
   const forceDynamicBg = bgDynamic !== false && !plainBlurBackground
+  const [foliaBackground, setFoliaBackground] = useState<string | null>(null)
+  const [landscapeFoliaBackground, setLandscapeFoliaBackground] = useState<string | null>(null)
 
   const [mountedDirs, setMountedDirs] = useState(() => ({
     vertical: !isHorizontalMode,
@@ -87,14 +91,26 @@ export default ({ componentId }: { componentId: string }) => {
       glassSourceNativeId={PLAY_DETAIL_GLASS_SOURCE_ID}
     >
       <StatusBar />
-      <View style={styles.stack}>
+      <View style={[styles.stack, !isHorizontalMode && foliaBackground ? { backgroundColor: foliaBackground } : null]}>
+        {isHorizontalMode && landscapeFoliaBackground ? (
+          <LinearGradient
+            pointerEvents="none"
+            style={StyleSheet.absoluteFill}
+            colors={[`${landscapeFoliaBackground}00`, landscapeFoliaBackground, landscapeFoliaBackground]}
+            locations={[0.12, 0.44, 1]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+          />
+        ) : null}
         <OverlayHostProvider>
           {mountedDirs.vertical ? (
             <View
               style={[styles.layer, isHorizontalMode ? styles.layerHidden : null]}
               pointerEvents={isHorizontalMode ? 'none' : 'auto'}
             >
-              <Vertical key="play-detail-vertical" componentId={componentId} />
+              <FoliaBackgroundContext.Provider value={setFoliaBackground}>
+                <Vertical key="play-detail-vertical" componentId={componentId} />
+              </FoliaBackgroundContext.Provider>
             </View>
           ) : null}
           {mountedDirs.horizontal ? (
@@ -102,7 +118,9 @@ export default ({ componentId }: { componentId: string }) => {
               style={[styles.layer, isHorizontalMode ? null : styles.layerHidden]}
               pointerEvents={isHorizontalMode ? 'auto' : 'none'}
             >
-              <Horizontal key="play-detail-horizontal" componentId={componentId} />
+              <FoliaBackgroundContext.Provider value={setLandscapeFoliaBackground}>
+                <Horizontal key="play-detail-horizontal" componentId={componentId} />
+              </FoliaBackgroundContext.Provider>
             </View>
           ) : null}
           {}

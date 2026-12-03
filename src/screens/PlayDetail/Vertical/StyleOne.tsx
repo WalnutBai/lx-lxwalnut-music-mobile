@@ -24,7 +24,8 @@ import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/Pla
 
 const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
   const initedRef = useRef(false)
-  const lyric = useMemo(() => <Lyric />, [])
+  const active = activeIndex === 1
+  const lyric = useMemo(() => <Lyric foliaActive={active} />, [active])
   switch (activeIndex) {
     case 1:
       if (!initedRef.current) initedRef.current = true

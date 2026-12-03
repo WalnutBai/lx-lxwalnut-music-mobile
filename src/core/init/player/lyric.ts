@@ -21,6 +21,7 @@ import playerState from '@/store/player/state'
 import { updateNowPlayingTitles } from '@/plugins/player/utils'
 import { setLastLyric } from '@/core/player/playInfo'
 import { state } from '@/plugins/player/playList'
+import { createFoliaRandomPicker } from '@/screens/PlayDetail/folia/playback'
 
 const updateRemoteLyric = async (lrc?: string) => {
   setLastLyric(lrc)
@@ -76,6 +77,26 @@ export default async (setting: LX.AppSetting) => {
       void updateRemoteLyric()
     } else {
       void updateRemoteLyric(text)
+    }
+  })
+
+  const pickRandomFoliaMode = createFoliaRandomPicker()
+  const updateRandomFoliaMode = () => {
+    const current = settingState.setting
+    const mode = pickRandomFoliaMode(
+      playerState.musicInfo.id,
+      current['playDetail.foliaRandom'],
+      current['playDetail.foliaMode'],
+      current['playDetail.foliaRandomModes']
+    )
+    if (mode) updateSetting({ 'playDetail.foliaMode': mode })
+  }
+  global.state_event.on('playerMusicInfoChanged', updateRandomFoliaMode)
+  updateRandomFoliaMode()
+
+  global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>) => {
+    if (keys.includes('playDetail.foliaRandom') || keys.includes('playDetail.foliaRandomModes')) {
+      updateRandomFoliaMode()
     }
   })
 
