@@ -124,6 +124,7 @@ export interface FoliaSong {
   cover: string | null
   isDaylight: boolean
   blendEdges?: boolean | 'top-left'
+  statusBarInset?: number
   canSeek: boolean
   subtitles: 'both' | 'translation' | 'romanization' | 'none'
 }

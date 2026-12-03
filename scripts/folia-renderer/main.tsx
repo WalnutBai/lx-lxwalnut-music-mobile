@@ -4,6 +4,7 @@ import { useMotionValue } from 'framer-motion';
 // Install Pixi's non-eval shader and uniform sync before a renderer starts under the WebView CSP.
 import 'pixi.js/unsafe-eval';
 import VisualizerRenderer from '../src/components/visualizer/VisualizerRenderer';
+import { HARMONY_TOP_PX, HarmonyTopContext } from '../src/components/visualizer/VisualizerHarmonyOverlay';
 import { StyleFrameContext } from '../src/components/visualizer/styleTransition/VisualizerStyleTransition';
 import { FirstFrameContext } from '../src/components/visualizer/styleTransition/firstFrame';
 import { resolveNomandSourceUrl } from '../src/components/visualizer/backgrounds/nomand/NomandBackgroundLayer';
@@ -33,6 +34,8 @@ const LyricRenderer = React.memo(VisualizerRenderer);
 declare global {
     interface Window {
         ReactNativeWebView?: { postMessage(message: string): void };
+        lxFoliaStartRequested?: boolean;
+        lxFoliaStart?: () => void;
         lxFoliaReceive?: (message: string) => void;
         lxFoliaVideo?: (trackId: string, url: string) => void;
         lxFoliaNomandCover?: (request: number, data: string | null) => void;
@@ -271,8 +274,11 @@ function FoliaView() {
             }
             setPlaying(message.clock.playing && visible);
         };
-        send('ready', { typography: readFoliaTypographyBackup() });
+        // The host can finish loading the document before React installs its receiver.
+        window.lxFoliaStart = () => send('ready', { typography: readFoliaTypographyBackup() });
+        if (window.lxFoliaStartRequested) window.lxFoliaStart();
         return () => {
+            delete window.lxFoliaStart;
             delete window.lxFoliaClassicRotation;
             delete window.lxFoliaReceive;
         };
@@ -370,10 +376,12 @@ function FoliaView() {
         <FoliaStyleFrame revision={mode === songMode ? revision : undefined}>{content}</FoliaStyleFrame>
     ), [songMode, revision]);
     if (!song) return null;
+    const statusBarInset = song.statusBarInset ?? 0;
 
     return (
         <div ref={stageRef} className="relative h-full w-full overflow-hidden" data-folia-lyric-surface="player"
-            style={{ backgroundColor: externalPage ? 'transparent' : theme.backgroundColor, color: theme.primaryColor, colorScheme: song.isDaylight ? 'light' : 'dark' }}>
+            style={{ '--lx-folia-status-inset': `${statusBarInset}px`, backgroundColor: externalPage ? 'transparent' : theme.backgroundColor,
+                color: theme.primaryColor, colorScheme: song.isDaylight ? 'light' : 'dark' } as React.CSSProperties}>
             {videoUrl && <video key={videoUrl} ref={videoRef} src={videoUrl} muted playsInline
                 className="pointer-events-none absolute inset-0 h-full w-full object-cover"
                 onLoadedMetadata={event => {
@@ -383,49 +391,51 @@ function FoliaView() {
                 }} />}
             {externalPage && <div aria-hidden="true" className="pointer-events-none absolute inset-0"
                 style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.15), rgba(0,0,0,0.35))' }} />}
-            <StyleFrameContext.Provider value={styleFrame}>
-                <LyricRenderer
-                    mode={song.mode}
-                    animateStyleSwitch={foreground && text.animateStyleSwitch && !reducedMotion}
-                    currentTime={currentTime}
-                    duration={song.duration}
-                    currentLineIndex={lineIndex}
-                    lines={song.lines}
-                    theme={theme}
-                    subtitleTheme={subtitleTheme}
-                    lyricsFontScale={text.scale}
-                    subtitleFontScale={text.subtitleScale}
-                    subtitleOverlayLayout={text.layout}
-                    subtitleOverlayOpacity={text.subtitleOpacity}
-                    subtitleOverlayBackground={text.subtitleBackground}
-                    subtitleUpcomingLyricsBlur={text.upcomingBlur}
-                    showHarmonySubtitle={text.harmony}
-                    harmonySubtitleBackground={text.harmonyBackground}
-                    visualizerOpacity={settings.visualizerOpacity}
-                    visualizerTunings={tunings}
-                    onVisualizerTuningChange={onTuningChange}
-                    monetPortraitImage={assets.monetPortraitImage}
-                    cappellaCustomAvatarImages={assets.cappellaCustomAvatarImages}
-                    cappellaCustomEmojiImages={assets.cappellaCustomEmojiImages}
-                    background={background.mode === 'url' ? { ...background, transparent: true }
-                        : background.mode === 'nomand' ? { ...background, lxNomandImage: nomandImage } : background}
-                    staticMode={text.staticRendering}
-                    backgroundStaticMode={reducedMotion || !foreground}
-                    isDaylight={song.isDaylight}
-                    hideTranslationSubtitle={text.hideBottomSubtitle}
-                    subtitleContentMode={text.subtitleContent === 'inherit' ? song.subtitles : text.subtitleContent}
-                    showSubtitleTranslation={(text.subtitleContent === 'inherit' ? song.subtitles : text.subtitleContent) !== 'none'}
-                    audioPower={audioPower}
-                    audioBands={audioBands}
-                    songTitle={song.title}
-                    songArtist={song.artist}
-                    songAlbum={song.album}
-                    coverUrl={song.cover}
-                    paused={!playing}
-                    seed={song.title}
-                    onLyricLineSeek={song.canSeek ? seekLine : undefined}
-                />
-            </StyleFrameContext.Provider>
+            <HarmonyTopContext.Provider value={HARMONY_TOP_PX + statusBarInset}>
+                <StyleFrameContext.Provider value={styleFrame}>
+                    <LyricRenderer
+                        mode={song.mode}
+                        animateStyleSwitch={foreground && text.animateStyleSwitch && !reducedMotion}
+                        currentTime={currentTime}
+                        duration={song.duration}
+                        currentLineIndex={lineIndex}
+                        lines={song.lines}
+                        theme={theme}
+                        subtitleTheme={subtitleTheme}
+                        lyricsFontScale={text.scale}
+                        subtitleFontScale={text.subtitleScale}
+                        subtitleOverlayLayout={text.layout}
+                        subtitleOverlayOpacity={text.subtitleOpacity}
+                        subtitleOverlayBackground={text.subtitleBackground}
+                        subtitleUpcomingLyricsBlur={text.upcomingBlur}
+                        showHarmonySubtitle={text.harmony}
+                        harmonySubtitleBackground={text.harmonyBackground}
+                        visualizerOpacity={settings.visualizerOpacity}
+                        visualizerTunings={tunings}
+                        onVisualizerTuningChange={onTuningChange}
+                        monetPortraitImage={assets.monetPortraitImage}
+                        cappellaCustomAvatarImages={assets.cappellaCustomAvatarImages}
+                        cappellaCustomEmojiImages={assets.cappellaCustomEmojiImages}
+                        background={background.mode === 'url' ? { ...background, transparent: true }
+                            : background.mode === 'nomand' ? { ...background, lxNomandImage: nomandImage } : background}
+                        staticMode={text.staticRendering}
+                        backgroundStaticMode={reducedMotion || !foreground}
+                        isDaylight={song.isDaylight}
+                        hideTranslationSubtitle={text.hideBottomSubtitle}
+                        subtitleContentMode={text.subtitleContent === 'inherit' ? song.subtitles : text.subtitleContent}
+                        showSubtitleTranslation={(text.subtitleContent === 'inherit' ? song.subtitles : text.subtitleContent) !== 'none'}
+                        audioPower={audioPower}
+                        audioBands={audioBands}
+                        songTitle={song.title}
+                        songArtist={song.artist}
+                        songAlbum={song.album}
+                        coverUrl={song.cover}
+                        paused={!playing}
+                        seed={song.title}
+                        onLyricLineSeek={song.canSeek ? seekLine : undefined}
+                    />
+                </StyleFrameContext.Provider>
+            </HarmonyTopContext.Provider>
             {song.blendEdges && (
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20"
                     style={{ background: song.blendEdges === 'top-left'

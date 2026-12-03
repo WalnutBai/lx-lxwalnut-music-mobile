@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentProps, type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Animated, AppState, Platform, requireNativeComponent, StyleSheet, Text, View } from 'react-native'
 import RNFS from 'react-native-fs'
 import { State, usePlaybackState } from 'react-native-track-player'
@@ -8,6 +8,7 @@ import useOrientation from '@/hooks/useOrientation'
 import { PURE_MUSIC_LYRIC } from '@/core/music/utils'
 import { getMvQualities, getMvTargetFromMusicInfo, resolveMvUrl } from '@/core/mv'
 import { parseWordLyric } from '@/plugins/lyricWord'
+import { useStatusbarHeight } from '@/store/common/hook'
 import { usePlayerMusicInfo, useProgress } from '@/store/player/hook'
 import playerState from '@/store/player/state'
 import { useSettingValue } from '@/store/setting/hook'
@@ -107,26 +108,31 @@ export function useFoliaLines(music: ReturnType<typeof usePlayerMusicInfo>, dura
 }
 
 type FoliaFrame = { mode: FoliaMode; trackId: FoliaSong['trackId'] }
+type FoliaFailure = 'timeout' | 'error' | null
 
 function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameReady, presented,
-  setFrame, failed, setFailed, opacity }: {
+  setFrame, failure, setFailure, opacity }: {
   mode: FoliaMode; direction: 'horizontal' | 'vertical'; active: boolean; foreground: boolean; canSeek: boolean
   music: ReturnType<typeof usePlayerMusicInfo>; frameReady: boolean; presented: boolean
-  setFrame: (frame: FoliaFrame | null) => void; failed: boolean; setFailed: (failed: boolean) => void
+  setFrame: (frame: FoliaFrame | null) => void; failure: FoliaFailure; setFailure: Dispatch<SetStateAction<FoliaFailure>>
   opacity: Animated.Value
 }) {
   const ref = useRef<WebView>(null)
+  const [loadCount, setLoadCount] = useState(0)
   const [ready, setReady] = useState(false)
   const [reason, setReason] = useState('')
   const [backgroundWarning, setBackgroundWarning] = useState<string | null>(null)
   const [coverRequest, setCoverRequest] = useState<{ id: number; revision: number } | null>(null)
   const updateBackground = useContext(FoliaBackgroundContext)
   const blendEdges = updateBackground !== null && (direction === 'horizontal' ? 'top-left' as const : true)
+  const statusBarHeight = useStatusbarHeight()
+  const statusBarInset = direction === 'horizontal' ? statusBarHeight : 0
   const [backgroundColor, setBackgroundColor] = useState<string | null>(null)
   const [mvResolution, setMvResolution] = useState<FoliaMvResolution | null>(null)
   const [embeddedPage, setEmbeddedPage] = useState<string | null>(null)
   const [spectrumEnabled, setSpectrumEnabled] = useState(false)
-  const stamp = useRef({ sequence: 0, revision: 0, snapshot: null as Omit<FoliaSong, 'revision'> | null })
+  const stamp = useRef({ ready: false, sequence: 0, revision: 0, snapshot: null as Omit<FoliaSong, 'revision'> | null })
+  const failed = failure === 'error'
   const visible = active && foreground
   const progress = useProgress(visible)
   const duration = visible ? progress.maxPlayTime : playerState.progress.maxPlayTime
@@ -138,6 +144,12 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
   const cover = useCover(music.pic)
   useFoliaSpectrum(ready && !failed && presented && visible && spectrumEnabled && playbackState === State.Playing, music.id, ref)
   useFoliaTypographyBridge(ref, ready)
+
+  useEffect(() => {
+    if (!loadCount) return
+    // Start after a successful navigation so the RN message receiver is attached.
+    ref.current?.injectJavaScript('window.lxFoliaStartRequested = true; window.lxFoliaStart?.(); true;')
+  }, [loadCount])
 
   useEffect(() => {
     if (!ready || failed) return
@@ -153,9 +165,9 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
 
   const snapshot = useMemo<Omit<FoliaSong, 'revision'>>(() => ({
     mode, trackId: music.id, duration, lines, title: music.name, artist: music.singer,
-    album: music.album, cover, isDaylight, blendEdges, canSeek,
+    album: music.album, cover, isDaylight, blendEdges, statusBarInset, canSeek,
     subtitles: showTranslation ? (showRomanization ? 'both' : 'translation') : (showRomanization ? 'romanization' : 'none'),
-  }), [mode, duration, lines, music.id, music.name, music.singer, music.album, cover, isDaylight, blendEdges, canSeek, showTranslation, showRomanization])
+  }), [mode, duration, lines, music.id, music.name, music.singer, music.album, cover, isDaylight, blendEdges, statusBarInset, canSeek, showTranslation, showRomanization])
 
   useEffect(() => {
     if (!ready) return
@@ -215,13 +227,14 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
   }, [ready, failed, cover, coverRequest])
 
   useEffect(() => {
-    if (!visible || frameReady || failed) return
+    if (!visible || frameReady || presented || failure) return
     const timeout = setTimeout(() => {
       setReason(ready ? '8 秒未收到歌词首帧' : '8 秒未收到页面 ready（页面脚本未启动或消息通道被拦）')
-      setFailed(true)
+      // The page or Android's visual-state callback may finish after the fallback opens.
+      setFailure('timeout')
     }, 8000)
     return () => clearTimeout(timeout)
-  }, [visible, ready, frameReady, failed, setFailed])
+  }, [visible, ready, frameReady, presented, failure, setFailure])
 
   useLayoutEffect(() => {
     updateBackground?.(presented && !failed && backgroundColor ? { color: backgroundColor, opacity } : null)
@@ -249,32 +262,33 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
   }, [ready, visible, failed, music.id, mvResolution])
 
   useEffect(() => {
-    setFailed(false)
+    setFailure(null)
     setReason('')
-  }, [mode, setFailed])
+  }, [mode, setFailure])
 
-  if (failed) {
-    if (!active) return null
-    return (
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <View style={styles.diag} pointerEvents="none">
-          <Text style={styles.diagText}>Folia 未启用：{reason || '未知原因'}</Text>
-        </View>
+  const diagnostic = active && failure ? (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <View style={styles.diag} pointerEvents="none">
+        <Text style={styles.diagText}>{failed ? 'Folia 未启用' : 'Folia 加载超时'}：{reason || '未知原因'}</Text>
       </View>
-    )
-  }
+    </View>
+  ) : null
+  if (failed) return diagnostic
 
   const onMessage = ({ nativeEvent }: WebViewMessageEvent) => {
     if (nativeEvent.url !== PAGE) return
     try {
       const message = JSON.parse(nativeEvent.data)
       if (message.type === 'ready') {
-        saveFoliaTypographyFromPage(message.typography, true)
+        if (stamp.current.ready) return
+        stamp.current.ready = true
         stamp.current.snapshot = null
         setReady(true)
+        saveFoliaTypographyFromPage(message.typography, true)
       } else if (ready && stamp.current.snapshot && isFoliaFirstFrame(message, stamp.current.revision)) {
         const { mode, trackId } = stamp.current.snapshot
         setFrame({ mode, trackId })
+        setFailure(current => current === 'timeout' ? null : current)
       } else if (message.type === 'mv-background' && typeof message.enabled === 'boolean') {
         const resolution = FOLIA_MV_RESOLUTIONS.find((value) => value === message.resolution)
         setMvResolution(message.enabled ? resolution ?? 480 : null)
@@ -297,7 +311,7 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
         console.warn('[Folia]', message.message)
         const details = typeof message.message === 'string' && message.message.trim()
         setReason(`页面报错：${details ? details.slice(0, 140) : '渲染脚本未提供错误详情'}`)
-        setFailed(true)
+        setFailure('error')
       } else if (message.type === 'seek' && canSeek && message.revision === stamp.current.revision &&
         lines.some((line) => line.startTime === message.time)) {
         global.app_event.setProgress(message.time)
@@ -305,8 +319,8 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
     } catch {}
   }
 
-  return (
-    <Animated.View style={[StyleSheet.absoluteFill, { opacity }]} pointerEvents={presented ? 'auto' : 'none'}
+  const browser = (
+    <Animated.View style={[StyleSheet.absoluteFill, { top: -statusBarInset, opacity }]} pointerEvents={presented ? 'auto' : 'none'}
       importantForAccessibility={presented ? 'auto' : 'no-hide-descendants'}>
       {presented && visible && embeddedPage && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">
@@ -330,7 +344,11 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
         source={{ uri: PAGE }}
         originWhitelist={[ORIGIN]}
         onMessage={onMessage}
+        onLoad={({ nativeEvent }) => {
+          if (nativeEvent.url === PAGE) setLoadCount(count => count + 1)
+        }}
         onLoadStart={() => {
+          stamp.current.ready = false
           setReady(false)
           setFrame(null)
           setBackgroundColor(null)
@@ -339,11 +357,11 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
         }}
         onError={({ nativeEvent }) => {
           setReason(`WebView 加载错误：${nativeEvent.description || nativeEvent.code || 'unknown'}`)
-          setFailed(true)
+          setFailure('error')
         }}
         onRenderProcessGone={({ nativeEvent }) => {
           setReason(`WebView 渲染进程退出（didCrash=${nativeEvent.didCrash}）`)
-          setFailed(true)
+          setFailure('error')
         }}
         allowFileAccess={false}
         allowFileAccessFromFileURLs={false}
@@ -355,12 +373,13 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
         containerStyle={StyleSheet.absoluteFill}
       />
       {backgroundWarning ? (
-        <View style={styles.diag} pointerEvents="none">
+        <View style={[styles.diag, { top: 10 + statusBarInset }]} pointerEvents="none">
           <Text style={styles.diagText}>Folia 背景：{backgroundWarning}</Text>
         </View>
       ) : null}
     </Animated.View>
   )
+  return <>{browser}{diagnostic}</>
 }
 
 export default function FoliaSurface({ direction, active = true, canSeek, children }: {
@@ -372,7 +391,7 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
   const music = usePlayerMusicInfo()
   const [foreground, setForeground] = useState(AppState.currentState === 'active')
   const [frame, setFrame] = useState<FoliaFrame | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<FoliaFailure>(null)
   const [revealFinished, setRevealFinished] = useState(false)
   const opacity = useRef(new Animated.Value(0)).current
   const mountedMode = useRef<FoliaMode>()
@@ -384,7 +403,7 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
     mountedMode.current = renderMode
     if (!renderMode) {
       setFrame(null)
-      setFailed(false)
+      setFailure(null)
     }
   }, [renderMode])
 
@@ -395,7 +414,7 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
     return () => sub.remove()
   }, [available, mode])
   const frameReady = !!frame && frame.mode === renderMode && frame.trackId === music.id
-  const showFolia = !!renderMode && active && !failed && (frameReady || (!!frame && revealFinished))
+  const showFolia = !!renderMode && active && !failure && (frameReady || (!!frame && revealFinished))
 
   useLayoutEffect(() => {
     if (!showFolia) {
@@ -414,11 +433,11 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
 
   return (
     <View style={styles.frame}>
-      {!selectedMode || available === false || failed ? children : null}
+      {!selectedMode || available === false || failure ? children : null}
       {renderMode ? (
         <FoliaPane mode={renderMode} direction={direction} active={active} foreground={foreground} canSeek={canSeek}
           music={music} frameReady={frameReady} presented={showFolia} setFrame={setFrame}
-          failed={failed} setFailed={setFailed} opacity={opacity} />
+          failure={failure} setFailure={setFailure} opacity={opacity} />
       ) : null}
     </View>
   )
