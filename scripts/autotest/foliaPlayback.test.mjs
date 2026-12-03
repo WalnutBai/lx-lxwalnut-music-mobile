@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url)
 const {
   buildFoliaLines, createFoliaClock, FOLIA_MODES, createFoliaRandomPicker, normalizeFoliaRandomModes,
   isFoliaExternalPage, readFoliaBackground, isFoliaFirstFrame, resolveFoliaSampledTone,
+  readFoliaEdgeTones, resolveFoliaEdgeTones,
 } = require('../../.tmp/autotest/src/screens/PlayDetail/folia/playback.js')
 const { createFoliaTypographyBackup, normalizeFoliaTypographyBackup } =
   require('../../.tmp/autotest/src/screens/PlayDetail/folia/typography.js')
@@ -141,6 +142,26 @@ test('Folia background sampling follows changes without jumping to the next fram
   const next = resolveFoliaSampledTone(nextPixels, false, settled)
   assert.equal(next, '#1c1e36')
   assert.notEqual(next, resolveFoliaSampledTone(nextPixels, false))
+})
+
+test('Folia landscape samples three vertical bands and fills missing samples', () => {
+  const fallback = '#16131e'
+  const pixels = Uint8ClampedArray.of(30, 0, 0, 255, 0, 40, 0, 255, 0, 0, 50, 255)
+  const tones = resolveFoliaEdgeTones(pixels, false, fallback)
+  assert.deepEqual(tones, ['#1e0000', '#002800', '#000032'])
+  assert.equal(resolveFoliaEdgeTones(pixels, false, fallback, tones), tones)
+  pixels[7] = 0
+  assert.deepEqual(resolveFoliaEdgeTones(pixels, false, fallback), ['#1e0000', fallback, '#000032'])
+  assert.equal(resolveFoliaEdgeTones(pixels, false, fallback, tones), tones)
+  assert.equal(resolveFoliaEdgeTones(new Uint8ClampedArray(12), false, fallback), null)
+})
+
+test('Folia landscape accepts exactly three opaque edge colors', () => {
+  const tones = ['#1e0000', '#002800', '#000032']
+  assert.deepEqual(readFoliaEdgeTones(tones), tones)
+  for (const value of [null, tones.slice(1), [...tones, '#fff'], [...tones.slice(0, 2), 'transparent']]) {
+    assert.equal(readFoliaEdgeTones(value), null)
+  }
 })
 
 test('maps word offsets and distinctly labeled alternate lyrics to playback seconds', () => {

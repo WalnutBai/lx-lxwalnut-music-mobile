@@ -25,11 +25,15 @@ import { useFoliaAssets } from './assets';
 import { buildBuiltinDualTheme } from '../src/hooks/themeControllerState';
 import { useBridgedAudio } from '../src/entries/useWallpaperBridgedAudio';
 import '../src/index.css';
-import { createFoliaClock, findFoliaLine, isFoliaExternalPage, resolveFoliaSampledTone, type FoliaMessage, type FoliaSong } from './playback';
+import {
+    createFoliaClock, findFoliaLine, isFoliaExternalPage, resolveFoliaEdgeTones, resolveFoliaSampledTone,
+    type FoliaEdgeTones, type FoliaMessage, type FoliaSong,
+} from './playback';
 
 // Use the same mobile cap for the shared animation queue and Kinetic's separate iframe.
 applyFoliaFrameRate();
 const LyricRenderer = React.memo(VisualizerRenderer);
+const LANDSCAPE_EDGE_FADE = 'linear-gradient(to right, black, transparent)';
 
 declare global {
     interface Window {
@@ -154,7 +158,7 @@ function FoliaView() {
     const [video, setVideo] = useState<{ trackId: string; url: string }>();
     const [foreground, setForeground] = useState(true);
     const stageRef = useRef<HTMLDivElement>(null);
-    const [sampledTone, setSampledTone] = useState<string | null>(null);
+    const [sampledTone, setSampledTone] = useState<string | FoliaEdgeTones | null>(null);
     const settings = useVisualizerSettingsStore();
     const [text, setText] = useFoliaTypography();
     const assets = useFoliaAssets();
@@ -317,33 +321,52 @@ function FoliaView() {
         fontWeight: text.subtitleWeight || (text.subtitleFont ? undefined : theme.fontWeight) }),
     [theme, text.subtitleFont, text.subtitleUploadedFont, text.subtitleWeight, text.subtitleFontFallbacks, assets.font]);
 
-    const blendEdges = Boolean(song?.blendEdges);
+    const blendEdges = song?.blendEdges;
+    const songMode = song?.mode;
     const isDaylight = Boolean(song?.isDaylight);
-    const edgeTone = sampledTone ?? theme.backgroundColor;
+    const edgeTones = blendEdges === 'left' && typeof sampledTone !== 'string' ? sampledTone : null;
+    const edgeTone = (blendEdges === 'left' ? edgeTones?.[1] : typeof sampledTone === 'string' ? sampledTone : null)
+        ?? theme.backgroundColor;
     useEffect(() => {
         setSampledTone(null);
-    }, [blendEdges, isDaylight, song?.mode, background.mode]);
+    }, [blendEdges, isDaylight, songMode, background.mode]);
     useEffect(() => {
         if (!blendEdges || !foreground) return;
+        const sampleLeftEdge = blendEdges === 'left';
+        const fallbackTone = theme.backgroundColor;
         const sample = document.createElement('canvas');
-        sample.width = sample.height = 8;
+        sample.width = 8;
+        sample.height = sampleLeftEdge ? 9 : 8;
         const context = sample.getContext('2d', { willReadFrequently: true });
         if (!context) return;
         let timer: number;
         let frame: number;
         const read = () => {
-            // The first canvas is the base background. Lyrics, subtitles and overlays are outside this layer.
-            const source = stageRef.current?.querySelector<HTMLCanvasElement>('[data-lx-folia-backdrop] canvas');
-            if (!document.hidden && source?.width && source.height) {
-                try {
-                    context.clearRect(0, 0, 8, 8);
-                    context.drawImage(source, 0, 0, 8, 8);
-                    const pixels = context.getImageData(0, 0, 8, 8).data;
-                    setSampledTone(previous => resolveFoliaSampledTone(pixels, isDaylight, previous) ?? previous);
-                } catch {
-                    // Reset the scratch canvas after a read error so a later cover can be sampled.
-                    sample.width = 8;
-                    setSampledTone(null);
+            if (!document.hidden) {
+                const stage = stageRef.current;
+                const backdrop = stage?.querySelector<HTMLCanvasElement>('[data-lx-folia-backdrop] canvas');
+                // Some styles draw their scene in their own full-size canvas. Skip smaller overlays such as the spectrum.
+                const scene = sampleLeftEdge && !backdrop
+                    ? stage?.querySelector<HTMLCanvasElement>(`[data-visualizer-style="${songMode}"] canvas`) : null;
+                const fullScene = scene && stage && scene.clientWidth >= stage.clientWidth && scene.clientHeight >= stage.clientHeight;
+                const source = backdrop ?? (fullScene ? scene : null);
+                if (source?.width && source.height) {
+                    try {
+                        context.clearRect(0, 0, sample.width, sample.height);
+                        const sourceWidth = sampleLeftEdge ? Math.max(1, Math.round(source.width * 0.08)) : source.width;
+                        context.drawImage(source, 0, 0, sourceWidth, source.height, 0, 0, sample.width, sample.height);
+                        const pixels = context.getImageData(0, 0, sample.width, sample.height).data;
+                        setSampledTone(previous => {
+                            if (sampleLeftEdge) return resolveFoliaEdgeTones(pixels, isDaylight, fallbackTone,
+                                typeof previous === 'string' ? null : previous);
+                            const oldTone = typeof previous === 'string' ? previous : null;
+                            return resolveFoliaSampledTone(pixels, isDaylight, oldTone) ?? oldTone;
+                        });
+                    } catch {
+                        // Reset the scratch canvas after a read error so a later cover can be sampled.
+                        sample.width = 8;
+                        setSampledTone(null);
+                    }
                 }
             }
             timer = window.setTimeout(() => { frame = requestAnimationFrame(read); }, playing ? 900 : 2400);
@@ -354,11 +377,11 @@ function FoliaView() {
             cancelAnimationFrame(frame);
             clearTimeout(timer);
         };
-    }, [blendEdges, foreground, playing, isDaylight, song?.mode, background.mode]);
+    }, [blendEdges, foreground, playing, isDaylight, songMode, background.mode, theme.backgroundColor]);
 
     useEffect(() => {
-        if (song?.blendEdges) send('background', { revision: song.revision, color: edgeTone });
-    }, [song, edgeTone]);
+        if (song?.blendEdges) send('background', { revision: song.revision, color: edgeTone, edgeTones });
+    }, [song, edgeTone, edgeTones]);
 
     const seekLine = React.useCallback((time: number) => {
         if (song?.canSeek) send('seek', { time, revision: song.revision });
@@ -370,7 +393,6 @@ function FoliaView() {
         const state = useVisualizerSettingsStore.getState() as unknown as Record<string, (value: object) => void>;
         state[tuning.settingsSetterKey]?.(patch);
     }, []);
-    const songMode = song?.mode;
     const revision = song?.revision;
     const styleFrame = React.useCallback<NonNullable<React.ContextType<typeof StyleFrameContext>>>((mode, content) => (
         <FoliaStyleFrame revision={mode === songMode ? revision : undefined}>{content}</FoliaStyleFrame>
@@ -436,11 +458,14 @@ function FoliaView() {
                     />
                 </StyleFrameContext.Provider>
             </HarmonyTopContext.Provider>
-            {song.blendEdges && (
+            {blendEdges === 'left' ? (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-20" data-folia-edge="left"
+                    style={{ width: '10%', minWidth: 24, maxWidth: 80,
+                        maskImage: LANDSCAPE_EDGE_FADE, WebkitMaskImage: LANDSCAPE_EDGE_FADE,
+                        background: `linear-gradient(${(edgeTones ?? [edgeTone, edgeTone, edgeTone]).join(', ')})` }} />
+            ) : blendEdges && (
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20"
-                    style={{ background: song.blendEdges === 'top-left'
-                        ? `linear-gradient(${edgeTone} 2px, transparent) top / 100% 28px no-repeat, linear-gradient(to right, ${edgeTone} 2px, transparent) left / 24px 100% no-repeat`
-                        : `linear-gradient(${edgeTone} 2px, transparent) top / 100% 28px no-repeat, linear-gradient(to top, ${edgeTone} 2px, transparent) bottom / 100% 28px no-repeat` }} />
+                    style={{ background: `linear-gradient(${edgeTone} 2px, transparent) top / 100% 28px no-repeat, linear-gradient(to top, ${edgeTone} 2px, transparent) bottom / 100% 28px no-repeat` }} />
             )}
         </div>
     );

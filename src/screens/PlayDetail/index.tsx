@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Animated, AppState, StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import LinearGradient from 'react-native-linear-gradient'
+import MaskedView from '@react-native-masked-view/masked-view'
 import useOrientation from '@/hooks/useOrientation'
 
 import Vertical from './Vertical'
 import Horizontal from './Horizontal'
+import { landscapeLyricWidth } from './Horizontal/constant'
 import EqualizerPopup from './components/EqualizerPopup'
 import PageContent from '@/components/PageContent'
 import { OverlayHostProvider } from '@/components/common/OverlayHost'
@@ -117,13 +119,24 @@ export default ({ componentId }: { componentId: string }) => {
             ]}
           >
             {isHorizontalMode && (
-              <LinearGradient
-                style={StyleSheet.absoluteFill}
-                colors={[`${activeFoliaBackground.color}00`, activeFoliaBackground.color, activeFoliaBackground.color]}
-                locations={[0.12, 0.44, 1]}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-              />
+              <MaskedView
+                style={styles.landscapeBlend}
+                androidRenderingMode="hardware"
+                maskElement={
+                  <LinearGradient
+                    style={StyleSheet.absoluteFill}
+                    colors={['#00000000', '#000000']}
+                    locations={[0.25, 1]}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                  />
+                }
+              >
+                <LinearGradient
+                  style={StyleSheet.absoluteFill}
+                  colors={activeFoliaBackground.edgeTones ?? [activeFoliaBackground.color, activeFoliaBackground.color]}
+                />
+              </MaskedView>
             )}
           </Animated.View>
         ) : null}
@@ -164,6 +177,10 @@ const styles = StyleSheet.create({
   stack: {
     flex: 1,
     overflow: 'hidden',
+  },
+  landscapeBlend: {
+    ...StyleSheet.absoluteFillObject,
+    right: landscapeLyricWidth,
   },
   layer: {
     position: 'absolute',

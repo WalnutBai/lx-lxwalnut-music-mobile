@@ -123,7 +123,7 @@ export interface FoliaSong {
   album: string
   cover: string | null
   isDaylight: boolean
-  blendEdges?: boolean | 'top-left'
+  blendEdges?: boolean | 'left'
   statusBarInset?: number
   canSeek: boolean
   subtitles: 'both' | 'translation' | 'romanization' | 'none'
@@ -138,11 +138,21 @@ export function isFoliaFirstFrame(message: unknown, revision: number): boolean {
   return revision > 0 && frame.type === 'first-frame' && frame.revision === revision
 }
 
+export type FoliaEdgeTones = [string, string, string]
+
+const isFoliaColor = (color: unknown): color is string =>
+  typeof color === 'string' && color.length === 7 && /^#[0-9a-f]{6}$/i.test(color)
+
 export function readFoliaBackground(message: unknown, revision: number): string | null {
   if (!message || typeof message !== 'object') return null
   const { type, revision: frameRevision, color } = message as Record<string, unknown>
-  if (type !== 'background' || frameRevision !== revision || typeof color !== 'string') return null
-  return color.length === 7 && /^#[0-9a-f]{6}$/i.test(color) ? color : null
+  return type === 'background' && frameRevision === revision && isFoliaColor(color) ? color : null
+}
+
+export function readFoliaEdgeTones(value: unknown): FoliaEdgeTones | null {
+  if (!Array.isArray(value) || value.length !== 3) return null
+  const [top, middle, bottom] = value
+  return isFoliaColor(top) && isFoliaColor(middle) && isFoliaColor(bottom) ? [top, middle, bottom] : null
 }
 
 export function resolveFoliaSampledTone(
@@ -173,6 +183,26 @@ export function resolveFoliaSampledTone(
     return Math.round(from + (adjusted - from) * 0.35).toString(16).padStart(2, '0')
   })
   return `#${channels.join('')}`
+}
+
+export function resolveFoliaEdgeTones(
+  pixels: Uint8ClampedArray,
+  isDaylight: boolean,
+  fallback: string,
+  previous?: FoliaEdgeTones | null
+): FoliaEdgeTones | null {
+  const bandSize = pixels.length / 3
+  const top = resolveFoliaSampledTone(pixels.subarray(0, bandSize), isDaylight, previous?.[0])
+  const middle = resolveFoliaSampledTone(pixels.subarray(bandSize, bandSize * 2), isDaylight, previous?.[1])
+  const bottom = resolveFoliaSampledTone(pixels.subarray(bandSize * 2), isDaylight, previous?.[2])
+  if (!top && !middle && !bottom) return previous ?? null
+
+  const tones: FoliaEdgeTones = [
+    top ?? previous?.[0] ?? fallback,
+    middle ?? previous?.[1] ?? fallback,
+    bottom ?? previous?.[2] ?? fallback,
+  ]
+  return previous && tones.every((tone, index) => tone === previous[index]) ? previous : tones
 }
 
 export function findFoliaLine(lines: FoliaLine[], seconds: number) {

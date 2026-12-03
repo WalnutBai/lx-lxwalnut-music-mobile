@@ -19,11 +19,13 @@ import useFoliaSpectrum from './useFoliaSpectrum'
 import { saveFoliaTypographyFromPage, useFoliaTypographyBridge } from './useFoliaTypographyBridge'
 import { FOLIA_MV_RESOLUTIONS, type FoliaMvResolution } from './typography'
 import {
-  buildFoliaLines, FOLIA_MODES, isFoliaExternalPage, isFoliaFirstFrame, readFoliaBackground, type FoliaMessage, type FoliaMode, type FoliaSong,
+  buildFoliaLines, FOLIA_MODES, isFoliaExternalPage, isFoliaFirstFrame, readFoliaBackground, readFoliaEdgeTones,
+  type FoliaEdgeTones, type FoliaMessage, type FoliaMode, type FoliaSong,
 } from './playback'
 
 export interface FoliaBackground {
   color: string
+  edgeTones: FoliaEdgeTones | null
   opacity: Animated.Value
 }
 
@@ -125,10 +127,10 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
   const [backgroundWarning, setBackgroundWarning] = useState<string | null>(null)
   const [coverRequest, setCoverRequest] = useState<{ id: number; revision: number } | null>(null)
   const updateBackground = useContext(FoliaBackgroundContext)
-  const blendEdges = updateBackground !== null && (direction === 'horizontal' ? 'top-left' as const : true)
+  const blendEdges = updateBackground !== null && (direction === 'horizontal' ? 'left' as const : true)
   const statusBarHeight = useStatusbarHeight()
   const statusBarInset = direction === 'horizontal' ? statusBarHeight : 0
-  const [backgroundColor, setBackgroundColor] = useState<string | null>(null)
+  const [backgroundTones, setBackgroundTones] = useState<Omit<FoliaBackground, 'opacity'> | null>(null)
   const [mvResolution, setMvResolution] = useState<FoliaMvResolution | null>(null)
   const [embeddedPage, setEmbeddedPage] = useState<string | null>(null)
   const [spectrumEnabled, setSpectrumEnabled] = useState(false)
@@ -238,8 +240,8 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
   }, [visible, ready, frameReady, presented, failure, setFailure])
 
   useLayoutEffect(() => {
-    updateBackground?.(presented && !failed && backgroundColor ? { color: backgroundColor, opacity } : null)
-  }, [presented, failed, backgroundColor, opacity, updateBackground])
+    updateBackground?.(presented && backgroundTones ? { ...backgroundTones, opacity } : null)
+  }, [presented, backgroundTones, opacity, updateBackground])
 
   useLayoutEffect(() => () => updateBackground?.(null), [updateBackground])
 
@@ -299,7 +301,12 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
         setSpectrumEnabled(message.enabled)
       } else if (message.type === 'background' && ready && blendEdges) {
         const color = readFoliaBackground(message, stamp.current.revision)
-        if (color) setBackgroundColor(color)
+        if (color) {
+          const edgeTones = direction === 'horizontal' ? readFoliaEdgeTones(message.edgeTones) : null
+          setBackgroundTones(previous => previous?.color === color && previous.edgeTones?.join() === edgeTones?.join()
+            ? previous
+            : { color, edgeTones })
+        }
       } else if (message.type === 'nomand-cover' && ready && Number.isSafeInteger(message.request) &&
         message.revision === stamp.current.revision) {
         setCoverRequest({ id: message.request, revision: message.revision })
@@ -352,7 +359,7 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
           stamp.current.ready = false
           setReady(false)
           setFrame(null)
-          setBackgroundColor(null)
+          setBackgroundTones(null)
           setBackgroundWarning(null)
           setCoverRequest(null)
         }}
