@@ -46,7 +46,11 @@ const editorHead = `<head>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">`
 writeFileSync(join(publicDir, 'jizura/editor.html'), editorPage.replace('<head>', editorHead))
 copyFileSync(join(folia, 'LICENSE'), join(publicDir, 'LICENSE-Folia.txt'))
-writeFileSync(join(publicDir, 'FOLIA-SOURCE.txt'), `https://github.com/Folia-CE/folia-sonnet/tree/${revision}\n`)
+const upstreamSource = `https://github.com/Folia-CE/folia-sonnet/tree/${revision}`
+const lxSource = process.env.FOLIA_LX_SOURCE_URL
+writeFileSync(join(publicDir, 'FOLIA-SOURCE.txt'),
+  `Folia upstream: ${upstreamSource}\n` +
+    (lxSource ? `LX integration, renderer changes and build scripts: ${lxSource}\n` : ''))
 
 const assets = join(lx, '.tmp/folia-assets')
 mkdirSync(assets, { recursive: true })

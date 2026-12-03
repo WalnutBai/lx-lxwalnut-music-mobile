@@ -7,7 +7,12 @@ export default memo(() => {
 
   return (
     <>
-      <Btn icon="lyric-on" onPress={folia.open} accessibilityLabel="Folia 设置" />
+      <Btn
+        icon={folia.active ? 'lyric-on' : 'lyric-off'}
+        onPress={folia.onPress}
+        onLongPress={folia.onLongPress}
+        accessibilityLabel={folia.accessibilityLabel}
+      />
       {folia.panel}
     </>
   )

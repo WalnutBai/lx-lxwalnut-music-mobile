@@ -173,11 +173,12 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   return (
     <View style={[styles.container, isSmallWindow && { paddingVertical: 6 }]}>
-      <TouchableOpacity style={styles.btnItem} onPress={folia.open} activeOpacity={0.6}
-        accessibilityRole="button" accessibilityLabel="Folia 设置">
+      <TouchableOpacity style={styles.btnItem} onPress={folia.onPress} activeOpacity={0.6}
+        accessibilityRole="button" accessibilityLabel={folia.accessibilityLabel}>
         <SvgIcon
           name="lyric"
           color={foreground}
+          style={{ opacity: folia.active ? 1 : 0.55 }}
           rawSize={BTN_SIZE * 0.55}
         />
       </TouchableOpacity>

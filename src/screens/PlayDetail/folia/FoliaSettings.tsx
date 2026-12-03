@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { Modal, PermissionsAndroid, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import WebView, { type WebViewMessageEvent } from 'react-native-webview'
 import { State, usePlaybackState } from 'react-native-track-player'
+import DesktopLyricEnable, { type DesktopLyricEnableType } from '@/components/DesktopLyricEnable'
 import { updateSetting } from '@/core/common'
+import { toggleDesktopLyricLock } from '@/core/desktopLyric'
 import { play, pause } from '@/core/player/player'
 import { usePlayerMusicInfo, useProgress } from '@/store/player/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import settingState from '@/store/setting/state'
 import { useTheme } from '@/store/theme/hook'
 import { FOLIA_MODES, normalizeFoliaRandomModes } from './playback'
 import { FOLIA_ORIGIN, FOLIA_PAGE, foliaNativeConfig, setFoliaClassicRotation, useFoliaAssets, useFoliaLines } from './FoliaSurface'
@@ -16,8 +19,27 @@ const PAGE = `${FOLIA_PAGE}?settings`
 export function useFoliaSettings() {
   const [visible, setVisible] = useState(false)
   const available = useFoliaAssets()
+  const desktopEnabled = useSettingValue('desktopLyric.enable')
+  const desktop = useRef<DesktopLyricEnableType>(null)
+
+  if (!available) {
+    return {
+      active: desktopEnabled,
+      onPress: () => desktop.current?.setEnabled(!desktopEnabled),
+      onLongPress: () => {
+        const isLock = !settingState.setting['desktopLyric.isLock']
+        void toggleDesktopLyricLock(isLock).then(() => {
+          updateSetting({ 'desktopLyric.isLock': isLock })
+        })
+      },
+      panel: <DesktopLyricEnable ref={desktop} />,
+    }
+  }
+
   return {
-    open: () => setVisible(true),
+    active: true,
+    accessibilityLabel: 'Folia 设置',
+    onPress: () => setVisible(true),
     panel: visible ? <FoliaSettings onClose={() => setVisible(false)} available={available} /> : null,
   }
 }
