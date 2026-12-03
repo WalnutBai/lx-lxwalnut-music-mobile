@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Animated, StyleSheet, View } from 'react-native'
+import { Animated, AppState, StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import LinearGradient from 'react-native-linear-gradient'
 import useOrientation from '@/hooks/useOrientation'
@@ -22,6 +22,7 @@ import {
 } from '@/core/playDetailProfile'
 import usePlainBlurBackground from './usePlainBlurBackground'
 import { FoliaBackgroundContext, type FoliaBackground } from './folia/FoliaSurface'
+import { PlayDetailVisibilityContext } from './visibility'
 
 export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useOrientation() === 'horizontal'
@@ -35,6 +36,15 @@ export default ({ componentId }: { componentId: string }) => {
   const [foliaBackground, setFoliaBackground] = useState<FoliaBackground | null>(null)
   const [landscapeFoliaBackground, setLandscapeFoliaBackground] = useState<FoliaBackground | null>(null)
   const activeFoliaBackground = isHorizontalMode ? landscapeFoliaBackground : foliaBackground
+  const [pageVisible, setPageVisible] = useState(true)
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active')
+  const visible = pageVisible && appActive
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => setAppActive(state === 'active'))
+    setAppActive(AppState.currentState === 'active')
+    return () => subscription.remove()
+  }, [])
 
   const [mountedDirs, setMountedDirs] = useState(() => ({
     vertical: !isHorizontalMode,
@@ -69,12 +79,16 @@ export default ({ componentId }: { componentId: string }) => {
   useEffect(() => {
     const appearSubscription = Navigation.events().registerComponentDidAppearListener(
       ({ componentId: appearedId }) => {
-        if (appearedId === componentId) applyProfile()
+        if (appearedId !== componentId) return
+        setPageVisible(true)
+        applyProfile()
       }
     )
     const disappearSubscription = Navigation.events().registerComponentDidDisappearListener(
       ({ componentId: disappearedId }) => {
-        if (disappearedId === componentId) deactivatePlayDetailProfile(componentId)
+        if (disappearedId !== componentId) return
+        setPageVisible(false)
+        deactivatePlayDetailProfile(componentId)
       }
     )
     return () => {
@@ -120,7 +134,9 @@ export default ({ componentId }: { componentId: string }) => {
               pointerEvents={isHorizontalMode ? 'none' : 'auto'}
             >
               <FoliaBackgroundContext.Provider value={setFoliaBackground}>
-                <Vertical key="play-detail-vertical" componentId={componentId} />
+                <PlayDetailVisibilityContext.Provider value={visible && !isHorizontalMode}>
+                  <Vertical key="play-detail-vertical" componentId={componentId} />
+                </PlayDetailVisibilityContext.Provider>
               </FoliaBackgroundContext.Provider>
             </View>
           ) : null}
@@ -130,7 +146,9 @@ export default ({ componentId }: { componentId: string }) => {
               pointerEvents={isHorizontalMode ? 'auto' : 'none'}
             >
               <FoliaBackgroundContext.Provider value={setLandscapeFoliaBackground}>
-                <Horizontal key="play-detail-horizontal" componentId={componentId} />
+                <PlayDetailVisibilityContext.Provider value={visible && isHorizontalMode}>
+                  <Horizontal key="play-detail-horizontal" componentId={componentId} />
+                </PlayDetailVisibilityContext.Provider>
               </FoliaBackgroundContext.Provider>
             </View>
           ) : null}

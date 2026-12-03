@@ -380,8 +380,8 @@ function FoliaView() {
 
     return (
         <div ref={stageRef} className="relative h-full w-full overflow-hidden" data-folia-lyric-surface="player"
-            style={{ '--lx-folia-status-inset': `${statusBarInset}px`, backgroundColor: externalPage ? 'transparent' : theme.backgroundColor,
-                color: theme.primaryColor, colorScheme: song.isDaylight ? 'light' : 'dark' } as React.CSSProperties}>
+            style={{ backgroundColor: externalPage ? 'transparent' : theme.backgroundColor,
+                color: theme.primaryColor, colorScheme: song.isDaylight ? 'light' : 'dark' }}>
             {videoUrl && <video key={videoUrl} ref={videoRef} src={videoUrl} muted playsInline
                 className="pointer-events-none absolute inset-0 h-full w-full object-cover"
                 onLoadedMetadata={event => {
@@ -419,7 +419,7 @@ function FoliaView() {
                         background={background.mode === 'url' ? { ...background, transparent: true }
                             : background.mode === 'nomand' ? { ...background, lxNomandImage: nomandImage } : background}
                         staticMode={text.staticRendering}
-                        backgroundStaticMode={reducedMotion || !foreground}
+                        backgroundStaticMode={reducedMotion || !playing}
                         isDaylight={song.isDaylight}
                         hideTranslationSubtitle={text.hideBottomSubtitle}
                         subtitleContentMode={text.subtitleContent === 'inherit' ? song.subtitles : text.subtitleContent}

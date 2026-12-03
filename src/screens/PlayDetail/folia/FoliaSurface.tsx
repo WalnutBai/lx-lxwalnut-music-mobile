@@ -1,5 +1,5 @@
 import { type ComponentProps, type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Animated, AppState, Platform, requireNativeComponent, StyleSheet, Text, View } from 'react-native'
+import { Animated, Platform, requireNativeComponent, StyleSheet, Text, View } from 'react-native'
 import RNFS from 'react-native-fs'
 import { State, usePlaybackState } from 'react-native-track-player'
 import WebView, { type WebViewMessageEvent } from 'react-native-webview'
@@ -14,6 +14,7 @@ import playerState from '@/store/player/state'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 import { downloadFile, stopDownload } from '@/utils/fs'
+import { PlayDetailVisibilityContext } from '../visibility'
 import useFoliaSpectrum from './useFoliaSpectrum'
 import { saveFoliaTypographyFromPage, useFoliaTypographyBridge } from './useFoliaTypographyBridge'
 import { FOLIA_MV_RESOLUTIONS, type FoliaMvResolution } from './typography'
@@ -389,7 +390,7 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
   const mode = useSettingValue('playDetail.foliaMode')
   const available = useFoliaAssetStatus()
   const music = usePlayerMusicInfo()
-  const [foreground, setForeground] = useState(AppState.currentState === 'active')
+  const foreground = useContext(PlayDetailVisibilityContext)
   const [frame, setFrame] = useState<FoliaFrame | null>(null)
   const [failure, setFailure] = useState<FoliaFailure>(null)
   const [revealFinished, setRevealFinished] = useState(false)
@@ -407,12 +408,6 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
     }
   }, [renderMode])
 
-  useEffect(() => {
-    if (!available || mode === 'native') return
-    setForeground(AppState.currentState === 'active')
-    const sub = AppState.addEventListener('change', (state) => setForeground(state === 'active'))
-    return () => sub.remove()
-  }, [available, mode])
   const frameReady = !!frame && frame.mode === renderMode && frame.trackId === music.id
   const showFolia = !!renderMode && active && !failure && (frameReady || (!!frame && revealFinished))
 

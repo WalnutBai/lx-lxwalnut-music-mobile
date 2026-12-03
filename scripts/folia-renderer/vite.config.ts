@@ -19,6 +19,66 @@ export default defineConfig({
             name: 'lx-folia-renderer-adapters',
             enforce: 'pre',
             transform(code, id) {
+                if (id.endsWith('/visualizer/diorama/VisualizerDiorama.tsx')) {
+                    const fiber = "import { Canvas, useFrame } from '@react-three/fiber';";
+                    const firstFrame = 'const FirstFrame: React.FC<{ onDrawn: () => void }> = ({ onDrawn }) => {';
+                    const linked = "if (materials.size === 0) linking.current = 'done';";
+                    const painted = 'if (frames.current === 2) onDrawn();';
+                    const canvas = '<Canvas\n';
+                    const marker = '<FirstFrame onDrawn={firstFrameDrawn} />';
+                    if (![fiber, firstFrame, linked, painted, canvas, marker].every(part => code.includes(part))) {
+                        return this.error('Folia Diorama frame loop changed');
+                    }
+                    return code.replace(fiber, fiber.replace('useFrame', 'useFrame, useThree'))
+                        .replace(firstFrame, `const FirstFrame: React.FC<{
+    onDrawn: () => void; currentTime: VisualizerSharedProps['currentTime']; paused?: boolean;
+}> = ({ onDrawn, currentTime, paused }) => {
+    const invalidate = useThree(state => state.invalidate);
+    useEffect(() => {
+        if (paused) return currentTime.on('change', () => invalidate());
+    }, [currentTime, invalidate, paused]);`)
+                        .replace(linked, "if (materials.size === 0) { linking.current = 'done'; invalidate(); }")
+                        .replace(painted, painted + '\n        else if (frames.current < 2) invalidate();')
+                        .replace(canvas, canvas + "                    frameloop={props.paused ? 'demand' : 'always'}\n")
+                        .replace(marker, '<FirstFrame onDrawn={firstFrameDrawn} currentTime={currentTime} paused={props.paused} />');
+                }
+                if (id.endsWith('/visualizer/monet/VisualizerMonet.tsx')) {
+                    const overlay = 'staticMode={staticMode}\n                            isPreviewMode={isPreviewMode}';
+                    if (!code.includes(overlay)) return this.error('Folia Monet audio overlay changed');
+                    return code.replace(overlay, overlay.replace('{staticMode}', '{staticMode || props.paused}'));
+                }
+                if (id.endsWith('/visualizer/pendolo/PendoloClockworkCanvas.tsx')) {
+                    const coverRef = 'const coverImageRef = useRef<HTMLImageElement | null>(null);';
+                    const coverLoaded = 'coverImageRef.current = next;';
+                    const coverFailed = 'coverNeeds2dRef.current = false;\n                }';
+                    const propsChanged = 'parallaxInvFocal: projection?.invFocal,\n        };';
+                    const frame = 'const render = (timestamp: number) => {';
+                    const nextFrame = 'animationFrameId = window.requestAnimationFrame(render);';
+                    const start = '        };\n\n        ' + nextFrame + '\n\n        return () => {';
+                    const restored = 'const handleContextRestored = () => attachRenderer();';
+                    const lost = 'useWebglRef.current = false;\n        };\n        ' + restored;
+                    if (![coverRef, coverLoaded, coverFailed, propsChanged, frame, start, lost].every(part => code.includes(part))) {
+                        return this.error('Folia Pendolo frame loop changed');
+                    }
+                    return code.replace(coverRef, coverRef + '\n    const requestDrawRef = useRef<() => void>(() => {});')
+                        .replace(coverLoaded, coverLoaded + '\n                requestDrawRef.current();')
+                        .replace(coverFailed, 'coverNeeds2dRef.current = false;\n                    requestDrawRef.current();\n                }')
+                        .replace(propsChanged, propsChanged + '\n        requestDrawRef.current();')
+                        .replace(lost, 'useWebglRef.current = false;\n            scheduleDraw();\n        };\n        ' +
+                            'const handleContextRestored = () => { attachRenderer(); scheduleDraw(); };')
+                        .replace(frame, frame + '\n            animationFrameId = 0;')
+                        .replace(start, `        };
+        const scheduleDraw = () => {
+            if (!animationFrameId) animationFrameId = requestAnimationFrame(render);
+        };
+        requestDrawRef.current = scheduleDraw;
+        const unsubscribeAngle = escapementAngleMotionValue.on('change', scheduleDraw);
+        scheduleDraw();
+        return () => {
+            requestDrawRef.current = () => {};
+            unsubscribeAngle();`)
+                        .replaceAll(nextFrame, 'if (!p.paused) scheduleDraw();');
+                }
                 if (id.endsWith('/visualizer/classic/Visualizer.tsx')) {
                     const variants = 'const layoutVariants = buildGlowWordLayoutVariants(theme.animationIntensity, resolvedClassicTuning.enableWordRotation);';
                     const breathing = '}, [resolvedClassicTuning.breathingFloatMultiplier, theme.animationIntensity]);';

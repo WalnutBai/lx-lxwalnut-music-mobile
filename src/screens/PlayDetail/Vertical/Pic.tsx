@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { View, TouchableWithoutFeedback, Platform } from 'react-native'
 import Animated, {
   cancelAnimation,
@@ -16,6 +16,7 @@ import Image from '@/components/common/Image'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
+import { PlayDetailVisibilityContext } from '../visibility'
 import { createStyle, toast, requestStoragePermission } from '@/utils/tools'
 import Menu, { type MenuType, type Menus } from '@/components/common/Menu'
 import { addTask } from '@/core/download'
@@ -65,6 +66,7 @@ export default memo(
     const statusBarHeight = useStatusbarHeight()
     const isPlay = useIsPlay()
     const isCoverSpin = usePlayDetailProfileValue('playDetail.isCoverSpin')
+    const canSpin = useContext(PlayDetailVisibilityContext) && isPlay && isCoverSpin
     const coverSizeRaw = usePlayDetailProfileValue('playDetail.style.coverSize')
     const coverSize = typeof coverSizeRaw === 'number' && !isNaN(coverSizeRaw) ? coverSizeRaw : 100
     const coverRadius = usePlayDetailProfileValue('playDetail.style.coverRadius')
@@ -78,18 +80,18 @@ export default memo(
       Platform.OS === 'android' && global.lx.isCarMode && isCoverSpin
 
     useEffect(() => {
-      if (isPlay && isCoverSpin) {
+      if (canSpin) {
         spin.value = withRepeat(withTiming(1, { duration: 25000, easing: Easing.linear }), -1)
       } else {
         cancelAnimation(spin)
         if (!isCoverSpin) spin.value = 0
       }
-    }, [isPlay, isCoverSpin, spin])
+    }, [canSpin, isCoverSpin, spin])
 
     useEffect(() => {
       cancelAnimation(spin)
       spin.value = 0
-      if (isPlay && isCoverSpin) {
+      if (canSpin) {
         spin.value = withRepeat(withTiming(1, { duration: 25000, easing: Easing.linear }), -1)
       }
     }, [musicInfo.musicInfo?.id, isCoverSpin])
