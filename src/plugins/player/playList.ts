@@ -5,6 +5,7 @@ import { defaultUrl } from '@/config'
 import { btoa } from 'react-native-quick-base64'
 // import { action as playerAction } from '@/store/modules/player'
 import settingState from '@/store/setting/state'
+import playerState from '@/store/player/state'
 import { webDAVLog } from '@/core/webdavMusic/logger'
 import { getPosition, getDuration } from './utils'
 
@@ -44,20 +45,32 @@ const widgetSyncInfo: {
   album: string
   artwork: string | undefined
   isPlaying: boolean
+  trackId: string
+  musicId: LX.Player.MusicInfo['id']
 } = {
   title: 'LX-X Music',
   artist: '未在播放',
   album: '',
   artwork: undefined,
   isPlaying: false,
+  trackId: '',
+  musicId: null,
 }
 let widgetSyncTimer: ReturnType<typeof BackgroundTimer.setInterval> | null = null
 
 const syncWidgetNow = async () => {
+  const { trackId, musicId } = widgetSyncInfo
   const [position, duration] = await Promise.all([
     getPosition().catch(() => 0),
     getDuration().catch(() => 0),
   ])
+  if (trackId !== widgetSyncInfo.trackId || trackId !== global.lx.playerTrackId) return
+  if (widgetSyncInfo.isPlaying && Number.isFinite(duration) && duration > 0 &&
+      duration !== state.prevDuration && playerState.musicInfo.id === musicId) {
+    // Streaming duration may become available after the first Playing event.
+    state.prevDuration = duration
+    delayUpdateMusicInfo(playerState.musicInfo, playerState.lastLyric)
+  }
   void updateWidget(
     widgetSyncInfo.title,
     widgetSyncInfo.artist,
@@ -310,7 +323,15 @@ export const playMusic = (
 // let duration = 0
 let prevArtwork: string | undefined
 const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
-  state.isPlaying = (await TrackPlayer.getState()) == State.Playing
+  const trackId = global.lx.playerTrackId
+  const [playState, measuredDuration] = await Promise.all([
+    TrackPlayer.getState(),
+    TrackPlayer.getDuration().catch(() => 0),
+  ])
+  if (trackId !== global.lx.playerTrackId) return
+  state.isPlaying = playState === State.Playing
+  const duration = Number.isFinite(measuredDuration) && measuredDuration > 0 ? measuredDuration : 0
+  state.prevDuration = duration
   let artwork = mInfo.pic ?? prevArtwork
   if (mInfo.pic) prevArtwork = mInfo.pic
   let mainTitle: string
@@ -328,7 +349,7 @@ const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
       artist: artistText,
       album: undefined, // Do not set subText to avoid duplicate song name in status bar
       artwork,
-      duration: state.prevDuration || 0,
+      duration,
     },
     state.isPlaying
   )
@@ -337,7 +358,7 @@ const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
   const realSinger = mInfo.singer ?? ''
   const realAlbum = mInfo.album ?? ''
   void TrackPlayer.updateNowPlayingTitles(
-    (state.prevDuration || 0) * 1000,
+    duration * 1000,
     realSongName,
     realSinger,
     realAlbum
@@ -352,6 +373,8 @@ const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
   widgetSyncInfo.album = widgetAlbum
   widgetSyncInfo.artwork = artwork
   widgetSyncInfo.isPlaying = state.isPlaying
+  widgetSyncInfo.trackId = trackId
+  widgetSyncInfo.musicId = mInfo.id
 
   if (widgetSyncTimer != null) {
     BackgroundTimer.clearInterval(widgetSyncTimer)

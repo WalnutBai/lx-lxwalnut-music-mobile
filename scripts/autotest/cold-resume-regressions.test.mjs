@@ -338,3 +338,47 @@ test('a delayed Playing event does not publish after the live player pauses', as
     playing: false, published: [],
   })
 })
+
+test('a duration learned after Playing is published to the system session in milliseconds', async () => {
+  let seconds = -1
+  const song = { id: 'song', name: 'Song', singer: 'Artist' }
+  const global = { lx: { playerTrackId: 'song__//seed__//song' } }
+  const timeouts = new Map()
+  const titles = []
+  let timerId = 0
+  let nextDuration
+  const getDuration = () => nextDuration?.promise ?? Promise.resolve(seconds)
+  const player = load('src/plugins/player/playList.ts', {
+    'react-native-track-player': {
+      getState: async () => 3, State: { Playing: 3 }, getDuration,
+      updateNowPlayingMetadata: asyncNoop,
+      updateNowPlayingTitles: async (ms, title) => titles.push([ms, title]),
+    },
+    '@/utils/nativeModules/musicWidget': { updateWidget: asyncNoop },
+    'react-native-background-timer': {
+      setTimeout: (fn) => { const id = ++timerId; timeouts.set(id, fn); return id },
+      clearTimeout: (id) => timeouts.delete(id),
+      setInterval: () => ++timerId, clearInterval: noop,
+    },
+    '@/config': {}, 'react-native-quick-base64': {}, '@/store/setting/state': {},
+    '@/store/player/state': { musicInfo: song }, '@/core/webdavMusic/logger': {},
+    './utils': { getPosition: async () => 17, getDuration },
+  }, { global }, '\nexport { syncWidgetNow }')
+  player.delayUpdateMusicInfo(song)
+  await flush()
+  assert.deepEqual(titles, [[0, 'Song']])
+  for (const fn of timeouts.values()) fn()
+  timeouts.clear()
+  seconds = 86
+  await player.syncWidgetNow()
+  await flush()
+  assert.deepEqual(titles, [[0, 'Song'], [86000, 'Song']])
+
+  nextDuration = deferred()
+  const stale = player.syncWidgetNow()
+  global.lx.playerTrackId = 'new__//seed__//song'
+  nextDuration.resolve(92)
+  await stale
+  await flush()
+  assert.deepEqual(titles, [[0, 'Song'], [86000, 'Song']])
+})
