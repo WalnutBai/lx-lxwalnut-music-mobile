@@ -324,6 +324,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   const miniLyricAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const isShowPlayerOnLyric = usePlayDetailProfileValue('playDetail.isShowPlayerOnLyric')
   const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
+  const keepFoliaPage = useSettingValue('playDetail.foliaMode') !== 'native'
   const isStyleThree = useSettingValue('playDetail.style.newUI') === 'v3'
 
   //
@@ -482,6 +483,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
         <PagerView
           key={showInfoPage ? 'three-page' : 'two-page'}
           initialPage={restorePage}
+          offscreenPageLimit={keepFoliaPage ? lyricPageIndex : undefined}
           onPageScroll={onPageScroll}
           onPageScrollStateChanged={onPageScrollStateChanged}
           onPageSelected={onPageSelected}

@@ -35,6 +35,7 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
   const miniLyricAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const isShowPlayerOnLyric = usePlayDetailProfileValue('playDetail.isShowPlayerOnLyric')
   const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
+  const keepFoliaPage = useSettingValue('playDetail.foliaMode') !== 'native'
 
   const onPageSelected = ({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
     pageIndexRef.current = nativeEvent.position
@@ -125,6 +126,7 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
       <Header isNewUI={false} pageIndex={pageIndex} />
       <View style={styles.container}>
         <PagerView
+          offscreenPageLimit={keepFoliaPage ? 1 : undefined}
           onPageScroll={onPageScroll}
           onPageScrollStateChanged={onPageScrollStateChanged}
           onPageSelected={onPageSelected}

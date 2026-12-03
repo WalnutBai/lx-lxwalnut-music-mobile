@@ -35,6 +35,7 @@ const NativeWebView = Platform.OS === 'android' ? requireNativeComponent('LxFoli
 type WebViewNativeConfig = NonNullable<ComponentProps<typeof WebView>['nativeConfig']>
 export const foliaNativeConfig: WebViewNativeConfig = { component: NativeWebView as WebViewNativeConfig['component'] }
 let assetCheck: Promise<boolean> | undefined
+let assetStatus: boolean | null = null
 const MAX_COVER_BYTES = 5 * 1024 * 1024
 let coverDownloadId = 0
 let classicRotation: boolean | undefined
@@ -45,16 +46,23 @@ export function setFoliaClassicRotation(enabled: boolean) {
   classicRotationListeners.forEach(listener => listener(enabled))
 }
 
-export function useFoliaAssets() {
-  const [available, setAvailable] = useState(false)
+function useFoliaAssetStatus() {
+  const [available, setAvailable] = useState(() => Platform.OS === 'android' ? assetStatus : false)
   useEffect(() => {
     if (Platform.OS !== 'android') return
     let mounted = true
-    assetCheck ??= RNFS.existsAssets('folia/index.html').catch(() => false)
+    assetCheck ??= RNFS.existsAssets('folia/index.html').catch(() => false).then(value => {
+      assetStatus = value
+      return value
+    })
     void assetCheck.then((value) => { if (mounted) setAvailable(value) })
     return () => { mounted = false }
   }, [])
   return available
+}
+
+export function useFoliaAssets() {
+  return useFoliaAssetStatus() === true
 }
 
 function useCover(uri?: string | null) {
@@ -98,13 +106,17 @@ export function useFoliaLines(music: ReturnType<typeof usePlayerMusicInfo>, dura
   }, [music.lrc, music.tlrc, music.rlrc, music.lxlrc, showTranslation, showRomanization, showWords, useAllTracks, duration])
 }
 
-function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresented, opacity }: {
-  mode: FoliaMode; direction: 'horizontal' | 'vertical'; foreground: boolean; canSeek: boolean
-  presented: boolean; setPresented: (visible: boolean) => void; opacity: Animated.Value
+type FoliaFrame = { mode: FoliaMode; trackId: FoliaSong['trackId'] }
+
+function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameReady, presented,
+  setFrame, failed, setFailed, opacity }: {
+  mode: FoliaMode; direction: 'horizontal' | 'vertical'; active: boolean; foreground: boolean; canSeek: boolean
+  music: ReturnType<typeof usePlayerMusicInfo>; frameReady: boolean; presented: boolean
+  setFrame: (frame: FoliaFrame | null) => void; failed: boolean; setFailed: (failed: boolean) => void
+  opacity: Animated.Value
 }) {
   const ref = useRef<WebView>(null)
   const [ready, setReady] = useState(false)
-  const [failed, setFailed] = useState(false)
   const [reason, setReason] = useState('')
   const [backgroundWarning, setBackgroundWarning] = useState<string | null>(null)
   const [coverRequest, setCoverRequest] = useState<{ id: number; revision: number } | null>(null)
@@ -114,16 +126,17 @@ function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresent
   const [mvResolution, setMvResolution] = useState<FoliaMvResolution | null>(null)
   const [embeddedPage, setEmbeddedPage] = useState<string | null>(null)
   const [spectrumEnabled, setSpectrumEnabled] = useState(false)
-  const stamp = useRef({ sequence: 0, revision: 0, musicId: null as string | null, snapshot: null as object | null })
-  const music = usePlayerMusicInfo()
-  const progress = useProgress()
+  const stamp = useRef({ sequence: 0, revision: 0, snapshot: null as Omit<FoliaSong, 'revision'> | null })
+  const visible = active && foreground
+  const progress = useProgress(visible)
+  const duration = visible ? progress.maxPlayTime : playerState.progress.maxPlayTime
   const playbackState = usePlaybackState()
   const rate = useSettingValue('player.playbackRate') || 1
   const showTranslation = useSettingValue('player.isShowLyricTranslation')
   const showRomanization = useSettingValue('player.isShowLyricRoma')
   const isDaylight = !useTheme().isDark
   const cover = useCover(music.pic)
-  useFoliaSpectrum(ready && !failed && foreground && spectrumEnabled && playbackState === State.Playing, music.id, ref)
+  useFoliaSpectrum(ready && !failed && presented && visible && spectrumEnabled && playbackState === State.Playing, music.id, ref)
   useFoliaTypographyBridge(ref, ready)
 
   useEffect(() => {
@@ -136,35 +149,34 @@ function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresent
     return () => { classicRotationListeners.delete(apply) }
   }, [ready, failed])
 
-  const lines = useFoliaLines(music, progress.maxPlayTime)
+  const lines = useFoliaLines(music, duration)
 
   const snapshot = useMemo<Omit<FoliaSong, 'revision'>>(() => ({
-    mode, trackId: music.id, duration: progress.maxPlayTime, lines, title: music.name, artist: music.singer,
+    mode, trackId: music.id, duration, lines, title: music.name, artist: music.singer,
     album: music.album, cover, isDaylight, blendEdges, canSeek,
     subtitles: showTranslation ? (showRomanization ? 'both' : 'translation') : (showRomanization ? 'romanization' : 'none'),
-  }), [mode, progress.maxPlayTime, lines, music.id, music.name, music.singer, music.album, cover, isDaylight, blendEdges, canSeek, showTranslation, showRomanization])
+  }), [mode, duration, lines, music.id, music.name, music.singer, music.album, cover, isDaylight, blendEdges, canSeek, showTranslation, showRomanization])
 
   useEffect(() => {
     if (!ready) return
     const state = stamp.current
-    const switched = state.snapshot !== null && state.musicId !== music.id
-    const changed = switched || state.snapshot !== snapshot
+    const switched = state.snapshot !== null && state.snapshot.trackId !== snapshot.trackId
+    const changed = state.snapshot !== snapshot
     if (changed) state.revision++
     const clock = {
       revision: state.revision,
       sequence: ++state.sequence,
       position: switched ? 0 : playerState.progress.nowPlayTime,
-      playing: playbackState === State.Playing,
-      foreground,
+      playing: visible && playbackState === State.Playing,
+      foreground: visible,
       rate,
     }
     const message: FoliaMessage = changed
       ? { type: 'song', song: { ...snapshot, revision: state.revision }, clock }
       : { type: 'clock', clock }
     state.snapshot = snapshot
-    state.musicId = music.id
     ref.current?.injectJavaScript(`window.lxFoliaReceive?.(${JSON.stringify(JSON.stringify(message))}); true;`)
-  }, [ready, music.id, snapshot, progress.nowPlayTime, playbackState, foreground, rate])
+  }, [ready, snapshot, progress.nowPlayTime, playbackState, visible, rate])
 
   useEffect(() => {
     if (!ready || failed || !coverRequest || coverRequest.revision !== stamp.current.revision || !cover?.startsWith('https://')) return
@@ -203,17 +215,13 @@ function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresent
   }, [ready, failed, cover, coverRequest])
 
   useEffect(() => {
-    if (!foreground || presented || failed) return
+    if (!visible || frameReady || failed) return
     const timeout = setTimeout(() => {
       setReason(ready ? '8 秒未收到歌词首帧' : '8 秒未收到页面 ready（页面脚本未启动或消息通道被拦）')
       setFailed(true)
     }, 8000)
     return () => clearTimeout(timeout)
-  }, [foreground, ready, presented, failed])
-
-  useLayoutEffect(() => {
-    if (failed) setPresented(false)
-  }, [failed, setPresented])
+  }, [visible, ready, frameReady, failed, setFailed])
 
   useLayoutEffect(() => {
     updateBackground?.(presented && !failed && backgroundColor ? { color: backgroundColor, opacity } : null)
@@ -222,30 +230,31 @@ function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresent
   useLayoutEffect(() => () => updateBackground?.(null), [updateBackground])
 
   useEffect(() => {
-    if (!ready || !foreground || mvResolution == null || failed) return
+    if (!ready || !visible || mvResolution == null || failed) return
     const current = playerState.playMusicInfo.musicInfo
     const info = current && ('progress' in current ? current.metadata.musicInfo : current)
     const target = info && getMvTargetFromMusicInfo(info)
-    let active = true
+    let currentRequest = true
     if (target) {
       const qualities = getMvQualities(target.platform, target.id)
       const quality = qualities.find(item => item.resolution <= mvResolution) ?? qualities[qualities.length - 1]
       if (!quality) return
       void resolveMvUrl(target, quality.resolution).then(url => {
-        if (active && stamp.current.musicId === music.id && url.startsWith('https://')) {
+        if (currentRequest && stamp.current.snapshot?.trackId === music.id && url.startsWith('https://')) {
           ref.current?.injectJavaScript(`window.lxFoliaVideo?.(${JSON.stringify(music.id)},${JSON.stringify(url)}); true;`)
         }
       }).catch(() => {})
     }
-    return () => { active = false }
-  }, [ready, foreground, failed, music.id, mvResolution])
+    return () => { currentRequest = false }
+  }, [ready, visible, failed, music.id, mvResolution])
 
   useEffect(() => {
     setFailed(false)
     setReason('')
-  }, [mode])
+  }, [mode, setFailed])
 
   if (failed) {
+    if (!active) return null
     return (
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <View style={styles.diag} pointerEvents="none">
@@ -263,8 +272,9 @@ function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresent
         saveFoliaTypographyFromPage(message.typography, true)
         stamp.current.snapshot = null
         setReady(true)
-      } else if (ready && isFoliaFirstFrame(message, stamp.current.revision)) {
-        setPresented(true)
+      } else if (ready && stamp.current.snapshot && isFoliaFirstFrame(message, stamp.current.revision)) {
+        const { mode, trackId } = stamp.current.snapshot
+        setFrame({ mode, trackId })
       } else if (message.type === 'mv-background' && typeof message.enabled === 'boolean') {
         const resolution = FOLIA_MV_RESOLUTIONS.find((value) => value === message.resolution)
         setMvResolution(message.enabled ? resolution ?? 480 : null)
@@ -298,7 +308,7 @@ function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresent
   return (
     <Animated.View style={[StyleSheet.absoluteFill, { opacity }]} pointerEvents={presented ? 'auto' : 'none'}
       importantForAccessibility={presented ? 'auto' : 'no-hide-descendants'}>
-      {presented && foreground && embeddedPage && (
+      {presented && visible && embeddedPage && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">
           <WebView
             source={{ uri: embeddedPage }}
@@ -322,7 +332,7 @@ function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresent
         onMessage={onMessage}
         onLoadStart={() => {
           setReady(false)
-          setPresented(false)
+          setFrame(null)
           setBackgroundColor(null)
           setBackgroundWarning(null)
           setCoverRequest(null)
@@ -358,19 +368,24 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
 }) {
   const orientation = useOrientation()
   const mode = useSettingValue('playDetail.foliaMode')
-  const available = useFoliaAssets()
+  const available = useFoliaAssetStatus()
+  const music = usePlayerMusicInfo()
   const [foreground, setForeground] = useState(AppState.currentState === 'active')
-  const [presented, setPresented] = useState(false)
+  const [frame, setFrame] = useState<FoliaFrame | null>(null)
+  const [failed, setFailed] = useState(false)
   const [revealFinished, setRevealFinished] = useState(false)
   const opacity = useRef(new Animated.Value(0)).current
   const mountedMode = useRef<FoliaMode>()
-  const selectedMode = active && available && orientation === direction ? FOLIA_MODES.find((id) => id === mode) : undefined
+  const selectedMode = orientation === direction ? FOLIA_MODES.find((id) => id === mode) : undefined
   // Keep the same WebView and its last background when the app is hidden.
-  const renderMode = selectedMode && (foreground ? selectedMode : mountedMode.current)
+  const renderMode = selectedMode && available === true ? (foreground ? selectedMode : mountedMode.current) : undefined
 
   useLayoutEffect(() => {
     mountedMode.current = renderMode
-    if (!renderMode) setPresented(false)
+    if (!renderMode) {
+      setFrame(null)
+      setFailed(false)
+    }
   }, [renderMode])
 
   useEffect(() => {
@@ -379,7 +394,8 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
     const sub = AppState.addEventListener('change', (state) => setForeground(state === 'active'))
     return () => sub.remove()
   }, [available, mode])
-  const showFolia = !!renderMode && presented
+  const frameReady = !!frame && frame.mode === renderMode && frame.trackId === music.id
+  const showFolia = !!renderMode && active && !failed && (frameReady || (!!frame && revealFinished))
 
   useLayoutEffect(() => {
     if (!showFolia) {
@@ -398,10 +414,11 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
 
   return (
     <View style={styles.frame}>
-      {showFolia && revealFinished ? null : children}
+      {!selectedMode || available === false || failed ? children : null}
       {renderMode ? (
-        <FoliaPane mode={renderMode} direction={direction} foreground={foreground} canSeek={canSeek}
-          presented={showFolia} setPresented={setPresented} opacity={opacity} />
+        <FoliaPane mode={renderMode} direction={direction} active={active} foreground={foreground} canSeek={canSeek}
+          music={music} frameReady={frameReady} presented={showFolia} setFrame={setFrame}
+          failed={failed} setFailed={setFailed} opacity={opacity} />
       ) : null}
     </View>
   )

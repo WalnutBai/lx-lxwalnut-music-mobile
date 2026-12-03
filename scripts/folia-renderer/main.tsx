@@ -4,6 +4,8 @@ import { useMotionValue } from 'framer-motion';
 // Install Pixi's non-eval shader and uniform sync before a renderer starts under the WebView CSP.
 import 'pixi.js/unsafe-eval';
 import VisualizerRenderer from '../src/components/visualizer/VisualizerRenderer';
+import { StyleFrameContext } from '../src/components/visualizer/styleTransition/VisualizerStyleTransition';
+import { FirstFrameContext } from '../src/components/visualizer/styleTransition/firstFrame';
 import { resolveNomandSourceUrl } from '../src/components/visualizer/backgrounds/nomand/NomandBackgroundLayer';
 import { getOriginalCoverUrl } from '../src/utils/coverUrl';
 import { DEFAULT_NOMAND_BACKGROUND_TUNING } from '../src/types';
@@ -26,8 +28,7 @@ import { createFoliaClock, findFoliaLine, isFoliaExternalPage, resolveFoliaSampl
 
 // Use the same mobile cap for the shared animation queue and Kinetic's separate iframe.
 applyFoliaFrameRate();
-type LyricRendererProps = React.ComponentProps<typeof VisualizerRenderer> & { lxFirstFrame?: React.ReactNode };
-const LyricRenderer = React.memo(VisualizerRenderer as React.ComponentType<LyricRendererProps>);
+const LyricRenderer = React.memo(VisualizerRenderer);
 
 declare global {
     interface Window {
@@ -43,8 +44,23 @@ function send(type: string, detail?: object) {
     window.ReactNativeWebView?.postMessage(JSON.stringify({ type, ...detail }));
 }
 
-function FirstFrame({ revision }: { revision: number }) {
+function FoliaStyleFrame({ revision, children }: { revision?: number; children: React.ReactNode }) {
+    const parentReport = React.useContext(FirstFrameContext);
+    const waitsForDraw = useRef(false);
+    const [drawn, setDrawn] = useState(false);
+    const report = useMemo(() => ({
+        claim: () => {
+            waitsForDraw.current = true;
+            parentReport?.claim();
+        },
+        drawn: () => {
+            parentReport?.drawn();
+            setDrawn(true);
+        },
+    }), [parentReport]);
     useLayoutEffect(() => {
+        // Canvas styles report after drawing. DOM styles are ready on mount.
+        if (revision == null || (waitsForDraw.current && !drawn)) return;
         let paintFrame = 0;
         const commitFrame = requestAnimationFrame(() => {
             paintFrame = requestAnimationFrame(() => send('first-frame', { revision }));
@@ -53,8 +69,8 @@ function FirstFrame({ revision }: { revision: number }) {
             cancelAnimationFrame(commitFrame);
             cancelAnimationFrame(paintFrame);
         };
-    }, [revision]);
-    return null;
+    }, [revision, drawn]);
+    return <FirstFrameContext.Provider value={report}>{children}</FirstFrameContext.Provider>;
 }
 
 declare module '../src/components/visualizer/backgrounds/definition' {
@@ -241,12 +257,12 @@ function FoliaView() {
                 setSong(message.song);
             }
             const current = songRef.current;
-            if (current && visible) {
+            if (current && (visible || message.type === 'song')) {
                 currentTime.set(message.clock.position);
                 setLineIndex(findFoliaLine(current.lines, message.clock.position));
                 videoRate.current = message.clock.rate;
                 const element = videoRef.current;
-                if (element && element.readyState > 0) {
+                if (visible && element && element.readyState > 0) {
                     if (element.playbackRate !== videoRate.current) element.playbackRate = videoRate.current;
                     if (Math.abs(element.currentTime - message.clock.position) > 0.4) {
                         element.currentTime = Math.min(element.duration || Infinity, message.clock.position);
@@ -348,6 +364,11 @@ function FoliaView() {
         const state = useVisualizerSettingsStore.getState() as unknown as Record<string, (value: object) => void>;
         state[tuning.settingsSetterKey]?.(patch);
     }, []);
+    const songMode = song?.mode;
+    const revision = song?.revision;
+    const styleFrame = React.useCallback<NonNullable<React.ContextType<typeof StyleFrameContext>>>((mode, content) => (
+        <FoliaStyleFrame revision={mode === songMode ? revision : undefined}>{content}</FoliaStyleFrame>
+    ), [songMode, revision]);
     if (!song) return null;
 
     return (
@@ -362,48 +383,49 @@ function FoliaView() {
                 }} />}
             {externalPage && <div aria-hidden="true" className="pointer-events-none absolute inset-0"
                 style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.15), rgba(0,0,0,0.35))' }} />}
-            <LyricRenderer
-                mode={song.mode}
-                lxFirstFrame={<FirstFrame revision={song.revision} />}
-                animateStyleSwitch={text.animateStyleSwitch && !reducedMotion}
-                currentTime={currentTime}
-                duration={song.duration}
-                currentLineIndex={lineIndex}
-                lines={song.lines}
-                theme={theme}
-                subtitleTheme={subtitleTheme}
-                lyricsFontScale={text.scale}
-                subtitleFontScale={text.subtitleScale}
-                subtitleOverlayLayout={text.layout}
-                subtitleOverlayOpacity={text.subtitleOpacity}
-                subtitleOverlayBackground={text.subtitleBackground}
-                subtitleUpcomingLyricsBlur={text.upcomingBlur}
-                showHarmonySubtitle={text.harmony}
-                harmonySubtitleBackground={text.harmonyBackground}
-                visualizerOpacity={settings.visualizerOpacity}
-                visualizerTunings={tunings}
-                onVisualizerTuningChange={onTuningChange}
-                monetPortraitImage={assets.monetPortraitImage}
-                cappellaCustomAvatarImages={assets.cappellaCustomAvatarImages}
-                cappellaCustomEmojiImages={assets.cappellaCustomEmojiImages}
-                background={background.mode === 'url' ? { ...background, transparent: true }
-                    : background.mode === 'nomand' ? { ...background, lxNomandImage: nomandImage } : background}
-                staticMode={text.staticRendering}
-                backgroundStaticMode={reducedMotion}
-                isDaylight={song.isDaylight}
-                hideTranslationSubtitle={text.hideBottomSubtitle}
-                subtitleContentMode={text.subtitleContent === 'inherit' ? song.subtitles : text.subtitleContent}
-                showSubtitleTranslation={(text.subtitleContent === 'inherit' ? song.subtitles : text.subtitleContent) !== 'none'}
-                audioPower={audioPower}
-                audioBands={audioBands}
-                songTitle={song.title}
-                songArtist={song.artist}
-                songAlbum={song.album}
-                coverUrl={song.cover}
-                paused={!playing}
-                seed={song.title}
-                onLyricLineSeek={song.canSeek ? seekLine : undefined}
-            />
+            <StyleFrameContext.Provider value={styleFrame}>
+                <LyricRenderer
+                    mode={song.mode}
+                    animateStyleSwitch={foreground && text.animateStyleSwitch && !reducedMotion}
+                    currentTime={currentTime}
+                    duration={song.duration}
+                    currentLineIndex={lineIndex}
+                    lines={song.lines}
+                    theme={theme}
+                    subtitleTheme={subtitleTheme}
+                    lyricsFontScale={text.scale}
+                    subtitleFontScale={text.subtitleScale}
+                    subtitleOverlayLayout={text.layout}
+                    subtitleOverlayOpacity={text.subtitleOpacity}
+                    subtitleOverlayBackground={text.subtitleBackground}
+                    subtitleUpcomingLyricsBlur={text.upcomingBlur}
+                    showHarmonySubtitle={text.harmony}
+                    harmonySubtitleBackground={text.harmonyBackground}
+                    visualizerOpacity={settings.visualizerOpacity}
+                    visualizerTunings={tunings}
+                    onVisualizerTuningChange={onTuningChange}
+                    monetPortraitImage={assets.monetPortraitImage}
+                    cappellaCustomAvatarImages={assets.cappellaCustomAvatarImages}
+                    cappellaCustomEmojiImages={assets.cappellaCustomEmojiImages}
+                    background={background.mode === 'url' ? { ...background, transparent: true }
+                        : background.mode === 'nomand' ? { ...background, lxNomandImage: nomandImage } : background}
+                    staticMode={text.staticRendering}
+                    backgroundStaticMode={reducedMotion || !foreground}
+                    isDaylight={song.isDaylight}
+                    hideTranslationSubtitle={text.hideBottomSubtitle}
+                    subtitleContentMode={text.subtitleContent === 'inherit' ? song.subtitles : text.subtitleContent}
+                    showSubtitleTranslation={(text.subtitleContent === 'inherit' ? song.subtitles : text.subtitleContent) !== 'none'}
+                    audioPower={audioPower}
+                    audioBands={audioBands}
+                    songTitle={song.title}
+                    songArtist={song.artist}
+                    songAlbum={song.album}
+                    coverUrl={song.cover}
+                    paused={!playing}
+                    seed={song.title}
+                    onLyricLineSeek={song.canSeek ? seekLine : undefined}
+                />
+            </StyleFrameContext.Provider>
             {song.blendEdges && (
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20"
                     style={{ background: song.blendEdges === 'top-left'

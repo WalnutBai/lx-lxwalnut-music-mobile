@@ -19,17 +19,6 @@ export default defineConfig({
             name: 'lx-folia-renderer-adapters',
             enforce: 'pre',
             transform(code, id) {
-                if (id.endsWith('/visualizer/VisualizerRenderer.tsx')) {
-                    const props = 'animateStyleSwitch?: boolean;';
-                    const renderer = '({ mode, animateStyleSwitch = false, ...props })';
-                    const suspenseEnd = '            </React.Suspense>';
-                    if (![props, renderer, suspenseEnd].every(part => code.includes(part))) {
-                        return this.error('Folia renderer first-frame boundary changed');
-                    }
-                    return code.replace(props, props + '\n    lxFirstFrame?: React.ReactNode;')
-                        .replace(renderer, '({ mode, animateStyleSwitch = false, lxFirstFrame, ...props })')
-                        .replace(suspenseEnd, '                {lxFirstFrame}\n' + suspenseEnd);
-                }
                 if (id.endsWith('/visualizer/classic/Visualizer.tsx')) {
                     const variants = 'const layoutVariants = buildGlowWordLayoutVariants(theme.animationIntensity, resolvedClassicTuning.enableWordRotation);';
                     const breathing = '}, [resolvedClassicTuning.breathingFloatMultiplier, theme.animationIntensity]);';
