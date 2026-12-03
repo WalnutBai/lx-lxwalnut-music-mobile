@@ -244,6 +244,14 @@ const registerPlaybackService = async () => {
       stateOscillation.lastCheckTime = now
     }
 
+    if (info.state === TPState.Playing && isTempId()) {
+      // PlaybackTrackChanged reads the queue asynchronously; the first Playing event can win.
+      // Use the actual track, not the previous placeholder, to publish play and metadata.
+      const trackId = await getCurrentTrackId().catch(() => undefined)
+      if (!trackId || isTempId(trackId)) return
+      if ((await TrackPlayer.getState().catch(() => TPState.None)) !== TPState.Playing) return
+      global.lx.playerTrackId = trackId
+    }
     if (global.lx.gettingUrlId || isTempId()) return
 
     switch (info.state) {

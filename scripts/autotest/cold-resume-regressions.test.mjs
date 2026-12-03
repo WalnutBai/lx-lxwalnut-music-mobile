@@ -273,3 +273,68 @@ test('three Activity launch events in one JS process each set the home root once
   assert.equal(preparations, 1)
   assert.equal(homesInitialized, 1)
 })
+
+
+async function simulateFirstPlaying(trackId, currentState = 3) {
+  const nativeEvents = new EventEmitter()
+  const appEvent = new EventEmitter()
+  for (const event of ['playerPlaying', 'play', 'playerPause', 'pause']) {
+    appEvent[event] = () => appEvent.emit(event)
+  }
+
+  const trackRead = deferred()
+  const song = { id: 'song', name: 'Song' }
+  const player = { musicInfo: song, playMusicInfo: { musicInfo: song }, isPlay: false }
+  const global = { lx: { playerTrackId: '', gettingUrlId: '' }, app_event: appEvent }
+  const published = []
+
+  appEvent.on('play', () => { player.isPlay = true })
+  load('src/core/init/player/playStatus.ts', {
+    '@/store/player/state': player,
+    '@/plugins/player': { updateMetaData: async (info, playing) => published.push([info.name, playing]) },
+  }, { global }).default()
+
+  const service = load('src/plugins/player/service.ts', {
+    'react-native': {
+      NativeModules: { TrackPlayerModule: { takePendingPlaybackCommands: async () => [] } },
+      DeviceEventEmitter: { addListener: noop },
+    },
+    'react-native-track-player': {
+      State: { Playing: 3, Buffering: 6 },
+      Event: new Proxy({}, { get: (_, key) => key }),
+      addEventListener: nativeEvents.on.bind(nativeEvents),
+      getPosition: async () => 17,
+      getDuration: async () => 80,
+      getBufferedPosition: async () => 30,
+      getState: async () => currentState,
+    },
+    './utils': {
+      isTempId: (id = global.lx.playerTrackId) => !id || id.endsWith('//default'),
+      isEmpty: () => !global.lx.playerTrackId,
+    },
+    './playList': { getCurrentTrackId: () => trackRead.promise },
+    '@/store/player/state': player, '@/core/music/utils': { isWyCloudMusic: () => false },
+    '@/core/common': {}, '@/core/player/player': {}, '@/core/desktopLyric': {},
+    '@/store/setting/state': {}, '@/utils/nativeModules/musicWidget': {},
+    '@/core/init/playback': {}, '@/utils/log': {}, '@/plugins/storage': {},
+  }, { global }).default
+  await service()
+  nativeEvents.emit('PlaybackTrackChanged', { track: 0 })
+  nativeEvents.emit('PlaybackState', { state: 3 })
+  await flush()
+  trackRead.resolve(trackId)
+  await flush()
+  return { playing: player.isPlay, published }
+}
+
+test('first cold Playing publishes app state and system metadata even if track-change lookup is late', async () => {
+  assert.deepEqual(await simulateFirstPlaying('song__//seed__//file:///song'), {
+    playing: true, published: [['Song', true]],
+  })
+})
+
+test('a delayed Playing event does not publish after the live player pauses', async () => {
+  assert.deepEqual(await simulateFirstPlaying('song__//seed__//file:///song', 2), {
+    playing: false, published: [],
+  })
+})
