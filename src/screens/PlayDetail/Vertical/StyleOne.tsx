@@ -1,6 +1,6 @@
 import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
-import { memo, useState, useRef, useMemo, useEffect, useCallback } from 'react'
+import { memo, useState, useRef, useEffect, useCallback } from 'react'
 import { View, AppState } from 'react-native'
 
 import Header from './components/Header'
@@ -21,19 +21,6 @@ import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { lyricMaskProgressFromScroll, setLyricMaskFadeProgress } from '../lyricMaskFade'
 import { immersiveCoverFadeFromScroll, setImmersiveCoverFadeProgress } from '../immersiveCoverFade'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
-
-const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
-  const initedRef = useRef(false)
-  const active = activeIndex === 1
-  const lyric = useMemo(() => <Lyric foliaActive={active} />, [active])
-  switch (activeIndex) {
-    case 1:
-      if (!initedRef.current) initedRef.current = true
-      return lyric
-    default:
-      return initedRef.current ? lyric : null
-  }
-}
 
 const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
   useEffect(() => {
@@ -160,7 +147,7 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
             </View>
           </View>
           <View collapsable={false}>
-            <LyricPage activeIndex={pageIndex} />
+            <Lyric active={pageIndex === 1} />
           </View>
         </PagerView>
         {(pageIndex === 0 || (pageIndex === 1 && isShowPlayerOnLyric)) && (

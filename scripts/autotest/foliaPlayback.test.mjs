@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 const require = createRequire(import.meta.url)
 const {
   buildFoliaLines, createFoliaClock, FOLIA_MODES, createFoliaRandomPicker, normalizeFoliaRandomModes,
-  isFoliaExternalPage, readFoliaBackground, resolveFoliaSampledTone,
+  isFoliaExternalPage, readFoliaBackground, isFoliaFirstFrame, resolveFoliaSampledTone,
 } = require('../../.tmp/autotest/src/screens/PlayDetail/folia/playback.js')
 const { createFoliaTypographyBackup, normalizeFoliaTypographyBackup } =
   require('../../.tmp/autotest/src/screens/PlayDetail/folia/typography.js')
@@ -100,6 +100,14 @@ test('editing candidates only redraws when the live style leaves the pool', () =
   assert.equal(pick('song-b', true, 'kinetic', ['kinetic']), null)
   assert.equal(pick('song-c', false, 'monet', ['kinetic']), null)
   assert.equal(pick('song-c', true, 'monet', ['kinetic']), 'kinetic')
+})
+
+test('Folia accepts a painted frame only for the current song revision', () => {
+  assert.equal(isFoliaFirstFrame({ type: 'ready' }, 3), false)
+  assert.equal(isFoliaFirstFrame({ type: 'background', revision: 3, color: '#594e68' }, 3), false)
+  assert.equal(isFoliaFirstFrame({ type: 'first-frame', revision: 2 }, 3), false)
+  assert.equal(isFoliaFirstFrame({ type: 'first-frame', revision: 0 }, 0), false)
+  assert.equal(isFoliaFirstFrame({ type: 'first-frame', revision: 3 }, 3), true)
 })
 
 test('only the current Folia frame can supply an opaque background color', () => {

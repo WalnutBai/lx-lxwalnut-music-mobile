@@ -131,6 +131,12 @@ export interface FoliaSong {
 export type FoliaMessage = { type: 'song'; song: FoliaSong; clock: FoliaClockAnchor }
   | { type: 'clock'; clock: FoliaClockAnchor }
 
+export function isFoliaFirstFrame(message: unknown, revision: number): boolean {
+  if (!message || typeof message !== 'object') return false
+  const frame = message as Record<string, unknown>
+  return revision > 0 && frame.type === 'first-frame' && frame.revision === revision
+}
+
 export function readFoliaBackground(message: unknown, revision: number): string | null {
   if (!message || typeof message !== 'object') return null
   const { type, revision: frameRevision, color } = message as Record<string, unknown>

@@ -26,7 +26,8 @@ import { createFoliaClock, findFoliaLine, isFoliaExternalPage, resolveFoliaSampl
 
 // Use the same mobile cap for the shared animation queue and Kinetic's separate iframe.
 applyFoliaFrameRate();
-const LyricRenderer = React.memo(VisualizerRenderer);
+type LyricRendererProps = React.ComponentProps<typeof VisualizerRenderer> & { lxFirstFrame?: React.ReactNode };
+const LyricRenderer = React.memo(VisualizerRenderer as React.ComponentType<LyricRendererProps>);
 
 declare global {
     interface Window {
@@ -40,6 +41,20 @@ declare global {
 
 function send(type: string, detail?: object) {
     window.ReactNativeWebView?.postMessage(JSON.stringify({ type, ...detail }));
+}
+
+function FirstFrame({ revision }: { revision: number }) {
+    useLayoutEffect(() => {
+        let paintFrame = 0;
+        const commitFrame = requestAnimationFrame(() => {
+            paintFrame = requestAnimationFrame(() => send('first-frame', { revision }));
+        });
+        return () => {
+            cancelAnimationFrame(commitFrame);
+            cancelAnimationFrame(paintFrame);
+        };
+    }, [revision]);
+    return null;
 }
 
 declare module '../src/components/visualizer/backgrounds/definition' {
@@ -349,6 +364,7 @@ function FoliaView() {
                 style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.15), rgba(0,0,0,0.35))' }} />}
             <LyricRenderer
                 mode={song.mode}
+                lxFirstFrame={<FirstFrame revision={song.revision} />}
                 animateStyleSwitch={text.animateStyleSwitch && !reducedMotion}
                 currentTime={currentTime}
                 duration={song.duration}

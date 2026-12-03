@@ -276,6 +276,7 @@ export default ({ active = true, foliaActive = active }: { active?: boolean; fol
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
   const isLyricBold = useSettingValue('player.isLyricBold')
+  const isFoliaSelected = useSettingValue('playDetail.foliaMode') !== 'native'
   const lrcFontSizeValue = lrcFontSize / 10
   const lrcLineHeight = setSpText(lrcFontSizeValue) * 1.3
   const lrcFontWeight = isLyricBold ? ('700' as const) : ('400' as const)
@@ -602,7 +603,7 @@ export default ({ active = true, foliaActive = active }: { active?: boolean; fol
         data={lyricLines}
         renderItem={renderItem}
         keyExtractor={getkey}
-        style={{ flex: 1, opacity: isListReady ? 1 : 0 }}
+        style={{ flex: 1, opacity: isListReady || isFoliaSelected ? 1 : 0 }}
         contentContainerStyle={isSmallWindow ? { paddingBottom: 160 } : undefined}
         ref={flatListRef}
         showsVerticalScrollIndicator={false}

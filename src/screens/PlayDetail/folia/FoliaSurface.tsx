@@ -17,7 +17,7 @@ import useFoliaSpectrum from './useFoliaSpectrum'
 import { saveFoliaTypographyFromPage, useFoliaTypographyBridge } from './useFoliaTypographyBridge'
 import { FOLIA_MV_RESOLUTIONS, type FoliaMvResolution } from './typography'
 import {
-  buildFoliaLines, FOLIA_MODES, isFoliaExternalPage, readFoliaBackground, type FoliaMessage, type FoliaMode, type FoliaSong,
+  buildFoliaLines, FOLIA_MODES, isFoliaExternalPage, isFoliaFirstFrame, readFoliaBackground, type FoliaMessage, type FoliaMode, type FoliaSong,
 } from './playback'
 
 export const FoliaBackgroundContext = createContext<((color: string | null) => void) | null>(null)
@@ -93,8 +93,9 @@ export function useFoliaLines(music: ReturnType<typeof usePlayerMusicInfo>, dura
   }, [music.lrc, music.tlrc, music.rlrc, music.lxlrc, showTranslation, showRomanization, showWords, useAllTracks, duration])
 }
 
-function FoliaPane({ mode, direction, foreground, canSeek, children }: {
-  mode: FoliaMode; direction: 'horizontal' | 'vertical'; foreground: boolean; canSeek: boolean; children: ReactNode
+function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresented }: {
+  mode: FoliaMode; direction: 'horizontal' | 'vertical'; foreground: boolean; canSeek: boolean
+  presented: boolean; setPresented: (visible: boolean) => void
 }) {
   const ref = useRef<WebView>(null)
   const [ready, setReady] = useState(false)
@@ -197,19 +198,23 @@ function FoliaPane({ mode, direction, foreground, canSeek, children }: {
   }, [ready, failed, cover, coverRequest])
 
   useEffect(() => {
-    if (!foreground || ready || failed) return
+    if (!foreground || presented || failed) return
     const timeout = setTimeout(() => {
-      setReason('8 秒未收到页面 ready（页面脚本未启动或消息通道被拦）')
+      setReason(ready ? '8 秒未收到歌词首帧' : '8 秒未收到页面 ready（页面脚本未启动或消息通道被拦）')
       setFailed(true)
     }, 8000)
     return () => clearTimeout(timeout)
-  }, [foreground, ready, failed])
+  }, [foreground, ready, presented, failed])
 
-  useEffect(() => {
-    updateBackground?.(ready && !failed ? backgroundColor : null)
-  }, [ready, failed, backgroundColor, updateBackground])
+  useLayoutEffect(() => {
+    if (failed) setPresented(false)
+  }, [failed, setPresented])
 
-  useEffect(() => () => updateBackground?.(null), [updateBackground])
+  useLayoutEffect(() => {
+    updateBackground?.(presented && !failed ? backgroundColor : null)
+  }, [presented, failed, backgroundColor, updateBackground])
+
+  useLayoutEffect(() => () => updateBackground?.(null), [updateBackground])
 
   useEffect(() => {
     if (!ready || !foreground || mvResolution == null || failed) return
@@ -237,8 +242,7 @@ function FoliaPane({ mode, direction, foreground, canSeek, children }: {
 
   if (failed) {
     return (
-      <View style={styles.frame}>
-        {children}
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <View style={styles.diag} pointerEvents="none">
           <Text style={styles.diagText}>Folia 未启用：{reason || '未知原因'}</Text>
         </View>
@@ -254,6 +258,8 @@ function FoliaPane({ mode, direction, foreground, canSeek, children }: {
         saveFoliaTypographyFromPage(message.typography, true)
         stamp.current.snapshot = null
         setReady(true)
+      } else if (ready && isFoliaFirstFrame(message, stamp.current.revision)) {
+        setPresented(true)
       } else if (message.type === 'mv-background' && typeof message.enabled === 'boolean') {
         const resolution = FOLIA_MV_RESOLUTIONS.find((value) => value === message.resolution)
         setMvResolution(message.enabled ? resolution ?? 480 : null)
@@ -285,9 +291,9 @@ function FoliaPane({ mode, direction, foreground, canSeek, children }: {
   }
 
   return (
-    <View style={styles.frame}>
-      {ready ? null : children}
-      {ready && foreground && embeddedPage && (
+    <View style={StyleSheet.absoluteFill} pointerEvents={presented ? 'auto' : 'none'}
+      importantForAccessibility={presented ? 'auto' : 'no-hide-descendants'}>
+      {presented && foreground && embeddedPage && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">
           <WebView
             source={{ uri: embeddedPage }}
@@ -311,6 +317,7 @@ function FoliaPane({ mode, direction, foreground, canSeek, children }: {
         onMessage={onMessage}
         onLoadStart={() => {
           setReady(false)
+          setPresented(false)
           setBackgroundColor(null)
           setBackgroundWarning(null)
           setCoverRequest(null)
@@ -330,7 +337,7 @@ function FoliaPane({ mode, direction, foreground, canSeek, children }: {
         mediaPlaybackRequiresUserAction={false}
         setSupportMultipleWindows={false}
         style={styles.browser}
-        containerStyle={[StyleSheet.absoluteFill, !ready && styles.loading]}
+        containerStyle={[StyleSheet.absoluteFill, !presented && styles.loading]}
       />
       {backgroundWarning ? (
         <View style={styles.diag} pointerEvents="none">
@@ -348,6 +355,7 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
   const mode = useSettingValue('playDetail.foliaMode')
   const available = useFoliaAssets()
   const [foreground, setForeground] = useState(AppState.currentState === 'active')
+  const [presented, setPresented] = useState(false)
   const mountedMode = useRef<FoliaMode>()
   const selectedMode = active && available && orientation === direction ? FOLIA_MODES.find((id) => id === mode) : undefined
   // Keep the same WebView and its last background when the app is hidden.
@@ -355,6 +363,7 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
 
   useLayoutEffect(() => {
     mountedMode.current = renderMode
+    if (!renderMode) setPresented(false)
   }, [renderMode])
 
   useEffect(() => {
@@ -363,8 +372,16 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
     const sub = AppState.addEventListener('change', (state) => setForeground(state === 'active'))
     return () => sub.remove()
   }, [available, mode])
-  if (!renderMode) return children
-  return <FoliaPane mode={renderMode} direction={direction} foreground={foreground} canSeek={canSeek}>{children}</FoliaPane>
+  const showFolia = !!renderMode && presented
+  return (
+    <View style={styles.frame}>
+      {showFolia ? null : children}
+      {renderMode ? (
+        <FoliaPane mode={renderMode} direction={direction} foreground={foreground} canSeek={canSeek}
+          presented={showFolia} setPresented={setPresented} />
+      ) : null}
+    </View>
+  )
 }
 
 const styles = StyleSheet.create({
