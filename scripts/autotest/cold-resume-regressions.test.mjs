@@ -1,0 +1,275 @@
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
+
+const noop = () => {}
+const asyncNoop = async () => {}
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+const deferred = () => {
+  let resolve
+  const promise = new Promise((done) => { resolve = done })
+  return { promise, resolve }
+}
+
+function load(path, mocks, globals = {}, extra = '') {
+  const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
+  const result = ts.transpileModule(source + extra, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+    reportDiagnostics: true,
+  })
+  assert.deepEqual(result.diagnostics, [])
+  const exports = {}
+  runInNewContext(result.outputText, {
+    exports,
+    require: (id) => {
+      assert.ok(Object.hasOwn(mocks, id), 'Missing mock: ' + id)
+      return mocks[id]
+    },
+    console: { log: noop, warn: noop, error: noop },
+    setTimeout, clearTimeout, setImmediate,
+    ...globals,
+  }, { filename: path })
+  return exports
+}
+
+function serviceHarness({ state = 2, initialize = asyncNoop, recover } = {}) {
+  const nativeEvents = new EventEmitter()
+  const devices = new EventEmitter()
+  const events = new EventEmitter()
+  let commands = ['play']
+  let intent = state === 3
+  let plays = 0
+  let pauses = 0
+  const finishes = []
+  const timers = new Map()
+  let nextTimer = 0
+  const song = { id: 'song', source: 'kw' }
+  const player = {
+    musicInfo: song, playMusicInfo: { musicInfo: song }, playQuality: '128k',
+    progress: { nowPlayTime: 17, maxPlayTime: 100 },
+  }
+  const lx = {}
+  const appEvent = Object.assign(events, {
+    error: noop,
+    playerError: () => events.emit('playerError'),
+  })
+  const stateEnum = { Playing: 3, Buffering: 6, Paused: 2 }
+  const core = {
+    getPlayIntent: () => intent,
+    play: () => { plays++; intent = true },
+    pause: async () => { pauses++; intent = false },
+  }
+  const log = { info: noop, warn: noop, error: noop }
+  const service = load('src/plugins/player/service.ts', {
+    'react-native': {
+      AppState: { currentState: 'background' }, DeviceEventEmitter: { addListener: devices.on.bind(devices) },
+      NativeModules: { TrackPlayerModule: {
+        takePendingPlaybackCommands: async () => commands.splice(0),
+        finishPlaybackControl: async (keep) => { finishes.push(keep); return false },
+      } },
+    },
+    'react-native-track-player': {
+      State: stateEnum, Event: new Proxy({}, { get: (_, key) => key }),
+      getState: async () => state, addEventListener: nativeEvents.on.bind(nativeEvents),
+    },
+    '@/store/player/state': player, './utils': { isTempId: () => false }, '@/core/common': {},
+    './playList': {}, '@/core/player/player': core, '@/core/desktopLyric': {},
+    '@/store/setting/state': {}, '@/utils/nativeModules/musicWidget': { updateWidget: asyncNoop },
+    '@/core/init/playback': {
+      initializePlayback: initialize, markExternalPlaybackControl: noop, invalidatePlaybackInitialization: noop,
+    },
+    '@/utils/log': { playerLog: log, log }, '@/plugins/storage': { getAllKeys: async () => [] },
+    '@/core/music/utils': { isWyCloudMusic: () => false },
+  }, {
+    global: { lx, app_event: appEvent },
+    setTimeout: (callback, ms) => { assert.equal(ms, 30000); timers.set(++nextTimer, callback); return nextTimer },
+    clearTimeout: (id) => timers.delete(id),
+  }).default
+
+  if (recover) {
+    load('src/core/init/player/playerEvent.ts', {
+      '@/core/player/player': { ...core, retrySameSourceUrl: recover.refresh },
+      '@/core/player/playerErrorHandler': { executeFailureStrategy: recover.fallback },
+      '@/core/player/playStatus': { setStatusText: noop },
+      '@/plugins/player': { getPosition: async () => 17, setResource: recover.setResource },
+      '@/plugins/player/playList': { getCurrentTrack: async () => ({ url: 'expired' }) },
+      'react-native-background-timer': { clearTimeout: noop },
+      '@/store/player/state': player, '@/core/recommendStream': {},
+      '@/core/player/progress': { setNowPlayTime: noop },
+      '@/core/player/scrobble': {}, '@/core/player/failureGuard': {},
+      '@/store/player/action': { setActualSource: (source) => { player.playMusicInfo.actualSource = source } },
+    }, { global: { lx, app_event: appEvent } }).default()
+  }
+  return {
+    start: service,
+    queues: (incoming) => { commands.push(...incoming); devices.emit('track-player-control') },
+    timeout: () => { for (const [id, cb] of [...timers]) { timers.delete(id); cb() } },
+    error: () => nativeEvents.emit('PlaybackError', { message: 'expired stream' }),
+    result: () => ({ plays, pauses, finishes, intent }),
+    isArmed: () => timers.size > 0,
+  }
+}
+
+test('repeated external Play does not republish playback or pause it 30 seconds later', async () => {
+  const h = serviceHarness({ state: 3 })
+  await h.start()
+  h.queues(['play', 'play'])
+  await flush()
+  assert.equal(h.isArmed(), false)
+  h.timeout()
+  await flush()
+  assert.deepEqual(h.result(), { plays: 0, pauses: 0, finishes: [true, true], intent: true })
+})
+
+test('an initialization timeout drops the old command, but a later tap can play', async () => {
+  const init = deferred()
+  const h = serviceHarness({ initialize: () => init.promise })
+  const old = h.start()
+  await flush()
+  assert.equal(h.isArmed(), true)
+  h.timeout()
+  await old
+  init.resolve()
+  await flush()
+  assert.deepEqual(h.result(), { plays: 0, pauses: 0, finishes: [false], intent: false })
+  h.queues(['play'])
+  await flush()
+  assert.equal(h.result().plays, 1)
+})
+
+test('cold resume refreshes an expired stream with the original playhead and live intent', async () => {
+  const calls = []
+  const h = serviceHarness({ recover: {
+    refresh: async (song, quality, id) => { calls.push([song.id, quality, id]); return 'fresh' },
+    fallback: async () => assert.fail('a refreshed URL was available'),
+    setResource: (song, url, position, shouldPlay) => calls.push([song.id, url, position, shouldPlay()]),
+  } })
+  await h.start()
+  h.error()
+  await flush()
+  assert.deepEqual(calls, [['song', '128k', 'song'], ['song', 'fresh', 17, true]])
+  assert.equal(h.result().pauses, 0)
+})
+
+test('cold resume uses an alternate source if the expired stream cannot be refreshed', async () => {
+  const calls = []
+  const h = serviceHarness({ recover: {
+    refresh: async () => null,
+    fallback: async (song, allowToggle, error, tried) => {
+      assert.equal(song.id, 'song')
+      assert.equal(allowToggle, true)
+      assert.equal(tried.has('expired'), true)
+      return { musicInfo: { id: 'backup' }, actualSource: 'kg', url: 'alternate', index: 0 }
+    },
+    setResource: (song, url, position, shouldPlay) => calls.push([song.id, url, position, shouldPlay()]),
+  } })
+  await h.start()
+  h.error()
+  await flush()
+  assert.deepEqual(calls, [['backup', 'alternate', 17, true]])
+  assert.equal(h.result().pauses, 0)
+})
+
+test('late URL refresh does not play after a subsequent external Pause', async () => {
+  const pending = deferred()
+  let called = false
+  const h = serviceHarness({ recover: {
+    refresh: () => { called = true; return pending.promise },
+    fallback: async () => assert.fail('a pause should cancel recovery'),
+    setResource: () => assert.fail('a late refresh must not queue the track'),
+  } })
+  await h.start()
+  h.error()
+  await flush()
+  assert.equal(called, true)
+  h.queues(['pause'])
+  await flush()
+  pending.resolve('fresh')
+  await flush()
+  assert.equal(h.result().intent, false)
+})
+
+test('explicitly picking the paused song reuses its URL and a later Pause can cancel it', async () => {
+  const song = { id: 'song', source: 'local' }
+  const player = { playMusicInfo: { musicInfo: song }, playInfo: {}, playQuality: '128k' }
+  const queued = []
+  const playerMocks = {
+    '@/core/init/playback': {}, './progress': {}, '@/plugins/player': {
+      isInitialized: () => true, setPause: asyncNoop,
+      setResource: (music, url, time, shouldPlay) => queued.push({ music, url, time, shouldPlay }),
+    },
+    '@/core/player/playStatus': { setStatusText: noop }, '@/store/player/state': player,
+    '@/store/player/action': {}, '@/store/setting/state': { setting: {} },
+    '@/core/player/playInfo': { getList: () => [song], setPlayListId: noop, setPlayMusicInfo: noop },
+    '@/core/list': {}, '@/config/constant': {}, '@/core/dislikeList': {}, '@/core/player/playedList': { clearPlayedList: noop },
+    '@/core/player/tempPlayList': { clearTempPlayeList: noop },
+    '@/core/music': { getLyricInfo: () => new Promise(noop) },
+    '@/core/music/utils': { getPreferredQuality: () => '128k' },
+    '@/utils/debugLog': { getLogFilter: () => false }, '@/core/music/urlValidator': {},
+    './playerErrorHandler': {}, '@/utils/common': {}, './utils': {}, '@/core/oneDrive/utils': {},
+    './preload': {}, './offlineUrlMap': {}, '@/plugins/player/utils': {}, '@/utils/log': {},
+    'react-native-background-timer': {}, '@/utils/tools': {},
+    '@/core/xiaomusic/xiaoaiCast': { isCastActive: () => false },
+  }
+  const core = load('src/core/player/player.ts', playerMocks, { global: { lx: {} } },
+    "\nexport const seedReplay = () => { lastResolvedMusicId = 'song'; lastResolvedUrl = 'cached' }")
+  core.seedReplay()
+  await core.pause()
+  await core.playList('list', 0)
+  assert.equal(queued.length, 1)
+  assert.equal(queued[0].url, 'cached')
+  assert.equal(queued[0].time, 0)
+  assert.equal(queued[0].shouldPlay(), true)
+  await core.pause()
+  assert.equal(queued[0].shouldPlay(), false)
+  const replay = core.playList('list', 0)
+  await core.pause()
+  await replay
+  assert.equal(queued[1].shouldPlay(), false)
+})
+
+test('three Activity launch events in one JS process each set the home root once', async () => {
+  let launch
+  let roots = 0
+  let preparations = 0
+  let homesInitialized = 0
+  const global = { lx: {} }
+  const Navigation = {
+    events: () => ({
+      registerAppLaunchedListener: (handler) => { launch = handler },
+      registerScreenPoppedListener: () => ({ remove: noop }),
+    }),
+    setDefaultOptions: noop,
+  }
+  const launchModule = load('src/navigation/regLaunchedEvent.ts', { 'react-native-navigation': { Navigation } })
+  const navigation = load('src/navigation/index.ts', {
+    'react-native-navigation': { Navigation }, './screenNames': {},
+    './navigation': { pushHomeScreen: async () => { roots++ } },
+    './registerScreens': noop, '@/store/common/action': { resetComponentIds: noop },
+    './regLaunchedEvent': launchModule, '@/utils/debugLog': { initLogFilter: asyncNoop },
+    '@/store/setting/state': { setting: {} }, '@/store/common/state': { componentIds: [] },
+    './utils': {}, './event': {}, './hooks': {},
+  })
+  load('src/app.ts', {
+    '@/utils/errorHandle': {}, '@/utils/log': { init: noop },
+    '@/utils/bootLog': { bootLog: noop, getBootLog: () => '' },
+    '@/utils/skiaWarmup': { warmupSkia: noop }, '@/config/globalData': {},
+    '@/utils/data': { getFontSize: async () => 1 }, './utils/nativeModules/utils': {},
+    './utils/windowSizeTools': { windowSizeTools: { init: async () => { preparations++ } } },
+    './navigation/regLaunchedEvent': launchModule,
+    './utils/tools': { tipDialog: (error) => assert.fail(error.message) },
+    '@/navigation': navigation,
+    '@/core/init': async () => { homesInitialized++; return noop },
+  }, { __DEV__: false, global, setTimeout: noop })
+  for (let i = 1; i <= 3; i++) {
+    launch()
+    await flush()
+    await flush()
+    assert.equal(roots, i)
+  }
+  assert.equal(preparations, 1)
+  assert.equal(homesInitialized, 1)
+})

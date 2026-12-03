@@ -87,10 +87,10 @@ const registerPlaybackService = async () => {
   })
 
   TrackPlayer.addEventListener(TPEvent.PlaybackError, async (err: any) => {
-    if (startupStartedAt != null) {
-      void pause()
-        .then(() => finishControl(false, 'playback_failed'))
-        .catch((error: unknown) => playerLog.warn(String(error)))
+    // Leave play intent intact while the player refreshes the URL or tries another source.
+    if (startup?.requestedPlayback && !startup.expired && !startup.recovering) {
+      startup.recovering = true
+      armControlTimeout(startup)
     }
     console.log(`[PlaybackError] msg=${err?.message} code=${err?.code}`)
     playerLog.error(
@@ -311,14 +311,25 @@ const native = NativeModules.TrackPlayerModule as {
 
 let draining = false
 let notified = false
-let startupStartedAt: number | undefined
-let startupTimeout: ReturnType<typeof setTimeout> | undefined
+
+type PlaybackStartup = {
+  startedAt: number
+  timer?: ReturnType<typeof setTimeout>
+  requestedPlayback: boolean
+  recovering: boolean
+  expired: boolean
+  expiration: Promise<void>
+  expire: () => void
+  cleanup?: Promise<void>
+}
+
+let startup: PlaybackStartup | undefined
 
 const finishControl = async (keepService: boolean, reason: string) => {
-  if (startupStartedAt == null) return
-  const elapsed = Date.now() - startupStartedAt
-  startupStartedAt = undefined
-  clearTimeout(startupTimeout)
+  if (!startup) return
+  const elapsed = Date.now() - startup.startedAt
+  clearTimeout(startup.timer)
+  startup = undefined
   playerLog.info(`external_playback stage=${reason} elapsed_ms=${elapsed}`)
   if (!keepService) {
     await updateWidget(
@@ -336,6 +347,38 @@ const finishControl = async (keepService: boolean, reason: string) => {
   }
 }
 
+const armControlTimeout = (attempt: PlaybackStartup) => {
+  clearTimeout(attempt.timer)
+  attempt.timer = setTimeout(() => {
+    attempt.expired = true
+    // A timeout before dispatch must not pause playback started by somebody else.
+    const stopped = attempt.requestedPlayback ? pause() : Promise.resolve()
+    attempt.cleanup = stopped
+      .catch((error: unknown) => playerLog.warn(String(error)))
+      .then(() => finishControl(false, 'timeout'))
+      .catch((error: unknown) => playerLog.warn(String(error)))
+    attempt.expire()
+  }, 30000)
+}
+
+const beginControl = () => {
+  let expire!: () => void
+  const expiration = new Promise<void>((resolve) => {
+    expire = resolve
+  })
+  const attempt: PlaybackStartup = {
+    startedAt: Date.now(),
+    requestedPlayback: false,
+    recovering: false,
+    expired: false,
+    expiration,
+    expire,
+  }
+  startup = attempt
+  armControlTimeout(attempt)
+  return attempt
+}
+
 const drainPlaybackControls = async () => {
   notified = true
   if (draining) return
@@ -346,28 +389,39 @@ const drainPlaybackControls = async () => {
       const commands = await native.takePendingPlaybackCommands()
       if (!commands.length) continue
       markExternalPlaybackControl()
-      if (startupStartedAt == null) {
-        startupStartedAt = Date.now()
-        startupTimeout = setTimeout(() => {
-          void pause()
-            .then(() => finishControl(false, 'timeout'))
-            .catch((error: unknown) => playerLog.warn(String(error)))
-        }, 30000)
+      const attempt = startup ?? beginControl()
+      await Promise.race([initializePlayback(), attempt.expiration])
+      if (attempt.expired) {
+        await attempt.cleanup
+        continue
       }
-      await initializePlayback()
       if (!playerState.playMusicInfo.musicInfo) {
         await finishControl(false, 'no_saved_track')
         continue
       }
+      let alreadyPlaying = false
       for (const command of commands) {
+        if (attempt.expired) break
+        alreadyPlaying = false
         switch (command) {
-          case 'play':
-            play()
+          case 'play': {
+            const state = await Promise.race([TrackPlayer.getState(), attempt.expiration])
+            if (attempt.expired) break
+            alreadyPlaying = state === TPState.Playing
+            if (!alreadyPlaying && !(attempt.requestedPlayback && getPlayIntent())) {
+              attempt.requestedPlayback = true
+              play()
+            }
             break
+          }
           case 'toggle': {
-            const state = await TrackPlayer.getState()
+            const state = await Promise.race([TrackPlayer.getState(), attempt.expiration])
+            if (attempt.expired) break
             if (state === TPState.Playing || state === TPState.Buffering || getPlayIntent()) await pause()
-            else play()
+            else {
+              attempt.requestedPlayback = true
+              play()
+            }
             break
           }
           case 'pause':
@@ -375,14 +429,18 @@ const drainPlaybackControls = async () => {
             await pause()
             break
           case 'next':
-            await playNext()
+            attempt.requestedPlayback = true
+            await Promise.race([playNext(false, () => !attempt.expired), attempt.expiration])
             break
           case 'previous':
-            await playPrev()
+            attempt.requestedPlayback = true
+            await Promise.race([playPrev(false, () => !attempt.expired), attempt.expiration])
             break
         }
       }
-      if (!getPlayIntent()) await finishControl(false, 'paused')
+      if (attempt.expired) await attempt.cleanup
+      else if (alreadyPlaying) await finishControl(true, 'already_playing')
+      else if (!getPlayIntent()) await finishControl(false, 'paused')
     } while (notified)
   } catch (error) {
     playerLog.warn(`external_playback stage=initialization_failed reason=${String(error)}`)
@@ -400,7 +458,7 @@ export default async (data?: { externalControl?: boolean }) => {
     await registerPlaybackService()
     DeviceEventEmitter.addListener('track-player-control', () => void drainPlaybackControls())
     TrackPlayer.addEventListener(TPEvent.PlaybackState, ({ state }) => {
-      if (state === TPState.Playing) {
+      if (state === TPState.Playing && !startup?.expired) {
         void finishControl(true, 'playing').catch((error: unknown) => playerLog.warn(String(error)))
       }
     })

@@ -83,69 +83,64 @@ export default () => {
     if (global.lx.isPlayedStop) return
     if (!getPlayIntent()) return
 
-    if (playerState.playMusicInfo.musicInfo && retryNum === 0) {
-      const musicInfo = playerState.playMusicInfo.musicInfo
+    const musicInfo = playerState.playMusicInfo.musicInfo
+    const stillRequested = () => getPlayIntent() && playerState.playMusicInfo.musicInfo === musicInfo
+
+    if (musicInfo && retryNum === 0) {
       retryNum++
       void getPosition()
         .then((position) => {
-          if (position) setNowPlayTime(position)
+          if (position && stillRequested()) setNowPlayTime(position)
         })
-        .finally(() => {
-          if (playerState.playMusicInfo.musicInfo !== musicInfo) return
-          void retrySameSourceUrl(musicInfo, playerState.playQuality, musicInfo.id).then((url) => {
-            if (playerState.playMusicInfo.musicInfo?.id !== musicInfo.id) return
-            if (url) {
-              setResource(musicInfo, url, playerState.progress.nowPlayTime, getPlayIntent)
-              return
-            }
-            handleError()
-          })
+        .catch(() => {})
+        .then(async () => {
+          if (!stillRequested()) return
+          const url = await retrySameSourceUrl(musicInfo, playerState.playQuality, musicInfo.id)
+          if (!stillRequested()) return
+          if (url) setResource(musicInfo, url, playerState.progress.nowPlayTime, stillRequested)
+          else handleError()
         })
       return
     }
 
-    const currentMusicInfo = playerState.playMusicInfo.musicInfo
-    if (currentMusicInfo && strategyRetryCount < 3) {
+    const failPlayback = () => {
+      if (!stillRequested()) return
+      triedUrls = null
+      strategyStartIndex = 0
+      global.lx.playerError = true
+      if (!isEmpty()) void setStop()
+      setStatusText(global.i18n.t('player__error'))
+    }
+
+    if (musicInfo && strategyRetryCount < 3) {
       setStatusText('进行播放失败策略')
       strategyRetryCount++
-      if (!triedUrls) triedUrls = new Set()
+      const urls = triedUrls ??= new Set()
       void getCurrentTrack()
         .then((track: any) => {
-          if (track?.url) triedUrls!.add(track.url)
+          if (!stillRequested()) return
+          if (track?.url) urls.add(track.url)
           return executeFailureStrategy(
-            currentMusicInfo,
+            musicInfo,
             true,
             new Error('Playback failed'),
-            triedUrls,
+            urls,
             strategyStartIndex
           )
         })
         .then((result) => {
+          if (!stillRequested()) return
           if (result) {
             strategyStartIndex = result.index + 1
             playerAction.setActualSource(result.actualSource)
-            setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime, getPlayIntent)
-          } else {
-            triedUrls = null
-            strategyStartIndex = 0
-            global.lx.playerError = true
-            if (!isEmpty()) void setStop()
-            setStatusText(global.i18n.t('player__error'))
-          }
+            setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime, stillRequested)
+          } else failPlayback()
         })
-        .catch(() => {
-          triedUrls = null
-          strategyStartIndex = 0
-          global.lx.playerError = true
-          if (!isEmpty()) void setStop()
-          setStatusText(global.i18n.t('player__error'))
-        })
+        .catch(failPlayback)
       return
     }
 
-    global.lx.playerError = true
-    if (!isEmpty()) void setStop()
-    setStatusText(global.i18n.t('player__error'))
+    failPlayback()
   }
 
   const handleSetPlayInfo = () => {

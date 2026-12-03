@@ -860,7 +860,13 @@ const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
   applyLyric(musicInfo)
 }
 
-export const handlePlay = async () => {
+export const handlePlay = async (canStart = () => true) => {
+  const selected = playerState.playMusicInfo.musicInfo
+  const replayUrl =
+    !global.lx.restorePlayInfo && selected?.id === lastResolvedMusicId ? lastResolvedUrl : ''
+  // Set intent before any await so a later pause can still cancel this replay.
+  if (replayUrl) setPlayIntent(true)
+
   if (!isInitialized()) {
     if (!isExternalPlaybackControl()) {
       await checkNotificationPermission()
@@ -878,6 +884,7 @@ export const handlePlay = async () => {
 
   const { isCastActive } = await import('@/core/xiaomusic/xiaoaiCast')
   if (isCastActive()) await setVolume(0)
+  if (!canStart() || playerState.playMusicInfo.musicInfo !== selected) return
 
   global.lx.playerError = false
   global.lx.isPlayedStop &&= false
@@ -918,7 +925,7 @@ export const handlePlay = async () => {
     placeholder track, so isEmpty() is true exactly here, and such a gate would skip
     only the case this branch exists to fix.
   */
-  if (lastResolvedUrl && lastResolvedMusicId && musicInfo.id === lastResolvedMusicId) {
+  if (replayUrl) {
     setStatusText('')
     /*
       The track change above already emitted `musicToggled`, which clears the lyric engine,
@@ -927,13 +934,16 @@ export const handlePlay = async () => {
     */
     if (getLogFilter('lyric')) console.log('[LYRIC][apply] same_track_replay action=reapply')
     applyLyric(musicInfo)
-    setResource(musicInfo, lastResolvedUrl, 0, getPlayIntent)
+    setResource(musicInfo, replayUrl, 0, () => (
+      canStart() && getPlayIntent() && playerState.playMusicInfo.musicInfo === selected
+    ))
     return
   }
 
   await setStop()
-  global.app_event.pause()
+  if (!canStart() || playerState.playMusicInfo.musicInfo !== selected) return
 
+  global.app_event.pause()
   debouncePlay(musicInfo)
 }
 
@@ -1083,20 +1093,23 @@ export const getNextPlayMusicInfo = async (): Promise<LX.Player.PlayMusicInfo | 
   return nextPlayMusicInfo
 }
 
-const handlePlayNext = async (playMusicInfo: LX.Player.PlayMusicInfo) => {
+const handlePlayNext = async (playMusicInfo: LX.Player.PlayMusicInfo, canStart: () => boolean) => {
   setPlayMusicInfo(playMusicInfo.listId, playMusicInfo.musicInfo, playMusicInfo.isTempPlay)
-  await handlePlay()
+  await handlePlay(canStart)
 }
 /**
  * Play next song
  * @param isAutoToggle whether auto toggle
  * @returns
  */
-export const playNext = async (isAutoToggle = false): Promise<void> => {
+export const playNext = async (isAutoToggle = false, canStart = () => true): Promise<void> => {
+  const playSelection = (info: LX.Player.PlayMusicInfo) => {
+    if (canStart()) return handlePlayNext(info, canStart)
+  }
   if (playerState.tempPlayList.length) {
     const playMusicInfo = playerState.tempPlayList[0]
     removeTempPlayList(0)
-    await handlePlayNext(playMusicInfo)
+    await playSelection(playMusicInfo)
     return
   }
 
@@ -1104,14 +1117,14 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
 
   if (nextPlayBatch.length) {
     const playMusicInfo = nextPlayBatch.shift()!
-    await handlePlayNext(playMusicInfo)
+    await playSelection(playMusicInfo)
     return
   }
 
   if (randomNextMusicInfo.info) {
     const randomInfo = randomNextMusicInfo.info
     randomNextMusicInfo.info = null
-    await handlePlayNext(randomInfo)
+    await playSelection(randomInfo)
     return
   }
 
@@ -1147,12 +1160,12 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
     }
 
     if (index < playedList.length) {
-      await handlePlayNext(playedList[index])
+      await playSelection(playedList[index])
       return
     }
   }
   if (randomNextMusicInfo.info) {
-    await handlePlayNext(randomNextMusicInfo.info)
+    await playSelection(randomNextMusicInfo.info)
     return
   }
   let { filteredList, playerIndex } = await filterList({
@@ -1163,10 +1176,11 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
     isNext: true,
   })
 
+  if (!canStart()) return
   if (!filteredList.length) {
     if (currentList.length > 0) {
       const nextIndex = (playInfo.playerPlayIndex + 1) % currentList.length
-      await handlePlayNext({
+      await playSelection({
         musicInfo: currentList[nextIndex],
         listId: currentListId,
         isTempPlay: false,
@@ -1208,7 +1222,7 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
   }
   if (nextIndex < 0) return
 
-  await handlePlayNext({
+  await playSelection({
     musicInfo: filteredList[nextIndex],
     listId: currentListId,
     isTempPlay: false,
@@ -1218,7 +1232,10 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
 /**
  * Play previous song
  */
-export const playPrev = async (isAutoToggle = false): Promise<void> => {
+export const playPrev = async (isAutoToggle = false, canStart = () => true): Promise<void> => {
+  const playSelection = (info: LX.Player.PlayMusicInfo) => {
+    if (canStart()) return handlePlayNext(info, canStart)
+  }
   const playMusicInfo = playerState.playMusicInfo
   if (playMusicInfo.musicInfo == null) return handleToggleStop()
   const playInfo = playerState.playInfo
@@ -1252,7 +1269,7 @@ export const playPrev = async (isAutoToggle = false): Promise<void> => {
     }
 
     if (index > -1) {
-      await handlePlayNext(playedList[index])
+      await playSelection(playedList[index])
       return
     }
   }
@@ -1274,6 +1291,7 @@ export const playPrev = async (isAutoToggle = false): Promise<void> => {
     playerMusicInfo: currentList[playInfo.playerPlayIndex],
     isNext: false,
   })
+  if (!canStart()) return
   if (!filteredList.length) return handleToggleStop()
 
   // let currentIndex = filteredList.indexOf(currentList[playInfo.playerPlayIndex])
@@ -1306,7 +1324,7 @@ export const playPrev = async (isAutoToggle = false): Promise<void> => {
     if (nextIndex < 0) return
   }
 
-  await handlePlayNext({
+  await playSelection({
     musicInfo: filteredList[nextIndex],
     listId: currentListId,
     isTempPlay: false,

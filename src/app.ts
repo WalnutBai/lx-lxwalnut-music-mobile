@@ -50,78 +50,48 @@ if (__DEV__) {
 
 console.log('starting app...')
 listenLaunchEvent()
-const startUi = () => {
+
+let uiReady: ReturnType<typeof prepareUi> | undefined
+let homeReady: ReturnType<typeof initializeHome> | undefined
+const prepareUi = async () => {
   setTimeout(() => warmupSkia(), 2000)
-
-  void Promise.all([getFontSize(), windowSizeTools.init()])
-    .then(async ([fontSize]) => {
-      global.lx.fontSize = fontSize
-      bootLog('Font size setting loaded.')
-
-      let isInited = false
-      let handlePushedHomeScreen: () => void | Promise<void>
-
-      const tryGetBootLog = () => {
-        try {
-          return getBootLog()
-        } catch (err) {
-          return 'Get boot log failed.'
-        }
-      }
-
-      const handleInit = async () => {
-        if (isInited) return
-        void initLog()
-        const { default: init } = await import('@/core/init')
-        try {
-          handlePushedHomeScreen = await init()
-        } catch (err: any) {
-          void tipDialog({
-            title: '初始化失败 (Init Failed)',
-            message: `Boot Log:\n${tryGetBootLog()}\n\n${(err.stack ?? err.message) as string}`,
-            btnText: 'Exit',
-            bgClose: false,
-          }).then(() => {
-            exitApp()
-          })
-          return
-        }
-        isInited ||= true
-      }
-      const { init: initNavigation, navigations } = await import('@/navigation')
-
-      initNavigation(async () => {
-        await handleInit()
-        if (!isInited) return
-
-        bootLog('Push home screen start.')
-        await navigations
-          .pushHomeScreen()
-          .then(() => {
-            bootLog('Home screen pushed.')
-            void handlePushedHomeScreen()
-          })
-          .catch((err: any) => {
-            void tipDialog({
-              title: 'Error',
-              message: err.message,
-              btnText: 'Exit',
-              bgClose: false,
-            }).then(() => {
-              exitApp()
-            })
-          })
-      })
-    })
-    .catch((err) => {
-      void tipDialog({
-        title: '初始化失败 (Init Failed)',
-        message: `Boot Log:\n\n${(err.stack ?? err.message) as string}`,
-        btnText: 'Exit',
-        bgClose: false,
-      }).then(() => {
-        exitApp()
-      })
-    })
+  const [fontSize] = await Promise.all([getFontSize(), windowSizeTools.init()])
+  global.lx.fontSize = fontSize
+  bootLog('Font size setting loaded.')
+  return import('@/navigation')
 }
-onAppLaunched(startUi)
+
+const initializeHome = async () => {
+  void initLog()
+  const { default: init } = await import('@/core/init')
+  return init()
+}
+
+const startUi = async () => {
+  try {
+    const { init: initNavigation, navigations } = await (uiReady ??= prepareUi())
+    initNavigation()
+    const handlePushedHomeScreen = await (homeReady ??= initializeHome())
+    bootLog('Push home screen start.')
+    try {
+      await navigations.pushHomeScreen()
+      bootLog('Home screen pushed.')
+      void handlePushedHomeScreen()
+    } catch (err: any) {
+      void tipDialog({ title: 'Error', message: err.message, btnText: 'Exit', bgClose: false })
+        .then(() => exitApp())
+    }
+  } catch (err: any) {
+    let boot = 'Get boot log failed.'
+    try {
+      boot = getBootLog()
+    } catch {}
+    void tipDialog({
+      title: '初始化失败 (Init Failed)',
+      message: `Boot Log:\n${boot}\n\n${(err.stack ?? err.message) as string}`,
+      btnText: 'Exit',
+      bgClose: false,
+    }).then(() => exitApp())
+  }
+}
+onAppLaunched(() => void startUi())
