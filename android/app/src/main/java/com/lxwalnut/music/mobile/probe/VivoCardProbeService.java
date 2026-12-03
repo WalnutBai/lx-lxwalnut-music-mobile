@@ -63,23 +63,39 @@ public final class VivoCardProbeService extends MediaBrowserService {
     }
 
     private void publishState(PlaybackState state) {
-        // Advertise only the controls this card adapter forwards.
-        PlaybackState.Builder cardState = new PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE);
+        // The placeholder can seek only after the real player is attached and seekable.
+        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE;
+        if (canSeek(state)) actions |= PlaybackState.ACTION_SEEK_TO;
+        PlaybackState.Builder cardState = new PlaybackState.Builder().setActions(actions);
         if (state == null) {
             cardState.setState(PlaybackState.STATE_PAUSED, 0, 0);
         } else {
             cardState.setState(state.getState(), state.getPosition(),
                     state.getPlaybackSpeed(), state.getLastPositionUpdateTime());
+            cardState.setBufferedPosition(state.getBufferedPosition());
         }
         probeSession.setPlaybackState(cardState.build());
+    }
+
+    private boolean canSeek(PlaybackState state) {
+        return playbackController != null && state != null
+                && (state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0;
     }
 
     @Override
     public void onCreate() {
         super.onCreate();
         Log.i(TAG, "service_created");
-        // The inactive session is only for the connected controller, never the system's active player.
+        MediaSession.Token liveToken = MusicService.getPlatformSessionToken();
+        if (liveToken != null && new MediaController(this, liveToken).getMetadata() != null) {
+            // OriginOS may select a connected browser session even when it is inactive.
+            // Reuse the real token in this case instead of shadowing its metadata and actions.
+            setSessionToken(liveToken);
+            Log.i(TAG, "using_trackplayer_session");
+            return;
+        }
+
+        // A cold browser connection stays silent until an explicit Play.
         probeSession = new MediaSession(this, TAG);
         publishState(null);
         probeSession.setCallback(new MediaSession.Callback() {
@@ -94,6 +110,14 @@ public final class VivoCardProbeService extends MediaBrowserService {
             }
 
             @Override
+            public void onSeekTo(long pos) {
+                if (pos >= 0 && isCardCaller() && playbackController != null
+                        && canSeek(playbackController.getPlaybackState())) {
+                    playbackController.getTransportControls().seekTo(pos);
+                }
+            }
+
+            @Override
             public boolean onMediaButtonEvent(Intent intent) {
                 Log.i(TAG, "media_button_requested_noop");
                 return true;
@@ -105,13 +129,15 @@ public final class VivoCardProbeService extends MediaBrowserService {
         attachPlaybackSession();
     }
 
-    private void forwardFromCard(String command) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return;
-
-        // The browser already checks the caller package at connect. Check again at Play,
-        // because a session token can be handed to another controller.
+    private boolean isCardCaller() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
+        // A browser session token can be handed to another controller.
         RemoteUserInfo caller = probeSession.getCurrentControllerInfo();
-        if (!CARD.equals(caller.getPackageName())) {
+        return CARD.equals(caller.getPackageName());
+    }
+
+    private void forwardFromCard(String command) {
+        if (!isCardCaller()) {
             Log.w(TAG, "play_rejected_controller");
             return;
         }
@@ -155,9 +181,11 @@ public final class VivoCardProbeService extends MediaBrowserService {
 
     @Override
     public void onDestroy() {
-        LocalBroadcastManager.getInstance(this).unregisterReceiver(sessionChanged);
-        if (playbackController != null) playbackController.unregisterCallback(playbackUpdates);
-        probeSession.release();
+        if (probeSession != null) {
+            LocalBroadcastManager.getInstance(this).unregisterReceiver(sessionChanged);
+            if (playbackController != null) playbackController.unregisterCallback(playbackUpdates);
+            probeSession.release();
+        }
         super.onDestroy();
     }
 }
