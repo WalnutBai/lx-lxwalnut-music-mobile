@@ -43,9 +43,23 @@ public class FoliaWebViewManager extends RNCWebViewManager {
         WebViewCompat.addWebMessageListener(webView, BRIDGE, Collections.singleton("https://" + HOST),
                 (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
                     if (isMainFrame && message.getType() == WebMessageCompat.TYPE_STRING) {
-                        webView.onMessage(message.getData(), view.getUrl());
+                        dispatchMessage(webView, message.getData(), view.getUrl());
                     }
                 });
+    }
+
+    private static void dispatchMessage(RNCWebView webView, String data, String pageUrl) {
+        if (data == null) return;
+        if (pageUrl != null && data.startsWith("{\"type\":\"first-frame\",")
+                && WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {
+            WebViewCompat.postVisualStateCallback(webView, 0, requestId -> {
+                if (webView.isAttachedToWindow() && pageUrl.equals(webView.getUrl())) {
+                    webView.onMessage(data, pageUrl);
+                }
+            });
+        } else {
+            webView.onMessage(data, pageUrl);
+        }
     }
 
     @Override

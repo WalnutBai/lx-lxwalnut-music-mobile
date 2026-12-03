@@ -1,5 +1,5 @@
 import { type ComponentProps, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Platform, requireNativeComponent, StyleSheet, Text, View } from 'react-native'
+import { Animated, AppState, Platform, requireNativeComponent, StyleSheet, Text, View } from 'react-native'
 import RNFS from 'react-native-fs'
 import { State, usePlaybackState } from 'react-native-track-player'
 import WebView, { type WebViewMessageEvent } from 'react-native-webview'
@@ -20,7 +20,12 @@ import {
   buildFoliaLines, FOLIA_MODES, isFoliaExternalPage, isFoliaFirstFrame, readFoliaBackground, type FoliaMessage, type FoliaMode, type FoliaSong,
 } from './playback'
 
-export const FoliaBackgroundContext = createContext<((color: string | null) => void) | null>(null)
+export interface FoliaBackground {
+  color: string
+  opacity: Animated.Value
+}
+
+export const FoliaBackgroundContext = createContext<((background: FoliaBackground | null) => void) | null>(null)
 
 export const FOLIA_ORIGIN = 'https://folia.lx.invalid'
 export const FOLIA_PAGE = `${FOLIA_ORIGIN}/index.html`
@@ -93,9 +98,9 @@ export function useFoliaLines(music: ReturnType<typeof usePlayerMusicInfo>, dura
   }, [music.lrc, music.tlrc, music.rlrc, music.lxlrc, showTranslation, showRomanization, showWords, useAllTracks, duration])
 }
 
-function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresented }: {
+function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresented, opacity }: {
   mode: FoliaMode; direction: 'horizontal' | 'vertical'; foreground: boolean; canSeek: boolean
-  presented: boolean; setPresented: (visible: boolean) => void
+  presented: boolean; setPresented: (visible: boolean) => void; opacity: Animated.Value
 }) {
   const ref = useRef<WebView>(null)
   const [ready, setReady] = useState(false)
@@ -211,8 +216,8 @@ function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresent
   }, [failed, setPresented])
 
   useLayoutEffect(() => {
-    updateBackground?.(presented && !failed ? backgroundColor : null)
-  }, [presented, failed, backgroundColor, updateBackground])
+    updateBackground?.(presented && !failed && backgroundColor ? { color: backgroundColor, opacity } : null)
+  }, [presented, failed, backgroundColor, opacity, updateBackground])
 
   useLayoutEffect(() => () => updateBackground?.(null), [updateBackground])
 
@@ -291,7 +296,7 @@ function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresent
   }
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={presented ? 'auto' : 'none'}
+    <Animated.View style={[StyleSheet.absoluteFill, { opacity }]} pointerEvents={presented ? 'auto' : 'none'}
       importantForAccessibility={presented ? 'auto' : 'no-hide-descendants'}>
       {presented && foreground && embeddedPage && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">
@@ -337,14 +342,14 @@ function FoliaPane({ mode, direction, foreground, canSeek, presented, setPresent
         mediaPlaybackRequiresUserAction={false}
         setSupportMultipleWindows={false}
         style={styles.browser}
-        containerStyle={[StyleSheet.absoluteFill, !presented && styles.loading]}
+        containerStyle={StyleSheet.absoluteFill}
       />
       {backgroundWarning ? (
         <View style={styles.diag} pointerEvents="none">
           <Text style={styles.diagText}>Folia 背景：{backgroundWarning}</Text>
         </View>
       ) : null}
-    </View>
+    </Animated.View>
   )
 }
 
@@ -356,6 +361,8 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
   const available = useFoliaAssets()
   const [foreground, setForeground] = useState(AppState.currentState === 'active')
   const [presented, setPresented] = useState(false)
+  const [revealFinished, setRevealFinished] = useState(false)
+  const opacity = useRef(new Animated.Value(0)).current
   const mountedMode = useRef<FoliaMode>()
   const selectedMode = active && available && orientation === direction ? FOLIA_MODES.find((id) => id === mode) : undefined
   // Keep the same WebView and its last background when the app is hidden.
@@ -373,12 +380,28 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
     return () => sub.remove()
   }, [available, mode])
   const showFolia = !!renderMode && presented
+
+  useLayoutEffect(() => {
+    if (!showFolia) {
+      opacity.setValue(0)
+      setRevealFinished(false)
+      return
+    }
+    const reveal = Animated.timing(opacity, {
+      toValue: 1, duration: 180, useNativeDriver: true, isInteraction: false,
+    })
+    reveal.start(({ finished }) => {
+      if (finished) setRevealFinished(true)
+    })
+    return () => reveal.stop()
+  }, [showFolia, opacity])
+
   return (
     <View style={styles.frame}>
-      {showFolia ? null : children}
+      {showFolia && revealFinished ? null : children}
       {renderMode ? (
         <FoliaPane mode={renderMode} direction={direction} foreground={foreground} canSeek={canSeek}
-          presented={showFolia} setPresented={setPresented} />
+          presented={showFolia} setPresented={setPresented} opacity={opacity} />
       ) : null}
     </View>
   )
@@ -392,5 +415,4 @@ const styles = StyleSheet.create({
   },
   diagText: { color: '#ffb74d', fontSize: 12, lineHeight: 17 },
   browser: { backgroundColor: 'transparent' },
-  loading: { opacity: 0 },
 })

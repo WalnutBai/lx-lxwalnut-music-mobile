@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Animated, StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import LinearGradient from 'react-native-linear-gradient'
 import useOrientation from '@/hooks/useOrientation'
@@ -21,7 +21,7 @@ import {
   endPlayDetailProfileSync,
 } from '@/core/playDetailProfile'
 import usePlainBlurBackground from './usePlainBlurBackground'
-import { FoliaBackgroundContext } from './folia/FoliaSurface'
+import { FoliaBackgroundContext, type FoliaBackground } from './folia/FoliaSurface'
 
 export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useOrientation() === 'horizontal'
@@ -32,8 +32,9 @@ export default ({ componentId }: { componentId: string }) => {
     | undefined
   const plainBlurBackground = usePlainBlurBackground()
   const forceDynamicBg = bgDynamic !== false && !plainBlurBackground
-  const [foliaBackground, setFoliaBackground] = useState<string | null>(null)
-  const [landscapeFoliaBackground, setLandscapeFoliaBackground] = useState<string | null>(null)
+  const [foliaBackground, setFoliaBackground] = useState<FoliaBackground | null>(null)
+  const [landscapeFoliaBackground, setLandscapeFoliaBackground] = useState<FoliaBackground | null>(null)
+  const activeFoliaBackground = isHorizontalMode ? landscapeFoliaBackground : foliaBackground
 
   const [mountedDirs, setMountedDirs] = useState(() => ({
     vertical: !isHorizontalMode,
@@ -91,16 +92,26 @@ export default ({ componentId }: { componentId: string }) => {
       glassSourceNativeId={PLAY_DETAIL_GLASS_SOURCE_ID}
     >
       <StatusBar />
-      <View style={[styles.stack, !isHorizontalMode && foliaBackground ? { backgroundColor: foliaBackground } : null]}>
-        {isHorizontalMode && landscapeFoliaBackground ? (
-          <LinearGradient
+      <View style={styles.stack}>
+        {activeFoliaBackground ? (
+          <Animated.View
             pointerEvents="none"
-            style={StyleSheet.absoluteFill}
-            colors={[`${landscapeFoliaBackground}00`, landscapeFoliaBackground, landscapeFoliaBackground]}
-            locations={[0.12, 0.44, 1]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-          />
+            style={[
+              StyleSheet.absoluteFill,
+              { opacity: activeFoliaBackground.opacity },
+              !isHorizontalMode && { backgroundColor: activeFoliaBackground.color },
+            ]}
+          >
+            {isHorizontalMode && (
+              <LinearGradient
+                style={StyleSheet.absoluteFill}
+                colors={[`${activeFoliaBackground.color}00`, activeFoliaBackground.color, activeFoliaBackground.color]}
+                locations={[0.12, 0.44, 1]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+              />
+            )}
+          </Animated.View>
         ) : null}
         <OverlayHostProvider>
           {mountedDirs.vertical ? (
