@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Animated, AppState, StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import LinearGradient from 'react-native-linear-gradient'
@@ -25,6 +25,7 @@ import {
 import usePlainBlurBackground from './usePlainBlurBackground'
 import { FoliaBackgroundContext, type FoliaBackground } from './folia/FoliaSurface'
 import { PlayDetailVisibilityContext } from './visibility'
+import { getPortraitLyricImmersive, subscribePortraitLyricImmersive } from './immersiveState'
 
 export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useOrientation() === 'horizontal'
@@ -38,6 +39,12 @@ export default ({ componentId }: { componentId: string }) => {
   const [foliaBackground, setFoliaBackground] = useState<FoliaBackground | null>(null)
   const [landscapeFoliaBackground, setLandscapeFoliaBackground] = useState<FoliaBackground | null>(null)
   const activeFoliaBackground = isHorizontalMode ? landscapeFoliaBackground : foliaBackground
+  // 竖屏歌词沉浸时去掉上下区域的取色层（横屏的混合层不受影响）
+  const portraitImmersive = useSyncExternalStore(
+    subscribePortraitLyricImmersive,
+    getPortraitLyricImmersive
+  )
+  const showFoliaTintLayer = activeFoliaBackground != null && (isHorizontalMode || !portraitImmersive)
   const [pageVisible, setPageVisible] = useState(true)
   const [appActive, setAppActive] = useState(AppState.currentState === 'active')
   const visible = pageVisible && appActive
@@ -109,7 +116,7 @@ export default ({ componentId }: { componentId: string }) => {
     >
       <StatusBar />
       <View style={styles.stack}>
-        {activeFoliaBackground ? (
+        {showFoliaTintLayer && activeFoliaBackground ? (
           <Animated.View
             pointerEvents="none"
             style={[

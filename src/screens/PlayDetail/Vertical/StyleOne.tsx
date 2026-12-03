@@ -22,6 +22,7 @@ import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { lyricMaskProgressFromScroll, setLyricMaskFadeProgress } from '../lyricMaskFade'
 import { immersiveCoverFadeFromScroll, setImmersiveCoverFadeProgress } from '../immersiveCoverFade'
+import { setPortraitLyricImmersive } from '../immersiveState'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
 
 const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
@@ -34,6 +35,16 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
   const immersive = isLyricPage && lyricImmersive
   const statusBarHeight = useStatusbarHeight()
   const toggleLyricImmersive = useCallback(() => setLyricImmersive(value => !value), [])
+  // 同步沉浸状态给 PlayDetail/index：沉浸时去掉 foliaBackground 取色层
+  useEffect(() => {
+    setPortraitLyricImmersive(immersive)
+  }, [immersive])
+  useEffect(
+    () => () => {
+      setPortraitLyricImmersive(false)
+    },
+    []
+  )
   const pagerViewRef = useRef<PagerView>(null)
   const showLyricRef = useRef(false)
   const isScrollingRef = useRef(false)
