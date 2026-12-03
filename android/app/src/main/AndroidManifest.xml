@@ -131,6 +131,14 @@
         android:exported="false" android:foregroundServiceType="mediaPlayback"
         tools:replace="android:exported" />
 
+      <!-- OriginOS card playback controls; connecting alone does not start playback. -->
+      <service android:name=".probe.VivoCardProbeService" android:exported="true">
+        <intent-filter>
+          <action android:name="android.media.browse.MediaBrowserService" />
+          <action android:name="com.vivo.musicwidgetmix.support.service" />
+        </intent-filter>
+      </service>
+
       <receiver android:name=".widget.WidgetPlaybackReceiver" android:exported="false" />
 
       <receiver

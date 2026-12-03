@@ -1,6 +1,7 @@
 package com.guichaguri.trackplayer.service;
 
 import android.content.Intent;
+import android.media.session.MediaSession;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -32,6 +33,17 @@ public class MusicService extends HeadlessJsTaskService {
     public static final String CONTROL_INTENT = "com.guichaguri.trackplayer.control";
     public static final String CONTROL_EVENT = "track-player-control";
     public static final String COMMAND_EXTRA = "command";
+    public static final String SESSION_CHANGED = "com.guichaguri.trackplayer.sessionChanged";
+    private static MediaSession.Token platformSessionToken;
+
+    public static MediaSession.Token getPlatformSessionToken() {
+        return platformSessionToken;
+    }
+
+    private void publishSessionToken(MediaSession.Token token) {
+        platformSessionToken = token;
+        LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(SESSION_CHANGED));
+    }
     private final ArrayDeque<String> pendingCommands = new ArrayDeque<>();
     private boolean started;
     private boolean controlStartup;
@@ -75,6 +87,7 @@ public class MusicService extends HeadlessJsTaskService {
         }
 
         if(manager != null) {
+            publishSessionToken(null);
             manager.destroy();
             manager = null;
         }
@@ -153,6 +166,7 @@ public class MusicService extends HeadlessJsTaskService {
             controlStartup = media || widget;
             handler = new Handler(getMainLooper());
             manager = new MusicManager(this);
+            publishSessionToken((MediaSession.Token) manager.getMetadata().getSession().getSessionToken().getToken());
             started = true;
             if (controlStartup) Log.d(Utils.LOG, "cold playback starting TrackPlayer headless task");
             super.onStartCommand(intent, flags, startId);
