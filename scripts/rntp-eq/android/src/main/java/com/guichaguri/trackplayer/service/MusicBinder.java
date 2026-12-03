@@ -61,11 +61,12 @@ public class MusicBinder extends Binder {
         manager.getMetadata().updateOptions(bundle);
     }
 
-    public void updateNowPlayingMetadata(NowPlayingMetadata nowPlaying, boolean isPlaying) {
+    public void updateNowPlayingMetadata(NowPlayingMetadata nowPlaying, boolean isPlaying,
+                                         String notificationTitle, String notificationText) {
         MetadataManager metadata = manager.getMetadata();
 
         // TODO elapsedTime
-        metadata.updateMetadata(getPlayback(), nowPlaying, isPlaying);
+        metadata.updateMetadata(getPlayback(), nowPlaying, isPlaying, notificationTitle, notificationText, null);
         metadata.setActive(true);
     }
 

@@ -339,20 +339,22 @@ test('a delayed Playing event does not publish after the live player pauses', as
   })
 })
 
-test('a duration learned after Playing is published to the system session in milliseconds', async () => {
+test('song details and late duration are published together without substituting notification lyrics', async () => {
   let seconds = -1
-  const song = { id: 'song', name: 'Song', singer: 'Artist' }
+  const song = { id: 'song', name: 'Song', singer: 'Artist', album: 'Album' }
   const global = { lx: { playerTrackId: 'song__//seed__//song' } }
   const timeouts = new Map()
-  const titles = []
+  const metadata = []
   let timerId = 0
   let nextDuration
   const getDuration = () => nextDuration?.promise ?? Promise.resolve(seconds)
   const player = load('src/plugins/player/playList.ts', {
     'react-native-track-player': {
       getState: async () => 3, State: { Playing: 3 }, getDuration,
-      updateNowPlayingMetadata: asyncNoop,
-      updateNowPlayingTitles: async (ms, title) => titles.push([ms, title]),
+      updateNowPlayingMetadata: async (info, playing) => metadata.push([{
+        title: info.title, artist: info.artist, album: info.album, duration: info.duration,
+        notificationTitle: info.notificationTitle,
+      }, playing]),
     },
     '@/utils/nativeModules/musicWidget': { updateWidget: asyncNoop },
     'react-native-background-timer': {
@@ -361,18 +363,22 @@ test('a duration learned after Playing is published to the system session in mil
       setInterval: () => ++timerId, clearInterval: noop,
     },
     '@/config': {}, 'react-native-quick-base64': {}, '@/store/setting/state': {},
-    '@/store/player/state': { musicInfo: song }, '@/core/webdavMusic/logger': {},
+    '@/store/player/state': { musicInfo: song, lastLyric: 'Lyric' }, '@/core/webdavMusic/logger': {},
     './utils': { getPosition: async () => 17, getDuration },
   }, { global }, '\nexport { syncWidgetNow }')
-  player.delayUpdateMusicInfo(song)
+  player.delayUpdateMusicInfo(song, 'Lyric')
   await flush()
-  assert.deepEqual(titles, [[0, 'Song']])
+  const songMetadata = { title: 'Song', artist: 'Artist', album: 'Album', notificationTitle: 'Lyric' }
+  assert.deepEqual(metadata, [[{ ...songMetadata, duration: 0 }, true]])
   for (const fn of timeouts.values()) fn()
   timeouts.clear()
   seconds = 86
   await player.syncWidgetNow()
   await flush()
-  assert.deepEqual(titles, [[0, 'Song'], [86000, 'Song']])
+  assert.deepEqual(metadata, [
+    [{ ...songMetadata, duration: 0 }, true],
+    [{ ...songMetadata, duration: 86 }, true],
+  ])
 
   nextDuration = deferred()
   const stale = player.syncWidgetNow()
@@ -380,5 +386,8 @@ test('a duration learned after Playing is published to the system session in mil
   nextDuration.resolve(92)
   await stale
   await flush()
-  assert.deepEqual(titles, [[0, 'Song'], [86000, 'Song']])
+  assert.deepEqual(metadata, [
+    [{ ...songMetadata, duration: 0 }, true],
+    [{ ...songMetadata, duration: 86 }, true],
+  ])
 })

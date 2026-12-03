@@ -387,7 +387,9 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
         waitForConnection(callback, () -> {
             NowPlayingMetadata metadata = new NowPlayingMetadata(getReactApplicationContext(), data, binder.getRatingType());
-            binder.updateNowPlayingMetadata(metadata, isPlaying);
+            binder.updateNowPlayingMetadata(metadata, isPlaying,
+                    data.getString("notificationTitle", metadata.title),
+                    data.getString("notificationText", metadata.artist));
             callback.resolve(null);
         });
     }

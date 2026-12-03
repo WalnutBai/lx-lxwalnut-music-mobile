@@ -343,26 +343,16 @@ const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
     mainTitle = lyric
     artistText = `${mInfo.name}${mInfo.singer ? ` - ${mInfo.singer}` : ''}`
   }
-  await TrackPlayer.updateNowPlayingMetadata(
-    {
-      title: mainTitle,
-      artist: artistText,
-      album: undefined, // Do not set subText to avoid duplicate song name in status bar
-      artwork,
-      duration,
-    },
-    state.isPlaying
-  )
-
-  const realSongName = mInfo.name ?? 'Unknow'
-  const realSinger = mInfo.singer ?? ''
-  const realAlbum = mInfo.album ?? ''
-  void TrackPlayer.updateNowPlayingTitles(
-    duration * 1000,
-    realSongName,
-    realSinger,
-    realAlbum
-  )
+  const metadata = {
+    title: mInfo.name ?? 'Unknow',
+    artist: mInfo.singer ?? '',
+    album: mInfo.album ?? '',
+    notificationTitle: mainTitle,
+    notificationText: artistText,
+    artwork,
+    duration,
+  }
+  await TrackPlayer.updateNowPlayingMetadata(metadata, state.isPlaying)
 
   // Update home screen widgets (4x1 & 4x2)
   const widgetTitle = mInfo.name ?? 'LX-X Music'
