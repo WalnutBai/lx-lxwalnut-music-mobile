@@ -31,6 +31,86 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
     private static final String TAG = "AudioFxModule";
 
     private int sessionId = 0;
+    private android.media.audiofx.Visualizer foliaSpectrum;
+    private int foliaSpectrumGeneration;
+
+    @ReactMethod
+    public synchronized void startFoliaSpectrum(int playerSession, Promise promise) {
+        if (playerSession <= 0) {
+            promise.resolve(0);
+            return;
+        }
+        releaseFoliaSpectrum();
+        try {
+            foliaSpectrum = new android.media.audiofx.Visualizer(playerSession);
+            int[] size = android.media.audiofx.Visualizer.getCaptureSizeRange();
+            int captureSize = Math.max(size[0], Math.min(512, size[1]));
+            if (foliaSpectrum.setCaptureSize(captureSize) != 0 || foliaSpectrum.setEnabled(true) != 0) {
+                releaseFoliaSpectrum();
+                promise.resolve(0);
+                return;
+            }
+            promise.resolve(++foliaSpectrumGeneration);
+        } catch (RuntimeException e) {
+            releaseFoliaSpectrum();
+            promise.resolve(0);
+        }
+    }
+
+    @ReactMethod
+    public synchronized void stopFoliaSpectrum(int generation) {
+        if (generation == foliaSpectrumGeneration) releaseFoliaSpectrum();
+    }
+
+    @ReactMethod
+    public synchronized void readFoliaSpectrum(int generation, Promise promise) {
+        if (foliaSpectrum == null || generation != foliaSpectrumGeneration) {
+            promise.resolve(null);
+            return;
+        }
+        try {
+            byte[] fft = new byte[foliaSpectrum.getCaptureSize()];
+            if (foliaSpectrum.getFft(fft) != 0) {
+                promise.resolve(null);
+                return;
+            }
+            double hzPerBin = foliaSpectrum.getSamplingRate() / (1000.0 * fft.length);
+            double[] boundaries = {250, 500, 2000, 4000, 16000};
+            String[] names = {"bass", "lowMid", "mid", "vocal", "treble"};
+            double[] peaks = new double[names.length];
+            int band = 0;
+            for (int i = 2; i < fft.length; i += 2) {
+                double frequency = i / 2 * hzPerBin;
+                while (band < boundaries.length && frequency >= boundaries[band]) band++;
+                if (band == boundaries.length) break;
+                double magnitude = Math.hypot(fft[i], fft[i + 1]);
+                peaks[band] = Math.max(peaks[band], Math.min(1, magnitude / 128));
+            }
+            WritableMap result = Arguments.createMap();
+            double power = 0;
+            for (int i = 0; i < names.length; i++) {
+                result.putDouble(names[i], peaks[i]);
+                power += peaks[i];
+            }
+            result.putDouble("power", power / names.length);
+            promise.resolve(result);
+        } catch (RuntimeException e) {
+            promise.resolve(null);
+        }
+    }
+
+    private void releaseFoliaSpectrum() {
+        if (foliaSpectrum != null) {
+            foliaSpectrum.release();
+            foliaSpectrum = null;
+        }
+    }
+
+    @Override
+    public synchronized void invalidate() {
+        releaseFoliaSpectrum();
+        super.invalidate();
+    }
 
     private AudioTrack keepAliveTrack;
     private int keepAliveSession = 0;
