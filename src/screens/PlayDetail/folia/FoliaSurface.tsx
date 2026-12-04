@@ -113,9 +113,9 @@ export function useFoliaLines(music: ReturnType<typeof usePlayerMusicInfo>, dura
 type FoliaFrame = { mode: FoliaMode; trackId: FoliaSong['trackId'] }
 type FoliaFailure = 'timeout' | 'error' | null
 
-function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameReady, presented,
+function FoliaPane({ mode, direction, active, foreground, canSeek, immersive, music, frameReady, presented,
   setFrame, failure, setFailure, opacity }: {
-  mode: FoliaMode; direction: 'horizontal' | 'vertical'; active: boolean; foreground: boolean; canSeek: boolean
+  mode: FoliaMode; direction: 'horizontal' | 'vertical'; active: boolean; foreground: boolean; canSeek: boolean; immersive: boolean
   music: ReturnType<typeof usePlayerMusicInfo>; frameReady: boolean; presented: boolean
   setFrame: (frame: FoliaFrame | null) => void; failure: FoliaFailure; setFailure: Dispatch<SetStateAction<FoliaFailure>>
   opacity: Animated.Value
@@ -129,7 +129,7 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
   const updateBackground = useContext(FoliaBackgroundContext)
   const blendEdges = updateBackground !== null && (direction === 'horizontal' ? 'left' as const : true)
   const statusBarHeight = useStatusbarHeight()
-  const statusBarInset = direction === 'horizontal' ? statusBarHeight : 0
+  const statusBarInset = direction === 'horizontal' || immersive ? statusBarHeight : 0
   const [backgroundTones, setBackgroundTones] = useState<Omit<FoliaBackground, 'opacity'> | null>(null)
   const [mvResolution, setMvResolution] = useState<FoliaMvResolution | null>(null)
   const [embeddedPage, setEmbeddedPage] = useState<string | null>(null)
@@ -390,8 +390,8 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, music, frameR
   return <>{browser}{diagnostic}</>
 }
 
-export default function FoliaSurface({ direction, active = true, canSeek, children }: {
-  direction: 'horizontal' | 'vertical'; active?: boolean; canSeek: boolean; children: ReactNode
+export default function FoliaSurface({ direction, active = true, canSeek, immersive = false, children }: {
+  direction: 'horizontal' | 'vertical'; active?: boolean; canSeek: boolean; immersive?: boolean; children: ReactNode
 }) {
   const orientation = useOrientation()
   const mode = useSettingValue('playDetail.foliaMode')
@@ -437,7 +437,7 @@ export default function FoliaSurface({ direction, active = true, canSeek, childr
     <View style={styles.frame}>
       {!selectedMode || available === false || failure ? children : null}
       {renderMode ? (
-        <FoliaPane mode={renderMode} direction={direction} active={active} foreground={foreground} canSeek={canSeek}
+        <FoliaPane mode={renderMode} direction={direction} active={active} foreground={foreground} canSeek={canSeek} immersive={immersive}
           music={music} frameReady={frameReady} presented={showFolia} setFrame={setFrame}
           failure={failure} setFailure={setFailure} opacity={opacity} />
       ) : null}

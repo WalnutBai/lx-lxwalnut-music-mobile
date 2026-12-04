@@ -600,7 +600,7 @@ export default ({ active = true, foliaActive = active, immersive = false }: {
 
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
-      <FoliaSurface direction="vertical" active={foliaActive} canSeek={isShowLyricProgressSetting}>
+      <FoliaSurface direction="vertical" active={foliaActive} canSeek={isShowLyricProgressSetting} immersive={immersive}>
       <FlatList
         data={lyricLines}
         renderItem={renderItem}

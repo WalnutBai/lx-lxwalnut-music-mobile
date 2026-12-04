@@ -109,6 +109,7 @@ export default ({ componentId }: { componentId: string }) => {
   return (
     <PageContent
       allowDynamicBackground
+      disableBackground={portraitImmersive}
       forceDynamicBg={forceDynamicBg}
       plainBlurBackground={plainBlurBackground}
       immersiveCover={style === 'v3'}
