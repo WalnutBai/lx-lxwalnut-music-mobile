@@ -18,6 +18,7 @@ global.lx = {
     isIniting: false,
   },
   isCarMode: false,
+  isLandscapeEnvironment: false,
 
   playerError: false,
   restorePlayInfo: null,

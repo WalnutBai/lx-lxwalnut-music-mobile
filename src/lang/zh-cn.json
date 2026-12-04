@@ -850,6 +850,7 @@
   "exit_app_tip_double_press": "再按一次退出应用",
   "nav_drive": "云盘",
   "setting_basic_lock_landscape": "强制横屏",
+  "setting_basic_auto_landscape_on_car": "车机/投屏自动进入车机模式",
   "landscape_mode_off": "关闭",
   "setting_basic_split_leaderboard": "榜单分离",
   "nav_plaza_songlist": "歌单",

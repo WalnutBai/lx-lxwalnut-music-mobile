@@ -48,6 +48,7 @@ const defaultSetting: LX.AppSetting = {
   'common.xiaomi_default_source': 'wy',
   'common.alwaysKeepStatusbarHeight': true,
   'common.lockLandscape': false,
+  'common.autoLandscapeOnCar': true,
   'common.hideNavigationBar': false,
   'common.hideStatusBar': false,
   'common.isEnableLog': false,

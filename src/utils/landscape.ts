@@ -1,0 +1,567 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import settingState from '@/store/setting/state'
+import settingActions from '@/store/setting/action'
+import {
+  getDisplayEnvironment,
+  getUiMode,
+  onDisplayEnvironmentChange,
+  setScreenOrientation,
+  type DisplayEnvironment,
+} from '@/utils/nativeModules/utils'
+
+/**
+ * 车机 / 投屏自动进入车机模式（横屏样式），断开后自动恢复手机竖屏。
+ *
+ * 设计参考仓库 v26.09.20：那一版启动时用 getUiMode() 读取
+ * UI_MODE_TYPE_CAR(3) 自动识别车机，且完全不主动干预屏幕方向，投屏协议
+ * 把 Activity 置横屏后由 Dimensions 自动切换横屏 UI。26.11.28 起改成
+ * 「手动设置 + 主动方向控制」，该能力丢失。
+ *
+ * 退出判定不能只靠环境信号：vivo JoviInCar / 百度 CarLife 断开后，部分机型
+ * UiModeManager 仍返回 CAR、虚拟 Display 也不移除，而且我们主动锁的
+ * SCREEN_ORIENTATION_LANDSCAPE 会让 Configuration.orientation 一直是横屏，
+ * 形成「自己锁横屏 -> 判定仍在车机 -> 不解锁」的死循环。
+ *
+ * 因此本模块改为：
+ * 1) 会话状态持久化（AsyncStorage）：进程被回收后冷启动仍知道车机模式是
+ *    自动写入的，不会被误判为用户手动设置而无法恢复；
+ * 2) 进入靠环境信号，退出靠「确定断开事件」（USB 拔线 / EXIT_CAR_MODE /
+ *    外屏移除 / 手机回到竖屏），不依赖 UiModeManager 是否复位；
+ * 3) 断开后先释放方向锁把控制权交还系统，再观察系统真实方向；
+ * 4) 恢复后一段时间内抑制自动进入，并把残留的 CAR 信号标记为不可信，
+ *    直到观察到它复位或收到 ENTER_CAR_MODE / display_added 才重新武装。
+ */
+const SESSION_KEY = 'lx.carmode.cast.session.v1'
+
+const DEFAULT_ENVIRONMENT: DisplayEnvironment = {
+  uiMode: 1, // Configuration.UI_MODE_TYPE_NORMAL
+  carMode: false,
+  deskMode: false,
+  automotive: false,
+  externalDisplay: false,
+  extraDisplay: false,
+  systemLandscape: false,
+  largeScreen: false,
+  displayCount: 0,
+  smallestScreenWidthDp: 0,
+  widthDp: 0,
+  heightDp: 0,
+}
+
+let environment: DisplayEnvironment = DEFAULT_ENVIRONMENT
+
+// 项目未扩展 globalThis 的 lx 声明（全库既有类型噪音），此处做一次窄化断言。
+const lx = (global as unknown as {
+  lx: { isCarMode: boolean; isLandscapeEnvironment: boolean }
+}).lx
+
+interface SavedCarSettings {
+  lockLandscape: boolean
+  isCarMode: boolean
+  autoLandscapeOnCar: boolean
+}
+
+interface CastSession {
+  active: boolean
+  saved: SavedCarSettings | null
+  enteredAt: number
+}
+
+let session: CastSession = { active: false, saved: null, enteredAt: 0 }
+let sessionLoaded = false
+let watchInitialized = false
+let reconcilePending: Promise<void> | null = null
+/** 是否由本模块主动 setScreenOrientation('landscape') 过。 */
+let nativeOrientationLocked = false
+let userTookOverDuringCast = false
+/** 恢复后一段时间不再自动进入，避免残留信号 / 事件抖动来回切换。 */
+let autoEnterSuppressedUntil = 0
+/** 断开后 UiModeManager 可能仍返回 CAR，把该信号视为残留直到观察到复位。 */
+let carModeSignalTrusted = true
+/**
+ * 恢复后的保护：系统已回到竖屏时，不再把残留的 CAR / 虚拟 Display 信号
+ * 算作车机投屏。重新连接时系统会再次把 Activity 置横屏，或发出
+ * ENTER_CAR_MODE / display_added，保护随即解除。
+ */
+let postExitGuard = false
+let disconnectGraceUntil = 0
+/** 本次断开序列是否由 USB 拔线 / EXIT_CAR_MODE 这类确定信号触发。 */
+let hardDisconnectActive = false
+let recheckTimers: Array<ReturnType<typeof setTimeout>> = []
+let probeInFlight = false
+
+/** 可能表示「投屏断开」的事件（需进一步试探确认）。 */
+const DISCONNECT_REASONS = new Set([
+  'usb_detached',
+  'exit_car_mode',
+  'display_removed',
+  'dimensions_portrait',
+  // 投屏可能在后台断开而广播未被 JS 消费；回前台时释放方向锁试探一次。
+  'appstate_active',
+])
+/** 物理上确定断开的事件：USB 数据线拔出 / 系统明确退出 CAR 模式。 */
+const HARD_DISCONNECT_REASONS = new Set(['usb_detached', 'exit_car_mode'])
+
+const CAR_LOG_TAG = '[CarModeCast]'
+const carLog = (...args: unknown[]): void => {
+  // 真机排查：adb logcat -s CarModeCast:I
+  console.log(CAR_LOG_TAG, ...args)
+}
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** 读取持久化的自动车机会话（冷启动 / 进程被回收后的恢复依据）。 */
+const loadSession = async (): Promise<void> => {
+  if (sessionLoaded) return
+  sessionLoaded = true
+  try {
+    const raw = await AsyncStorage.getItem(SESSION_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw) as CastSession
+    if (parsed && parsed.active === true && parsed.saved) {
+      session = parsed
+      carLog('restored persisted car session', parsed)
+    } else {
+      await AsyncStorage.removeItem(SESSION_KEY)
+    }
+  } catch (err) {
+    carLog('load session failed', err instanceof Error ? err.message : err)
+  }
+}
+
+const persistSession = async (): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session))
+  } catch (err) {
+    carLog('persist session failed', err instanceof Error ? err.message : err)
+  }
+}
+
+const clearPersistedSession = async (): Promise<void> => {
+  try {
+    await AsyncStorage.removeItem(SESSION_KEY)
+  } catch {
+    // 存储不可用时退化为内存状态，不影响本次恢复
+  }
+}
+
+export const getLandscapeEnvironment = (): DisplayEnvironment => environment
+
+/** 是否为「投屏/车机」场景（用于自动进入车机 UI 模式，不含单纯大屏）。 */
+export const isCarCastEnvironment = (): boolean => {
+  if (Date.now() < autoEnterSuppressedUntil) return false
+  if (
+    postExitGuard &&
+    !environment.systemLandscape &&
+    !environment.automotive &&
+    !environment.largeScreen
+  ) {
+    return false
+  }
+  return (
+    environment.automotive ||
+    (carModeSignalTrusted && environment.carMode) ||
+    environment.deskMode ||
+    environment.externalDisplay ||
+    environment.extraDisplay
+  )
+}
+
+/** 是否应自动横屏（含平板大屏）。 */
+export const isLandscapeEnvironment = (): boolean =>
+  isCarCastEnvironment() || environment.largeScreen
+
+/** 统一的方向决策入口：用户手动强制横屏优先，其次车机/投屏自动横屏。 */
+export const shouldLockLandscape = (): boolean => {
+  if (settingState.setting['common.lockLandscape']) return true
+  if (settingState.setting['common.autoLandscapeOnCar'] === false) return false
+  return isLandscapeEnvironment()
+}
+
+/**
+ * 读取原生显示环境。getDisplayEnvironment() 内部已读取 UiModeManager 的
+ * CAR 状态；仅当原生接口整体不可用时退回 26.09.20 的 getUiMode() 口径，
+ * 避免旧实现里「getUiMode()==3 无条件覆盖」把断开后残留的 CAR 钉死。
+ */
+export const detectLandscapeEnvironment = async (): Promise<DisplayEnvironment> => {
+  let env: DisplayEnvironment | null = null
+  try {
+    env = await getDisplayEnvironment()
+  } catch (err) {
+    carLog('detect failed', err instanceof Error ? err.message : err)
+  }
+  if (!env) {
+    let uiMode = 1
+    try {
+      uiMode = await getUiMode()
+    } catch {
+      // 老版本原生模块可能没有该接口
+    }
+    env = { ...DEFAULT_ENVIRONMENT, uiMode, carMode: uiMode === 3 }
+  }
+  environment = env
+  // 观察到 CAR 状态确实复位，恢复对该信号的信任。
+  if (!environment.carMode) carModeSignalTrusted = true
+  // 所有投屏信号都消失后，环境已干净，解除恢复保护。
+  if (
+    !environment.carMode &&
+    !environment.deskMode &&
+    !environment.externalDisplay &&
+    !environment.extraDisplay
+  ) {
+    postExitGuard = false
+  }
+  lx.isCarMode = isCarCastEnvironment()
+  lx.isLandscapeEnvironment = isLandscapeEnvironment()
+  carLog('env', {
+    uiMode: environment.uiMode,
+    car: environment.carMode,
+    carTrusted: carModeSignalTrusted,
+    desk: environment.deskMode,
+    automotive: environment.automotive,
+    externalDisplay: environment.externalDisplay,
+    extraDisplay: environment.extraDisplay,
+    systemLandscape: environment.systemLandscape,
+    largeScreen: environment.largeScreen,
+    displayCount: environment.displayCount,
+    carCastEnv: isCarCastEnvironment(),
+    landscapeEnv: isLandscapeEnvironment(),
+    sessionActive: session.active,
+  })
+  return environment
+}
+
+/** 把方向控制权交还系统（SCREEN_ORIENTATION_UNSPECIFIED）。 */
+const releaseOrientationToSystem = (): void => {
+  setScreenOrientation('auto')
+  nativeOrientationLocked = false
+}
+
+const forceLockLandscape = (): void => {
+  setScreenOrientation('landscape')
+  nativeOrientationLocked = true
+}
+
+/**
+ * 把判断结果同步到原生 Activity 的 requestedOrientation。
+ * 非车机环境且我们没有主动锁过方向时不干预，保持 26.09.20 的跟随系统行为。
+ */
+export const applyLandscapeOrientation = (): boolean => {
+  const lock = shouldLockLandscape()
+  if (lock) {
+    forceLockLandscape()
+  } else if (nativeOrientationLocked) {
+    releaseOrientationToSystem()
+  }
+  carLog('apply native orientation', { lock, nativeOrientationLocked })
+  return lock
+}
+
+/** 同步 RNN 各屏 orientation（延迟 require 规避与 navigation 的循环依赖）。 */
+const applyRnnOrientationToAll = (): void => {
+  try {
+    const nav = require('@/navigation') as { applyOrientationToAll: () => void }
+    nav.applyOrientationToAll()
+  } catch (err) {
+    carLog('apply RNN orientation failed', err instanceof Error ? err.message : err)
+  }
+}
+
+const clearRecheckTimers = (): void => {
+  recheckTimers.forEach((timer) => clearTimeout(timer))
+  recheckTimers = []
+}
+
+/** 断开后多次重采样，覆盖系统延迟撤销投屏方向 / UiMode 延迟复位的情况。 */
+const scheduleDisconnectRechecks = (): void => {
+  clearRecheckTimers()
+  const delays = [600, 1800, 3200, 5200]
+  delays.forEach((ms, index) => {
+    recheckTimers.push(
+      setTimeout(() => {
+        void reconcileCastCarMode('disconnect_recheck_' + index)
+      }, ms)
+    )
+  })
+}
+
+/** 写入「强制横屏 → 车机」并记录恢复基线。 */
+const enterAutoCarMode = async (): Promise<void> => {
+  const setting = settingState.setting
+  session = {
+    active: true,
+    saved: {
+      lockLandscape: setting['common.lockLandscape'],
+      isCarMode: setting['common.isCarMode'],
+      autoLandscapeOnCar: setting['common.autoLandscapeOnCar'],
+    },
+    enteredAt: Date.now(),
+  }
+  userTookOverDuringCast = false
+  autoEnterSuppressedUntil = 0
+  carModeSignalTrusted = true
+  postExitGuard = false
+  disconnectGraceUntil = 0
+  clearRecheckTimers()
+  await persistSession()
+  settingActions.updateSetting({
+    'common.lockLandscape': true,
+    'common.isCarMode': true,
+  })
+  lx.isCarMode = true
+  carLog('ENTERED auto car mode', session.saved)
+  applyLandscapeOrientation()
+  applyRnnOrientationToAll()
+}
+
+/**
+ * 退出自动车机模式：还原用户原设置、清除持久会话、把方向交还系统。
+ * 系统会在投屏真的结束后回到竖屏，RNN 空 orientation 保证不把竖屏重置。
+ */
+const exitAutoCarMode = async (reason: string): Promise<void> => {
+  const saved = session.saved
+  session = { active: false, saved: null, enteredAt: 0 }
+  userTookOverDuringCast = false
+  disconnectGraceUntil = 0
+  hardDisconnectActive = false
+  clearRecheckTimers()
+  autoEnterSuppressedUntil = Date.now() + 30000
+  carModeSignalTrusted = !environment.carMode
+  postExitGuard = true
+  await clearPersistedSession()
+
+  const current = settingState.setting
+  const weStillOwn =
+    current['common.lockLandscape'] === true && current['common.isCarMode'] === true
+  if (weStillOwn && saved) {
+    settingActions.updateSetting({
+      'common.lockLandscape': saved.lockLandscape,
+      'common.isCarMode': saved.isCarMode,
+    })
+    carLog('EXITED auto car mode, restored original settings', saved, reason)
+  } else {
+    carLog('EXITED auto car mode (settings not owned, keep user values)', {
+      reason,
+      currentLock: current['common.lockLandscape'],
+      currentIsCar: current['common.isCarMode'],
+      saved,
+    })
+  }
+  lx.isCarMode = settingState.setting['common.isCarMode']
+  lx.isLandscapeEnvironment = false
+  // 关键：无条件释放自锁的横屏，让系统决定方向（断开 -> 竖屏）。
+  releaseOrientationToSystem()
+  applyRnnOrientationToAll()
+  carLog('EXIT DONE, orientation returned to system', reason)
+}
+
+/**
+ * 断开试探：先释放我们锁的方向，等待系统给出真实方向。
+ * 系统回到竖屏 => 确认断开并恢复；系统仍强制横屏 => 投屏还在，锁回横屏。
+ * 物理 USB 拔线 / EXIT_CAR_MODE 在采样后期无条件恢复，不受 UiMode 残留影响。
+ */
+const probeAndExit = async (reason: string, recheckIndex: number): Promise<void> => {
+  if (probeInFlight) return
+  probeInFlight = true
+  try {
+    releaseOrientationToSystem()
+    await delay(450)
+    await detectLandscapeEnvironment()
+    const systemPortrait = !environment.systemLandscape && !environment.largeScreen
+    const stillProjected =
+      environment.automotive ||
+      (environment.systemLandscape &&
+        (environment.externalDisplay ||
+          environment.extraDisplay ||
+          environment.carMode ||
+          environment.deskMode))
+    // 采样第 3 次（约 3.2s）后，USB 已拔 / 系统已退出 CAR，视为确定断开。
+    const decisive = hardDisconnectActive && recheckIndex >= 2
+    carLog('disconnect probe', {
+      reason,
+      recheckIndex,
+      systemPortrait,
+      stillProjected,
+      decisive,
+      carCastEnv: isCarCastEnvironment(),
+    })
+    if (systemPortrait || decisive || (!stillProjected && !isCarCastEnvironment())) {
+      await exitAutoCarMode(reason)
+    } else {
+      forceLockLandscape()
+      carLog('projection still active, re-locked landscape')
+    }
+  } finally {
+    probeInFlight = false
+  }
+}
+
+const doReconcileCarMode = async (reason: string): Promise<void> => {
+  await loadSession()
+  const cleanReason = reason.replace(/^native:/, '').replace(/^config:/, '')
+  const isRecheck = cleanReason.startsWith('disconnect_recheck_')
+  const recheckIndex = isRecheck
+    ? Number(cleanReason.slice('disconnect_recheck_'.length)) || 0
+    : -1
+  const baseReason = isRecheck ? 'disconnect_recheck' : cleanReason
+
+  await detectLandscapeEnvironment()
+  const setting = settingState.setting
+  const autoOn = setting['common.autoLandscapeOnCar'] !== false
+  const isCarEnv = isCarCastEnvironment()
+
+  // 重新连接信号：解除恢复后的抑制，允许再次自动进入。
+  if (baseReason === 'enter_car_mode' || baseReason === 'display_added') {
+    autoEnterSuppressedUntil = 0
+    carModeSignalTrusted = true
+    postExitGuard = false
+    carLog('car connect signal observed, auto-enter re-armed', cleanReason)
+  }
+
+  carLog('reconcile', {
+    reason,
+    isCarEnv,
+    autoOn,
+    manualLock: setting['common.lockLandscape'],
+    sessionActive: session.active,
+    userTookOverDuringCast,
+    suppressed: Date.now() < autoEnterSuppressedUntil,
+  })
+
+  if (!session.active) {
+    // 未处于自动车机会话：仅在明确车机环境、自动开关打开、无手动锁时进入。
+    if (isCarEnv && autoOn && !setting['common.lockLandscape']) {
+      await enterAutoCarMode()
+    }
+    return
+  }
+
+  // 已处于自动车机会话。
+  if (!autoOn || userTookOverDuringCast) {
+    await exitAutoCarMode('setting:' + reason)
+    return
+  }
+
+  // 冷启动且带着未结束的会话：此时方向锁尚未由本次进程施加，
+  // Configuration 方向可信；手机竖屏且无外接物理屏 => 上次投屏已断开。
+  if (reason === 'init') {
+    const looksDisconnected =
+      !environment.systemLandscape &&
+      !environment.automotive &&
+      !environment.largeScreen
+    if (looksDisconnected || !isCarEnv) {
+      await exitAutoCarMode('init_disconnected')
+    } else {
+      carLog('init: car environment still present, keep session')
+    }
+    return
+  }
+
+  const hardDisconnect = HARD_DISCONNECT_REASONS.has(baseReason) || isRecheck
+  if (hardDisconnect) {
+    if (isRecheck) {
+      await probeAndExit(reason, recheckIndex)
+      return
+    }
+    // 首次收到确定断开信号：先释放方向锁让系统有机会回竖屏，并安排多次重采样。
+    hardDisconnectActive = true
+    disconnectGraceUntil = Date.now() + 12000
+    scheduleDisconnectRechecks()
+    releaseOrientationToSystem()
+    carLog('hard disconnect signal, scheduled rechecks', cleanReason)
+    return
+  }
+
+  const disconnectCandidate =
+    DISCONNECT_REASONS.has(baseReason) || Date.now() < disconnectGraceUntil
+  if (disconnectCandidate) {
+    if (!isRecheck) scheduleDisconnectRechecks()
+    await probeAndExit(reason, recheckIndex)
+    return
+  }
+
+  // 普通事件（配置变化、AppState 回前台、设置变更等）：只做环境复核。
+  if (!isCarEnv) {
+    await exitAutoCarMode('env_left:' + reason)
+    return
+  }
+  carLog('keep auto car mode', { reason, isCarEnv })
+}
+
+/** 串行化，避免连续事件并发重入。 */
+export const reconcileCastCarMode = async (reason: string): Promise<void> => {
+  if (reconcilePending) return reconcilePending
+  reconcilePending = doReconcileCarMode(reason).finally(() => {
+    reconcilePending = null
+  })
+  return reconcilePending
+}
+
+/**
+ * 初始化投屏车机模式监听：
+ * 1) 首次判定（先连车机再冷启动 App，或断开后进程重启的恢复）；
+ * 2) 原生 UiMode / CAR_MODE / USB 拔线 / 外屏变化事件；
+ * 3) AppState 回 active 补检、Dimensions 变竖屏检测；
+ * 4) 设置变更事件（识别用户在投屏期间手动接管）。
+ */
+export const initCarModeWatch = async (): Promise<void> => {
+  if (watchInitialized) return
+  watchInitialized = true
+
+  await reconcileCastCarMode('init')
+
+  try {
+    const offNative = onDisplayEnvironmentChange((event) => {
+      void reconcileCastCarMode('native:' + (event.reason || 'unknown'))
+    })
+    void offNative
+    carLog('registered native display environment listener')
+  } catch (err) {
+    carLog('register native display listener failed', err instanceof Error ? err.message : err)
+  }
+
+  try {
+    const { AppState } = require('react-native') as typeof import('react-native')
+    AppState.addEventListener('change', (state) => {
+      if (state === 'active') void reconcileCastCarMode('appstate_active')
+    })
+  } catch (err) {
+    carLog('register AppState listener failed', err instanceof Error ? err.message : err)
+  }
+
+  try {
+    const { Dimensions } = require('react-native') as typeof import('react-native')
+    const handler = (dims: any): void => {
+      if (dims && dims.window && dims.window.width < dims.window.height && session.active) {
+        void reconcileCastCarMode('native:dimensions_portrait')
+      }
+    }
+    const subscription = Dimensions.addEventListener('change', handler)
+    void subscription
+  } catch (err) {
+    carLog('register Dimensions listener failed', err instanceof Error ? err.message : err)
+  }
+
+  const handleConfigUpdated = (
+    keys: Array<keyof LX.AppSetting>,
+    updatedSetting: Partial<LX.AppSetting>
+  ): void => {
+    const watched = keys.filter(
+      (key: keyof LX.AppSetting) =>
+        key === 'common.lockLandscape' ||
+        key === 'common.isCarMode' ||
+        key === 'common.autoLandscapeOnCar'
+    )
+    if (!watched.length) return
+    if (session.active) {
+      const mismatch =
+        (keys.includes('common.lockLandscape') && updatedSetting['common.lockLandscape'] === false) ||
+        (keys.includes('common.isCarMode') && updatedSetting['common.isCarMode'] === false)
+      if (mismatch) {
+        userTookOverDuringCast = true
+        carLog('detected user takeover during cast', watched)
+      }
+    }
+    void reconcileCastCarMode('config:' + watched.join(','))
+  }
+  global.state_event.on('configUpdated', handleConfigUpdated)
+}

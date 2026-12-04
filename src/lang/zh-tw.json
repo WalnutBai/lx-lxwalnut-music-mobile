@@ -848,6 +848,7 @@
   "exit_app_tip_double_press": "再按一次離開應用",
   "nav_drive": "雲盤",
   "setting_basic_lock_landscape": "強制橫屏",
+  "setting_basic_auto_landscape_on_car": "車機/投屏自動進入車機模式",
   "landscape_mode_off": "關閉",
   "setting_basic_split_leaderboard": "榜單分離",
   "nav_plaza_songlist": "歌單",

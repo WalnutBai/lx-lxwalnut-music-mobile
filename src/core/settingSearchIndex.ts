@@ -92,6 +92,7 @@ export const SETTING_SEARCH_MAP: Record<string, GroupId> = {
   setting_basic_kg_cookie: 'basic',
   setting_basic_lang: 'basic',
   setting_basic_lock_landscape: 'basic',
+  setting_basic_auto_landscape_on_car: 'basic',
   setting_basic_play_detail_keep_awake: 'play',
   setting_basic_restore_old_player_style: 'play',
   setting_basic_share_type: 'basic',
