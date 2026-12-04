@@ -20,6 +20,7 @@ import {
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
+import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { AnimatedColorText } from '@/components/common/Text'
@@ -272,6 +273,7 @@ export default ({ active = true, foliaActive = active, immersive = false }: {
   const { height: winHeight, width: winWidth } = useWindowDimensions()
   const isSmallWindow = winHeight < 700
   const theme = useTheme()
+  const statusBarHeight = useStatusbarHeight()
 
   const lrcFontSize = usePlayDetailProfileValue('playDetail.vertical.style.lrcFontSize')
   const lyricTextAlign = usePlayDetailProfileValue('playDetail.style.align')
@@ -605,7 +607,7 @@ export default ({ active = true, foliaActive = active, immersive = false }: {
         data={lyricLines}
         renderItem={renderItem}
         keyExtractor={getkey}
-        style={{ flex: 1, opacity: isListReady || isFoliaSelected ? 1 : 0 }}
+        style={{ flex: 1, marginTop: immersive ? statusBarHeight : 0, opacity: isListReady || isFoliaSelected ? 1 : 0 }}
         contentContainerStyle={isSmallWindow ? { paddingBottom: 160 } : undefined}
         ref={flatListRef}
         showsVerticalScrollIndicator={false}

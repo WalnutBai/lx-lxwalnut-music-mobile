@@ -19,10 +19,8 @@ import commonState, { type InitState as CommonState } from '@/store/common/state
 import { createStyle } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
-import { useStatusbarHeight } from '@/store/common/hook'
 import { lyricMaskProgressFromScroll, setLyricMaskFadeProgress } from '../lyricMaskFade'
 import { immersiveCoverFadeFromScroll, setImmersiveCoverFadeProgress } from '../immersiveCoverFade'
-import { setPortraitLyricImmersive } from '../immersiveState'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
 
 const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
@@ -33,18 +31,7 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
   const [lyricImmersive, setLyricImmersive] = useState(false)
   const isLyricPage = pageIndex === 1
   const immersive = isLyricPage && lyricImmersive
-  const statusBarHeight = useStatusbarHeight()
   const toggleLyricImmersive = useCallback(() => setLyricImmersive(value => !value), [])
-  // 同步沉浸状态给 PlayDetail/index：沉浸时去掉 foliaBackground 取色层
-  useEffect(() => {
-    setPortraitLyricImmersive(immersive)
-  }, [immersive])
-  useEffect(
-    () => () => {
-      setPortraitLyricImmersive(false)
-    },
-    []
-  )
   const pagerViewRef = useRef<PagerView>(null)
   const showLyricRef = useRef(false)
   const isScrollingRef = useRef(false)
@@ -141,9 +128,9 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
   }, [isKeepAwake, handleSwitchToLyricPage, handleShowPlaylist])
   return (
     <>
-      {immersive ? <View style={{ height: statusBarHeight }} /> : <Header isNewUI={false} pageIndex={pageIndex} />}
+      {!immersive && <Header isNewUI={false} pageIndex={pageIndex} />}
       <View style={styles.container}>
-        <View style={styles.pagerView}>
+        <ImmersiveLyricsButton visible={isLyricPage} immersive={immersive} onToggle={toggleLyricImmersive}>
           <PagerView
             offscreenPageLimit={keepFoliaPage ? 1 : undefined}
             onPageScroll={onPageScroll}
@@ -171,8 +158,7 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
               <Lyric active={isLyricPage} immersive={immersive} />
             </View>
           </PagerView>
-          <ImmersiveLyricsButton visible={isLyricPage} immersive={immersive} onToggle={toggleLyricImmersive} />
-        </View>
+        </ImmersiveLyricsButton>
         {(pageIndex === 0 || (isLyricPage && isShowPlayerOnLyric && !immersive)) && (
           <Player componentId={componentId} isNewUI={false} />
         )}

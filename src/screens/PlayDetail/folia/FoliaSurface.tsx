@@ -127,9 +127,11 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, immersive, mu
   const [backgroundWarning, setBackgroundWarning] = useState<string | null>(null)
   const [coverRequest, setCoverRequest] = useState<{ id: number; revision: number } | null>(null)
   const updateBackground = useContext(FoliaBackgroundContext)
-  const blendEdges = updateBackground !== null && (direction === 'horizontal' ? 'left' as const : true)
+  const blendEdges = updateBackground !== null && (direction === 'horizontal' ? 'left' as const : !immersive)
   const statusBarHeight = useStatusbarHeight()
   const statusBarInset = direction === 'horizontal' || immersive ? statusBarHeight : 0
+  // The immersive portrait pager starts behind the status bar, so the canvas stays inside it.
+  const browserTop = direction === 'horizontal' ? -statusBarInset : 0
   const [backgroundTones, setBackgroundTones] = useState<Omit<FoliaBackground, 'opacity'> | null>(null)
   const [mvResolution, setMvResolution] = useState<FoliaMvResolution | null>(null)
   const [embeddedPage, setEmbeddedPage] = useState<string | null>(null)
@@ -240,8 +242,9 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, immersive, mu
   }, [visible, ready, frameReady, presented, failure, setFailure])
 
   useLayoutEffect(() => {
-    updateBackground?.(presented && backgroundTones ? { ...backgroundTones, opacity } : null)
-  }, [presented, backgroundTones, opacity, updateBackground])
+    if (!blendEdges && backgroundTones) setBackgroundTones(null)
+    updateBackground?.(presented && blendEdges && backgroundTones ? { ...backgroundTones, opacity } : null)
+  }, [presented, blendEdges, backgroundTones, opacity, updateBackground])
 
   useLayoutEffect(() => () => updateBackground?.(null), [updateBackground])
 
@@ -271,7 +274,7 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, immersive, mu
 
   const diagnostic = active && failure ? (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <View style={styles.diag} pointerEvents="none">
+      <View style={[styles.diag, immersive && { top: 10 + statusBarInset }]} pointerEvents="none">
         <Text style={styles.diagText}>{failed ? 'Folia 未启用' : 'Folia 加载超时'}：{reason || '未知原因'}</Text>
       </View>
     </View>
@@ -328,7 +331,7 @@ function FoliaPane({ mode, direction, active, foreground, canSeek, immersive, mu
   }
 
   const browser = (
-    <Animated.View style={[StyleSheet.absoluteFill, { top: -statusBarInset, opacity }]} pointerEvents={presented ? 'auto' : 'none'}
+    <Animated.View style={[StyleSheet.absoluteFill, { top: browserTop, opacity }]} pointerEvents={presented ? 'auto' : 'none'}
       importantForAccessibility={presented ? 'auto' : 'no-hide-descendants'}>
       {presented && visible && embeddedPage && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">

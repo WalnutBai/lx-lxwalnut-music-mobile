@@ -8,11 +8,6 @@ const {
   isTapGesture,
   IMMERSIVE_EXIT_HIDE_DELAY_MS,
 } = require('../../.tmp/autotest/src/screens/PlayDetail/Vertical/components/immersiveAutoHide.js')
-const {
-  getPortraitLyricImmersive,
-  setPortraitLyricImmersive,
-  subscribePortraitLyricImmersive,
-} = require('../../.tmp/autotest/src/screens/PlayDetail/immersiveState.js')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -54,22 +49,17 @@ test('tap gesture accepts small, quick touches and rejects swipes and long press
   assert.equal(isTapGesture(start, { x: 101, y: 201, time: 1600 }), false)
 })
 
-test('portrait immersive store notifies subscribers only on change', () => {
-  assert.equal(getPortraitLyricImmersive(), false)
-  let calls = 0
-  const unsubscribe = subscribePortraitLyricImmersive(() => {
-    calls += 1
+test('exit button can rearm its hide timer after a long press', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  let hides = 0
+  const timer = createAutoHideTimer(IMMERSIVE_EXIT_HIDE_DELAY_MS, () => {
+    hides += 1
   })
-  setPortraitLyricImmersive(true)
-  assert.equal(getPortraitLyricImmersive(), true)
-  assert.equal(calls, 1)
-  setPortraitLyricImmersive(true)
-  assert.equal(calls, 1)
-  setPortraitLyricImmersive(false)
-  assert.equal(getPortraitLyricImmersive(), false)
-  assert.equal(calls, 2)
-  unsubscribe()
-  setPortraitLyricImmersive(true)
-  assert.equal(calls, 2)
-  setPortraitLyricImmersive(false)
+  timer.poke()
+  timer.clear()
+  context.mock.timers.tick(IMMERSIVE_EXIT_HIDE_DELAY_MS + 100)
+  assert.equal(hides, 0)
+  timer.poke()
+  context.mock.timers.tick(IMMERSIVE_EXIT_HIDE_DELAY_MS)
+  assert.equal(hides, 1)
 })

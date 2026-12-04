@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
   PanResponder,
@@ -8,9 +8,9 @@ import {
   type GestureResponderEvent,
   type LayoutChangeEvent,
 } from 'react-native'
+import { useStatusbarHeight } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
 import { PlayDetailVisibilityContext } from '../../visibility'
-import BlurBackdropView from '@/components/BlurBackdropView'
 import {
   createAutoHideTimer,
   isTapGesture,
@@ -24,12 +24,15 @@ const EDGE_INSET = 10
 const HOLD_MS = 360
 const TOUCH_SLOP = 8
 
-export default function ImmersiveLyricsButton({ visible, immersive, onToggle }: {
+export default function ImmersiveLyricsButton({ visible, immersive, onToggle, children }: {
   visible: boolean
   immersive: boolean
   onToggle: () => void
+  children: ReactNode
 }) {
   const theme = useTheme()
+  const statusBarHeight = useStatusbarHeight()
+  const topInset = immersive ? statusBarHeight : 0
   const pageVisible = useContext(PlayDetailVisibilityContext)
   const [offset] = useState(() => new Animated.ValueXY())
   const [fade] = useState(() => new Animated.Value(1))
@@ -40,43 +43,40 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle }: 
   const gesture = useRef<{
     x: number; y: number; pressedAt: number; cancelled: boolean
   } | null>(null)
-  const immersiveRef = useRef(immersive)
-  immersiveRef.current = immersive
   const tapStart = useRef<TouchPoint | null>(null)
+  const buttonVisible = visible && pageVisible
+  const shouldAutoHide = buttonVisible && immersive
 
   const autoHide = useMemo(
     () => createAutoHideTimer(IMMERSIVE_EXIT_HIDE_DELAY_MS, () => setExitShown(false)),
     []
   )
 
-  // 进入沉浸：退出按钮先显示并开始倒计时；退出沉浸：停表并复位为显示态
   useEffect(() => {
-    if (immersive) {
-      setExitShown(true)
-      autoHide.poke()
-    } else {
-      autoHide.clear()
-      setExitShown(true)
-    }
-  }, [immersive, autoHide])
-  useEffect(() => () => autoHide.clear(), [autoHide])
+    setExitShown(true)
+    if (!shouldAutoHide) return
+    autoHide.poke()
+    return autoHide.clear
+  }, [shouldAutoHide, autoHide])
 
   const presented = !immersive || exitShown
   useEffect(() => {
-    Animated.timing(fade, {
+    const animation = Animated.timing(fade, {
       toValue: presented ? 1 : 0,
       duration: 200,
       useNativeDriver: true,
-    }).start()
+    })
+    animation.start()
+    return () => animation.stop()
   }, [presented, fade])
 
   const moveTo = useCallback((x: number, y: number) => {
     const width = Math.max(0, bounds.current.width - BUTTON_WIDTH - EDGE_INSET * 2)
-    const height = Math.max(0, bounds.current.height - BUTTON_HEIGHT - EDGE_INSET * 2)
+    const height = Math.max(0, bounds.current.height - topInset - BUTTON_HEIGHT - EDGE_INSET * 2)
     const next = { x: Math.max(-width, Math.min(0, x)), y: Math.max(0, Math.min(height, y)) }
     position.current = next
     offset.setValue(next)
-  }, [offset])
+  }, [offset, topInset])
 
   const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
     bounds.current = nativeEvent.layout
@@ -86,8 +86,7 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle }: 
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: ({ nativeEvent }) => nativeEvent.touches.length === 1,
     onPanResponderGrant: () => {
-      // 与按钮的任何交互都重置自动隐藏计时
-      if (immersiveRef.current) autoHide.poke()
+      autoHide.clear()
       gesture.current = { ...position.current, pressedAt: performance.now(), cancelled: false }
     },
     onPanResponderMove: (_, { dx, dy, numberActiveTouches }) => {
@@ -100,19 +99,30 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle }: 
       moveTo(start.x + dx, start.y + dy)
     },
     onPanResponderRelease: (_, { dx, dy }) => {
-      if (immersiveRef.current) autoHide.poke()
+      if (shouldAutoHide) autoHide.poke()
       const start = gesture.current
       gesture.current = null
       if (start && !start.cancelled && performance.now() - start.pressedAt < HOLD_MS &&
         Math.max(Math.abs(dx), Math.abs(dy)) <= TOUCH_SLOP) onToggle()
     },
-    onPanResponderTerminate: () => { gesture.current = null },
-  }), [moveTo, onToggle, autoHide])
+    onPanResponderTerminate: () => {
+      gesture.current = null
+      if (shouldAutoHide) autoHide.poke()
+    },
+  }), [moveTo, onToggle, autoHide, shouldAutoHide])
 
-  // 退出按钮隐藏时的点按唤出热区：只用 onTouch* 记录起落点判定单击，
-  // 不申请 responder，不影响歌词页的滚动与翻页手势
+  // Observe touches on the pager's parent, so its native children still receive the gesture.
   const onRevealTouchStart = ({ nativeEvent }: GestureResponderEvent) => {
-    tapStart.current = { x: nativeEvent.pageX, y: nativeEvent.pageY, time: performance.now() }
+    tapStart.current = nativeEvent.touches.length === 1
+      ? { x: nativeEvent.pageX, y: nativeEvent.pageY, time: performance.now() }
+      : null
+  }
+  const onRevealTouchMove = ({ nativeEvent }: GestureResponderEvent) => {
+    const start = tapStart.current
+    if (start && (nativeEvent.touches.length !== 1 ||
+      !isTapGesture(start, { x: nativeEvent.pageX, y: nativeEvent.pageY, time: performance.now() }))) {
+      tapStart.current = null
+    }
   }
   const onRevealTouchEnd = ({ nativeEvent }: GestureResponderEvent) => {
     const start = tapStart.current
@@ -128,19 +138,19 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle }: 
   }
 
   const isDark = theme.isDark
-  const showHotZone = visible && pageVisible && immersive && !exitShown
+  const canReveal = shouldAutoHide && !exitShown
 
   return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={onLayout}>
-      {showHotZone && (
-        <View
-          style={StyleSheet.absoluteFill}
-          onTouchStart={onRevealTouchStart}
-          onTouchEnd={onRevealTouchEnd}
-          onTouchCancel={onRevealTouchCancel}
-        />
-      )}
-      {visible && pageVisible && (
+    <View
+      style={styles.area}
+      onLayout={onLayout}
+      onTouchStart={canReveal ? onRevealTouchStart : undefined}
+      onTouchMove={canReveal ? onRevealTouchMove : undefined}
+      onTouchEnd={canReveal ? onRevealTouchEnd : undefined}
+      onTouchCancel={canReveal ? onRevealTouchCancel : undefined}
+    >
+      {children}
+      {buttonVisible && (
         <Animated.View
           {...responder.panHandlers}
           pointerEvents={presented ? 'auto' : 'none'}
@@ -155,21 +165,14 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle }: 
           style={[
             styles.button,
             {
+              top: topInset + EDGE_INSET,
               transform: offset.getTranslateTransform(),
               opacity: fade,
               borderColor: isDark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(0, 0, 0, 0.10)',
+              backgroundColor: isDark ? 'rgba(18, 18, 22, 0.30)' : 'rgba(255, 255, 255, 0.30)',
             },
           ]}
         >
-          <View style={styles.glassClip}>
-            <BlurBackdropView blurRadius={16} style={StyleSheet.absoluteFill} />
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                { backgroundColor: isDark ? 'rgba(18, 18, 22, 0.30)' : 'rgba(255, 255, 255, 0.30)' },
-              ]}
-            />
-          </View>
           <Text style={[styles.label, { color: theme['c-font'] }]}>{immersive ? '退出沉浸' : '沉浸'}</Text>
         </Animated.View>
       )}
@@ -178,9 +181,9 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle }: 
 }
 
 const styles = StyleSheet.create({
+  area: { flex: 1 },
   button: {
     position: 'absolute',
-    top: EDGE_INSET,
     right: EDGE_INSET,
     width: BUTTON_WIDTH,
     height: BUTTON_HEIGHT,
@@ -193,11 +196,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
-  },
-  glassClip: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: BUTTON_HEIGHT / 2,
-    overflow: 'hidden',
   },
   label: { fontSize: 13 },
 })
