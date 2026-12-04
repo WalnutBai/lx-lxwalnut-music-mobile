@@ -382,6 +382,10 @@ export const initSetting = async () => {
     if (typeof bgOpacity === 'number' && (bgOpacity < 30 || bgOpacity > 100)) {
       setting['theme.bottomPlayerBgOpacity'] = Math.min(100, Math.max(30, Math.round(bgOpacity)))
     }
+    const searchTipOpacity = setting['theme.searchTipOpacity']
+    if (typeof searchTipOpacity === 'number' && (searchTipOpacity < 0 || searchTipOpacity > 100)) {
+      setting['theme.searchTipOpacity'] = Math.min(100, Math.max(0, Math.round(searchTipOpacity)))
+    }
     if (setting['playDetail.isShowSource'] !== true) setting['playDetail.isShowSource'] = true
     if (setting['playDetail.isShowQuality'] !== true) setting['playDetail.isShowQuality'] = true
     if (setting['playDetail.isShowAlbumName'] !== false) {

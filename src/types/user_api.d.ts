@@ -19,6 +19,8 @@ declare namespace LX {
       // script: string
       allowShowUpdateAlert: boolean
       ignoredUpdateSignature?: string
+      sourceUrl?: string
+      autoUpdate?: boolean
       author: string
       homepage: string
       version: string

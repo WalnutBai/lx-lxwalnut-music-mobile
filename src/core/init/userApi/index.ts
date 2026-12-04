@@ -16,6 +16,8 @@ import {
   setUserApiIgnoredUpdate,
   setUserApiList,
   setUserApiStatus,
+  updateUserApiSourceUrl,
+  updateUserApisFromUrls,
   type UserApiAdapter,
   type UserApiRuntimeApis,
   type UserApiSource,
@@ -24,7 +26,7 @@ import { state as userApiState } from '@/store/userApi'
 import BackgroundTimer from 'react-native-background-timer'
 import { fetchData } from './request'
 import { getUserApiList } from '@/utils/data'
-import { openUrl, tipDialog } from '@/utils/tools'
+import { tipDialog, toast } from '@/utils/tools'
 import settingState from '@/store/setting/state'
 import { extractQmcMeta } from '@/core/qmc'
 import { extractQsCencMeta, resolveQsCencUrl } from '@/core/qmc/qsCenc'
@@ -35,6 +37,11 @@ const getUpdateAlertSignature = (apiId: string, update: UpdateInfoParams) =>
 const requestId = () => `request__${Math.random().toString().substring(2)}`
 
 const showUpdateAlert = (apiId: string, { name, log: updateLog, updateUrl }: UpdateInfoParams) => {
+  // 2026-12-04: 老音源（安装时未记录 sourceUrl）会在脚本自己的更新提醒里给出 updateUrl。
+  // 趁这个机会把它记为 sourceUrl，重启后即可自动更新，无需用户手动填写。
+  if (updateUrl && !userApiState.list.find((api) => api.id === apiId)?.sourceUrl) {
+    void updateUserApiSourceUrl(apiId, updateUrl).catch(() => {})
+  }
   if (!name && !updateLog) return
   const message =
     `${global.i18n.t('user_api_update_alert', { name: name || apiId })}\n${updateLog || ''}`.trim()
@@ -48,13 +55,37 @@ const showUpdateAlert = (apiId: string, { name, log: updateLog, updateUrl }: Upd
       text: global.i18n.t('version_btn_ignore'),
       onPress: () => void setUserApiIgnoredUpdate(apiId, signature),
     },
+    {
+      text: global.i18n.t('user_api_btn_auto_update'),
+      onPress: () => {
+        // 2026-12-04: 第三个按钮直接执行单点更新，复用已验证的音源更新链路。
+        void (async () => {
+          try {
+            const api = userApiState.list.find((item) => item.id === apiId)
+            if (!api?.sourceUrl && updateUrl) await updateUserApiSourceUrl(apiId, updateUrl)
+            const { results } = await updateUserApisFromUrls([apiId])
+            const result = results[0]
+            if (!result) return
+            if (result.status === 'updated') {
+              toast(global.i18n.t('user_api_update_done', { name: result.name }))
+            } else if (result.status === 'unchanged') {
+              toast(global.i18n.t('user_api_update_unchanged'))
+            } else if (result.status === 'failed') {
+              toast(`${global.i18n.t('user_api_update_failed')}: ${result.message ?? ''}`)
+            } else {
+              toast(global.i18n.t('user_api_update_no_url'))
+            }
+          } catch (error) {
+            toast(
+              `${global.i18n.t('user_api_update_failed')}: ${
+                error instanceof Error ? error.message : String(error)
+              }`
+            )
+          }
+        })()
+      },
+    },
   ]
-  if (updateUrl) {
-    buttons.push({
-      text: global.i18n.t('user_api_update_alert_open_url'),
-      onPress: () => setTimeout(() => void openUrl(updateUrl), 300),
-    })
-  }
   Alert.alert('', message, buttons)
 }
 
@@ -302,6 +333,16 @@ export default async (setting: LX.AppSetting) => {
 
   const list = await getUserApiList()
   setUserApiList(list)
+  // 2026-12-03: 启动时对勾选了"自动更新"且记录了 sourceUrl 的音源做静默批量更新
+  // （参考 Q-music）。失败静默：单个音源更新失败不影响启动，也不弹窗打扰。
+  const autoIds = list.filter((api) => api.autoUpdate && api.sourceUrl).map((api) => api.id)
+  if (autoIds.length) {
+    void updateUserApisFromUrls(autoIds)
+      .then(({ summary }) => {
+        if (summary.updated > 0) log.info(`user_api auto update: ${summary.updated} updated`)
+      })
+      .catch(() => {})
+  }
   const configuredApiIds = new Set<string>([setting['common.apiSource']])
   if (setting['common.apiSourceMode'] === 'platform') {
     if (supportsMultiUserApi) {

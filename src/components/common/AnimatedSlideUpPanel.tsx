@@ -73,6 +73,19 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     const bottomInset = useBottomInset()
     const { keyboardShown, keyboardHeight } = useKeyboard()
     const keyboardOffset = keyboardAware && keyboardShown ? keyboardHeight : 0
+    // 2026-12-03: keyboard compensation used to be applied directly to the `bottom` layout
+    // prop, which re-laid-out the panel instantly on keyboard show/hide and read as a hard
+    // jump. It now lives in its own animated shared value merged into the panel's translateY,
+    // so the panel glides up/down (same easing family as the open/close animation) instead of
+    // teleporting when the user focuses the time input.
+    const kbOffset = useSharedValue(0)
+    useEffect(() => {
+      kbOffset.value = withTiming(keyboardOffset, {
+        duration: 240,
+        easing: RNEasing.out(RNEasing.cubic),
+        reduceMotion: ReduceMotion.Never,
+      })
+    }, [kbOffset, keyboardOffset])
     const [isVisible, setIsVisible] = useState(false)
     const hideNavigationBar = useSettingValue('common.hideNavigationBar')
     const hideStatusBar = useSettingValue('common.hideStatusBar')
@@ -267,7 +280,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     )
 
     const panelAnimatedStyle = useAnimatedStyle(
-      () => ({ transform: [{ translateY: offset.value }] }),
+      () => ({ transform: [{ translateY: offset.value - kbOffset.value }] }),
       []
     )
     const backdropAnimatedStyle = useAnimatedStyle(
@@ -309,9 +322,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
             onLayout={handlePanelLayout}
             style={[
               styles.panel,
-              inline
-                ? { bottom: keyboardOffset }
-                : { bottom: -bottomInset + keyboardOffset, paddingBottom: bottomInset },
+              inline ? { bottom: 0 } : { bottom: -bottomInset, paddingBottom: bottomInset },
 
               height == null ? styles.panelAuto : { height },
               panelAnimatedStyle,

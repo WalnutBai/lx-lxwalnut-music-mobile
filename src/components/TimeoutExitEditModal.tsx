@@ -1,12 +1,18 @@
+/**
+ * 2026-12-03: reworked from the bottom-sheet SubPanel layout to the centered ConfirmAlert
+ * dialog used by Q-music. The bottom sheet had a large blank area below the content, and
+ * the keyboard-avoidance lift read as abrupt; the centered dialog stays compact and the
+ * base Dialog already compensates for the keyboard smoothly (paddingBottom on the centered
+ * container). Presets (10/20/30/60) and manual input are both kept.
+ */
 import { useRef, useImperativeHandle, forwardRef, useState, useEffect } from 'react'
+import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Text from '@/components/common/Text'
-import { TouchableOpacity, View } from 'react-native'
-import SubPanel, {
-  type SubPanelType,
-} from '@/screens/PlayDetail/components/SettingPopup/components/SubPanel'
-import { useSurface, useTheme } from '@/store/theme/hook'
+import { View } from 'react-native'
+import Button from '@/components/common/Button'
 import Input, { type InputType } from '@/components/common/Input'
 import { createStyle, toast } from '@/utils/tools'
+import { useTheme } from '@/store/theme/hook'
 import {
   cancelTimeoutExit,
   getTimeoutExitTime,
@@ -22,6 +28,7 @@ import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
 
 const MAX_MIN = 1440
+const PRESET_MINUTES = [10, 20, 30, 60]
 const rxp = /([1-9]\d*)/
 const formatTime = (time: number) => {
   // d = d ? d.toString() + ':' : ''
@@ -56,40 +63,6 @@ const Status = () => {
     </View>
   )
 }
-
-interface TimeInputType {
-  setText: (text: string) => void
-  getText: () => string
-  focus: () => void
-}
-const TimeInput = forwardRef<TimeInputType, {}>((props, ref) => {
-  const theme = useTheme()
-  const [text, setText] = useState('')
-  const inputRef = useRef<InputType>(null)
-  const t = useI18n()
-
-  useImperativeHandle(ref, () => ({
-    getText() {
-      return text.trim()
-    },
-    setText(text) {
-      setText(text)
-    },
-    focus() {
-      inputRef.current?.focus()
-    },
-  }))
-
-  return (
-    <Input
-      ref={inputRef}
-      placeholder={t('timeout_exit_input_tip')}
-      value={text}
-      onChangeText={setText}
-      style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
-    />
-  )
-})
 
 const Setting = () => {
   const t = useI18n()
@@ -161,20 +134,21 @@ interface TimeoutExitEditModalProps {
 
 export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
   ({ timeInfo }, ref) => {
-    const subPanelRef = useRef<SubPanelType>(null)
-    const timeInputRef = useRef<TimeInputType>(null)
+    const alertRef = useRef<ConfirmAlertType>(null)
+    const timeInputRef = useRef<InputType>(null)
+    const [timeText, setTimeText] = useState('')
+    const [visible, setVisible] = useState(false)
     const t = useI18n()
     const theme = useTheme()
 
-    const surface = useSurface()
+    useEffect(() => {
+      alertRef.current?.setVisible(visible)
+    }, [visible])
 
     useImperativeHandle(ref, () => ({
       show() {
-        subPanelRef.current?.show()
-        requestAnimationFrame(() => {
-          if (settingState.setting['player.timeoutExit'])
-            timeInputRef.current?.setText(settingState.setting['player.timeoutExit'])
-        })
+        setTimeText(settingState.setting['player.timeoutExit'] || '')
+        setVisible(true)
       },
     }))
 
@@ -187,13 +161,11 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
       stopTimeoutExit()
       toast(t('timeout_exit_tip_cancel'))
     }
-    const handleConfirm = () => {
-      let timeStr = timeInputRef.current?.getText() ?? ''
+    const applyTime = (timeStr: string) => {
       if (rxp.test(timeStr)) {
         timeStr = RegExp.$1
         if (parseInt(timeStr) > MAX_MIN) {
           toast(t('timeout_exit_tip_max', { num: MAX_MIN }))
-          // timeStr = timeStr.substring(0, timeStr.length - 1)
           return
         }
       } else {
@@ -206,51 +178,74 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
       startTimeoutExit(time * 60)
       toast(t('timeout_exit_tip_on', { time: formatTime(getTimeoutExitTime()) }))
       updateSetting({ 'player.timeoutExit': String(time) })
-      subPanelRef.current?.hide?.()
+      alertRef.current?.setVisible(false)
     }
 
-    return (
-      <SubPanel ref={subPanelRef} title={t('timeout_exit_title')} height={340}>
-        <View style={{ paddingHorizontal: 16 }}>
+    const handleConfirm = () => {
+      applyTime(timeText.trim())
+    }
+
+    // Presets fill the input without touching the keyboard; the selected preset is
+    // highlighted, matching Q-music's behavior. Manual input remains fully available.
+    const handlePreset = (minutes: number) => {
+      setTimeText(String(minutes))
+    }
+
+    return visible ? (
+      <ConfirmAlert
+        ref={alertRef}
+        onHide={() => {
+          setVisible(false)
+        }}
+        cancelText={timeInfo.cancelText}
+        confirmText={timeInfo.confirmText}
+        onCancel={handleCancel}
+        onConfirm={handleConfirm}
+      >
+        <View style={styles.alertContent}>
           <Status />
           <View style={styles.inputContent}>
-            <TimeInput ref={timeInputRef} />
+            <Input
+              ref={timeInputRef}
+              placeholder={t('timeout_exit_input_tip')}
+              keyboardType="number-pad"
+              returnKeyType="done"
+              value={timeText}
+              onChangeText={setTimeText}
+              onSubmitEditing={handleConfirm}
+              style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
+            />
             <Text style={styles.inputLabel}>{t('timeout_exit_min')}</Text>
           </View>
-          <Setting />
-          <View style={styles.btnRow}>
-            {timeInfo.cancelText ? (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={handleCancel}
-                style={[
-                  styles.btn,
-                  { backgroundColor: surface.surface, borderColor: surface.border },
-                ]}
+          <View style={styles.presetRow}>
+            {PRESET_MINUTES.map((minutes) => (
+              <Button
+                key={minutes}
+                accessibilityRole="button"
+                accessibilityLabel={`${minutes}${t('timeout_exit_min')}`}
+                accessibilityState={{ selected: timeText == String(minutes) }}
+                onPress={() => handlePreset(minutes)}
+                style={{
+                  ...styles.presetBtn,
+                  backgroundColor:
+                    timeText == String(minutes)
+                      ? theme['c-primary']
+                      : theme['c-primary-input-background'],
+                }}
               >
-                <Text size={13} color={theme['c-primary']}>
-                  {timeInfo.cancelText}
+                <Text
+                  size={12}
+                  color={timeText == String(minutes) ? theme['c-on-primary'] : theme['c-font']}
+                >
+                  {minutes} {t('timeout_exit_min')}
                 </Text>
-              </TouchableOpacity>
-            ) : null}
-            {timeInfo.confirmText ? (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={handleConfirm}
-                style={[
-                  styles.btn,
-                  { backgroundColor: theme['c-primary'], borderColor: theme['c-primary'] },
-                ]}
-              >
-                <Text size={13} color={theme['c-on-primary']}>
-                  {timeInfo.confirmText}
-                </Text>
-              </TouchableOpacity>
-            ) : null}
+              </Button>
+            ))}
           </View>
+          <Setting />
         </View>
-      </SubPanel>
-    )
+      </ConfirmAlert>
+    ) : null
   }
 )
 
@@ -274,25 +269,20 @@ const styles = createStyle({
   input: {
     flexGrow: 1,
     flexShrink: 1,
-    // borderRadius: 4,
-    // paddingTop: 2,
-    // paddingBottom: 2,
   },
   inputLabel: {
     marginLeft: 8,
   },
-
-  btnRow: {
+  presetRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: 16,
+    gap: 6,
+    marginVertical: 12,
   },
-  btn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
+  presetBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 })
