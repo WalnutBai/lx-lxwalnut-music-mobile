@@ -43,8 +43,13 @@ interface PluginCardProps {
   active: boolean
   statusLabel: string
   allowShowUpdateAlert: boolean
+  autoUpdate: boolean
+  updatingLabel?: string
   onActiveChange: (active: boolean) => void
   onAllowUpdateAlertChange: (enabled: boolean) => void
+  onAutoUpdateChange: (enabled: boolean) => void
+  onUpdate: () => void
+  onSetSourceUrl: () => void
   onShare: () => void
   onUninstall: () => void
   onExport: () => void
@@ -60,8 +65,13 @@ export default memo(
     active,
     statusLabel,
     allowShowUpdateAlert,
+    autoUpdate,
+    updatingLabel,
     onActiveChange,
     onAllowUpdateAlertChange,
+    onAutoUpdateChange,
+    onUpdate,
+    onSetSourceUrl,
     onShare,
     onUninstall,
     onExport,
@@ -115,6 +125,11 @@ export default memo(
               {t('plugin_card_author', { author })}
             </Text>
           ) : null}
+          {updatingLabel ? (
+            <Text size={12} color={theme['c-primary']} style={styles.status}>
+              {updatingLabel}
+            </Text>
+          ) : null}
           {statusLabel ? (
             <Text size={12} color={theme['c-font-label']} style={styles.status}>
               {statusLabel}
@@ -122,14 +137,27 @@ export default memo(
           ) : null}
         </View>
         <View style={styles.switchRow}>
-          <CheckBox
-            check={allowShowUpdateAlert}
-            label={t('user_api_allow_show_update_alert')}
-            onChange={onAllowUpdateAlertChange}
-            size={0.7}
-          />
+          <View style={styles.switchItem}>
+            <CheckBox
+              check={allowShowUpdateAlert}
+              label={t('user_api_allow_show_update_alert')}
+              onChange={onAllowUpdateAlertChange}
+              size={0.7}
+            />
+          </View>
+          {/* 2026-12-03: 与"允许显示更新弹窗"同行；小屏放不下时整个自动更新项换到下一行。 */}
+          <View style={styles.switchItem}>
+            <CheckBox
+              check={autoUpdate}
+              label={t('user_api_auto_update')}
+              onChange={onAutoUpdateChange}
+              size={0.7}
+            />
+          </View>
         </View>
         <View style={styles.actions}>
+          <ActionBtn icon="arrow-path" label={t('user_api_update')} onPress={onUpdate} />
+          <ActionBtn icon="link" label={t('user_api_source_url_title')} onPress={onSetSourceUrl} />
           <ActionBtn
             icon="trash-outline"
             label={t('plugin_card_uninstall')}
@@ -180,6 +208,12 @@ const styles = createStyle({
   },
   switchRow: {
     marginTop: 2,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 12,
+  },
+  switchItem: {
+    flexShrink: 0,
   },
   actions: {
     flexDirection: 'row',

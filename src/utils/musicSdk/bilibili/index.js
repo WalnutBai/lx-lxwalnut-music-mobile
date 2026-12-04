@@ -1,5 +1,6 @@
 import { httpFetch } from '../../request'
 import musicSearch from './musicSearch'
+import tipSearch from './tipSearch'
 import { searchLog } from '@/utils/log'
 
 const log = searchLog
@@ -323,6 +324,7 @@ async function getBilibiliMusicUrl(musicInfo, type) {
 
 const bilibili = {
   musicSearch,
+  tipSearch,
 
   songList: {
     sortList: [],
