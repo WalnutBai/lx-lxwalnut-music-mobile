@@ -16,11 +16,13 @@ const Btn = forwardRef(
       color,
       onPress,
       onLongPress,
+      accessibilityLabel,
     }: {
       icon: string
       color?: string
       onPress: () => void
       onLongPress?: () => void
+      accessibilityLabel?: string
     },
     ref: React.Ref<TouchableOpacity>
   ) => {
@@ -32,6 +34,7 @@ const Btn = forwardRef(
         activeOpacity={0.5}
         onPress={onPress}
         onLongPress={onLongPress}
+        accessibilityLabel={accessibilityLabel}
       >
         {icon.startsWith('svg:') ? (
           <SvgIcon

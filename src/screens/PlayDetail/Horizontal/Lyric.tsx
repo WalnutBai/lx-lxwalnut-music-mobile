@@ -28,6 +28,7 @@ import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import LyricWord from '../components/LyricWord'
+import FoliaSurface from '../folia/FoliaSurface'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import usePageScale from './usePageScale'
 
@@ -468,6 +469,7 @@ export default () => {
 
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
+      <FoliaSurface direction="horizontal" canSeek={isShowLyricProgressSetting}>
       <FlatList
         data={lyricLines}
         renderItem={renderItem}
@@ -491,6 +493,7 @@ export default () => {
         onScrollToIndexFailed={handleScrollToIndexFailed}
         onScroll={handleScroll}
       />
+      </FoliaSurface>
       {isShowLyricProgressSetting ? (
         <PlayLine ref={playLineRef} onPlayLine={handlePlayLine} />
       ) : null}

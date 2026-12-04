@@ -9,5 +9,5 @@
       "@/*": ["src/*"]
     }
   },
-  "exclude": ["node_modules", "build", "dist", "docs"]
+  "exclude": ["node_modules", "build", "dist", "docs", "scripts/folia-renderer"]
 }

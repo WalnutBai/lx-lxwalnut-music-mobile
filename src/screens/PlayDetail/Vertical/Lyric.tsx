@@ -20,10 +20,12 @@ import {
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
+import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { AnimatedColorText } from '@/components/common/Text'
 import LyricWord from '../components/LyricWord'
+import FoliaSurface from '../folia/FoliaSurface'
 import InterludeDots, { isBreathingInterlude } from '../components/InterludeDots'
 import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
@@ -261,7 +263,9 @@ const recomputeLyricPrefix = (infos: ListLayoutInfo) => {
 
 const wait = async () => new Promise((resolve) => setTimeout(resolve, 100))
 
-export default ({ active = true }: { active?: boolean }) => {
+export default ({ active = true, foliaActive = active, immersive = false }: {
+  active?: boolean; foliaActive?: boolean; immersive?: boolean
+}) => {
   const lyricLines = useLrcSet()
   const wordLines = useLrcWordSet()
   const { line } = useLrcPlay()
@@ -269,12 +273,14 @@ export default ({ active = true }: { active?: boolean }) => {
   const { height: winHeight, width: winWidth } = useWindowDimensions()
   const isSmallWindow = winHeight < 700
   const theme = useTheme()
+  const statusBarHeight = useStatusbarHeight()
 
   const lrcFontSize = usePlayDetailProfileValue('playDetail.vertical.style.lrcFontSize')
   const lyricTextAlign = usePlayDetailProfileValue('playDetail.style.align')
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
   const isLyricBold = useSettingValue('player.isLyricBold')
+  const isFoliaSelected = useSettingValue('playDetail.foliaMode') !== 'native'
   const lrcFontSizeValue = lrcFontSize / 10
   const lrcLineHeight = setSpText(lrcFontSizeValue) * 1.3
   const lrcFontWeight = isLyricBold ? ('700' as const) : ('400' as const)
@@ -596,11 +602,12 @@ export default ({ active = true }: { active?: boolean }) => {
 
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
+      <FoliaSurface direction="vertical" active={foliaActive} canSeek={isShowLyricProgressSetting} immersive={immersive}>
       <FlatList
         data={lyricLines}
         renderItem={renderItem}
         keyExtractor={getkey}
-        style={{ flex: 1, opacity: isListReady ? 1 : 0 }}
+        style={{ flex: 1, marginTop: immersive ? statusBarHeight : 0, opacity: isListReady || isFoliaSelected ? 1 : 0 }}
         contentContainerStyle={isSmallWindow ? { paddingBottom: 160 } : undefined}
         ref={flatListRef}
         showsVerticalScrollIndicator={false}
@@ -621,7 +628,8 @@ export default ({ active = true }: { active?: boolean }) => {
         onScrollToIndexFailed={handleScrollToIndexFailed}
         onScroll={handleScroll}
       />
-      {isShowPlayerOnLyric ? null : (
+      </FoliaSurface>
+      {!immersive && !isShowPlayerOnLyric && (
         <TouchableOpacity
           style={[
             styles.floatPlayBtn,

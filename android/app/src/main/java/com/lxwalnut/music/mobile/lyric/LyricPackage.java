@@ -12,7 +12,7 @@ import java.util.List;
 public class LyricPackage implements ReactPackage {
   @Override
   public List<ViewManager> createViewManagers(ReactApplicationContext reactContext) {
-    return Collections.emptyList();
+    return Collections.singletonList(new FoliaWebViewManager());
   }
 
   @Override

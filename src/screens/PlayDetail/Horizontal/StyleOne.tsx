@@ -11,7 +11,7 @@ import Pic from './Pic'
 import Lyric from './Lyric'
 import Player from './Player'
 import { createStyle } from '@/utils/tools'
-import { marginLeftRaw } from './constant'
+import { landscapeLyricWidth, marginLeftRaw } from './constant'
 import usePageScale from './usePageScale'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -124,7 +124,7 @@ const styles = createStyle({
     alignItems: 'center',
   },
   right: {
-    width: '55%',
+    width: landscapeLyricWidth,
     flexGrow: 0,
     flexShrink: 0,
   },

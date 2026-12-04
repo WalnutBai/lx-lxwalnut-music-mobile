@@ -35,6 +35,7 @@ import { useWindowSize } from '@/utils/hooks'
 import SettingLyricProgress from './settings/SettingLyricProgress'
 import SettingLrcFontSize from './settings/SettingLrcFontSize'
 import SettingLrcAlign from './settings/SettingLrcAlign'
+import SettingFoliaMode from './settings/SettingFoliaMode'
 import SettingMiniLyricAlign from './settings/SettingMiniLyricAlign'
 import SettingCoverSpin from './settings/SettingCoverSpin'
 import SettingCoverSize from './settings/SettingCoverSize'
@@ -216,6 +217,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
                   <SettingLrcFontSize direction={direction} />
                   <SettingMiniLyricFontSize />
                   <SettingLrcAlign />
+                  <SettingFoliaMode />
                   <SettingMiniLyricAlign />
                   <SettingShowPlayerOnLyric />
                 </SettingGroup>
