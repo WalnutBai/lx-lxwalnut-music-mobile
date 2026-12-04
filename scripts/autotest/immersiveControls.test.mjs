@@ -49,17 +49,16 @@ test('tap gesture accepts small, quick touches and rejects swipes and long press
   assert.equal(isTapGesture(start, { x: 101, y: 201, time: 1600 }), false)
 })
 
-test('exit button can rearm its hide timer after a long press', (context) => {
-  context.mock.timers.enable({ apis: ['setTimeout'] })
+test('exit button can rearm its hide timer after a long press', async() => {
   let hides = 0
-  const timer = createAutoHideTimer(IMMERSIVE_EXIT_HIDE_DELAY_MS, () => {
+  const timer = createAutoHideTimer(30, () => {
     hides += 1
   })
   timer.poke()
   timer.clear()
-  context.mock.timers.tick(IMMERSIVE_EXIT_HIDE_DELAY_MS + 100)
+  await sleep(60)
   assert.equal(hides, 0)
   timer.poke()
-  context.mock.timers.tick(IMMERSIVE_EXIT_HIDE_DELAY_MS)
+  await sleep(60)
   assert.equal(hides, 1)
 })
