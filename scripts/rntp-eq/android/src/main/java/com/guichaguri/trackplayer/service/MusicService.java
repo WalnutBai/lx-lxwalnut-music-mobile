@@ -2,30 +2,25 @@ package com.guichaguri.trackplayer.service;
 
 import android.content.Context;
 import android.content.Intent;
-import android.media.browse.MediaBrowser.MediaItem;
-import android.media.session.MediaSession;
 import android.net.Uri;
-import android.service.media.MediaBrowserService;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.view.KeyEvent;
-import android.util.Log;
 
 import java.util.ArrayDeque;
-import java.util.Collections;
-import java.util.List;
 import java.util.UUID;
 
 import androidx.core.app.NotificationCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
-import androidx.media.MediaSessionManager;
 import androidx.media.session.MediaButtonReceiver;
 import androidx.media3.common.util.UnstableApi;
 
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.WritableArray;
+import com.facebook.react.bridge.WritableMap;
+import com.facebook.react.jstasks.HeadlessJsTaskConfig;
 import com.guichaguri.trackplayer.R;
 
 import javax.annotation.Nullable;
@@ -34,25 +29,19 @@ import javax.annotation.Nullable;
  * @author Guichaguri
  */
 @UnstableApi
-public class MusicService extends MediaBrowserService {
+public class MusicService extends HeadlessJsTaskService {
 
     public static final String CONTROL_INTENT = "com.guichaguri.trackplayer.control";
     public static final String CONTROL_EVENT = "track-player-control";
     public static final String COMMAND_EXTRA = "command";
-    // Exported only for the browser protocol. Internal intents are distinguished by filter data,
-    // not extras (Android uses the intent filter to cache a service's binding).
     private static final Uri INTERNAL_ROUTE = Uri.parse("lx-playback://internal/" + UUID.randomUUID());
 
     public static Intent internalIntent(Context context) {
         return new Intent(context, MusicService.class).setData(INTERNAL_ROUTE);
     }
-    public static final String VIVO_BROWSER_PACKAGE = "com.vivo.musicwidgetmix";
-    private static final String START_SESSION_PLAYBACK = "com.guichaguri.trackplayer.sessionPlay";
     private final ArrayDeque<String> pendingCommands = new ArrayDeque<>();
-    private boolean sessionStartRequested;
     private boolean started;
     private boolean controlStartup;
-    private boolean destroying;
     private static boolean running;
     private static Runnable playbackStoppedListener;
 
@@ -66,6 +55,19 @@ public class MusicService extends MediaBrowserService {
 
     MusicManager manager;
     Handler handler;
+
+    @Nullable
+    @Override
+    protected HeadlessJsTaskConfig getTaskConfig(Intent intent) {
+        WritableMap data = Arguments.createMap();
+        data.putBoolean("externalControl", controlStartup);
+        return new HeadlessJsTaskConfig("TrackPlayer", data, 0, true);
+    }
+
+    @Override
+    public void onHeadlessJsTaskFinish(int taskId) {
+        // The playback service remains alive after the JS startup task finishes.
+    }
 
     public void emit(String event, Bundle data) {
         Intent intent = new Intent(Utils.EVENT_INTENT);
@@ -84,56 +86,23 @@ public class MusicService extends MediaBrowserService {
 
     public void destroy() {
         pendingCommands.clear();
-        sessionStartRequested = false;
         controlStartup = false;
         started = false;
         boolean wasRunning = running;
         running = false;
         if (wasRunning && playbackStoppedListener != null) playbackStoppedListener.run();
 
-        stopService(new Intent(this, TrackPlayerHeadlessService.class));
         if (handler != null) handler.removeCallbacksAndMessages(null);
-        if (manager == null) return;
-
-        if (getSessionToken() != null && !destroying) {
-            // MediaBrowserService cannot replace its token while clients are connected.
-            manager.resetForBrowser();
-        } else {
-            manager.destroy();
-            manager = null;
-            handler = null;
-        }
+        if (manager != null) manager.destroy();
+        manager = null;
+        handler = null;
     }
 
-    private boolean isColdSessionCaller() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
-        MediaSessionManager.RemoteUserInfo caller = manager.getMetadata().getSession().getCurrentControllerInfo();
-        if (VIVO_BROWSER_PACKAGE.equals(caller.getPackageName())) return true;
-        String pkg = caller.getPackageName();
-        return ("com.android.systemui".equals(pkg) || "com.vivo.systemuiplugin".equals(pkg))
-                && MediaSessionManager.getSessionManager(this).isTrustedForMediaControl(caller);
-    }
-
-    // Returns false only when the normal JS media-session listener owns this command.
+    // While a media-key or widget startup is draining, keep controller commands ordered.
     public boolean handleSessionCommand(String command) {
-        if (started && !controlStartup) return false;
-        if (!started) {
-            if (getSessionToken() == null || !isColdSessionCaller()) return true;
-            if (!sessionStartRequested) {
-                if (!"play".equals(command)) return true;
-                Intent start = internalIntent(this).setAction(START_SESSION_PLAYBACK);
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start);
-                    else startService(start);
-                    sessionStartRequested = true;
-                } catch (IllegalStateException | SecurityException error) {
-                    Log.w(Utils.LOG, "media session playback start rejected", error);
-                    return true;
-                }
-            }
-        }
+        if (!started || !controlStartup) return false;
         pendingCommands.add(command);
-        if (started) emit(CONTROL_EVENT, null);
+        emit(CONTROL_EVENT, null);
         return true;
     }
 
@@ -160,8 +129,6 @@ public class MusicService extends MediaBrowserService {
         if (!controlStartup || !pendingCommands.isEmpty()) return false;
         controlStartup = false;
         if (!keepService) {
-            // A browser binding can keep the service alive after stopSelf().
-            if (getSessionToken() != null) destroy();
             stopForeground(true);
             stopSelf();
         }
@@ -175,22 +142,7 @@ public class MusicService extends MediaBrowserService {
         if (Utils.CONNECT_INTENT.equals(action) && INTERNAL_ROUTE.equals(intent.getData())) {
             return manager == null ? null : new MusicBinder(this, manager);
         }
-        return SERVICE_INTERFACE.equals(action) ? super.onBind(intent) : null;
-    }
-
-    @Override
-    public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
-        if (getSessionToken() == null) {
-            ensureManager();
-            if (!started) manager.getMetadata().prepareBrowserSession();
-            setSessionToken((MediaSession.Token) manager.getMetadata().getSession().getSessionToken().getToken());
-        }
-        return new BrowserRoot(getPackageName(), null);
-    }
-
-    @Override
-    public void onLoadChildren(String parentId, Result<List<MediaItem>> result) {
-        result.sendResult(Collections.emptyList());
+        return null;
     }
 
     @Override
@@ -202,9 +154,7 @@ public class MusicService extends MediaBrowserService {
             return START_NOT_STICKY;
         }
         boolean widget = CONTROL_INTENT.equals(action);
-        boolean session = START_SESSION_PLAYBACK.equals(action);
         if (!started) showStartupNotification();
-        if (session) sessionStartRequested = false;
         String command = null;
         if (media) {
             KeyEvent key = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
@@ -230,13 +180,12 @@ public class MusicService extends MediaBrowserService {
         }
 
         if (!started) {
-            controlStartup = media || widget || session;
+            controlStartup = media || widget;
             ensureManager();
             started = true;
             running = true;
-            startService(new Intent(this, TrackPlayerHeadlessService.class)
-                    .putExtra(TrackPlayerHeadlessService.EXTERNAL_CONTROL, controlStartup));
-        } else if (!media && !widget && !session) {
+            super.onStartCommand(intent, flags, startId);
+        } else if (!media && !widget) {
             // A foreground initialization joining a cold start now owns the service.
             controlStartup = false;
         } else {
@@ -260,7 +209,6 @@ public class MusicService extends MediaBrowserService {
     @Override
     public void onDestroy() {
         super.onDestroy();
-        destroying = true;
         destroy();
         stopForeground(true);
     }

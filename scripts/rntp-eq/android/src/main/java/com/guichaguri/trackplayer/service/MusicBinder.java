@@ -1,6 +1,5 @@
 package com.guichaguri.trackplayer.service;
 
-import android.media.session.MediaSession;
 import android.os.Binder;
 import android.os.Bundle;
 import android.support.v4.media.session.MediaSessionCompat;
@@ -25,10 +24,6 @@ public class MusicBinder extends Binder {
     public MusicBinder(MusicService service, MusicManager manager) {
         this.service = service;
         this.manager = manager;
-    }
-
-    public MediaSession.Token getPlatformSessionToken() {
-        return (MediaSession.Token) manager.getMetadata().getSession().getSessionToken().getToken();
     }
 
     public void post(Runnable r) {

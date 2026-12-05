@@ -144,26 +144,6 @@ public class MetadataManager {
         return session;
     }
 
-    public void prepareBrowserSession() {
-        session.setPlaybackState(new PlaybackStateCompat.Builder()
-                .setActions(PlaybackStateCompat.ACTION_PLAY)
-                .setState(PlaybackStateCompat.STATE_PAUSED, 0, 0)
-                .build());
-    }
-
-    public void resetBrowserSession() {
-        if (artworkTarget != null) {
-            Glide.with(service.getApplicationContext()).clear(artworkTarget);
-            artworkTarget = null;
-        }
-        prevMetadata = null;
-        prevArtwork = null;
-        prevArtResource = null;
-        session.setMetadata(null);
-        setActive(false);
-        prepareBrowserSession();
-    }
-
     /**
      * Updates the metadata options
      * @param options The options

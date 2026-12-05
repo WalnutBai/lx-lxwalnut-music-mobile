@@ -462,12 +462,6 @@ public class MusicManager {
         hasAudioFocus = r != AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     }*/
 
-    public void resetForBrowser() {
-        if (playback != null) onStop();
-        switchPlayback(null);
-        metadata.resetBrowserSession();
-    }
-
     public void destroy() {
         Log.d(Utils.LOG, "Releasing service resources...");
 

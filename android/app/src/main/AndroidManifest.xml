@@ -126,15 +126,10 @@
       </provider>
 
       <!-- Music Widget -->
-      <!-- The TrackPlayer session serves the OriginOS card without starting audio on bind. -->
+      <!-- The media-button receiver starts the private playback service. -->
       <service android:name="com.guichaguri.trackplayer.service.MusicService"
-        android:exported="true" android:foregroundServiceType="mediaPlayback">
-        <intent-filter>
-          <action android:name="android.media.browse.MediaBrowserService" />
-        </intent-filter>
-      </service>
-      <service android:name="com.guichaguri.trackplayer.service.TrackPlayerHeadlessService"
-        android:exported="false" />
+        android:exported="false" android:foregroundServiceType="mediaPlayback"
+        tools:replace="android:exported" />
 
       <receiver android:name=".widget.WidgetPlaybackReceiver" android:exported="false" />
 
