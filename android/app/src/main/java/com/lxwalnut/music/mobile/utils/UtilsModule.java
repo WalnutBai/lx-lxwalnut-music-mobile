@@ -1794,10 +1794,28 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     boolean extraDisplay = false;
     boolean systemLandscape = false;
     boolean largeScreen = false;
+    int currentDisplayId = Display.DEFAULT_DISPLAY;
+    boolean onExternalDisplay = false;
     int smallestScreenWidthDp = 0;
     int widthDp = 0;
     int heightDp = 0;
     int displayCount = 0;
+
+    // APP 自身窗口所在屏：从手机桌面点图标时是默认屏，从车机桌面点图标
+    // 拉起时系统可能把窗口直接放到外接屏，这是一个明确的车机侧发起信号。
+    try {
+      Activity currentActivity = reactContext.getCurrentActivity();
+      if (currentActivity != null) {
+        View decorView = currentActivity.getWindow().getDecorView();
+        Display currentDisplay = decorView.getDisplay();
+        if (currentDisplay != null) {
+          currentDisplayId = currentDisplay.getDisplayId();
+          onExternalDisplay = currentDisplayId != Display.DEFAULT_DISPLAY;
+        }
+      }
+    } catch (Throwable ignored) {
+      // 窗口尚未 attach 时拿不到 display，退化为下面的系统级信号判断
+    }
 
     try {
       UiModeManager uiModeManager =
@@ -1865,6 +1883,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     environment.putBoolean("extraDisplay", extraDisplay);
     environment.putBoolean("systemLandscape", systemLandscape);
     environment.putBoolean("largeScreen", largeScreen);
+    environment.putInt("currentDisplayId", currentDisplayId);
+    environment.putBoolean("onExternalDisplay", onExternalDisplay);
     environment.putInt("displayCount", displayCount);
     environment.putInt("smallestScreenWidthDp", smallestScreenWidthDp);
     environment.putInt("widthDp", widthDp);
@@ -1873,6 +1893,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         + " car=" + carMode + " desk=" + deskMode + " automotive=" + automotive
         + " externalDisplay=" + externalDisplay + " extraDisplay=" + extraDisplay
         + " systemLandscape=" + systemLandscape + " largeScreen=" + largeScreen
+        + " currentDisplayId=" + currentDisplayId + " onExternalDisplay=" + onExternalDisplay
         + " displayCount=" + displayCount
         + " swDp=" + smallestScreenWidthDp + " wDp=" + widthDp + " hDp=" + heightDp);
     promise.resolve(environment);

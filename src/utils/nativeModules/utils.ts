@@ -34,6 +34,10 @@ export interface DisplayEnvironment {
   extraDisplay: boolean
   systemLandscape: boolean
   largeScreen: boolean
+  /** APP 自身窗口所在的 display id（0 为手机默认屏）。 */
+  currentDisplayId: number
+  /** APP 被系统拉起在外接屏 / 车机屏（车机桌面点击图标时常见）。 */
+  onExternalDisplay: boolean
   displayCount: number
   smallestScreenWidthDp: number
   widthDp: number
@@ -49,6 +53,8 @@ const DEFAULT_DISPLAY_ENVIRONMENT: DisplayEnvironment = {
   extraDisplay: false,
   systemLandscape: false,
   largeScreen: false,
+  currentDisplayId: 0,
+  onExternalDisplay: false,
   displayCount: 0,
   smallestScreenWidthDp: 0,
   widthDp: 0,

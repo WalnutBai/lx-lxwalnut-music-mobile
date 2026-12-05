@@ -42,6 +42,8 @@ const DEFAULT_ENVIRONMENT: DisplayEnvironment = {
   extraDisplay: false,
   systemLandscape: false,
   largeScreen: false,
+  currentDisplayId: 0,
+  onExternalDisplay: false,
   displayCount: 0,
   smallestScreenWidthDp: 0,
   widthDp: 0,
@@ -164,7 +166,10 @@ export const isCarCastEnvironment = (): boolean => {
     (carModeSignalTrusted && environment.carMode) ||
     environment.deskMode ||
     environment.externalDisplay ||
-    environment.extraDisplay
+    environment.extraDisplay ||
+    // 手机上冷启动时窗口在默认屏；从车机桌面点击图标拉起时窗口可能直接
+    // 落在外接屏，这是明确的「由车机侧发起」信号，不能漏掉。
+    environment.onExternalDisplay
   )
 }
 
@@ -241,6 +246,8 @@ export const detectLandscapeEnvironment = async (): Promise<DisplayEnvironment> 
     extraDisplay: environment.extraDisplay,
     systemLandscape: environment.systemLandscape,
     largeScreen: environment.largeScreen,
+    currentDisplayId: environment.currentDisplayId,
+    onExternalDisplay: environment.onExternalDisplay,
     displayCount: environment.displayCount,
     carCastEnv: isCarCastEnvironment(),
     landscapeEnv: isLandscapeEnvironment(),
@@ -455,13 +462,30 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
   await detectLandscapeEnvironment()
   const setting = settingState.setting
   const autoOn = setting['common.autoLandscapeOnCar'] !== false
-  const isCarEnv = isCarCastEnvironment()
+  let isCarEnv = isCarCastEnvironment()
 
   // 重新连接信号：解除恢复后的抑制，允许再次自动进入。
-  if (baseReason === 'enter_car_mode' || baseReason === 'display_added') {
+  // 从车机桌面点击 APP 时 APP 是从后台拉起，不会重新走 initCarModeWatch，
+  // 唯一的入口就是 AppState 回 active；此时若已能看到任一车机信号，说明确实
+  // 重新连上了，必须把上次断开留下的 30s 抑制 / postExitGuard 清掉。
+  const anyCastSignal =
+    environment.carMode ||
+    environment.deskMode ||
+    environment.automotive ||
+    environment.externalDisplay ||
+    environment.extraDisplay ||
+    environment.onExternalDisplay ||
+    environment.systemLandscape
+  if (
+    baseReason === 'enter_car_mode' ||
+    baseReason === 'display_added' ||
+    (baseReason === 'appstate_active' && anyCastSignal)
+  ) {
     autoEnterSuppressedUntil = 0
     carModeSignalTrusted = true
     postExitGuard = false
+    // 抑制解除后必须重算，否则本轮仍拿着被抑制时的旧结论，车机点击拉起会漏掉一次。
+    isCarEnv = isCarCastEnvironment()
     carLog('car connect signal observed, auto-enter re-armed', cleanReason)
   }
 
@@ -494,6 +518,11 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
         manualLock: setting['common.lockLandscape'],
         residualLock,
       })
+    } else if (baseReason === 'appstate_active' && !isCarEnv) {
+      // 车机桌面点击拉起时，AppState 回前台那一刻外接屏 / UiMode 可能还没就绪。
+      // 安排与冷启动相同的一轮重采样，避免这一次事件成为唯一机会而漏判。
+      carLog('appstate active without car signal, scheduling rechecks')
+      scheduleInitRechecks()
     }
     return
   }
