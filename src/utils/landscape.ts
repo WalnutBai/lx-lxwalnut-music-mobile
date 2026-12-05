@@ -103,7 +103,10 @@ let probeInFlight = false
  * 被检测并进入车机模式，不依赖任何一次性事件的到达时机。
  */
 let carPollTimer: ReturnType<typeof setInterval> | null = null
-const CAR_POLL_INTERVAL = 3000
+const CAR_POLL_INTERVAL = 2000
+/** 轮询运行计数，供诊断面板验证常驻轮询是否真正启动。 */
+let carPollTicks = 0
+let lastCarPollAt = 0
 
 /** 可能表示「投屏断开」的事件（需进一步试探确认）。 */
 const DISCONNECT_REASONS = new Set([
@@ -227,6 +230,7 @@ export const getDiagnosticReport = (): string => {
   lines.push(`suppressed=${Date.now() < autoEnterSuppressedUntil} (剩余 ${Math.max(0, Math.round((autoEnterSuppressedUntil - Date.now()) / 1000))}s)`)
   lines.push(`postExitGuard=${postExitGuard} carModeSignalTrusted=${carModeSignalTrusted} hardDisconnectActive=${hardDisconnectActive}`)
   lines.push(`nativeOrientationLocked=${nativeOrientationLocked} userTookOver=${userTookOverDuringCast}`)
+  lines.push(`pollingActive=${carPollTimer !== null} pollTicks=${carPollTicks} lastPoll=${lastCarPollAt ? new Date(lastCarPollAt).toLocaleTimeString('zh-CN', { hour12: false }) : '-'}`)
   lines.push('')
   lines.push('--- 设置 ---')
   lines.push(`lockLandscape=${setting['common.lockLandscape']} isCarMode=${setting['common.isCarMode']} autoLandscapeOnCar=${setting['common.autoLandscapeOnCar']}`)
@@ -843,6 +847,8 @@ export const reconcileCastCarMode = async (reason: string): Promise<void> => {
 const startCarModePolling = (): void => {
   if (carPollTimer) return
   carPollTimer = setInterval(() => {
+    carPollTicks++
+    lastCarPollAt = Date.now()
     // 正在处理其他事件时跳过，避免与 reconcile 并发。
     if (reconcilePending) return
     // 只在 APP 处于前台时检测，避免后台耗电与误判。
@@ -860,16 +866,37 @@ const startCarModePolling = (): void => {
       if (setting['common.lockLandscape']) return
       try {
         await detectLandscapeEnvironment()
-        // USB 连着即视为投屏中：车机桌面点击拉起时镜像投屏下 UiMode/外屏/方向
-        // 可能全不变，USB 是唯一稳定信号。以它为准直接进车机模式。
-        if (isUsbCarConnected()) {
+        // 诊断实证：车机桌面点击拉起时，外接屏 / USB / 系统方向都可能是
+        // 晚于 APP 拉起才就绪。因此这里用综合判据而非单看 USB：只要任一
+        // 投屏信号（外屏、USB、车机 UiMode、系统横屏 + 多屏）到位就进入。
+        // 注意 isCarCastEnvironment() 内部受抑制窗口影响，需先清抑制再算。
+        const rawCastSignal =
+          environment.carMode ||
+          environment.deskMode ||
+          environment.automotive ||
+          environment.externalDisplay ||
+          environment.extraDisplay ||
+          environment.onExternalDisplay ||
+          isUsbCarConnected() ||
+          (environment.systemLandscape && environment.displayCount > 1)
+        if (rawCastSignal) {
           autoEnterSuppressedUntil = 0
           carModeSignalTrusted = true
           postExitGuard = false
           hardDisconnectActive = false
           clearRecheckTimers()
-          carLog('poll: USB connected, entering auto car mode')
-          await enterAutoCarMode()
+          // 抑制清除后重算，避免本轮仍拿着旧结论漏进入。
+          if (isCarCastEnvironment()) {
+            recordDiagSnapshot('poll_hit')
+            carLog('poll: cast signal active, entering auto car mode', {
+              external: environment.externalDisplay,
+              extra: environment.extraDisplay,
+              usb: isUsbCarConnected(),
+              landscape: environment.systemLandscape,
+              displayCount: environment.displayCount,
+            })
+            await enterAutoCarMode()
+          }
         }
       } catch (err) {
         carLog('poll detect failed', err instanceof Error ? err.message : err)
@@ -951,4 +978,10 @@ export const initCarModeWatch = async (): Promise<void> => {
     void reconcileCastCarMode('config:' + watched.join(','))
   }
   global.state_event.on('configUpdated', handleConfigUpdated)
+
+  // 关键修复：此前 startCarModePolling 只定义未调用，导致车机桌面点击
+  // 拉起时「信号晚到」的兜底完全失效。真机诊断证实：拉起瞬间 disp=1、
+  // usbPlug=false、竖屏，投屏信号在数秒后才就绪，一次性事件与 6.5s
+  // 重采样都可能错过。常驻前台轮询保证信号一到位就进入车机模式。
+  startCarModePolling()
 }
