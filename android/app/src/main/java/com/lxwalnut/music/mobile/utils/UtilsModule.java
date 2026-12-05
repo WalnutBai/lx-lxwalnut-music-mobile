@@ -13,6 +13,9 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Rect;
+import android.hardware.usb.UsbAccessory;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
 import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.net.wifi.WifiInfo;
@@ -397,6 +400,10 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       // 只靠环境信号无法判定断开，因此监听 USB device/accessory detach 广播。
       configFilter.addAction("android.hardware.usb.action.USB_DEVICE_DETACHED");
       configFilter.addAction("android.hardware.usb.action.USB_ACCESSORY_DETACHED");
+      // USB 插入同样监听：CarLife/JoviInCar 通过 USB 连接投屏，插入即视为
+      // 车机侧连接，触发 JS 重新武装并进入车机模式。
+      configFilter.addAction("android.hardware.usb.action.USB_DEVICE_ATTACHED");
+      configFilter.addAction("android.hardware.usb.action.USB_ACCESSORY_ATTACHED");
       displayConfigReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -407,6 +414,9 @@ public class UtilsModule extends ReactContextBaseJavaModule {
           else if ("android.hardware.usb.action.USB_DEVICE_DETACHED".equals(action)
               || "android.hardware.usb.action.USB_ACCESSORY_DETACHED".equals(action)) {
             reason = "usb_detached";
+          } else if ("android.hardware.usb.action.USB_DEVICE_ATTACHED".equals(action)
+              || "android.hardware.usb.action.USB_ACCESSORY_ATTACHED".equals(action)) {
+            reason = "usb_attached";
           }
           Log.i(TAG_CAR_MODE, "[CarModeCast] signal action=" + action + " reason=" + reason);
           utilsEvent.sendDisplayEnvironmentChanged(reason);
@@ -1800,6 +1810,39 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     int widthDp = 0;
     int heightDp = 0;
     int displayCount = 0;
+    // USB 数据线连接：JoviInCar / 百度 CarLife 走 USB 投屏，手机端通常作为
+    // USB accessory（AOA）或 USB device 接入。这是「车机侧连接」最稳定的
+    // 物理信号——镜像投屏下 UiMode / 外屏 / 方向都可能不变，但 USB 一定连着。
+    // 用它是为了让「车机桌面点击图标拉起 APP」也能稳定进入车机模式。
+    boolean usbConnected = false;
+    boolean usbPlugged = false;
+
+    try {
+      UsbManager usbManager =
+          (UsbManager) reactContext.getSystemService(Context.USB_SERVICE);
+      if (usbManager != null) {
+        UsbAccessory[] accessories = usbManager.getAccessoryList();
+        if (accessories != null && accessories.length > 0) usbConnected = true;
+        java.util.HashMap<String, UsbDevice> devices = usbManager.getDeviceList();
+        if (devices != null && !devices.isEmpty()) usbConnected = true;
+      }
+    } catch (Throwable ignored) {
+      usbConnected = false;
+    }
+    // 部分机型投屏时手机处于 MTP/充电态，accessory/device 列表为空；
+    // 电池广播的 PLUGGED_USB 作为补充判据（仅用于诊断与重新武装，不单独进入）。
+    try {
+      android.content.IntentFilter batteryFilter =
+          new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED);
+      android.content.Intent battery =
+          reactContext.registerReceiver(null, batteryFilter);
+      if (battery != null) {
+        int plugged = battery.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0);
+        usbPlugged = plugged == android.os.BatteryManager.BATTERY_PLUGGED_USB;
+      }
+    } catch (Throwable ignored) {
+      usbPlugged = false;
+    }
 
     // APP 自身窗口所在屏：从手机桌面点图标时是默认屏，从车机桌面点图标
     // 拉起时系统可能把窗口直接放到外接屏，这是一个明确的车机侧发起信号。
@@ -1886,6 +1929,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     environment.putInt("currentDisplayId", currentDisplayId);
     environment.putBoolean("onExternalDisplay", onExternalDisplay);
     environment.putInt("displayCount", displayCount);
+    environment.putBoolean("usbConnected", usbConnected);
+    environment.putBoolean("usbPlugged", usbPlugged);
     environment.putInt("smallestScreenWidthDp", smallestScreenWidthDp);
     environment.putInt("widthDp", widthDp);
     environment.putInt("heightDp", heightDp);
@@ -1894,7 +1939,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         + " externalDisplay=" + externalDisplay + " extraDisplay=" + extraDisplay
         + " systemLandscape=" + systemLandscape + " largeScreen=" + largeScreen
         + " currentDisplayId=" + currentDisplayId + " onExternalDisplay=" + onExternalDisplay
-        + " displayCount=" + displayCount
+        + " displayCount=" + displayCount + " usbConnected=" + usbConnected
+        + " usbPlugged=" + usbPlugged
         + " swDp=" + smallestScreenWidthDp + " wDp=" + widthDp + " hDp=" + heightDp);
     promise.resolve(environment);
   }

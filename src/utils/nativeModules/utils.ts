@@ -39,6 +39,10 @@ export interface DisplayEnvironment {
   /** APP 被系统拉起在外接屏 / 车机屏（车机桌面点击图标时常见）。 */
   onExternalDisplay: boolean
   displayCount: number
+  /** USB 数据线连接（AOA accessory / USB device）——车机投屏最稳定的物理信号。 */
+  usbConnected: boolean
+  /** 电池广播报告的 USB 充电连接（MTP 投屏时 accessory 列表可能为空）。 */
+  usbPlugged: boolean
   smallestScreenWidthDp: number
   widthDp: number
   heightDp: number
@@ -56,6 +60,8 @@ const DEFAULT_DISPLAY_ENVIRONMENT: DisplayEnvironment = {
   currentDisplayId: 0,
   onExternalDisplay: false,
   displayCount: 0,
+  usbConnected: false,
+  usbPlugged: false,
   smallestScreenWidthDp: 0,
   widthDp: 0,
   heightDp: 0,

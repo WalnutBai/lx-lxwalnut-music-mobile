@@ -45,6 +45,8 @@ const DEFAULT_ENVIRONMENT: DisplayEnvironment = {
   currentDisplayId: 0,
   onExternalDisplay: false,
   displayCount: 0,
+  usbConnected: false,
+  usbPlugged: false,
   smallestScreenWidthDp: 0,
   widthDp: 0,
   heightDp: 0,
@@ -150,11 +152,21 @@ const clearPersistedSession = async (): Promise<void> => {
 
 export const getLandscapeEnvironment = (): DisplayEnvironment => environment
 
+/**
+ * 车机连接的最强物理判据：USB 数据线。JoviInCar / 百度 CarLife 走 USB 投屏，
+ * 镜像模式下 UiMode / 外屏 / 方向都可能完全不变，但 USB 一定连着。
+ * 手机冷启动与车机桌面点击拉起走的是同一根线，用它作统一判据。
+ */
+const isUsbCarConnected = (): boolean => environment.usbConnected || environment.usbPlugged
+
 /** 是否为「投屏/车机」场景（用于自动进入车机 UI 模式，不含单纯大屏）。 */
 export const isCarCastEnvironment = (): boolean => {
   if (Date.now() < autoEnterSuppressedUntil) return false
+  // USB 连着车机时不接受恢复保护拦截：拔线才是确定断开信号，插着线期间
+  // 无论从手机还是车机桌面拉起 APP，都应按车机模式处理。
   if (
     postExitGuard &&
+    !isUsbCarConnected() &&
     !environment.systemLandscape &&
     !environment.automotive &&
     !environment.largeScreen
@@ -169,7 +181,10 @@ export const isCarCastEnvironment = (): boolean => {
     environment.extraDisplay ||
     // 手机上冷启动时窗口在默认屏；从车机桌面点击图标拉起时窗口可能直接
     // 落在外接屏，这是明确的「由车机侧发起」信号，不能漏掉。
-    environment.onExternalDisplay
+    environment.onExternalDisplay ||
+    // 车机投屏走 USB 数据线：手机冷启动 / 车机桌面点击拉起都连着同一根线，
+    // 这条信号对两种启动方式一致，是统一的车机判据。
+    isUsbCarConnected()
   )
 }
 
@@ -249,6 +264,8 @@ export const detectLandscapeEnvironment = async (): Promise<DisplayEnvironment> 
     currentDisplayId: environment.currentDisplayId,
     onExternalDisplay: environment.onExternalDisplay,
     displayCount: environment.displayCount,
+    usbConnected: environment.usbConnected,
+    usbPlugged: environment.usbPlugged,
     carCastEnv: isCarCastEnvironment(),
     landscapeEnv: isLandscapeEnvironment(),
     sessionActive: session.active,
@@ -420,7 +437,11 @@ const probeAndExit = async (reason: string, recheckIndex: number): Promise<void>
     await delay(450)
     await detectLandscapeEnvironment()
     const systemPortrait = !environment.systemLandscape && !environment.largeScreen
+    // USB 还连着 = 投屏仍在进行（镜像模式下手机可能本来就是竖屏），
+    // 此时不能仅凭 systemPortrait 判断开，否则车机点击拉起后会被误退出。
+    const usbStill = isUsbCarConnected()
     const stillProjected =
+      usbStill ||
       environment.automotive ||
       (environment.systemLandscape &&
         (environment.externalDisplay ||
@@ -433,11 +454,17 @@ const probeAndExit = async (reason: string, recheckIndex: number): Promise<void>
       reason,
       recheckIndex,
       systemPortrait,
+      usbStill,
       stillProjected,
       decisive,
       carCastEnv: isCarCastEnvironment(),
     })
-    if (systemPortrait || decisive || (!stillProjected && !isCarCastEnvironment())) {
+    // 确定断开信号（拔线 / EXIT_CAR_MODE 已确认）总能退出；
+    // 否则只在 USB 也不连、系统回竖屏时才退出（避免车机镜像下误退）。
+    if (
+      decisive ||
+      (!usbStill && (systemPortrait || (!stillProjected && !isCarCastEnvironment())))
+    ) {
       await exitAutoCarMode(reason)
     } else {
       forceLockLandscape()
@@ -477,6 +504,7 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
     environment.externalDisplay ||
     environment.extraDisplay ||
     environment.onExternalDisplay ||
+    isUsbCarConnected() ||
     environment.systemLandscape
   const isResumeReason =
     baseReason === 'appstate_active' || baseReason === 'activity_resume'
@@ -484,6 +512,7 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
   if (
     baseReason === 'enter_car_mode' ||
     baseReason === 'display_added' ||
+    baseReason === 'usb_attached' ||
     (canRearm && anyCastSignal)
   ) {
     autoEnterSuppressedUntil = 0
@@ -556,6 +585,7 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
       environment.externalDisplay ||
       environment.extraDisplay ||
       environment.largeScreen ||
+      isUsbCarConnected() ||
       environment.systemLandscape
     if (anyCastSignal) {
       carLog('init: persisted car session with cast signal, keep', { isCarEnv })
@@ -575,6 +605,7 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
       environment.externalDisplay ||
       environment.extraDisplay ||
       environment.largeScreen ||
+      isUsbCarConnected() ||
       environment.systemLandscape
     if (!anyCastSignal) {
       await exitAutoCarMode('init_recheck_disconnected')
