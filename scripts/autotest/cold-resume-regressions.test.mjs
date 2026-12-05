@@ -35,7 +35,7 @@ function load(path, mocks, globals = {}, extra = '') {
   return exports
 }
 
-function serviceHarness({ state = 2, initialize = asyncNoop, playback, dropsService = false, recover, getTrackId, finishNative = asyncNoop } = {}) {
+function serviceHarness({ state = 2, initialize = asyncNoop, playback, dropsService = false, recover, getTrackId } = {}) {
   const nativeEvents = new EventEmitter()
   const devices = new EventEmitter()
   const events = new EventEmitter()
@@ -72,11 +72,7 @@ function serviceHarness({ state = 2, initialize = asyncNoop, playback, dropsServ
       AppState: { currentState: 'background' }, DeviceEventEmitter: { addListener: devices.on.bind(devices) },
       NativeModules: { TrackPlayerModule: {
         takePendingPlaybackCommands: async () => commands.splice(0),
-        finishPlaybackControl: async (keep) => {
-          finishes.push(keep)
-          await finishNative()
-          return dropsService && !keep && !commands.length
-        },
+        finishPlaybackControl: async (keep) => { finishes.push(keep); return dropsService && !keep && !commands.length },
       } },
     },
     'react-native-track-player': {
@@ -176,40 +172,12 @@ test('a second Play already queued before a failed restore retries without a thi
   assert.equal(h.pending(), 1)
   assert.equal(attempts, 1)
   firstRestore.resolve()
-  await flush()
+  await first
 
   assert.equal(attempts, 2)
   assert.equal(h.pending(), 0)
   assert.deepEqual(h.result(), { plays: 1, pauses: 0, finishes: [false], intent: true })
   assert.equal(h.isArmed(), true)
-  h.queues(['pause'])
-  await first
-})
-
-test('the cold headless task stays alive through timeout cleanup and the next Play retries', async () => {
-  const cleanup = deferred()
-  const h = serviceHarness({ dropsService: true, finishNative: () => cleanup.promise })
-  let done = false
-  const first = h.start({ externalControl: true }).then(() => { done = true })
-  await flush()
-  assert.equal(h.result().plays, 1)
-  assert.equal(done, false, 'RN must keep driving the headless timer')
-  assert.equal(h.isArmed(), true)
-
-  h.timeout()
-  await flush()
-  assert.deepEqual(h.result(), { plays: 1, pauses: 1, finishes: [false], intent: false })
-  assert.equal(done, false, 'the task must also wait for native cleanup')
-  cleanup.resolve()
-  await first
-
-  const second = h.start({ externalControl: true })
-  h.queues(['play'])
-  await flush()
-  assert.equal(h.result().plays, 2)
-  assert.equal(h.isArmed(), true)
-  h.queues(['pause'])
-  await second
 })
 
 for (const delayedRead of ['playlist catalog', 'saved playlist', 'event registration']) {
@@ -336,8 +304,7 @@ test('cold resume refreshes an expired stream with the original playhead and liv
     fallback: async () => assert.fail('a refreshed URL was available'),
     setResource: (song, url, position, shouldPlay) => calls.push([song.id, url, position, shouldPlay()]),
   } })
-  void h.start()
-  await flush()
+  await h.start()
   h.error()
   await flush()
   assert.deepEqual(calls, [['song', '128k', 'song'], ['song', 'fresh', 17, true]])
@@ -356,8 +323,7 @@ test('cold resume uses an alternate source if the expired stream cannot be refre
     },
     setResource: (song, url, position, shouldPlay) => calls.push([song.id, url, position, shouldPlay()]),
   } })
-  void h.start()
-  await flush()
+  await h.start()
   h.error()
   await flush()
   assert.deepEqual(calls, [['backup', 'alternate', 17, true]])
@@ -372,8 +338,7 @@ test('late URL refresh does not play after a subsequent external Pause', async (
     fallback: async () => assert.fail('a pause should cancel recovery'),
     setResource: () => assert.fail('a late refresh must not queue the track'),
   } })
-  void h.start()
-  await flush()
+  await h.start()
   h.error()
   await flush()
   assert.equal(called, true)
@@ -387,8 +352,7 @@ test('late URL refresh does not play after a subsequent external Pause', async (
 test('the restored placeholder does not emit end-of-song or pause a newly requested Play', async () => {
   let trackId = 'song__//1__//default//restorePlay'
   const h = serviceHarness({ getTrackId: async () => trackId })
-  void h.start()
-  await flush()
+  await h.start()
   h.trackChanged()
   await flush()
   assert.deepEqual(h.trackEvents(), { nativePauses: 0, ended: 0 })

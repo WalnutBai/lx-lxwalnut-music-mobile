@@ -319,8 +319,7 @@ const native = NativeModules.TrackPlayerModule as {
   finishPlaybackControl: (keepService: boolean) => Promise<boolean>
 }
 
-let drainTask: Promise<void> | undefined
-let wakeDrain: (() => void) | undefined
+let draining = false
 let notified = false
 
 type PlaybackStartup = {
@@ -332,36 +331,28 @@ type PlaybackStartup = {
   expiration: Promise<void>
   expire: () => void
   cleanup?: Promise<void>
-  finishing?: Promise<void>
 }
 
 let startup: PlaybackStartup | undefined
 
-const finishControl = (keepService: boolean) => {
-  const attempt = startup
-  if (!attempt) return Promise.resolve()
-  if (attempt.finishing) return attempt.finishing
-  clearTimeout(attempt.timer)
-  attempt.finishing = Promise.resolve().then(async () => {
-    if (!keepService) {
-      await updateWidget(
-        playerState.musicInfo.name || '',
-        playerState.musicInfo.singer || '',
-        playerState.musicInfo.album || '',
-        false,
-        playerState.musicInfo.pic ?? undefined,
-        playerState.progress.nowPlayTime,
-        playerState.progress.maxPlayTime
-      )
-    }
-    if (await native.finishPlaybackControl(keepService || AppState.currentState === 'active')) {
-      invalidatePlaybackInitialization()
-    }
-  }).finally(() => {
-    startup = undefined
-  })
-  wakeDrain?.()
-  return attempt.finishing
+const finishControl = async (keepService: boolean) => {
+  if (!startup) return
+  clearTimeout(startup.timer)
+  startup = undefined
+  if (!keepService) {
+    await updateWidget(
+      playerState.musicInfo.name || '',
+      playerState.musicInfo.singer || '',
+      playerState.musicInfo.album || '',
+      false,
+      playerState.musicInfo.pic ?? undefined,
+      playerState.progress.nowPlayTime,
+      playerState.progress.maxPlayTime
+    )
+  }
+  if (await native.finishPlaybackControl(keepService || AppState.currentState === 'active')) {
+    invalidatePlaybackInitialization()
+  }
 }
 
 const armControlTimeout = (attempt: PlaybackStartup) => {
@@ -376,7 +367,6 @@ const armControlTimeout = (attempt: PlaybackStartup) => {
       .then(() => finishControl(false))
       .catch((error: unknown) => playerLog.warn(String(error)))
     attempt.expire()
-    wakeDrain?.()
   }, 30000)
 }
 
@@ -398,21 +388,12 @@ const beginControl = () => {
   return attempt
 }
 
-const runPlaybackControls = async () => {
+const drainPlaybackControls = async () => {
+  notified = true
+  if (draining) return
+  draining = true
   try {
-    for (;;) {
-      const finishing = startup?.cleanup ?? startup?.finishing
-      if (finishing) {
-        await finishing.catch(() => {}) // The caller logs failures.
-        continue
-      }
-      if (!notified) {
-        if (!startup) return
-        // RN stops driving ordinary JS timers when the last headless task returns.
-        await new Promise<void>((resolve) => { wakeDrain = resolve })
-        wakeDrain = undefined
-        continue
-      }
+    do {
       notified = false
       try {
         const commands = await native.takePendingPlaybackCommands()
@@ -478,16 +459,10 @@ const runPlaybackControls = async () => {
           playerLog.warn(`external_playback cleanup_failed reason=${String(cleanupError)}`)
         })
       }
-    }
+    } while (notified)
   } finally {
-    drainTask = undefined
+    draining = false
   }
-}
-
-const drainPlaybackControls = () => {
-  notified = true
-  wakeDrain?.()
-  return drainTask ??= runPlaybackControls()
 }
 
 export default async (data?: { externalControl?: boolean }) => {
