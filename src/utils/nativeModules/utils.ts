@@ -43,6 +43,8 @@ export interface DisplayEnvironment {
   usbConnected: boolean
   /** 电池广播报告的 USB 充电连接（MTP 投屏时 accessory 列表可能为空）。 */
   usbPlugged: boolean
+  /** 由 USB 插入/CAR 广播持久化、带时间戳防过期的连接记录。 */
+  usbPersisted: boolean
   smallestScreenWidthDp: number
   widthDp: number
   heightDp: number
@@ -62,6 +64,7 @@ const DEFAULT_DISPLAY_ENVIRONMENT: DisplayEnvironment = {
   displayCount: 0,
   usbConnected: false,
   usbPlugged: false,
+  usbPersisted: false,
   smallestScreenWidthDp: 0,
   widthDp: 0,
   heightDp: 0,

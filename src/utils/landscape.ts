@@ -47,6 +47,7 @@ const DEFAULT_ENVIRONMENT: DisplayEnvironment = {
   displayCount: 0,
   usbConnected: false,
   usbPlugged: false,
+  usbPersisted: false,
   smallestScreenWidthDp: 0,
   widthDp: 0,
   heightDp: 0,
@@ -95,6 +96,14 @@ let recheckTimers: Array<ReturnType<typeof setTimeout>> = []
 /** 冷启动补检测定时器（覆盖投屏信号晚于 JS 首次探测就绪的窗口）。 */
 let initRecheckTimers: Array<ReturnType<typeof setTimeout>> = []
 let probeInFlight = false
+/**
+ * 常驻投屏轮询：车机桌面点击图标拉起 APP 时，onResume/onNewIntent 事件与
+ * JS listener 的时序无法保证，冷启动重采样也只覆盖前 6.5 秒。这里用低频
+ * 轮询兜底——USB 连着车机期间，只要 APP 在前台且未处于自动车机会话，就会
+ * 被检测并进入车机模式，不依赖任何一次性事件的到达时机。
+ */
+let carPollTimer: ReturnType<typeof setInterval> | null = null
+const CAR_POLL_INTERVAL = 3000
 
 /** 可能表示「投屏断开」的事件（需进一步试探确认）。 */
 const DISCONNECT_REASONS = new Set([
@@ -157,7 +166,8 @@ export const getLandscapeEnvironment = (): DisplayEnvironment => environment
  * 镜像模式下 UiMode / 外屏 / 方向都可能完全不变，但 USB 一定连着。
  * 手机冷启动与车机桌面点击拉起走的是同一根线，用它作统一判据。
  */
-const isUsbCarConnected = (): boolean => environment.usbConnected || environment.usbPlugged
+const isUsbCarConnected = (): boolean =>
+  environment.usbConnected || environment.usbPlugged || environment.usbPersisted
 
 /** 是否为「投屏/车机」场景（用于自动进入车机 UI 模式，不含单纯大屏）。 */
 export const isCarCastEnvironment = (): boolean => {
@@ -266,6 +276,7 @@ export const detectLandscapeEnvironment = async (): Promise<DisplayEnvironment> 
     displayCount: environment.displayCount,
     usbConnected: environment.usbConnected,
     usbPlugged: environment.usbPlugged,
+    usbPersisted: environment.usbPersisted,
     carCastEnv: isCarCastEnvironment(),
     landscapeEnv: isLandscapeEnvironment(),
     sessionActive: session.active,
@@ -670,6 +681,49 @@ export const reconcileCastCarMode = async (reason: string): Promise<void> => {
     reconcilePending = null
   })
   return reconcilePending
+}
+
+/**
+ * 常驻投屏轮询：弥补「车机桌面点击拉起」路径的事件时序缺口。
+ * 只要 USB 投屏线连着、自动开关打开、用户未手动锁横屏，就进入车机模式；
+ * 拔线/EXIT_CAR_MODE 由既有断开流程负责退出，轮询不会把状态锁死。
+ */
+const startCarModePolling = (): void => {
+  if (carPollTimer) return
+  carPollTimer = setInterval(() => {
+    // 正在处理其他事件时跳过，避免与 reconcile 并发。
+    if (reconcilePending) return
+    // 只在 APP 处于前台时检测，避免后台耗电与误判。
+    try {
+      const { AppState } = require('react-native') as typeof import('react-native')
+      if (AppState.currentState !== 'active') return
+    } catch {
+      // 取不到 AppState 时仍继续（老版本兼容）
+    }
+    void (async () => {
+      // 已在自动车机会话中，无需重复进入。
+      if (session.active) return
+      const setting = settingState.setting
+      if (setting['common.autoLandscapeOnCar'] === false) return
+      if (setting['common.lockLandscape']) return
+      try {
+        await detectLandscapeEnvironment()
+        // USB 连着即视为投屏中：车机桌面点击拉起时镜像投屏下 UiMode/外屏/方向
+        // 可能全不变，USB 是唯一稳定信号。以它为准直接进车机模式。
+        if (isUsbCarConnected()) {
+          autoEnterSuppressedUntil = 0
+          carModeSignalTrusted = true
+          postExitGuard = false
+          hardDisconnectActive = false
+          clearRecheckTimers()
+          carLog('poll: USB connected, entering auto car mode')
+          await enterAutoCarMode()
+        }
+      } catch (err) {
+        carLog('poll detect failed', err instanceof Error ? err.message : err)
+      }
+    })()
+  }, CAR_POLL_INTERVAL)
 }
 
 /**

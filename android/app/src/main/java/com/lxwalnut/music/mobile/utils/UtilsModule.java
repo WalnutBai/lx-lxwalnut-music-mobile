@@ -92,6 +92,16 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   private DisplayManager.DisplayListener displayListener;
   private android.hardware.display.DisplayManager displayManager;
 
+  // USB 投屏连接状态持久化：车机桌面点击图标拉起 APP 时，USB 插入广播往往
+  // 早已发生（APP 尚未启动/未注册接收器），getDeviceList()/充电状态在 MTP
+  // 投屏模式下也可能读空。用广播把「连着车机」这个事实写入 SharedPreferences，
+  // 查询环境时直接读回，给 JS 一个稳定的进入判据。拔线/EXIT_CAR_MODE 时清除。
+  private static final String CAR_USB_PREF = "lx_car_usb_state";
+  private static final String CAR_USB_CONNECTED_KEY = "usb_connected";
+  private static final String CAR_USB_UPDATED_AT_KEY = "usb_updated_at";
+  /** 超过此时长（毫秒）未更新的连接记录视为过期，避免拔线漏广播导致误判。 */
+  private static final long CAR_USB_STALE_MS = 12L * 60L * 60L * 1000L;
+
   private static int readCachedBottomInsetPx(Context context) {
     if (cachedBottomInsetPx >= 0) return cachedBottomInsetPx;
     try {
@@ -382,6 +392,42 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     reactContext.registerReceiver(screenOnOffReceiver, theFilter);
   }
 
+  /** 写入 USB 投屏连接状态（供下次冷启动 / 车机点击拉起时读取）。 */
+  private void setCarUsbConnected(boolean connected) {
+    try {
+      SharedPreferences sp =
+          reactContext.getSharedPreferences(CAR_USB_PREF, Context.MODE_PRIVATE);
+      sp.edit()
+          .putBoolean(CAR_USB_CONNECTED_KEY, connected)
+          .putLong(CAR_USB_UPDATED_AT_KEY, System.currentTimeMillis())
+          .apply();
+      Log.i(TAG_CAR_MODE, "[CarModeCast] persisted usbConnected=" + connected);
+    } catch (Throwable t) {
+      Log.w(TAG_CAR_MODE, "[CarModeCast] persist usb state failed", t);
+    }
+  }
+
+  /**
+   * 读取持久化的 USB 投屏连接状态，带时间戳防过期：拔线若漏广播，
+   * 一段时间后记录自动失效，避免手机正常使用时被误判为车机。
+   */
+  private boolean isCarUsbConnectedPersisted() {
+    try {
+      SharedPreferences sp =
+          reactContext.getSharedPreferences(CAR_USB_PREF, Context.MODE_PRIVATE);
+      boolean connected = sp.getBoolean(CAR_USB_CONNECTED_KEY, false);
+      long updatedAt = sp.getLong(CAR_USB_UPDATED_AT_KEY, 0L);
+      if (!connected) return false;
+      if (updatedAt <= 0L || System.currentTimeMillis() - updatedAt > CAR_USB_STALE_MS) {
+        return false;
+      }
+      return true;
+    } catch (Throwable t) {
+      Log.w(TAG_CAR_MODE, "[CarModeCast] read persisted usb state failed", t);
+      return false;
+    }
+  }
+
   /**
    * 注册显示环境变化监听。UiMode 由 CAR/NORMAL 切换、外屏/投屏 Display 新增或移除、
    * USB 投屏线拔除时，
@@ -417,6 +463,12 @@ public class UtilsModule extends ReactContextBaseJavaModule {
           } else if ("android.hardware.usb.action.USB_DEVICE_ATTACHED".equals(action)
               || "android.hardware.usb.action.USB_ACCESSORY_ATTACHED".equals(action)) {
             reason = "usb_attached";
+          }
+          // 持久化 USB 投屏连接状态：插入/CAR 进入 -> 记住连接；拔线/CAR 退出 -> 清除。
+          if ("usb_attached".equals(reason) || "enter_car_mode".equals(reason)) {
+            setCarUsbConnected(true);
+          } else if ("usb_detached".equals(reason) || "exit_car_mode".equals(reason)) {
+            setCarUsbConnected(false);
           }
           Log.i(TAG_CAR_MODE, "[CarModeCast] signal action=" + action + " reason=" + reason);
           utilsEvent.sendDisplayEnvironmentChanged(reason);
@@ -1843,6 +1895,10 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     } catch (Throwable ignored) {
       usbPlugged = false;
     }
+    // 查询式检测在 MTP 投屏下可能读空；并入此前由广播持久化的连接记录，
+    // 让「车机桌面点击拉起」也能拿到稳定的 USB 连接事实。
+    boolean usbPersisted = isCarUsbConnectedPersisted();
+    if (usbPersisted) usbConnected = true;
 
     // APP 自身窗口所在屏：从手机桌面点图标时是默认屏，从车机桌面点图标
     // 拉起时系统可能把窗口直接放到外接屏，这是一个明确的车机侧发起信号。
@@ -1931,6 +1987,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     environment.putInt("displayCount", displayCount);
     environment.putBoolean("usbConnected", usbConnected);
     environment.putBoolean("usbPlugged", usbPlugged);
+    environment.putBoolean("usbPersisted", usbPersisted);
     environment.putInt("smallestScreenWidthDp", smallestScreenWidthDp);
     environment.putInt("widthDp", widthDp);
     environment.putInt("heightDp", heightDp);
@@ -1940,7 +1997,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         + " systemLandscape=" + systemLandscape + " largeScreen=" + largeScreen
         + " currentDisplayId=" + currentDisplayId + " onExternalDisplay=" + onExternalDisplay
         + " displayCount=" + displayCount + " usbConnected=" + usbConnected
-        + " usbPlugged=" + usbPlugged
+        + " usbPlugged=" + usbPlugged + " usbPersisted=" + usbPersisted
         + " swDp=" + smallestScreenWidthDp + " wDp=" + widthDp + " hDp=" + heightDp);
     promise.resolve(environment);
   }
