@@ -6,7 +6,7 @@ import '@/config/globalData'
 import { getFontSize } from '@/utils/data'
 import { exitApp } from './utils/nativeModules/utils'
 import { windowSizeTools } from './utils/windowSizeTools'
-import { listenLaunchEvent } from './navigation/regLaunchedEvent'
+import { listenLaunchEvent, onAppLaunched } from './navigation/regLaunchedEvent'
 import { tipDialog } from './utils/tools'
 
 // --- START: CONSOLE LOG PATCH (v2) ---
@@ -50,75 +50,58 @@ if (__DEV__) {
 
 console.log('starting app...')
 listenLaunchEvent()
-setTimeout(() => warmupSkia(), 2000)
 
-void Promise.all([getFontSize(), windowSizeTools.init()])
-  .then(async ([fontSize]) => {
-    global.lx.fontSize = fontSize
-    bootLog('Font size setting loaded.')
+let uiReady: ReturnType<typeof prepareUi> | undefined
+let homeReady: ReturnType<typeof initializeHome> | undefined
+const prepareUi = async () => {
+  setTimeout(() => warmupSkia(), 2000)
+  const [fontSize] = await Promise.all([getFontSize(), windowSizeTools.init()])
+  global.lx.fontSize = fontSize
+  bootLog('Font size setting loaded.')
+  return import('@/navigation')
+}
 
-    let isInited = false
-    let handlePushedHomeScreen: () => void | Promise<void>
+const initializeHome = async () => {
+  void initLog()
+  const { default: init } = await import('@/core/init')
+  return init()
+}
 
-    const tryGetBootLog = () => {
-      try {
-        return getBootLog()
-      } catch (err) {
-        return 'Get boot log failed.'
-      }
-    }
-
-    const handleInit = async () => {
-      if (isInited) return
-      void initLog()
-      const { default: init } = await import('@/core/init')
-      try {
-        handlePushedHomeScreen = await init()
-      } catch (err: any) {
-        void tipDialog({
-          title: '初始化失败 (Init Failed)',
-          message: `Boot Log:\n${tryGetBootLog()}\n\n${(err.stack ?? err.message) as string}`,
-          btnText: 'Exit',
-          bgClose: false,
-        }).then(() => {
-          exitApp()
-        })
-        return
-      }
-      isInited ||= true
-    }
-    const { init: initNavigation, navigations } = await import('@/navigation')
-
-    initNavigation(async () => {
-      await handleInit()
-      if (!isInited) return
-
-      bootLog('Push home screen start.')
-      await navigations
-        .pushHomeScreen()
-        .then(() => {
-          bootLog('Home screen pushed.')
-          void handlePushedHomeScreen()
-        })
-        .catch((err: any) => {
-          void tipDialog({
-            title: 'Error',
-            message: err.message,
-            btnText: 'Exit',
-            bgClose: false,
-          }).then(() => {
-            exitApp()
-          })
-        })
+const startUi = async () => {
+  try {
+    const uiAttempt = (uiReady ??= prepareUi())
+    const { init: initNavigation, navigations } = await uiAttempt.catch((error: unknown) => {
+      if (uiReady === uiAttempt) uiReady = undefined
+      throw error
     })
-  })
-  .catch((err) => {
+    initNavigation()
+    const homeAttempt = (homeReady ??= initializeHome())
+    const { handlePushedHomeScreen, retryPlayback } = await homeAttempt.catch((error: unknown) => {
+      if (homeReady === homeAttempt) homeReady = undefined
+      throw error
+    })
+    // Keep the UI open after a failed restore, but retry playback on the next Activity launch.
+    if (retryPlayback && homeReady === homeAttempt) homeReady = undefined
+    bootLog('Push home screen start.')
+    try {
+      await navigations.pushHomeScreen()
+      bootLog('Home screen pushed.')
+      void handlePushedHomeScreen()
+    } catch (err: any) {
+      void tipDialog({ title: 'Error', message: err.message, btnText: 'Exit', bgClose: false })
+        .then(() => exitApp())
+    }
+  } catch (err: any) {
+    let boot = 'Get boot log failed.'
+    try {
+      boot = getBootLog()
+    } catch {}
     void tipDialog({
       title: '初始化失败 (Init Failed)',
-      message: `Boot Log:\n\n${(err.stack ?? err.message) as string}`,
+      message: `Boot Log:\n${boot}\n\n${(err.stack ?? err.message) as string}`,
       btnText: 'Exit',
       bgClose: false,
-    }).then(() => {
-      exitApp()
-    })
-  })
+    }).then(() => exitApp())
+  }
+}
+onAppLaunched(() => void startUi())

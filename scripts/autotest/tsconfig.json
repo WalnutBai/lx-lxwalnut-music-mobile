@@ -11,6 +11,7 @@
     "rootDir": "../.."
   },
   "include": [
+    "../../src/core/init/player/resumePolicy.ts",
     "../../src/screens/Home/Views/LocalMusic/scanPlan.ts",
     "../../src/core/apiSourceReconcile.ts",
     "../../src/screens/Home/Vertical/localMusicPageState.ts"
