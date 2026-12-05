@@ -13,6 +13,7 @@ import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsHomePageScroll from './IsHomePageScroll'
 import ShowSidebarFooter from './ShowSidebarFooter'
 import LandscapeMode from './LandscapeMode'
+import CarModeDiagnostic from './CarModeDiagnostic'
 import DrawerLayoutPosition from './DrawerLayoutPosition'
 import SidebarDisplay from './SidebarDisplay'
 import OnlinePlatformVisibility from './OnlinePlatformVisibility'
@@ -34,6 +35,7 @@ export default memo(() => {
         <Language />
         <ShareType />
         <LandscapeMode />
+        <CarModeDiagnostic />
         <DrawerLayoutPosition />
         <SidebarDisplay />
         <FontSize />

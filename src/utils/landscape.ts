@@ -121,8 +121,147 @@ const CAR_LOG_TAG = '[CarModeCast]'
 const carLog = (...args: unknown[]): void => {
   // 真机排查：adb logcat -s CarModeCast:I
   console.log(CAR_LOG_TAG, ...args)
+  pushDiag(args)
 }
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * ===== APP 内诊断缓冲 =====
+ * 生产构建会把 console.log 全部剥离，导致真机上拿不到任何日志。这里把关键
+ * 事件与信号快照额外写进内存环形缓冲，用户可在「设置 > 基本 > 横屏模式」
+ * 的「车机诊断」按钮里直接看到并截图，无需 adb / 无线调试。
+ */
+const DIAG_MAX = 60
+const diagLines: string[] = []
+/** 关键节点（冷启动 / Activity 恢复）的信号快照，持久化供诊断面板读取。 */
+const DIAG_SNAPSHOT_KEY = 'lx.carmode.diag.snapshots.v1'
+interface DiagSnapshot {
+  time: string
+  reason: string
+  env: DisplayEnvironment
+  result: string
+}
+let diagSnapshots: DiagSnapshot[] = []
+let diagSnapshotsLoaded = false
+const pushDiag = (...args: unknown[]): void => {
+  try {
+    const time = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+    const text = args
+      .map((a) => {
+        if (typeof a === 'string') return a
+        try {
+          return JSON.stringify(a)
+        } catch {
+          return String(a)
+        }
+      })
+      .join(' ')
+    diagLines.push(`${time} ${text}`)
+    if (diagLines.length > DIAG_MAX) diagLines.splice(0, diagLines.length - DIAG_MAX)
+  } catch {
+    // 诊断失败不影响主流程
+  }
+}
+
+/** 记录一个关键节点信号快照（冷启动 / 车机拉起 / 重采样命中）。 */
+const recordDiagSnapshot = (reason: string): void => {
+  const env = environment
+  const result = `car=${isCarCastEnvironment()} usb=${isUsbCarConnected()} lock=${shouldLockLandscape()}`
+  const snap: DiagSnapshot = {
+    time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+    reason,
+    env: { ...env },
+    result,
+  }
+  diagSnapshots.push(snap)
+  if (diagSnapshots.length > 12) diagSnapshots.splice(0, diagSnapshots.length - 12)
+  pushDiag('SNAPSHOT', reason, result,
+    `ui=${env.uiMode} car=${env.carMode} desk=${env.deskMode} auto=${env.automotive}` +
+    ` ext=${env.externalDisplay} extra=${env.extraDisplay} disp=${env.displayCount}` +
+    ` landscape=${env.systemLandscape} large=${env.largeScreen}` +
+    ` curDisp=${env.currentDisplayId} onExt=${env.onExternalDisplay}` +
+    ` usbConn=${env.usbConnected} usbPlug=${env.usbPlugged} usbPersist=${env.usbPersisted}`)
+  try {
+    void AsyncStorage.setItem(DIAG_SNAPSHOT_KEY, JSON.stringify(diagSnapshots))
+  } catch {
+    // ignore
+  }
+}
+
+const loadDiagSnapshots = async (): Promise<void> => {
+  if (diagSnapshotsLoaded) return
+  diagSnapshotsLoaded = true
+  try {
+    const raw = await AsyncStorage.getItem(DIAG_SNAPSHOT_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as DiagSnapshot[]
+      if (Array.isArray(parsed)) diagSnapshots = parsed.slice(-12)
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/** APP 内可见的诊断快照：当前信号 + 会话/抑制状态 + 最近事件历史。 */
+export const getDiagnosticReport = (): string => {
+  const setting = settingState.setting
+  const current = environment
+  const lines: string[] = []
+  lines.push('=== 车机模式诊断 ===')
+  lines.push(`时间: ${new Date().toLocaleString('zh-CN')}`)
+  lines.push('')
+  lines.push('--- 当前信号 (getDisplayEnvironment) ---')
+  lines.push(`uiMode=${current.uiMode} carMode=${current.carMode} deskMode=${current.deskMode} automotive=${current.automotive}`)
+  lines.push(`externalDisplay=${current.externalDisplay} extraDisplay=${current.extraDisplay} displayCount=${current.displayCount}`)
+  lines.push(`systemLandscape=${current.systemLandscape} largeScreen=${current.largeScreen}`)
+  lines.push(`currentDisplayId=${current.currentDisplayId} onExternalDisplay=${current.onExternalDisplay}`)
+  lines.push(`usbConnected=${current.usbConnected} usbPlugged=${current.usbPlugged} usbPersisted=${current.usbPersisted}`)
+  lines.push(`swDp=${current.smallestScreenWidthDp} wDp=${current.widthDp} hDp=${current.heightDp}`)
+  lines.push('')
+  lines.push('--- 判定结果 ---')
+  lines.push(`isCarCastEnv=${isCarCastEnvironment()} isLandscapeEnv=${isLandscapeEnvironment()}`)
+  lines.push(`isUsbCarConnected=${isUsbCarConnected()} shouldLockLandscape=${shouldLockLandscape()}`)
+  lines.push('')
+  lines.push('--- 内部状态 ---')
+  lines.push(`session.active=${session.active} session.loaded=${sessionLoaded} watchInitialized=${watchInitialized}`)
+  lines.push(`suppressed=${Date.now() < autoEnterSuppressedUntil} (剩余 ${Math.max(0, Math.round((autoEnterSuppressedUntil - Date.now()) / 1000))}s)`)
+  lines.push(`postExitGuard=${postExitGuard} carModeSignalTrusted=${carModeSignalTrusted} hardDisconnectActive=${hardDisconnectActive}`)
+  lines.push(`nativeOrientationLocked=${nativeOrientationLocked} userTookOver=${userTookOverDuringCast}`)
+  lines.push('')
+  lines.push('--- 设置 ---')
+  lines.push(`lockLandscape=${setting['common.lockLandscape']} isCarMode=${setting['common.isCarMode']} autoLandscapeOnCar=${setting['common.autoLandscapeOnCar']}`)
+  lines.push(`lx.isCarMode=${lx.isCarMode} lx.isLandscapeEnv=${lx.isLandscapeEnvironment}`)
+  lines.push('')
+  lines.push('--- 关键节点快照 (冷启动/拉起, 最多 12 条) ---')
+  if (diagSnapshots.length === 0) {
+    lines.push('(暂无快照)')
+  } else {
+    diagSnapshots.forEach((snap, i) => {
+      const e = snap.env
+      lines.push(
+        `[${i + 1}] ${snap.time} ${snap.reason} => ${snap.result}`
+      )
+      lines.push(
+        `    ui=${e.uiMode} car=${e.carMode} desk=${e.deskMode} auto=${e.automotive}` +
+        ` ext=${e.externalDisplay} extra=${e.extraDisplay} disp=${e.displayCount}` +
+        ` landscape=${e.systemLandscape} large=${e.largeScreen}` +
+        ` curDisp=${e.currentDisplayId} onExt=${e.onExternalDisplay}`
+      )
+      lines.push(
+        `    usbConn=${e.usbConnected} usbPlug=${e.usbPlugged} usbPersist=${e.usbPersisted}` +
+        ` swDp=${e.smallestScreenWidthDp} wDp=${e.widthDp} hDp=${e.heightDp}`
+      )
+    })
+  }
+  lines.push('')
+  lines.push('--- 最近事件 (最多 60 条) ---')
+  if (diagLines.length === 0) {
+    lines.push('(暂无事件)')
+  } else {
+    lines.push(...diagLines)
+  }
+  return lines.join('\n')
+}
 
 /** 读取持久化的自动车机会话（冷启动 / 进程被回收后的恢复依据）。 */
 const loadSession = async (): Promise<void> => {
@@ -502,6 +641,19 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
   const autoOn = setting['common.autoLandscapeOnCar'] !== false
   let isCarEnv = isCarCastEnvironment()
 
+  // 记录关键节点快照（冷启动 / 车机拉起 / 插入 / 重采样命中），供 APP 内诊断查看。
+  if (
+    cleanReason === 'init' ||
+    cleanReason === 'activity_resume' ||
+    cleanReason === 'appstate_active' ||
+    cleanReason === 'usb_attached' ||
+    cleanReason === 'enter_car_mode' ||
+    cleanReason === 'display_added' ||
+    (isInitRecheck && recheckIndex >= 3)
+  ) {
+    recordDiagSnapshot(cleanReason)
+  }
+
   // 重新连接信号：解除恢复后的抑制，允许再次自动进入。
   // 从车机桌面点击 APP 时 APP 从后台拉起（singleTask onResume/onNewIntent），
   // RN 的 AppState 未必产生 active 变化，因此原生在 onResume 主动补发
@@ -736,6 +888,8 @@ const startCarModePolling = (): void => {
 export const initCarModeWatch = async (): Promise<void> => {
   if (watchInitialized) return
   watchInitialized = true
+
+  await loadDiagSnapshots()
 
   await reconcileCastCarMode('init')
   // 首次探测时投屏信号可能尚未就绪，补一组冷启动重采样。
