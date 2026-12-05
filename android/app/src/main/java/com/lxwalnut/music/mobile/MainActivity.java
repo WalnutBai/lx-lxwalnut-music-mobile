@@ -48,6 +48,29 @@ public class MainActivity extends NavigationActivity {
     protected void onResume() {
         super.onResume();
         android.util.Log.i("LX_LIFECYCLE", "MainActivity onResume task=" + getTaskId());
+        // 车机桌面点击图标拉起 APP 时，Activity 走 onResume/onNewIntent（singleTask），
+        // RN 的 AppState 未必产生 active 变化，原生 ENTER_CAR_MODE/display_added 广播
+        // 也可能在拉起前就发生过。这里主动补发一次显示环境复核信号，作为 JS 侧
+        // 判定车机模式的确定性触发点。
+        emitDisplayEnvironmentResume();
+    }
+
+    /** 通知 JS 在 Activity 恢复时重新读取显示环境并复核车机模式。 */
+    private void emitDisplayEnvironmentResume() {
+        try {
+            MainApplication app = (MainApplication) getApplication();
+            if (app == null) return;
+            com.facebook.react.bridge.ReactContext ctx =
+                app.getReactNativeHost().getReactInstanceManager().getCurrentReactContext();
+            if (ctx == null) return;
+            WritableMap params = Arguments.createMap();
+            params.putString("reason", "activity_resume");
+            ctx.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+                .emit("display-environment-changed", params);
+            android.util.Log.i("LX_LIFECYCLE", "emit display-environment-changed activity_resume");
+        } catch (Exception e) {
+            android.util.Log.w("LX_LIFECYCLE", "emit activity_resume failed", e);
+        }
     }
 
     @Override
@@ -85,6 +108,9 @@ public class MainActivity extends NavigationActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         forwardIntentToReactNative(intent);
+        // singleTask 从车机桌面点击图标拉起已存在的任务时会走 onNewIntent。
+        // 补发一次显示环境复核，确保 JS 必定获得一次车机判定机会。
+        emitDisplayEnvironmentResume();
     }
 
     private void setupEdgeToEdge() {

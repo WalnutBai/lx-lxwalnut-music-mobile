@@ -465,9 +465,11 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
   let isCarEnv = isCarCastEnvironment()
 
   // 重新连接信号：解除恢复后的抑制，允许再次自动进入。
-  // 从车机桌面点击 APP 时 APP 是从后台拉起，不会重新走 initCarModeWatch，
-  // 唯一的入口就是 AppState 回 active；此时若已能看到任一车机信号，说明确实
-  // 重新连上了，必须把上次断开留下的 30s 抑制 / postExitGuard 清掉。
+  // 从车机桌面点击 APP 时 APP 从后台拉起（singleTask onResume/onNewIntent），
+  // RN 的 AppState 未必产生 active 变化，因此原生在 onResume 主动补发
+  // activity_resume；只要该时刻能看到任一车机信号，就说明投屏确实还在，
+  // 必须把上次断开留下的 30s 抑制 / postExitGuard 清掉。
+  // 冷启动/回前台重采样同样纳入：拉起瞬间信号常未就绪，重采样那一刻才到位。
   const anyCastSignal =
     environment.carMode ||
     environment.deskMode ||
@@ -476,14 +478,22 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
     environment.extraDisplay ||
     environment.onExternalDisplay ||
     environment.systemLandscape
+  const isResumeReason =
+    baseReason === 'appstate_active' || baseReason === 'activity_resume'
+  const canRearm = isResumeReason || isInitRecheck || isInitSessionRecheck
   if (
     baseReason === 'enter_car_mode' ||
     baseReason === 'display_added' ||
-    (baseReason === 'appstate_active' && anyCastSignal)
+    (canRearm && anyCastSignal)
   ) {
     autoEnterSuppressedUntil = 0
     carModeSignalTrusted = true
     postExitGuard = false
+    hardDisconnectActive = false
+    disconnectGraceUntil = 0
+    // 撤销上一次断开流程残留的重采样：否则 probeAndExit 会在随后把刚
+    // 解除的状态重新判为断开，又设回 30s 抑制，车机点击拉起再次进不去。
+    clearRecheckTimers()
     // 抑制解除后必须重算，否则本轮仍拿着被抑制时的旧结论，车机点击拉起会漏掉一次。
     isCarEnv = isCarCastEnvironment()
     carLog('car connect signal observed, auto-enter re-armed', cleanReason)
@@ -518,10 +528,11 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
         manualLock: setting['common.lockLandscape'],
         residualLock,
       })
-    } else if (baseReason === 'appstate_active' && !isCarEnv) {
-      // 车机桌面点击拉起时，AppState 回前台那一刻外接屏 / UiMode 可能还没就绪。
-      // 安排与冷启动相同的一轮重采样，避免这一次事件成为唯一机会而漏判。
-      carLog('appstate active without car signal, scheduling rechecks')
+    } else if (isResumeReason && !isCarEnv) {
+      // 车机桌面点击拉起时，Activity 恢复 / AppState 回前台那一刻外接屏 /
+      // UiMode 可能还没就绪。安排与冷启动相同的一轮重采样，避免这一次事件
+      // 成为唯一机会而漏判；重采样在 canRearm 白名单内，信号一到位即进入。
+      carLog('resume without car signal, scheduling rechecks', cleanReason)
       scheduleInitRechecks()
     }
     return
@@ -604,10 +615,27 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
   carLog('keep auto car mode', { reason, isCarEnv })
 }
 
-/** 串行化，避免连续事件并发重入。 */
+/**
+ * 串行化，避免连续事件并发重入。
+ * 注意：不能直接丢弃并发事件。车机桌面点击拉起时 onResume / AppState /
+ * display_changed / config_changed 几乎同时到达，若只处理第一个并把其余
+ * 全部吞掉，真正带有车机信号的那个事件就永远不会被处理。这里记录待处理
+ * reason，当前处理完后补跑最新一个。
+ */
+let pendingReasons: string[] = []
 export const reconcileCastCarMode = async (reason: string): Promise<void> => {
-  if (reconcilePending) return reconcilePending
-  reconcilePending = doReconcileCarMode(reason).finally(() => {
+  if (reconcilePending) {
+    if (!pendingReasons.includes(reason)) pendingReasons.push(reason)
+    return reconcilePending
+  }
+  reconcilePending = (async () => {
+    await doReconcileCarMode(reason)
+    while (pendingReasons.length) {
+      const queued = pendingReasons.splice(0)
+      // 只跑最后一个（状态最新），避免重复执行同一串事件。
+      await doReconcileCarMode(queued[queued.length - 1])
+    }
+  })().finally(() => {
     reconcilePending = null
   })
   return reconcilePending
