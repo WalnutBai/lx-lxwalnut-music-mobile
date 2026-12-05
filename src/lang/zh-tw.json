@@ -540,6 +540,7 @@
   "setting_other": "其他",
   "setting_other_hide_navigation_bar": "隱藏小白條",
   "setting_other_hide_status_bar": "隱藏狀態列",
+  "setting_other_immersive_fullscreen": "沉浸式全螢幕",
   "setting_other_cache": "快取管理（包括歌曲、歌詞、錯誤日誌等快取，若沒有歌曲播放相關的問題則不建議清理）",
   "setting_other_cache_clear_success_tip": "快取清理完成",
   "setting_other_cache_getting": "統計快取中...",

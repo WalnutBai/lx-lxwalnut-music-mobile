@@ -53,6 +53,10 @@ export default (setting: any): Partial<LX.AppSetting> => {
   if (typeof setting['common.hideStatusBar'] !== 'boolean') {
     setting['common.hideStatusBar'] = setting['common.hideNavigationBar'] === true
   }
+  // 旧版本没有这个开关：默认开启，保持升级前后观感一致
+  if (typeof setting['common.immersiveFullscreen'] !== 'boolean') {
+    setting['common.immersiveFullscreen'] = true
+  }
 
   return setting
 }

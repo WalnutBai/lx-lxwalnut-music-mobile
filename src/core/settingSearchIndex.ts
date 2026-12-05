@@ -192,6 +192,7 @@ export const SETTING_SEARCH_MAP: Record<string, GroupId> = {
   setting_other_dislike_list_show_btn: 'data',
   setting_other_hide_navigation_bar: 'theme',
   setting_other_hide_status_bar: 'basic',
+  setting_other_immersive_fullscreen: 'theme',
   setting_other_log: 'data',
   setting_other_log_account_log: 'data',
   setting_other_log_enable_all: 'data',
