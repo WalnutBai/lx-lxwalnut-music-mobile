@@ -19,6 +19,7 @@ import {
   setUserApiStatus,
   type UserApiAdapter,
   type UserApiRuntimeApis,
+  type UserApiSource,
 } from '@/core/userApi'
 import { state as userApiState } from '@/store/userApi'
 import BackgroundTimer from 'react-native-background-timer'
@@ -27,6 +28,7 @@ import { getUserApiList } from '@/utils/data'
 import { openUrl, tipDialog } from '@/utils/tools'
 import settingState from '@/store/setting/state'
 import { extractQmcMeta } from '@/core/qmc'
+import { extractQsCencMeta, resolveQsCencUrl } from '@/core/qmc/qsCenc'
 
 const getUpdateAlertSignature = (apiId: string, update: UpdateInfoParams) =>
   `${apiId}\n${update.name || ''}\n${update.log || ''}\n${update.updateUrl || ''}`
@@ -132,7 +134,7 @@ export default async (setting: LX.AppSetting) => {
 
   const createAdapter = (
     apiId: string,
-    source: LX.Source,
+    source: UserApiSource,
     actions: LX.UserApi.UserApiSourceInfoActions[]
   ): UserApiAdapter => {
     const adapter: UserApiAdapter = {}
@@ -144,7 +146,7 @@ export default async (setting: LX.AppSetting) => {
           promise: sendUserApiRequest(apiId, {
             requestKey,
             data: { source, action: 'musicUrl', info: { type: quality, musicInfo: songInfo } },
-          }).then((response: unknown) => {
+          }).then(async (response: unknown) => {
             if (!response || typeof response !== 'object' || !('data' in response)) {
               throw new Error('invalid plugin response')
             }
@@ -165,12 +167,42 @@ export default async (setting: LX.AppSetting) => {
                 ? qualityValue.type
                 : qualityValue
             const qmcMeta = extractQmcMeta(response) ?? extractQmcMeta(data)
+
+            // 汽水 CENC 加密档（hi_res/spatial）：插件返回 {url, spade_a, format, kid}。
+            // url 是密文 VOD 直链，直接播放会 Error decoding，必须先本地解密。
+            const cencMeta = extractQsCencMeta(data) ?? extractQsCencMeta(response)
+            let playableUrl = data.url
+            if (cencMeta) {
+              log.warn(
+                '[QS][cenc] 检测到加密档 source=' +
+                  source +
+                  ' quality=' +
+                  quality +
+                  ' spade_a_len=' +
+                  cencMeta.spade_a.length
+              )
+              try {
+                playableUrl = await resolveQsCencUrl(data.url, cencMeta)
+                log.warn('[QS][cenc] 加密档已解密 source=' + source + ' quality=' + quality)
+              } catch (err: any) {
+                log.warn(
+                  '[QS][cenc] 加密档解密失败 source=' +
+                    source +
+                    ' quality=' +
+                    quality +
+                    ' reason=' +
+                    (err?.message || 'unknown')
+                )
+                throw err
+              }
+            }
+
             return {
               type: (typeof declared === 'string' ? declared : quality) as LX.Quality,
-              url: data.url,
+              url: playableUrl,
               isQualityFallback: typeof declared !== 'string',
               ekey: qmcMeta?.ekey,
-              format: qmcMeta?.format || undefined,
+              format: qmcMeta?.format || cencMeta?.format || undefined,
             }
           }),
         }
@@ -238,7 +270,11 @@ export default async (setting: LX.AppSetting) => {
     const qualityList: LX.QualityList = {}
     for (const [source, sourceInfo] of Object.entries(info.sources)) {
       if (sourceInfo.type !== 'music') continue
-      apis[source as LX.Source] = createAdapter(apiId, source as LX.Source, sourceInfo.actions)
+      apis[source as UserApiSource] = createAdapter(
+        apiId,
+        source as UserApiSource,
+        sourceInfo.actions
+      )
       qualityList[source as LX.Source] = sourceInfo.qualitys
     }
     registerUserApiRuntime(apiId, apis, qualityList)

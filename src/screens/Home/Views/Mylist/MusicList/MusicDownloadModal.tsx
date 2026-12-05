@@ -7,6 +7,7 @@ import CheckBox from '@/components/common/CheckBox'
 import { getLastSelectQuality, saveLastSelectQuality } from '@/utils/data'
 import { addTask as addDownloadTask } from '@/core/download'
 import { fetchAndApplyDetailedQuality } from '@/utils/musicSdk/wy/musicDetail.js'
+import { fetchAndApplyDetailedQuality as fetchQsDetailedQuality } from '@/utils/musicSdk/qs/musicDetail.js'
 import { useSettingValue } from '@/store/setting/hook'
 import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
 import { QUALITY_RANK } from '@/core/music/utils'
@@ -140,6 +141,18 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
           )
 
           if (detailedInfo.meta._full) {
+            selectedInfo.current = detailedInfo
+            calcQualitys(detailedInfo)
+          }
+        } else if (info.source === 'qs') {
+          // 汽水搜索不带体积，打开弹窗时按 seo_track 补真实体积。
+          // force=true：即使插件接管也展示汽水内置档位（320k/128k）的参考体积，
+          // 否则 qualitys 里 size 一直是空，弹窗音质后面不显示大小。
+          const detailedInfo = await fetchQsDetailedQuality(
+            info as LX.Music.MusicInfoOnline,
+            true
+          )
+          if (detailedInfo !== info) {
             selectedInfo.current = detailedInfo
             calcQualitys(detailedInfo)
           }

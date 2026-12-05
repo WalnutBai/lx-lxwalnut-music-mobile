@@ -12,6 +12,7 @@ import type { QualityResult, SearchMode, SingleSourceTestResult, TestMode } from
 import {
   buildMusicInfo,
   buildOldMusicInfo,
+  enrichQsQuality,
   enrichWyQuality,
   getMusicUrlWithTimeout,
 } from './request'
@@ -165,6 +166,11 @@ export const testSource = async ({
 
     if (source.id === 'wy' && !byId) {
       await enrichWyQuality(oldMusicInfo, songId)
+    }
+
+    if (source.id === 'qs' && !byId) {
+      // 汽水搜索结果不带体积，按 seo_track 的 video_meta.size 补一份预期大小
+      await enrichQsQuality(oldMusicInfo, musicInfoForApi)
     }
 
     const { qualitySizes, qualitySizesNum } = extractQualitySizes(oldMusicInfo._types)

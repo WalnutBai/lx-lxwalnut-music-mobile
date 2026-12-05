@@ -4,6 +4,7 @@ export interface SourceKeywords {
   tx: string
   wy: string
   mg: string
+  qs: string
 }
 
 export type ResultBucket = 'pass' | 'downgrade' | 'warn' | 'error'

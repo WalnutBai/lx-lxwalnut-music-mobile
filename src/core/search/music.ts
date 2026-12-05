@@ -4,7 +4,11 @@ import musicSdk from '@/utils/musicSdk'
 import { searchLog } from '@/utils/log'
 import { getMusicQualityInfo as wyGetMusicQualityInfo } from '@/utils/musicSdk/wy/quality_detail'
 import { getBatchMusicQualityInfo as txGetBatchMusicQualityInfo } from '@/utils/musicSdk/tx/quality_detail'
+import { fetchActualQualities as qsFetchActualQualities } from '@/utils/musicSdk/qs/musicDetail.js'
 import { isSearchPlatformEnabled } from '@/core/onlineVisibility'
+
+// 汽水搜索列表的档位展示顺序（与下载弹窗 fetchActualQualities 同源）
+const QS_QUALITY_ORDER = ['master', 'atmos', 'hires', 'flac', '320k', '128k']
 
 const log = searchLog
 
@@ -99,6 +103,65 @@ const supplementQuality = async (
         }
         if (changed) global.app_event.musicInfoUpdate(item)
       })
+    } else if (source === 'qs') {
+      // 汽水与下载弹窗共用同一套判定：以网关 playable 明文档位为权威，
+      // 按歌曲实际拥有的档位「重建」，没有的档位不展示。
+      // 搜索接口本身不返回逐首音质，先用保守的 320k/128k 占位，查到后覆盖。
+      // 每首要走 seo_track + 2×video/url + fplay 共 4 个请求，50 首全并发会触发
+      // 火山/抖音限流导致 fplay 失败、回退 seo_track 两档（列表停在 HQ）。改为有界并发。
+      const applyActual = (
+        item: LX.Music.MusicInfoOnline,
+        actual: Awaited<ReturnType<typeof qsFetchActualQualities>>
+      ) => {
+        if (!actual || !Object.keys(actual).length) return
+        const meta = item.meta
+        if (!meta) return
+
+        const _qualitys: Record<string, { size: string | null }> = {}
+        const qualitys: LX.Music.MusicQualityType[] = []
+        for (const type of QS_QUALITY_ORDER) {
+          const qInfo = (actual as Record<string, { size?: string }>)[type]
+          if (!qInfo) continue
+          _qualitys[type] = { size: qInfo.size ?? null }
+          qualitys.push({ type: type as LX.Quality, size: qInfo.size ?? null })
+        }
+        if (!qualitys.length) return
+
+        // 关键：必须换成新对象引用。OnlineList/ListItem 的 memo 用
+        // prevProps.item === nextProps.item 决定是否跳过渲染，原地改 meta 不会触发刷新，
+        // 标签会一直停在搜索时硬塞的 320k(HQ)。
+        const newItem = {
+          ...item,
+          meta: {
+            ...meta,
+            _qualitys: _qualitys as LX.Music.MusicInfoOnline['meta']['_qualitys'],
+            qualitys,
+          },
+        } as LX.Music.MusicInfoOnline
+
+        // 同步写回 store，避免切走再切回命中缓存时又变回 HQ 占位
+        for (const listInfo of Object.values(searchMusicState.listInfos)) {
+          const index = listInfo.list.indexOf(item)
+          if (index > -1) listInfo.list[index] = newItem
+        }
+        global.app_event.musicInfoUpdate(newItem)
+      }
+
+      // 有界并发（保持 4 上限不增加限流风险）+ 每批完成即刻写回：
+      // 原先等全部 50 首（13 批）跑完才一次性更新，用户要盯着 HQ 占位很久；
+      // 现在每批回来就把真实档位 progressive 刷到列表，首屏体感明显更快。
+      const CONCURRENCY = 4
+      for (let i = 0; i < list.length; i += CONCURRENCY) {
+        const batch = list.slice(i, i + CONCURRENCY)
+        const batchResults = await Promise.all(
+          batch.map((item) =>
+            qsFetchActualQualities(item)
+              .then((actual) => ({ item, actual }))
+              .catch(() => ({ item, actual: null }))
+          )
+        )
+        for (const { item, actual } of batchResults) applyActual(item, actual)
+      }
     }
   } catch {
     log.warn(`quality_supplement_failed source=${source} reason=unknown action=skip`)
@@ -159,7 +222,7 @@ export const search = async (
       setSource(sourceId)
 
       const finalList = setListInfo(results, page, text)
-      for (const source of ['wy', 'tx'] as const) {
+      for (const source of ['wy', 'tx', 'qs'] as const) {
         const sourceList = finalList.filter((item) => item.source === source)
         if (sourceList.length) void supplementQuality(sourceList, source)
       }

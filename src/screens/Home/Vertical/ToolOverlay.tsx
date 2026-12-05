@@ -20,6 +20,7 @@ import PageContent from '@/components/PageContent'
 import { closeToolPage, useToolPage, type ToolPageKey } from '@/core/toolOverlay'
 import { requestSettingDetailBack, setSettingDetailTitle } from '@/core/common'
 import commonState from '@/store/common/state'
+import { useTheme } from '@/store/theme/hook'
 // same probe as the drawer, so both surfaces can be compared on one table
 import { drawerProbeTransition } from '@/utils/drawerPerfProbe'
 
@@ -61,6 +62,7 @@ const CLOSE_SETTLE_FRAMES = 2
  * an offscreen texture on the very first frame of every transition.
  */
 export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) => {
+  const theme = useTheme()
   const key = useToolPage()
   /** `pane` = landscape: fills the content column only, the aside stays usable */
   const isPane = variant === 'pane'
@@ -284,7 +286,17 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
     <Animated.View
       // stays on top for the whole exit animation (just deaf to touches)
       pointerEvents={onTop ? 'auto' : 'none'}
-      style={[StyleSheet.absoluteFill, slideStyle, { zIndex: onTop ? 1200 : -1 }]}
+      style={[
+        StyleSheet.absoluteFill,
+        slideStyle,
+        {
+          zIndex: onTop ? 1200 : -1,
+          // Opaque backstop: this layer sits above the still-mounted search page.
+          // PageContent's bg can be translucent under a dynamic background, which
+          // let the underlying hot-search list bleed through (user 2026-11-29 report).
+          backgroundColor: theme['c-page-base'],
+        },
+      ]}
       /*
         In `pane` mode the left edge of this layer is the aside's right border, not
         the screen edge, so the overlay's edge-swipe entry check would never match.
