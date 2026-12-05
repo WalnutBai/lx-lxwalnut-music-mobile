@@ -79,7 +79,7 @@ public class MetadataManager {
         this.session = new MediaSessionCompat(service, "TrackPlayer", null, null);
 
         session.setFlags(MediaSessionCompat.FLAG_HANDLES_QUEUE_COMMANDS);
-        session.setCallback(new ButtonEvents(service, manager) {
+        session.setCallback(new SearchSafeButtonEvents(service, manager) {
             @Override
             public void onPlay() {
                 if (!service.handleSessionCommand("play")) super.onPlay();
