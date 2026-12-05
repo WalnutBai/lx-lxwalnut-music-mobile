@@ -7,7 +7,7 @@ import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT } from '@/config/constant'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
-export const IMMERSIVE_ENTRY_WIDTH = 44
+const IMMERSIVE_ENTRY_WIDTH = 44
 
 export const ImmersiveEntryButton = ({ color, onPress }: { color?: string; onPress: () => void }) => {
   const theme = useTheme()

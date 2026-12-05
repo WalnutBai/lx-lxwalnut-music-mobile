@@ -19,9 +19,10 @@ import StatusBar from '@/components/common/StatusBar'
 import useCoverLuminance from '@/utils/hooks/useCoverLuminance'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
 import TransitionGuardView from '../../components/TransitionGuardView'
-import { IMMERSIVE_ENTRY_WIDTH, ImmersiveEntryButton } from './Btn'
+import { ImmersiveEntryButton } from './Btn'
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 const ICON_SIZE = 22
+const BACK_ICON_SIZE = 24
 const DOT_ACTIVE_WIDTH = scaleSizeW(18)
 const DOT_INACTIVE_WIDTH = scaleSizeW(8)
 const DOT_HEIGHT = scaleSizeW(8)
@@ -78,10 +79,11 @@ const HeaderNew = memo(
     const activeIndex = pageIndex ?? 0
     const isThreePage = pageCount === 3
 
-    const sideAreaWidth = Math.max(winWidth * 0.2, onEnterImmersive ? scaleSizeW(24) + IMMERSIVE_ENTRY_WIDTH : 0)
+    const sideAreaWidth = winWidth * 0.2
     const iconGap = scaleSizeW(12)
     const dotGap = scaleSizeW(8)
     const containerPadding = scaleSizeW(10)
+    const indicatorWidth = DOT_ACTIVE_WIDTH + (pageCount - 1) * (DOT_INACTIVE_WIDTH + dotGap)
 
     return (
       <TransitionGuardView
@@ -91,9 +93,19 @@ const HeaderNew = memo(
         <StatusBar />
         <View style={[styles.containerNew, { paddingHorizontal: containerPadding }]}>
           <View style={[styles.leftArea, { width: sideAreaWidth }]}>
-            <Icon name="chevron-left" color={iconColor} size={24} onPress={back} />
-            {onEnterImmersive && <ImmersiveEntryButton color={iconColor} onPress={onEnterImmersive} />}
+            <Icon name="chevron-left" color={iconColor} size={BACK_ICON_SIZE} onPress={back} />
           </View>
+          {onEnterImmersive && (
+            <View
+              pointerEvents="box-none"
+              style={[styles.immersiveEntrySlot, {
+                left: containerPadding + scaleSizeW(BACK_ICON_SIZE),
+                right: (winWidth + indicatorWidth) / 2,
+              }]}
+            >
+              <ImmersiveEntryButton color={iconColor} onPress={onEnterImmersive} />
+            </View>
+          )}
           <View style={styles.centerArea}>
             <View style={[styles.pageIndicator, { gap: dotGap }]}>
               <AnimatedIndicatorDot isActive={activeIndex === 0} color={iconColor} />
@@ -124,9 +136,13 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   leftArea: {
-    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  immersiveEntrySlot: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
     alignItems: 'center',
-    height: '100%',
   },
   centerArea: {
     flex: 1,
