@@ -1,8 +1,6 @@
-import { NativeModules, NativeEventEmitter } from 'react-native'
+import { NativeModules } from 'react-native'
 
 const { MusicWidgetModule } = NativeModules
-
-const widgetEmitter = new NativeEventEmitter(MusicWidgetModule)
 
 /**
  * Update the home screen widgets (4x1 & 4x2) with current playback info
@@ -25,19 +23,4 @@ export const updateWidget = async (
     position ?? 0,
     duration ?? 0
   )
-}
-
-/**
- * Listen for widget button press events
- */
-export const onWidgetPlayPause = (callback: () => void) => {
-  return widgetEmitter.addListener('widget-play-pause', callback)
-}
-
-export const onWidgetPrev = (callback: () => void) => {
-  return widgetEmitter.addListener('widget-prev', callback)
-}
-
-export const onWidgetNext = (callback: () => void) => {
-  return widgetEmitter.addListener('widget-next', callback)
 }

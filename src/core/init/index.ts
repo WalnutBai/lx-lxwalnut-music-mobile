@@ -1,17 +1,13 @@
+import { initializePlaybackForHome, startForegroundAutoPlay } from './playback'
 import { StatusBar } from 'react-native'
-import { initSetting, setStatusbarHeight } from '@/core/common'
+import { setStatusbarHeight } from '@/core/common'
 import { showPactModal } from '@/navigation'
-import registerPlaybackService from '@/plugins/player/service'
 import initTheme from './theme'
-import initI18n from './i18n'
-import initUserApi from './userApi'
-import initPlayer from './player'
 import dataInit from './dataInit'
 import initSync from './sync'
 import initCommonState from './common'
 import initUiMode from './uiMode'
 import { initDeeplink } from './deeplink'
-import { setApiSource } from '@/core/apiSource'
 import commonActions from '@/store/common/action'
 import settingState from '@/store/setting/state'
 import { checkUpdate } from '@/core/version'
@@ -24,7 +20,6 @@ import { cheatTip } from '@/utils/tools'
 import * as networkLyric from '@/core/networkLyric'
 import { searchLog, playerLog } from '@/utils/log'
 import { fixCorruptedSourceFields } from '@/config/migrate'
-import { initPlatformAccounts } from '@/core/platformAccount'
 
 let isFirstPush = true
 const handlePushedHomeScreen = async () => {
@@ -68,23 +63,15 @@ const handlePushedHomeScreen = async () => {
 
 let isInited = false
 export default async () => {
-  if (isInited) return handlePushedHomeScreen
+  const { setting, restored, restoreFailure, restoreCancelled } = await initializePlaybackForHome()
+  const retryPlayback = Boolean(restoreFailure || restoreCancelled)
+  if (isInited) {
+    if (restored && setting['player.startupAutoPlay']) startForegroundAutoPlay()
+    return { handlePushedHomeScreen, retryPlayback }
+  }
   bootLog('Initing...')
   commonActions.setFontSize(global.lx.fontSize)
   bootLog('Font size changed.')
-  const setting = await initSetting()
-  bootLog('Setting inited.')
-
-  global.lx.isEnableLog = setting['common.isEnableLog'] ?? true
-  global.lx.isEnableAccountLog = setting['common.isEnableAccountLog'] ?? false
-  global.lx.isEnablePlayerLog = setting['common.isEnablePlayerLog'] ?? false
-  global.lx.isEnableSearchLog = setting['common.isEnableSearchLog'] ?? false
-  global.lx.isEnableSyncLog = setting['common.isEnableSyncLog'] ?? false
-  global.lx.isEnableXiaoaiLog = setting['common.isEnableXiaoaiLog'] ?? false
-  bootLog('Log state restored.')
-  void initPlatformAccounts()
-  bootLog('Platform account status check started.')
-
   const { Navigation } = require('react-native-navigation')
   const lockLandscape = setting['common.lockLandscape']
   const { setScreenOrientation } = require('@/utils/nativeModules/utils')
@@ -102,16 +89,8 @@ export default async () => {
   }
   bootLog('Statusbar height restored.')
 
-  await Promise.all([initTheme(setting), initI18n(setting), initUserApi(setting), initUiMode()])
-  bootLog('Theme, I18n, UserApi inited.')
-
-  setApiSource(setting['common.apiSource'])
-  bootLog('Api inited.')
-
-  registerPlaybackService()
-  bootLog('Playback Service Registered.')
-  await initPlayer(setting)
-  bootLog('Player inited.')
+  await Promise.all([initTheme(setting), initUiMode()])
+  if (restored && setting['player.startupAutoPlay']) startForegroundAutoPlay()
   await dataInit(setting)
   bootLog('Data inited.')
   bootLog('Fix corrupted source fields start.')
@@ -148,7 +127,7 @@ export default async () => {
     }
   }
 
-  isInited ||= true
+  isInited = true
 
-  return handlePushedHomeScreen
+  return { handlePushedHomeScreen, retryPlayback }
 }

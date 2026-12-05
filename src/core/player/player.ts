@@ -1,3 +1,5 @@
+import { isExternalPlaybackControl } from '@/core/init/playback'
+import { setProgress as setRestoredProgress } from './progress'
 import {
   isInitialized,
   initial as playerInitial,
@@ -688,7 +690,9 @@ export const setMusicUrl = (
           `WY_CLOUD event=play_submit song="${originalMusicInfo.name}" id=${originalMusicInfo.id} url=${result.url}`
         )
       }
-      setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime)
+      setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime, () => (
+        getPlayIntent() && playerState.playMusicInfo.musicInfo?.id === musicInfo.id
+      ))
       if (settingState.setting['player.enableCacheValidation']) {
         recordOfflineUrl(musicInfo, result.url, effectiveQuality)
       } else {
@@ -769,7 +773,7 @@ const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.Ly
   }
 }
 
-const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
+const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo, isCurrent: () => boolean) => {
   const musicInfo = playerState.playMusicInfo.musicInfo
   if (!musicInfo) return
 
@@ -782,16 +786,16 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
     playerAction.setPlayQuality(preferredQuality)
   }
 
-  setTimeout(() => {
-    global.app_event.setProgress(restorePlayInfo.time, restorePlayInfo.maxTime)
-  })
+  setRestoredProgress(restorePlayInfo.time, restorePlayInfo.maxTime)
 
   const playMusicInfo = playerState.playMusicInfo
 
-  void initTrackInfo(musicInfo, playerState.musicInfo)
+  await initTrackInfo(musicInfo, playerState.musicInfo, isCurrent)
+  if (!isCurrent()) return
 
   void getPicPath({ musicInfo, listId: playMusicInfo.listId }).then((url: string) => {
     if (
+      !isCurrent() ||
       musicInfo.id != playMusicInfo.musicInfo?.id ||
       playerState.musicInfo.pic == url ||
       playerState.loadErrorPicUrl == url
@@ -803,7 +807,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
 
   void getLyricInfo({ musicInfo })
     .then((lyricInfo) => {
-      if (musicInfo.id != playMusicInfo.musicInfo?.id) return
+      if (!isCurrent() || musicInfo.id != playMusicInfo.musicInfo?.id) return
       setMusicInfo(buildLyricState(musicInfo, lyricInfo))
       global.app_event.lyricUpdated()
     })
@@ -811,7 +815,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
       if (getLogFilter('lyric'))
         console.log('[LYRIC][fetch] failed', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
-      if (musicInfo.id != playMusicInfo.musicInfo?.id) return
+      if (!isCurrent() || musicInfo.id != playMusicInfo.musicInfo?.id) return
       const isNoLyric = isNoLyricError(err)
       setMusicInfo(buildLyricFailedState(isNoLyric))
       global.app_event.lyricUpdated()
@@ -858,10 +862,22 @@ const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
   applyLyric(musicInfo)
 }
 
-export const handlePlay = async () => {
+export const handlePlay = async (canStart = () => true) => {
+  if (!canStart()) return
+  const selected = playerState.playMusicInfo.musicInfo
+  const restoreInfo = global.lx.restorePlayInfo
+  global.lx.restorePlayInfo = null
+  const replayUrl =
+    !restoreInfo && selected?.id === lastResolvedMusicId ? lastResolvedUrl : ''
+  // Set intent before any await so a later pause can still cancel this replay.
+  if (replayUrl) setPlayIntent(true)
+
   if (!isInitialized()) {
-    await checkNotificationPermission()
-    void checkIgnoringBatteryOptimization()
+    if (!isExternalPlaybackControl()) {
+      await checkNotificationPermission()
+      void checkIgnoringBatteryOptimization()
+    }
+    if (!canStart()) return
     await playerInitial({
       volume: settingState.setting['player.volume'],
       playRate: settingState.setting['player.playbackRate'],
@@ -873,15 +889,16 @@ export const handlePlay = async () => {
   }
 
   const { isCastActive } = await import('@/core/xiaomusic/xiaoaiCast')
+  if (!canStart()) return
   if (isCastActive()) await setVolume(0)
+  if (!canStart() || playerState.playMusicInfo.musicInfo !== selected) return
 
   global.lx.playerError = false
   global.lx.isPlayedStop &&= false
   resetRandomNextMusicInfo()
 
-  if (global.lx.restorePlayInfo) {
-    void handleRestorePlay(global.lx.restorePlayInfo)
-    global.lx.restorePlayInfo = null
+  if (restoreInfo) {
+    await handleRestorePlay(restoreInfo, canStart)
     return
   }
 
@@ -913,7 +930,7 @@ export const handlePlay = async () => {
     placeholder track, so isEmpty() is true exactly here, and such a gate would skip
     only the case this branch exists to fix.
   */
-  if (lastResolvedUrl && lastResolvedMusicId && musicInfo.id === lastResolvedMusicId) {
+  if (replayUrl) {
     setStatusText('')
     /*
       The track change above already emitted `musicToggled`, which clears the lyric engine,
@@ -922,13 +939,16 @@ export const handlePlay = async () => {
     */
     if (getLogFilter('lyric')) console.log('[LYRIC][apply] same_track_replay action=reapply')
     applyLyric(musicInfo)
-    setResource(musicInfo, lastResolvedUrl, 0)
+    setResource(musicInfo, replayUrl, 0, () => (
+      canStart() && getPlayIntent() && playerState.playMusicInfo.musicInfo === selected
+    ))
     return
   }
 
   await setStop()
-  global.app_event.pause()
+  if (!canStart() || playerState.playMusicInfo.musicInfo !== selected) return
 
+  global.app_event.pause()
   debouncePlay(musicInfo)
 }
 
@@ -937,7 +957,8 @@ export const handlePlay = async () => {
  * @param listId list id
  * @param index song position to play
  */
-export const playList = async (listId: string, index: number) => {
+export const playList = async (listId: string, index: number, canStart = () => true) => {
+  if (!canStart()) return
   const prevListId = playerState.playInfo.playerListId
   const list = getList(listId)
   /*
@@ -954,7 +975,7 @@ export const playList = async (listId: string, index: number) => {
     clearPlayedList()
   clearTempPlayeList()
   clearNextPlayBatch()
-  await handlePlay()
+  await handlePlay(canStart)
 }
 
 const handleToggleStop = async () => {
@@ -1078,20 +1099,23 @@ export const getNextPlayMusicInfo = async (): Promise<LX.Player.PlayMusicInfo | 
   return nextPlayMusicInfo
 }
 
-const handlePlayNext = async (playMusicInfo: LX.Player.PlayMusicInfo) => {
+const handlePlayNext = async (playMusicInfo: LX.Player.PlayMusicInfo, canStart: () => boolean) => {
   setPlayMusicInfo(playMusicInfo.listId, playMusicInfo.musicInfo, playMusicInfo.isTempPlay)
-  await handlePlay()
+  await handlePlay(canStart)
 }
 /**
  * Play next song
  * @param isAutoToggle whether auto toggle
  * @returns
  */
-export const playNext = async (isAutoToggle = false): Promise<void> => {
+export const playNext = async (isAutoToggle = false, canStart = () => true): Promise<void> => {
+  const playSelection = (info: LX.Player.PlayMusicInfo) => {
+    if (canStart()) return handlePlayNext(info, canStart)
+  }
   if (playerState.tempPlayList.length) {
     const playMusicInfo = playerState.tempPlayList[0]
     removeTempPlayList(0)
-    await handlePlayNext(playMusicInfo)
+    await playSelection(playMusicInfo)
     return
   }
 
@@ -1099,14 +1123,14 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
 
   if (nextPlayBatch.length) {
     const playMusicInfo = nextPlayBatch.shift()!
-    await handlePlayNext(playMusicInfo)
+    await playSelection(playMusicInfo)
     return
   }
 
   if (randomNextMusicInfo.info) {
     const randomInfo = randomNextMusicInfo.info
     randomNextMusicInfo.info = null
-    await handlePlayNext(randomInfo)
+    await playSelection(randomInfo)
     return
   }
 
@@ -1142,12 +1166,12 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
     }
 
     if (index < playedList.length) {
-      await handlePlayNext(playedList[index])
+      await playSelection(playedList[index])
       return
     }
   }
   if (randomNextMusicInfo.info) {
-    await handlePlayNext(randomNextMusicInfo.info)
+    await playSelection(randomNextMusicInfo.info)
     return
   }
   let { filteredList, playerIndex } = await filterList({
@@ -1158,10 +1182,11 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
     isNext: true,
   })
 
+  if (!canStart()) return
   if (!filteredList.length) {
     if (currentList.length > 0) {
       const nextIndex = (playInfo.playerPlayIndex + 1) % currentList.length
-      await handlePlayNext({
+      await playSelection({
         musicInfo: currentList[nextIndex],
         listId: currentListId,
         isTempPlay: false,
@@ -1203,7 +1228,7 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
   }
   if (nextIndex < 0) return
 
-  await handlePlayNext({
+  await playSelection({
     musicInfo: filteredList[nextIndex],
     listId: currentListId,
     isTempPlay: false,
@@ -1213,7 +1238,10 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
 /**
  * Play previous song
  */
-export const playPrev = async (isAutoToggle = false): Promise<void> => {
+export const playPrev = async (isAutoToggle = false, canStart = () => true): Promise<void> => {
+  const playSelection = (info: LX.Player.PlayMusicInfo) => {
+    if (canStart()) return handlePlayNext(info, canStart)
+  }
   const playMusicInfo = playerState.playMusicInfo
   if (playMusicInfo.musicInfo == null) return handleToggleStop()
   const playInfo = playerState.playInfo
@@ -1247,7 +1275,7 @@ export const playPrev = async (isAutoToggle = false): Promise<void> => {
     }
 
     if (index > -1) {
-      await handlePlayNext(playedList[index])
+      await playSelection(playedList[index])
       return
     }
   }
@@ -1269,6 +1297,7 @@ export const playPrev = async (isAutoToggle = false): Promise<void> => {
     playerMusicInfo: currentList[playInfo.playerPlayIndex],
     isNext: false,
   })
+  if (!canStart()) return
   if (!filteredList.length) return handleToggleStop()
 
   // let currentIndex = filteredList.indexOf(currentList[playInfo.playerPlayIndex])
@@ -1301,7 +1330,7 @@ export const playPrev = async (isAutoToggle = false): Promise<void> => {
     if (nextIndex < 0) return
   }
 
-  await handlePlayNext({
+  await playSelection({
     musicInfo: filteredList[nextIndex],
     listId: currentListId,
     isTempPlay: false,

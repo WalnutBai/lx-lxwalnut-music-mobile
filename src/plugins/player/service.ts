@@ -1,14 +1,20 @@
-import { AppState } from 'react-native'
+import { AppState, DeviceEventEmitter, NativeModules } from 'react-native'
 import TrackPlayer, { State as TPState, Event as TPEvent } from 'react-native-track-player'
 import playerState from '@/store/player/state'
-import { isTempId, isEmpty } from './utils'
+import { isTempId, isEmpty, isRestoreTrackId } from './utils'
 import { exitApp } from '@/core/common'
 import { getCurrentTrackId } from './playList'
-import { pause, play, playNext, playPrev } from '@/core/player/player'
+import { getPlayIntent, pause, play, playNext, playPrev } from '@/core/player/player'
 import { showDesktopLyric, hideDesktopLyric } from '@/core/desktopLyric'
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
-import { onWidgetPlayPause, onWidgetPrev, onWidgetNext } from '@/utils/nativeModules/musicWidget'
+import { updateWidget } from '@/utils/nativeModules/musicWidget'
+import {
+  cancelPlaybackInitialization,
+  initializePlayback,
+  invalidatePlaybackInitialization,
+  markExternalPlaybackControl,
+} from '@/core/init/playback'
 import { playerLog } from '@/utils/log'
 import { getAllKeys, removeDataMultiple } from '@/plugins/storage'
 import { log } from '@/utils/log'
@@ -81,24 +87,12 @@ const registerPlaybackService = async () => {
     void pause()
   })
 
-  // Widget button handlers
-  onWidgetPlayPause(() => {
-    void TrackPlayer.getState().then((state) => {
-      if (state === TPState.Playing) {
-        void pause()
-      } else {
-        play()
-      }
-    })
-  })
-  onWidgetPrev(() => {
-    void playPrev()
-  })
-  onWidgetNext(() => {
-    void playNext()
-  })
-
   TrackPlayer.addEventListener(TPEvent.PlaybackError, async (err: any) => {
+    // Leave play intent intact while the player refreshes the URL or tries another source.
+    if (startup?.requestedPlayback && !startup.expired && !startup.recovering) {
+      startup.recovering = true
+      armControlTimeout(startup)
+    }
     console.log(`[PlaybackError] msg=${err?.message} code=${err?.code}`)
     playerLog.error(
       `playback_failed musicId=${playerState.playMusicInfo.musicInfo?.id ?? 'unknown'} stage=playback reason=${err?.message || err?.code || 'unknown'}`
@@ -251,6 +245,14 @@ const registerPlaybackService = async () => {
       stateOscillation.lastCheckTime = now
     }
 
+    if (info.state === TPState.Playing && isTempId()) {
+      // PlaybackTrackChanged reads the queue asynchronously; the first Playing event can win.
+      // Use the actual track, not the previous placeholder, to publish play and metadata.
+      const trackId = await getCurrentTrackId().catch(() => undefined)
+      if (!trackId || isTempId(trackId)) return
+      if ((await TrackPlayer.getState().catch(() => TPState.None)) !== TPState.Playing) return
+      global.lx.playerTrackId = trackId
+    }
     if (global.lx.gettingUrlId || isTempId()) return
 
     switch (info.state) {
@@ -285,7 +287,8 @@ const registerPlaybackService = async () => {
   })
   TrackPlayer.addEventListener(TPEvent.PlaybackTrackChanged, async (info) => {
     global.lx.playerTrackId = await getCurrentTrackId()
-    if (info.track == null) return
+    // Restoring the paused card is not the end of a played track.
+    if (info.track == null || isRestoreTrackId()) return
 
     if (isEmpty()) {
       await TrackPlayer.pause()
@@ -309,9 +312,194 @@ const registerPlaybackService = async () => {
   isInitialized = true
 }
 
-export default () => {
-  if (global.lx.playerStatus.isRegisteredService) return
-  if (global.lx.isEnableLog) console.log('handle registerPlaybackService...')
-  TrackPlayer.registerPlaybackService(() => registerPlaybackService)
-  global.lx.playerStatus.isRegisteredService = true
+type PlaybackCommand = 'play' | 'toggle' | 'pause' | 'stop' | 'next' | 'previous'
+
+const native = NativeModules.TrackPlayerModule as {
+  takePendingPlaybackCommands: () => Promise<PlaybackCommand[]>
+  finishPlaybackControl: (keepService: boolean) => Promise<boolean>
+}
+
+let drainTask: Promise<void> | undefined
+let wakeDrain: (() => void) | undefined
+let notified = false
+
+type PlaybackStartup = {
+  timer?: ReturnType<typeof setTimeout>
+  requestedPlayback: boolean
+  initializing: boolean
+  recovering: boolean
+  expired: boolean
+  expiration: Promise<void>
+  expire: () => void
+  cleanup?: Promise<void>
+  finishing?: Promise<void>
+}
+
+let startup: PlaybackStartup | undefined
+
+const finishControl = (keepService: boolean) => {
+  const attempt = startup
+  if (!attempt) return Promise.resolve()
+  if (attempt.finishing) return attempt.finishing
+  clearTimeout(attempt.timer)
+  attempt.finishing = Promise.resolve().then(async () => {
+    if (!keepService) {
+      await updateWidget(
+        playerState.musicInfo.name || '',
+        playerState.musicInfo.singer || '',
+        playerState.musicInfo.album || '',
+        false,
+        playerState.musicInfo.pic ?? undefined,
+        playerState.progress.nowPlayTime,
+        playerState.progress.maxPlayTime
+      )
+    }
+    if (await native.finishPlaybackControl(keepService || AppState.currentState === 'active')) {
+      invalidatePlaybackInitialization()
+    }
+  }).finally(() => {
+    startup = undefined
+  })
+  wakeDrain?.()
+  return attempt.finishing
+}
+
+const armControlTimeout = (attempt: PlaybackStartup) => {
+  clearTimeout(attempt.timer)
+  attempt.timer = setTimeout(() => {
+    attempt.expired = true
+    if (attempt.initializing) cancelPlaybackInitialization()
+    // A timeout before dispatch must not pause playback started by somebody else.
+    const stopped = attempt.requestedPlayback ? pause() : Promise.resolve()
+    attempt.cleanup = stopped
+      .catch((error: unknown) => playerLog.warn(String(error)))
+      .then(() => finishControl(false))
+      .catch((error: unknown) => playerLog.warn(String(error)))
+    attempt.expire()
+    wakeDrain?.()
+  }, 30000)
+}
+
+const beginControl = () => {
+  let expire!: () => void
+  const expiration = new Promise<void>((resolve) => {
+    expire = resolve
+  })
+  const attempt: PlaybackStartup = {
+    requestedPlayback: false,
+    initializing: false,
+    recovering: false,
+    expired: false,
+    expiration,
+    expire,
+  }
+  startup = attempt
+  armControlTimeout(attempt)
+  return attempt
+}
+
+const runPlaybackControls = async () => {
+  try {
+    for (;;) {
+      const finishing = startup?.cleanup ?? startup?.finishing
+      if (finishing) {
+        await finishing.catch(() => {}) // The caller logs failures.
+        continue
+      }
+      if (!notified) {
+        if (!startup) return
+        // RN stops driving ordinary JS timers when the last headless task returns.
+        await new Promise<void>((resolve) => { wakeDrain = resolve })
+        wakeDrain = undefined
+        continue
+      }
+      notified = false
+      try {
+        const commands = await native.takePendingPlaybackCommands()
+        if (!commands.length) continue
+        markExternalPlaybackControl()
+        const attempt = startup ?? beginControl()
+        attempt.initializing = true
+        await Promise.race([initializePlayback(), attempt.expiration])
+        attempt.initializing = false
+        if (attempt.expired) {
+          await attempt.cleanup
+          continue
+        }
+        if (!playerState.playMusicInfo.musicInfo) {
+          await finishControl(false)
+          continue
+        }
+        let alreadyPlaying = false
+        for (const command of commands) {
+          if (attempt.expired) break
+          alreadyPlaying = false
+          switch (command) {
+            case 'play': {
+              const state = await Promise.race([TrackPlayer.getState(), attempt.expiration])
+              if (attempt.expired) break
+              alreadyPlaying = state === TPState.Playing
+              if (!alreadyPlaying && !(attempt.requestedPlayback && getPlayIntent())) {
+                attempt.requestedPlayback = true
+                play()
+              }
+              break
+            }
+            case 'toggle': {
+              const state = await Promise.race([TrackPlayer.getState(), attempt.expiration])
+              if (attempt.expired) break
+              if (state === TPState.Playing || state === TPState.Buffering || getPlayIntent()) await pause()
+              else {
+                attempt.requestedPlayback = true
+                play()
+              }
+              break
+            }
+            case 'pause':
+            case 'stop':
+              await pause()
+              break
+            case 'next':
+              attempt.requestedPlayback = true
+              await Promise.race([playNext(false, () => !attempt.expired), attempt.expiration])
+              break
+            case 'previous':
+              attempt.requestedPlayback = true
+              await Promise.race([playPrev(false, () => !attempt.expired), attempt.expiration])
+              break
+          }
+        }
+        if (attempt.expired) await attempt.cleanup
+        else if (alreadyPlaying) await finishControl(true)
+        else if (!getPlayIntent()) await finishControl(false)
+      } catch (error) {
+        playerLog.warn(`external_playback stage=initialization_failed reason=${String(error)}`)
+        await finishControl(false).catch((cleanupError: unknown) => {
+          playerLog.warn(`external_playback cleanup_failed reason=${String(cleanupError)}`)
+        })
+      }
+    }
+  } finally {
+    drainTask = undefined
+  }
+}
+
+const drainPlaybackControls = () => {
+  notified = true
+  wakeDrain?.()
+  return drainTask ??= runPlaybackControls()
+}
+
+export default async (data?: { externalControl?: boolean }) => {
+  if (data?.externalControl) markExternalPlaybackControl()
+  if (!isInitialized) {
+    await registerPlaybackService()
+    DeviceEventEmitter.addListener('track-player-control', () => void drainPlaybackControls())
+    TrackPlayer.addEventListener(TPEvent.PlaybackState, ({ state }) => {
+      if (state === TPState.Playing && !startup?.expired) {
+        void finishControl(true).catch((error: unknown) => playerLog.warn(String(error)))
+      }
+    })
+  }
+  await drainPlaybackControls()
 }
