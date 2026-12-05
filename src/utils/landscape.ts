@@ -88,6 +88,8 @@ let disconnectGraceUntil = 0
 /** 本次断开序列是否由 USB 拔线 / EXIT_CAR_MODE 这类确定信号触发。 */
 let hardDisconnectActive = false
 let recheckTimers: Array<ReturnType<typeof setTimeout>> = []
+/** 冷启动补检测定时器（覆盖投屏信号晚于 JS 首次探测就绪的窗口）。 */
+let initRecheckTimers: Array<ReturnType<typeof setTimeout>> = []
 let probeInFlight = false
 
 /** 可能表示「投屏断开」的事件（需进一步试探确认）。 */
@@ -198,12 +200,27 @@ export const detectLandscapeEnvironment = async (): Promise<DisplayEnvironment> 
     }
     env = { ...DEFAULT_ENVIRONMENT, uiMode, carMode: uiMode === 3 }
   }
+  // 原生快照读不到 CAR 时，补一次 26.09.20 的 getUiMode() 口径。
+  // 仅在无自动会话、且未进入断开流程时信任它，避免断开后的残留 CAR 误触发。
+  const nativeCarMode = env.carMode
+  let legacyApplied = false
+  if (!nativeCarMode && !session.active && carModeSignalTrusted) {
+    try {
+      const legacyUiMode = await getUiMode()
+      if (legacyUiMode === 3) {
+        env = { ...env, uiMode: 3, carMode: true }
+        legacyApplied = true
+      }
+    } catch {
+      // 老版本原生模块可能没有该接口
+    }
+  }
   environment = env
-  // 观察到 CAR 状态确实复位，恢复对该信号的信任。
-  if (!environment.carMode) carModeSignalTrusted = true
+  // 观察到原生 CAR 状态确实复位，恢复对该信号的信任。
+  if (!nativeCarMode) carModeSignalTrusted = true
   // 所有投屏信号都消失后，环境已干净，解除恢复保护。
   if (
-    !environment.carMode &&
+    !nativeCarMode &&
     !environment.deskMode &&
     !environment.externalDisplay &&
     !environment.extraDisplay
@@ -215,6 +232,8 @@ export const detectLandscapeEnvironment = async (): Promise<DisplayEnvironment> 
   carLog('env', {
     uiMode: environment.uiMode,
     car: environment.carMode,
+    nativeCar: nativeCarMode,
+    legacyApplied,
     carTrusted: carModeSignalTrusted,
     desk: environment.deskMode,
     automotive: environment.automotive,
@@ -284,6 +303,31 @@ const scheduleDisconnectRechecks = (): void => {
   })
 }
 
+const clearInitRecheckTimers = (): void => {
+  initRecheckTimers.forEach((timer) => clearTimeout(timer))
+  initRecheckTimers = []
+}
+
+/**
+ * 冷启动补检测：投屏往往在系统启动阶段就已建立，JS 首次探测时 UiMode /
+ * 虚拟屏 / Activity 方向可能都还没就绪，而且此后不会再有「变化」事件。
+ * 用一组短间隔重采样覆盖该窗口；只处理「尚未自动进入」和「残留会话待确认」
+ * 两种情况，不干扰正在进行的断开恢复流程。
+ */
+const scheduleInitRechecks = (): void => {
+  clearInitRecheckTimers()
+  const delays = [300, 900, 1800, 3000, 4500, 6500]
+  delays.forEach((ms, index) => {
+    initRecheckTimers.push(
+      setTimeout(() => {
+        void reconcileCastCarMode(
+          session.active ? `init_session_recheck_${index}` : `init_recheck_${index}`
+        )
+      }, ms)
+    )
+  })
+}
+
 /** 写入「强制横屏 → 车机」并记录恢复基线。 */
 const enterAutoCarMode = async (): Promise<void> => {
   const setting = settingState.setting
@@ -302,6 +346,7 @@ const enterAutoCarMode = async (): Promise<void> => {
   postExitGuard = false
   disconnectGraceUntil = 0
   clearRecheckTimers()
+  clearInitRecheckTimers()
   await persistSession()
   settingActions.updateSetting({
     'common.lockLandscape': true,
@@ -324,6 +369,7 @@ const exitAutoCarMode = async (reason: string): Promise<void> => {
   disconnectGraceUntil = 0
   hardDisconnectActive = false
   clearRecheckTimers()
+  clearInitRecheckTimers()
   autoEnterSuppressedUntil = Date.now() + 30000
   carModeSignalTrusted = !environment.carMode
   postExitGuard = true
@@ -399,6 +445,8 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
   await loadSession()
   const cleanReason = reason.replace(/^native:/, '').replace(/^config:/, '')
   const isRecheck = cleanReason.startsWith('disconnect_recheck_')
+  const isInitRecheck = cleanReason.startsWith('init_recheck_')
+  const isInitSessionRecheck = cleanReason.startsWith('init_session_recheck_')
   const recheckIndex = isRecheck
     ? Number(cleanReason.slice('disconnect_recheck_'.length)) || 0
     : -1
@@ -429,8 +477,23 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
 
   if (!session.active) {
     // 未处于自动车机会话：仅在明确车机环境、自动开关打开、无手动锁时进入。
-    if (isCarEnv && autoOn && !setting['common.lockLandscape']) {
+    // 冷启动重采样时额外自愈一种残留状态：强制横屏开着但车机设置没跟上
+    // （上次投屏中进程被杀、退出流程没跑完），这种也应补进自动车机模式。
+    const residualLock =
+      setting['common.lockLandscape'] === true && setting['common.isCarMode'] !== true
+    if (
+      isCarEnv &&
+      autoOn &&
+      (!setting['common.lockLandscape'] || (isInitRecheck && residualLock))
+    ) {
       await enterAutoCarMode()
+    } else if (isInitRecheck) {
+      carLog('init recheck: no auto enter', {
+        isCarEnv,
+        autoOn,
+        manualLock: setting['common.lockLandscape'],
+        residualLock,
+      })
     }
     return
   }
@@ -441,17 +504,42 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
     return
   }
 
-  // 冷启动且带着未结束的会话：此时方向锁尚未由本次进程施加，
-  // Configuration 方向可信；手机竖屏且无外接物理屏 => 上次投屏已断开。
+  // 冷启动且带着未结束的会话：方向锁尚未由本次进程施加，但 UiMode /
+  // 虚拟屏 / Activity 方向也可能还没就绪。不能凭 systemLandscape 立即判断开，
+  // 否则会清会话 + 30s 抑制，之后没有任何事件就再也不会自动进入。
+  // 先保留会话，交给冷启动重采样确认。
   if (reason === 'init') {
-    const looksDisconnected =
-      !environment.systemLandscape &&
-      !environment.automotive &&
-      !environment.largeScreen
-    if (looksDisconnected || !isCarEnv) {
-      await exitAutoCarMode('init_disconnected')
+    const anyCastSignal =
+      environment.carMode ||
+      environment.deskMode ||
+      environment.automotive ||
+      environment.externalDisplay ||
+      environment.extraDisplay ||
+      environment.largeScreen ||
+      environment.systemLandscape
+    if (anyCastSignal) {
+      carLog('init: persisted car session with cast signal, keep', { isCarEnv })
     } else {
-      carLog('init: car environment still present, keep session')
+      carLog('init: no cast signal yet, defer session decision to rechecks')
+    }
+    scheduleInitRechecks()
+    return
+  }
+
+  // 冷启动重采样确认残留会话：所有车机信号都消失才认定为断开。
+  if (isInitSessionRecheck) {
+    const anyCastSignal =
+      environment.carMode ||
+      environment.deskMode ||
+      environment.automotive ||
+      environment.externalDisplay ||
+      environment.extraDisplay ||
+      environment.largeScreen ||
+      environment.systemLandscape
+    if (!anyCastSignal) {
+      await exitAutoCarMode('init_recheck_disconnected')
+    } else {
+      carLog('init session recheck: cast still present, keep', { isCarEnv })
     }
     return
   }
@@ -508,6 +596,9 @@ export const initCarModeWatch = async (): Promise<void> => {
   watchInitialized = true
 
   await reconcileCastCarMode('init')
+  // 首次探测时投屏信号可能尚未就绪，补一组冷启动重采样。
+  // 已进入 / 已确认断开时，对应流程会清理这些定时器。
+  scheduleInitRechecks()
 
   try {
     const offNative = onDisplayEnvironmentChange((event) => {
