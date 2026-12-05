@@ -773,7 +773,7 @@ const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.Ly
   }
 }
 
-const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
+const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo, isCurrent: () => boolean) => {
   const musicInfo = playerState.playMusicInfo.musicInfo
   if (!musicInfo) return
 
@@ -790,10 +790,12 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
 
   const playMusicInfo = playerState.playMusicInfo
 
-  await initTrackInfo(musicInfo, playerState.musicInfo)
+  await initTrackInfo(musicInfo, playerState.musicInfo, isCurrent)
+  if (!isCurrent()) return
 
   void getPicPath({ musicInfo, listId: playMusicInfo.listId }).then((url: string) => {
     if (
+      !isCurrent() ||
       musicInfo.id != playMusicInfo.musicInfo?.id ||
       playerState.musicInfo.pic == url ||
       playerState.loadErrorPicUrl == url
@@ -805,7 +807,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
 
   void getLyricInfo({ musicInfo })
     .then((lyricInfo) => {
-      if (musicInfo.id != playMusicInfo.musicInfo?.id) return
+      if (!isCurrent() || musicInfo.id != playMusicInfo.musicInfo?.id) return
       setMusicInfo(buildLyricState(musicInfo, lyricInfo))
       global.app_event.lyricUpdated()
     })
@@ -813,7 +815,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
       if (getLogFilter('lyric'))
         console.log('[LYRIC][fetch] failed', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
-      if (musicInfo.id != playMusicInfo.musicInfo?.id) return
+      if (!isCurrent() || musicInfo.id != playMusicInfo.musicInfo?.id) return
       const isNoLyric = isNoLyricError(err)
       setMusicInfo(buildLyricFailedState(isNoLyric))
       global.app_event.lyricUpdated()
@@ -861,9 +863,12 @@ const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
 }
 
 export const handlePlay = async (canStart = () => true) => {
+  if (!canStart()) return
   const selected = playerState.playMusicInfo.musicInfo
+  const restoreInfo = global.lx.restorePlayInfo
+  global.lx.restorePlayInfo = null
   const replayUrl =
-    !global.lx.restorePlayInfo && selected?.id === lastResolvedMusicId ? lastResolvedUrl : ''
+    !restoreInfo && selected?.id === lastResolvedMusicId ? lastResolvedUrl : ''
   // Set intent before any await so a later pause can still cancel this replay.
   if (replayUrl) setPlayIntent(true)
 
@@ -872,6 +877,7 @@ export const handlePlay = async (canStart = () => true) => {
       await checkNotificationPermission()
       void checkIgnoringBatteryOptimization()
     }
+    if (!canStart()) return
     await playerInitial({
       volume: settingState.setting['player.volume'],
       playRate: settingState.setting['player.playbackRate'],
@@ -883,6 +889,7 @@ export const handlePlay = async (canStart = () => true) => {
   }
 
   const { isCastActive } = await import('@/core/xiaomusic/xiaoaiCast')
+  if (!canStart()) return
   if (isCastActive()) await setVolume(0)
   if (!canStart() || playerState.playMusicInfo.musicInfo !== selected) return
 
@@ -890,10 +897,8 @@ export const handlePlay = async (canStart = () => true) => {
   global.lx.isPlayedStop &&= false
   resetRandomNextMusicInfo()
 
-  if (global.lx.restorePlayInfo) {
-    const info = global.lx.restorePlayInfo
-    global.lx.restorePlayInfo = null
-    await handleRestorePlay(info)
+  if (restoreInfo) {
+    await handleRestorePlay(restoreInfo, canStart)
     return
   }
 
@@ -952,7 +957,8 @@ export const handlePlay = async (canStart = () => true) => {
  * @param listId list id
  * @param index song position to play
  */
-export const playList = async (listId: string, index: number) => {
+export const playList = async (listId: string, index: number, canStart = () => true) => {
+  if (!canStart()) return
   const prevListId = playerState.playInfo.playerListId
   const list = getList(listId)
   /*
@@ -969,7 +975,7 @@ export const playList = async (listId: string, index: number) => {
     clearPlayedList()
   clearTempPlayeList()
   clearNextPlayBatch()
-  await handlePlay()
+  await handlePlay(canStart)
 }
 
 const handleToggleStop = async () => {

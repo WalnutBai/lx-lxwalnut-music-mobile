@@ -10,6 +10,7 @@ import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
 import { updateWidget } from '@/utils/nativeModules/musicWidget'
 import {
+  cancelPlaybackInitialization,
   initializePlayback,
   invalidatePlaybackInitialization,
   markExternalPlaybackControl,
@@ -324,6 +325,7 @@ let notified = false
 type PlaybackStartup = {
   timer?: ReturnType<typeof setTimeout>
   requestedPlayback: boolean
+  initializing: boolean
   recovering: boolean
   expired: boolean
   expiration: Promise<void>
@@ -357,6 +359,7 @@ const armControlTimeout = (attempt: PlaybackStartup) => {
   clearTimeout(attempt.timer)
   attempt.timer = setTimeout(() => {
     attempt.expired = true
+    if (attempt.initializing) cancelPlaybackInitialization()
     // A timeout before dispatch must not pause playback started by somebody else.
     const stopped = attempt.requestedPlayback ? pause() : Promise.resolve()
     attempt.cleanup = stopped
@@ -374,6 +377,7 @@ const beginControl = () => {
   })
   const attempt: PlaybackStartup = {
     requestedPlayback: false,
+    initializing: false,
     recovering: false,
     expired: false,
     expiration,
@@ -395,7 +399,9 @@ const drainPlaybackControls = async () => {
       if (!commands.length) continue
       markExternalPlaybackControl()
       const attempt = startup ?? beginControl()
+      attempt.initializing = true
       await Promise.race([initializePlayback(), attempt.expiration])
+      attempt.initializing = false
       if (attempt.expired) {
         await attempt.cleanup
         continue

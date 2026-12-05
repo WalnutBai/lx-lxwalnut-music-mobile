@@ -247,20 +247,24 @@ export const updateMetaData = async (
   delayUpdateMusicInfo(musicInfo, lyric)
 }
 
-export const initTrackInfo = async (musicInfo: LX.Player.PlayMusic, mInfo: LX.Player.MusicInfo) => {
+export const initTrackInfo = async (musicInfo: LX.Player.PlayMusic, mInfo: LX.Player.MusicInfo, isCurrent = () => true) => {
   const [track] = buildTracks(musicInfo)
   track.id = `${track.id}//restorePlay`
   const queue = (await TrackPlayer.getQueue()) as LX.Player.Track[]
+  if (!isCurrent()) return
   // A failed skip can leave the already-added restore track in the native queue.
   let index = queue.findIndex((t) => t.musicId === track.musicId && isRestoreTrackId(t.id))
   let trackId = queue[index]?.id
   if (index < 0) {
     await TrackPlayer.add([track])
+    if (!isCurrent()) return
     list.push(track)
     trackId = track.id
     index = ((await TrackPlayer.getQueue()) as LX.Player.Track[]).findIndex((t) => t.id === trackId)
   }
+  if (!isCurrent()) return
   await TrackPlayer.skip(index)
+  if (!isCurrent()) return
   global.lx.playerTrackId = trackId
   delayUpdateMusicInfo(mInfo)
 }

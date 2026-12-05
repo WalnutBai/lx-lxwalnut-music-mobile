@@ -63,8 +63,8 @@ const handlePushedHomeScreen = async () => {
 
 let isInited = false
 export default async () => {
-  const { setting, restored, restoreFailure } = await initializePlaybackForHome()
-  const retryPlayback = !!restoreFailure
+  const { setting, restored, restoreFailure, restoreCancelled } = await initializePlaybackForHome()
+  const retryPlayback = Boolean(restoreFailure || restoreCancelled)
   if (isInited) {
     if (restored && setting['player.startupAutoPlay']) startForegroundAutoPlay()
     return { handlePushedHomeScreen, retryPlayback }

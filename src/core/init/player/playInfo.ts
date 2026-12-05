@@ -7,9 +7,10 @@ import listAction from '@/store/list/action'
 import { bootLog } from '@/utils/bootLog'
 import { resolveSavedTrackIndex } from './resumePolicy'
 
-export default async () => {
+export default async (isCurrent: () => boolean) => {
   bootLog('Play info restore start.')
   const info = await getPlayInfo()
+  if (!isCurrent()) return false
   bootLog(`Play info loaded. listId=${info?.listId ?? 'none'} index=${info?.index ?? -1}`)
   global.lx.restorePlayInfo = null
   if (!info?.listId) return false
@@ -17,7 +18,8 @@ export default async () => {
   if (info.listId === LIST_IDS.TEMP && info.tempMeta) {
     listAction.setTempListMeta(info.tempMeta)
   }
-  const list = await getListMusics(info.listId)
+  const list = await getListMusics(info.listId, isCurrent)
+  if (!isCurrent()) return false
   bootLog(`Play list loaded. count=${list.length}`)
   const index = resolveSavedTrackIndex(list, info)
   if (index < 0) return false
@@ -29,7 +31,8 @@ export default async () => {
     bootLog(`Locate source list restored. source=${info.sourceListId}`)
   }
 
-  await playList(info.listId, index)
+  await playList(info.listId, index, isCurrent)
+  if (!isCurrent()) return false
   bootLog('Play list restored to player.')
 
   return true
