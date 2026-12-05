@@ -55,7 +55,6 @@ import java.util.List;
 public class MetadataManager {
 
     private final MusicService service;
-    private final MusicManager manager;
     private final MediaSessionCompat session;
 
     private int ratingType = RatingCompat.RATING_NONE;
@@ -66,7 +65,6 @@ public class MetadataManager {
     private CustomTarget<Bitmap> artworkTarget;
     private NotificationCompat.Builder builder;
     private MediaMetadataCompat.Builder prevMetadata = null;
-    private Track metadataTrack = null;
     private Uri prevArtwork = null;
     private Bitmap prevArtResource = null;
 
@@ -75,14 +73,43 @@ public class MetadataManager {
     @SuppressLint("UnspecifiedImmutableFlag")
     public MetadataManager(MusicService service, MusicManager manager) {
         this.service = service;
-        this.manager = manager;
 
         String channel = Utils.getNotificationChannel(service);
         this.builder = new NotificationCompat.Builder(service, channel);
         this.session = new MediaSessionCompat(service, "TrackPlayer", null, null);
 
         session.setFlags(MediaSessionCompat.FLAG_HANDLES_QUEUE_COMMANDS);
-        session.setCallback(new ButtonEvents(service, manager));
+        session.setCallback(new ButtonEvents(service, manager) {
+            @Override
+            public void onPlay() {
+                if (!service.handleSessionCommand("play")) super.onPlay();
+            }
+
+            @Override
+            public void onPause() {
+                if (!service.handleSessionCommand("pause")) super.onPause();
+            }
+
+            @Override
+            public void onStop() {
+                if (!service.handleSessionCommand("stop")) super.onStop();
+            }
+
+            @Override
+            public void onSkipToNext() {
+                if (!service.handleSessionCommand("next")) super.onSkipToNext();
+            }
+
+            @Override
+            public void onSkipToPrevious() {
+                if (!service.handleSessionCommand("previous")) super.onSkipToPrevious();
+            }
+
+            @Override
+            public void onSkipToQueueItem(long id) {
+                if (manager.getPlayback() != null) super.onSkipToQueueItem(id);
+            }
+        });
 
         Context context = service.getApplicationContext();
         String packageName = context.getPackageName();
@@ -115,6 +142,26 @@ public class MetadataManager {
 
     public MediaSessionCompat getSession() {
         return session;
+    }
+
+    public void prepareBrowserSession() {
+        session.setPlaybackState(new PlaybackStateCompat.Builder()
+                .setActions(PlaybackStateCompat.ACTION_PLAY)
+                .setState(PlaybackStateCompat.STATE_PAUSED, 0, 0)
+                .build());
+    }
+
+    public void resetBrowserSession() {
+        if (artworkTarget != null) {
+            Glide.with(service.getApplicationContext()).clear(artworkTarget);
+            artworkTarget = null;
+        }
+        prevMetadata = null;
+        prevArtwork = null;
+        prevArtResource = null;
+        session.setMetadata(null);
+        setActive(false);
+        prepareBrowserSession();
     }
 
     /**
@@ -204,7 +251,7 @@ public class MetadataManager {
         prevArtResource = bitmap;
         prevMetadata.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap);
         builder.setLargeIcon(bitmap);
-        publishMetadata(manager.getPlayback());
+        publishMetadata();
         updateNotification();
     }
 
@@ -220,9 +267,9 @@ public class MetadataManager {
         if (track.artwork != null) {
             prevMetadata.putString(METADATA_KEY_ALBUM_ART_URI, track.artwork.toString());
         }
-        metadataTrack = playback.getCurrentTrack();
-        if (metadataTrack != null) {
-            prevMetadata.putString(METADATA_KEY_MEDIA_ID, metadataTrack.originalItem.getString("musicId"));
+        Track current = playback.getCurrentTrack();
+        if (current != null) {
+            prevMetadata.putString(METADATA_KEY_MEDIA_ID, current.originalItem.getString("musicId"));
         }
 
         RequestManager rm = Glide.with(service.getApplicationContext());
@@ -268,18 +315,15 @@ public class MetadataManager {
         prevMetadata.putString(METADATA_KEY_TITLE, title);
         prevMetadata.putString(METADATA_KEY_ARTIST, artist);
         prevMetadata.putString(METADATA_KEY_ALBUM, album);
-        if (duration > 0) prevMetadata.putLong(METADATA_KEY_DURATION, duration);
-        publishMetadata(playback);
+        if (duration > 0) {
+            prevMetadata.putLong(METADATA_KEY_DURATION, duration);
+        }
+        publishMetadata();
         updatePlaybackState(playback);
     }
 
-    private void publishMetadata(ExoPlayback playback) {
-        if (prevMetadata == null) return;
-        long duration = playback.getDuration();
-        if (metadataTrack == playback.getCurrentTrack() && duration > 0) {
-            prevMetadata.putLong(METADATA_KEY_DURATION, duration);
-        }
-        session.setMetadata(prevMetadata.build());
+    private void publishMetadata() {
+        if (prevMetadata != null) session.setMetadata(prevMetadata.build());
     }
 
     /**
@@ -342,8 +386,8 @@ public class MetadataManager {
     @SuppressLint("RestrictedApi")
     public void updatePlayback(ExoPlayback playback, boolean playing) {
         updatePlayback(playing);
+        publishMetadata();
         updatePlaybackState(playback);
-        publishMetadata(playback);
         updateNotification();
     }
 
@@ -376,8 +420,6 @@ public class MetadataManager {
     }
 
     private void updateNotification() {
-        // Log.d(Utils.LOG, "updateNotification");
-        // Log.e(Utils.LOG, Log.getStackTraceString(new Throwable()));
         if(session.isActive()) {
             service.startForeground(1, builder.build());
         } else {

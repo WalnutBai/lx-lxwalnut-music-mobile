@@ -126,18 +126,15 @@
       </provider>
 
       <!-- Music Widget -->
-      <!-- MediaButtonReceiver still receives the system media-button intent and forwards it in-process. -->
+      <!-- The TrackPlayer session serves the OriginOS card without starting audio on bind. -->
       <service android:name="com.guichaguri.trackplayer.service.MusicService"
-        android:exported="false" android:foregroundServiceType="mediaPlayback"
-        tools:replace="android:exported" />
-
-      <!-- OriginOS card playback controls; connecting alone does not start playback. -->
-      <service android:name=".probe.VivoCardProbeService" android:exported="true">
+        android:exported="true" android:foregroundServiceType="mediaPlayback">
         <intent-filter>
           <action android:name="android.media.browse.MediaBrowserService" />
-          <action android:name="com.vivo.musicwidgetmix.support.service" />
         </intent-filter>
       </service>
+      <service android:name="com.guichaguri.trackplayer.service.TrackPlayerHeadlessService"
+        android:exported="false" />
 
       <receiver android:name=".widget.WidgetPlaybackReceiver" android:exported="false" />
 

@@ -22,6 +22,7 @@ import android.os.Looper;
 import android.util.Log;
 import android.widget.RemoteViews;
 
+import com.guichaguri.trackplayer.service.MusicService;
 import com.lxwalnut.music.mobile.R;
 
 import java.io.InputStream;
@@ -68,7 +69,8 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
                 String title = intent.getStringExtra("title");
                 String artist = intent.getStringExtra("artist");
                 String album = intent.getStringExtra("album");
-                boolean isPlaying = intent.getBooleanExtra("isPlaying", false);
+                // A queued JS widget update must not revive the stopped playback icon.
+                boolean isPlaying = MusicService.isRunning() && intent.getBooleanExtra("isPlaying", false);
                 String artworkUrl = intent.getStringExtra("artworkUrl");
                 double position = intent.getDoubleExtra("position", 0);
                 double duration = intent.getDoubleExtra("duration", 0);
@@ -172,7 +174,7 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
     /**
      * Cheap partial update: only progress bar + play/pause icon (called on every progress sync)
      */
-    private void updateProgress(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
+    private static void updateProgress(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         boolean isPlaying = prefs.getBoolean(KEY_IS_PLAYING, false);
         long position = prefs.getLong(KEY_POSITION, 0);
@@ -185,10 +187,21 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
         appWidgetManager.partiallyUpdateAppWidget(appWidgetId, views);
     }
 
-    private void setProgress(RemoteViews views, long position, long duration) {
+    private static void setProgress(RemoteViews views, long position, long duration) {
         int max = (int) Math.max(duration, 1);
         int progress = (int) Math.max(position, 0);
         views.setProgressBar(R.id.widget_progress, max, progress, false);
+    }
+
+    static void resetPlaybackState(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (prefs.getBoolean(KEY_IS_PLAYING, false)) {
+            prefs.edit().putBoolean(KEY_IS_PLAYING, false).apply();
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            for (int id : manager.getAppWidgetIds(new ComponentName(context, MusicWidgetProvider4x2.class))) {
+                updateProgress(context, manager, id);
+            }
+        }
     }
 
     private static Bitmap getDefaultRoundedArtwork(Context context, int sizePx, float radiusPx) {

@@ -19,7 +19,7 @@ public final class WidgetPlaybackReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        Intent control = new Intent(context, MusicService.class)
+        Intent control = MusicService.internalIntent(context)
                 .setAction(MusicService.CONTROL_INTENT)
                 .putExtra(MusicService.COMMAND_EXTRA, intent.getStringExtra(MusicService.COMMAND_EXTRA));
         try {

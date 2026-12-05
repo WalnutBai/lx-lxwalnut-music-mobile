@@ -188,7 +188,7 @@ public class MusicModule extends ReactContextBaseJavaModule implements ServiceCo
 
             connecting = true;
             ReactApplicationContext context = getReactApplicationContext();
-            Intent intent = new Intent(context, MusicService.class);
+            Intent intent = MusicService.internalIntent(context);
             try {
                 if (!MusicService.isRunning()) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isAppForeground(context)) {
