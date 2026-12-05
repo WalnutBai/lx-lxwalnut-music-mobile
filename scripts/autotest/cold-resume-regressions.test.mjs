@@ -72,7 +72,7 @@ function serviceHarness({ state = 2, initialize = asyncNoop, playback, dropsServ
       AppState: { currentState: 'background' }, DeviceEventEmitter: { addListener: devices.on.bind(devices) },
       NativeModules: { TrackPlayerModule: {
         takePendingPlaybackCommands: async () => commands.splice(0),
-        finishPlaybackControl: async (keep) => { finishes.push(keep); return dropsService && !keep },
+        finishPlaybackControl: async (keep) => { finishes.push(keep); return dropsService && !keep && !commands.length },
       } },
     },
     'react-native-track-player': {
@@ -121,6 +121,7 @@ function serviceHarness({ state = 2, initialize = asyncNoop, playback, dropsServ
     trackEvents: () => ({ nativePauses, ended }),
     result: () => ({ plays, pauses, finishes, intent }),
     isArmed: () => timers.size > 0,
+    pending: () => commands.length,
   }
 }
 
@@ -149,6 +150,34 @@ test('an initialization timeout drops the old command, but a later tap can play'
   h.queues(['play'])
   await flush()
   assert.equal(h.result().plays, 1)
+})
+
+test('a second Play already queued before a failed restore retries without a third tap', async () => {
+  const firstRestore = deferred()
+  let attempts = 0
+  const h = serviceHarness({
+    dropsService: true,
+    initialize: async () => {
+      if (++attempts === 1) {
+        await firstRestore.promise
+        throw new Error('saved playlist temporarily unavailable')
+      }
+    },
+  })
+  const first = h.start()
+  await flush()
+  assert.equal(attempts, 1)
+
+  h.queues(['play'])
+  assert.equal(h.pending(), 1)
+  assert.equal(attempts, 1)
+  firstRestore.resolve()
+  await first
+
+  assert.equal(attempts, 2)
+  assert.equal(h.pending(), 0)
+  assert.deepEqual(h.result(), { plays: 1, pauses: 0, finishes: [false], intent: true })
+  assert.equal(h.isArmed(), true)
 })
 
 for (const delayedRead of ['playlist catalog', 'saved playlist', 'event registration']) {

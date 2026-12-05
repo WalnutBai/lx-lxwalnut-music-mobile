@@ -395,69 +395,71 @@ const drainPlaybackControls = async () => {
   try {
     do {
       notified = false
-      const commands = await native.takePendingPlaybackCommands()
-      if (!commands.length) continue
-      markExternalPlaybackControl()
-      const attempt = startup ?? beginControl()
-      attempt.initializing = true
-      await Promise.race([initializePlayback(), attempt.expiration])
-      attempt.initializing = false
-      if (attempt.expired) {
-        await attempt.cleanup
-        continue
-      }
-      if (!playerState.playMusicInfo.musicInfo) {
-        await finishControl(false)
-        continue
-      }
-      let alreadyPlaying = false
-      for (const command of commands) {
-        if (attempt.expired) break
-        alreadyPlaying = false
-        switch (command) {
-          case 'play': {
-            const state = await Promise.race([TrackPlayer.getState(), attempt.expiration])
-            if (attempt.expired) break
-            alreadyPlaying = state === TPState.Playing
-            if (!alreadyPlaying && !(attempt.requestedPlayback && getPlayIntent())) {
-              attempt.requestedPlayback = true
-              play()
-            }
-            break
-          }
-          case 'toggle': {
-            const state = await Promise.race([TrackPlayer.getState(), attempt.expiration])
-            if (attempt.expired) break
-            if (state === TPState.Playing || state === TPState.Buffering || getPlayIntent()) await pause()
-            else {
-              attempt.requestedPlayback = true
-              play()
-            }
-            break
-          }
-          case 'pause':
-          case 'stop':
-            await pause()
-            break
-          case 'next':
-            attempt.requestedPlayback = true
-            await Promise.race([playNext(false, () => !attempt.expired), attempt.expiration])
-            break
-          case 'previous':
-            attempt.requestedPlayback = true
-            await Promise.race([playPrev(false, () => !attempt.expired), attempt.expiration])
-            break
+      try {
+        const commands = await native.takePendingPlaybackCommands()
+        if (!commands.length) continue
+        markExternalPlaybackControl()
+        const attempt = startup ?? beginControl()
+        attempt.initializing = true
+        await Promise.race([initializePlayback(), attempt.expiration])
+        attempt.initializing = false
+        if (attempt.expired) {
+          await attempt.cleanup
+          continue
         }
+        if (!playerState.playMusicInfo.musicInfo) {
+          await finishControl(false)
+          continue
+        }
+        let alreadyPlaying = false
+        for (const command of commands) {
+          if (attempt.expired) break
+          alreadyPlaying = false
+          switch (command) {
+            case 'play': {
+              const state = await Promise.race([TrackPlayer.getState(), attempt.expiration])
+              if (attempt.expired) break
+              alreadyPlaying = state === TPState.Playing
+              if (!alreadyPlaying && !(attempt.requestedPlayback && getPlayIntent())) {
+                attempt.requestedPlayback = true
+                play()
+              }
+              break
+            }
+            case 'toggle': {
+              const state = await Promise.race([TrackPlayer.getState(), attempt.expiration])
+              if (attempt.expired) break
+              if (state === TPState.Playing || state === TPState.Buffering || getPlayIntent()) await pause()
+              else {
+                attempt.requestedPlayback = true
+                play()
+              }
+              break
+            }
+            case 'pause':
+            case 'stop':
+              await pause()
+              break
+            case 'next':
+              attempt.requestedPlayback = true
+              await Promise.race([playNext(false, () => !attempt.expired), attempt.expiration])
+              break
+            case 'previous':
+              attempt.requestedPlayback = true
+              await Promise.race([playPrev(false, () => !attempt.expired), attempt.expiration])
+              break
+          }
+        }
+        if (attempt.expired) await attempt.cleanup
+        else if (alreadyPlaying) await finishControl(true)
+        else if (!getPlayIntent()) await finishControl(false)
+      } catch (error) {
+        playerLog.warn(`external_playback stage=initialization_failed reason=${String(error)}`)
+        await finishControl(false).catch((cleanupError: unknown) => {
+          playerLog.warn(`external_playback cleanup_failed reason=${String(cleanupError)}`)
+        })
       }
-      if (attempt.expired) await attempt.cleanup
-      else if (alreadyPlaying) await finishControl(true)
-      else if (!getPlayIntent()) await finishControl(false)
     } while (notified)
-  } catch (error) {
-    playerLog.warn(`external_playback stage=initialization_failed reason=${String(error)}`)
-    await finishControl(false).catch((cleanupError: unknown) => {
-      playerLog.warn(`external_playback cleanup_failed reason=${String(cleanupError)}`)
-    })
   } finally {
     draining = false
   }
