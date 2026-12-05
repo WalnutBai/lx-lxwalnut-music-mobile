@@ -111,6 +111,8 @@ declare global {
 
       'common.lockLandscape': boolean
 
+      'common.autoLandscapeOnCar': boolean
+
       'common.hideNavigationBar': boolean
       'common.hideStatusBar': boolean
 

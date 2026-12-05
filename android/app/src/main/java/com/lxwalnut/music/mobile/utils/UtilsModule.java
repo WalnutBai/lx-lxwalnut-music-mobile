@@ -5,12 +5,18 @@ import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Rect;
+import android.hardware.usb.UsbAccessory;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
@@ -20,6 +26,7 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.util.Log;
+import android.view.Display;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.Window;
@@ -77,6 +84,23 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   private static final String INSET_PREF_NAME = "lx_bottom_inset_cache";
   private static final String INSET_PREF_KEY = "last_inset_px";
   private static volatile int cachedBottomInsetPx = -1;
+
+  // 投屏/车机显示环境动态监听：UiMode 变化 + 外屏 add/remove/change。
+  // 用于支持“App 前台时连接/断开车机”自动进入/退出车机模式，而非仅冷启动检测。
+  private static final String TAG_CAR_MODE = "CarModeCast";
+  private BroadcastReceiver displayConfigReceiver;
+  private DisplayManager.DisplayListener displayListener;
+  private android.hardware.display.DisplayManager displayManager;
+
+  // USB 投屏连接状态持久化：车机桌面点击图标拉起 APP 时，USB 插入广播往往
+  // 早已发生（APP 尚未启动/未注册接收器），getDeviceList()/充电状态在 MTP
+  // 投屏模式下也可能读空。用广播把「连着车机」这个事实写入 SharedPreferences，
+  // 查询环境时直接读回，给 JS 一个稳定的进入判据。拔线/EXIT_CAR_MODE 时清除。
+  private static final String CAR_USB_PREF = "lx_car_usb_state";
+  private static final String CAR_USB_CONNECTED_KEY = "usb_connected";
+  private static final String CAR_USB_UPDATED_AT_KEY = "usb_updated_at";
+  /** 超过此时长（毫秒）未更新的连接记录视为过期，避免拔线漏广播导致误判。 */
+  private static final long CAR_USB_STALE_MS = 12L * 60L * 60L * 1000L;
 
   private static int readCachedBottomInsetPx(Context context) {
     if (cachedBottomInsetPx >= 0) return cachedBottomInsetPx;
@@ -313,6 +337,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     utilsEvent = new UtilsEvent(reactContext);
     instance = this;
     registerScreenBroadcastReceiver();
+    registerDisplayEnvironmentListeners();
   }
 
   @Override
@@ -365,6 +390,147 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     };
 
     reactContext.registerReceiver(screenOnOffReceiver, theFilter);
+  }
+
+  /** 写入 USB 投屏连接状态（供下次冷启动 / 车机点击拉起时读取）。 */
+  private void setCarUsbConnected(boolean connected) {
+    try {
+      SharedPreferences sp =
+          reactContext.getSharedPreferences(CAR_USB_PREF, Context.MODE_PRIVATE);
+      sp.edit()
+          .putBoolean(CAR_USB_CONNECTED_KEY, connected)
+          .putLong(CAR_USB_UPDATED_AT_KEY, System.currentTimeMillis())
+          .apply();
+      Log.i(TAG_CAR_MODE, "[CarModeCast] persisted usbConnected=" + connected);
+    } catch (Throwable t) {
+      Log.w(TAG_CAR_MODE, "[CarModeCast] persist usb state failed", t);
+    }
+  }
+
+  /**
+   * 读取持久化的 USB 投屏连接状态，带时间戳防过期：拔线若漏广播，
+   * 一段时间后记录自动失效，避免手机正常使用时被误判为车机。
+   */
+  private boolean isCarUsbConnectedPersisted() {
+    try {
+      SharedPreferences sp =
+          reactContext.getSharedPreferences(CAR_USB_PREF, Context.MODE_PRIVATE);
+      boolean connected = sp.getBoolean(CAR_USB_CONNECTED_KEY, false);
+      long updatedAt = sp.getLong(CAR_USB_UPDATED_AT_KEY, 0L);
+      if (!connected) return false;
+      if (updatedAt <= 0L || System.currentTimeMillis() - updatedAt > CAR_USB_STALE_MS) {
+        return false;
+      }
+      return true;
+    } catch (Throwable t) {
+      Log.w(TAG_CAR_MODE, "[CarModeCast] read persisted usb state failed", t);
+      return false;
+    }
+  }
+
+  /**
+   * 注册显示环境变化监听。UiMode 由 CAR/NORMAL 切换、外屏/投屏 Display 新增或移除、
+   * USB 投屏线拔除时，
+   * 主动通知 JS 重新读取 getDisplayEnvironment() 并判定是否进入/退出车机模式。
+   * 所有注册都包在 try/catch 中，避免个别机型系统服务异常导致模块初始化失败。
+   */
+  private void registerDisplayEnvironmentListeners() {
+    // 1) UiMode / 配置变化（UiModeManager 切 CAR、screenLayout 变化等）
+    try {
+      IntentFilter configFilter = new IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED);
+      // 部分厂商投屏（vivo JoviInCar / 百度 CarLife）通过 UiModeManager.enableCarMode() 通知。
+      configFilter.addAction("android.app.action.ENTER_CAR_MODE");
+      configFilter.addAction("android.app.action.EXIT_CAR_MODE");
+      // vivo JoviInCar / 百度 CarLife 走 USB 数据线连接，拔线是"断开投屏"最确定的
+      // 物理信号。部分机型断开后 UiModeManager 仍停留在 CAR、虚拟 Display 也不移除，
+      // 只靠环境信号无法判定断开，因此监听 USB device/accessory detach 广播。
+      configFilter.addAction("android.hardware.usb.action.USB_DEVICE_DETACHED");
+      configFilter.addAction("android.hardware.usb.action.USB_ACCESSORY_DETACHED");
+      // USB 插入同样监听：CarLife/JoviInCar 通过 USB 连接投屏，插入即视为
+      // 车机侧连接，触发 JS 重新武装并进入车机模式。
+      configFilter.addAction("android.hardware.usb.action.USB_DEVICE_ATTACHED");
+      configFilter.addAction("android.hardware.usb.action.USB_ACCESSORY_ATTACHED");
+      displayConfigReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+          String action = intent == null ? null : intent.getAction();
+          String reason = "configuration_changed";
+          if ("android.app.action.ENTER_CAR_MODE".equals(action)) reason = "enter_car_mode";
+          else if ("android.app.action.EXIT_CAR_MODE".equals(action)) reason = "exit_car_mode";
+          else if ("android.hardware.usb.action.USB_DEVICE_DETACHED".equals(action)
+              || "android.hardware.usb.action.USB_ACCESSORY_DETACHED".equals(action)) {
+            reason = "usb_detached";
+          } else if ("android.hardware.usb.action.USB_DEVICE_ATTACHED".equals(action)
+              || "android.hardware.usb.action.USB_ACCESSORY_ATTACHED".equals(action)) {
+            reason = "usb_attached";
+          }
+          // 持久化 USB 投屏连接状态：插入/CAR 进入 -> 记住连接；拔线/CAR 退出 -> 清除。
+          if ("usb_attached".equals(reason) || "enter_car_mode".equals(reason)) {
+            setCarUsbConnected(true);
+          } else if ("usb_detached".equals(reason) || "exit_car_mode".equals(reason)) {
+            setCarUsbConnected(false);
+          }
+          Log.i(TAG_CAR_MODE, "[CarModeCast] signal action=" + action + " reason=" + reason);
+          utilsEvent.sendDisplayEnvironmentChanged(reason);
+        }
+      };
+      reactContext.registerReceiver(displayConfigReceiver, configFilter);
+      Log.i(TAG_CAR_MODE, "[CarModeCast] registered ACTION_CONFIGURATION_CHANGED receiver");
+    } catch (Throwable t) {
+      Log.w(TAG_CAR_MODE, "[CarModeCast] register config receiver failed", t);
+    }
+
+    // 2) 外屏 / 投屏 Display 变化（FLAG_PRESENTATION 类的 Display 新增/移除/变更）
+    try {
+      displayManager =
+          (DisplayManager) reactContext.getSystemService(Context.DISPLAY_SERVICE);
+      if (displayManager != null) {
+        displayListener = new DisplayManager.DisplayListener() {
+          @Override
+          public void onDisplayAdded(int displayId) {
+            Log.i(TAG_CAR_MODE, "[CarModeCast] signal display added id=" + displayId);
+            utilsEvent.sendDisplayEnvironmentChanged("display_added");
+          }
+
+          @Override
+          public void onDisplayRemoved(int displayId) {
+            Log.i(TAG_CAR_MODE, "[CarModeCast] signal display removed id=" + displayId);
+            utilsEvent.sendDisplayEnvironmentChanged("display_removed");
+          }
+
+          @Override
+          public void onDisplayChanged(int displayId) {
+            Log.i(TAG_CAR_MODE, "[CarModeCast] signal display changed id=" + displayId);
+            utilsEvent.sendDisplayEnvironmentChanged("display_changed");
+          }
+        };
+        displayManager.registerDisplayListener(displayListener, null);
+        Log.i(TAG_CAR_MODE, "[CarModeCast] registered DisplayListener");
+      }
+    } catch (Throwable t) {
+      Log.w(TAG_CAR_MODE, "[CarModeCast] register DisplayListener failed", t);
+    }
+  }
+
+  /** 模块销毁时反注册，避免 ReactContext 泄露。 */
+  @Override
+  public void onCatalystInstanceDestroy() {
+    try {
+      if (displayConfigReceiver != null) {
+        reactContext.unregisterReceiver(displayConfigReceiver);
+        displayConfigReceiver = null;
+      }
+    } catch (Throwable ignored) {
+    }
+    try {
+      if (displayManager != null && displayListener != null) {
+        displayManager.unregisterDisplayListener(displayListener);
+        displayListener = null;
+        displayManager = null;
+      }
+    } catch (Throwable ignored) {
+    }
+    super.onCatalystInstanceDestroy();
   }
 
   @ReactMethod
@@ -1661,6 +1827,179 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     } else {
       promise.resolve(1); // Configuration.UI_MODE_TYPE_NORMAL
     }
+  }
+
+  /**
+   * 读取当前显示环境，供 JS 判断车机/外屏/大屏场景。
+   *
+   * 普通手机不会命中任何条件：UiMode 为 normal、无 presentation 外屏、
+   * smallestScreenWidthDp 通常远小于 600。车机投屏时系统通常会创建带
+   * FLAG_PRESENTATION 的显示（Miracast / 桌面模式 / 厂商投屏均如此），
+   * 或把 UiMode 切换为 CAR/DESK；Android Automotive 设备则带有
+   * FEATURE_AUTOMOTIVE。以上任一情况都视为需要自动横屏的环境。
+   */
+  /**
+   * 读取当前显示环境，供 JS 判断车机 / 投屏 / 外屏 / 大屏场景。
+   *
+   * 参考 26.09.20 的自动识别逻辑：以 UiModeManager.getCurrentModeType() 的
+   * UI_MODE_TYPE_CAR(3) 为首要信号；同时兼容厂商投屏（vivo JoviInCar / 百度
+   * CarLife）只改 Configuration.uiMode、只创建 virtual display 或只发
+   * ENTER_CAR_MODE 广播、只把 Activity 强制横屏的情况。
+   */
+  @ReactMethod
+  public void getDisplayEnvironment(Promise promise) {
+    int uiMode = Configuration.UI_MODE_TYPE_NORMAL;
+    boolean carMode = false;
+    boolean deskMode = false;
+    boolean automotive = false;
+    boolean externalDisplay = false;
+    boolean extraDisplay = false;
+    boolean systemLandscape = false;
+    boolean largeScreen = false;
+    int currentDisplayId = Display.DEFAULT_DISPLAY;
+    boolean onExternalDisplay = false;
+    int smallestScreenWidthDp = 0;
+    int widthDp = 0;
+    int heightDp = 0;
+    int displayCount = 0;
+    // USB 数据线连接：JoviInCar / 百度 CarLife 走 USB 投屏，手机端通常作为
+    // USB accessory（AOA）或 USB device 接入。这是「车机侧连接」最稳定的
+    // 物理信号——镜像投屏下 UiMode / 外屏 / 方向都可能不变，但 USB 一定连着。
+    // 用它是为了让「车机桌面点击图标拉起 APP」也能稳定进入车机模式。
+    boolean usbConnected = false;
+    boolean usbPlugged = false;
+
+    try {
+      UsbManager usbManager =
+          (UsbManager) reactContext.getSystemService(Context.USB_SERVICE);
+      if (usbManager != null) {
+        UsbAccessory[] accessories = usbManager.getAccessoryList();
+        if (accessories != null && accessories.length > 0) usbConnected = true;
+        java.util.HashMap<String, UsbDevice> devices = usbManager.getDeviceList();
+        if (devices != null && !devices.isEmpty()) usbConnected = true;
+      }
+    } catch (Throwable ignored) {
+      usbConnected = false;
+    }
+    // 部分机型投屏时手机处于 MTP/充电态，accessory/device 列表为空；
+    // 电池广播的 PLUGGED_USB 作为补充判据（仅用于诊断与重新武装，不单独进入）。
+    try {
+      android.content.IntentFilter batteryFilter =
+          new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED);
+      android.content.Intent battery =
+          reactContext.registerReceiver(null, batteryFilter);
+      if (battery != null) {
+        int plugged = battery.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0);
+        usbPlugged = plugged == android.os.BatteryManager.BATTERY_PLUGGED_USB;
+      }
+    } catch (Throwable ignored) {
+      usbPlugged = false;
+    }
+    // 查询式检测在 MTP 投屏下可能读空；并入此前由广播持久化的连接记录，
+    // 让「车机桌面点击拉起」也能拿到稳定的 USB 连接事实。
+    boolean usbPersisted = isCarUsbConnectedPersisted();
+    if (usbPersisted) usbConnected = true;
+
+    // APP 自身窗口所在屏：从手机桌面点图标时是默认屏，从车机桌面点图标
+    // 拉起时系统可能把窗口直接放到外接屏，这是一个明确的车机侧发起信号。
+    try {
+      Activity currentActivity = reactContext.getCurrentActivity();
+      if (currentActivity != null) {
+        View decorView = currentActivity.getWindow().getDecorView();
+        Display currentDisplay = decorView.getDisplay();
+        if (currentDisplay != null) {
+          currentDisplayId = currentDisplay.getDisplayId();
+          onExternalDisplay = currentDisplayId != Display.DEFAULT_DISPLAY;
+        }
+      }
+    } catch (Throwable ignored) {
+      // 窗口尚未 attach 时拿不到 display，退化为下面的系统级信号判断
+    }
+
+    try {
+      UiModeManager uiModeManager =
+          (UiModeManager) reactContext.getSystemService(Context.UI_MODE_SERVICE);
+      if (uiModeManager != null) uiMode = uiModeManager.getCurrentModeType();
+      carMode = uiMode == Configuration.UI_MODE_TYPE_CAR;
+      deskMode = uiMode == Configuration.UI_MODE_TYPE_DESK;
+
+      Configuration configuration = reactContext.getResources().getConfiguration();
+      int configUiModeType = configuration.uiMode & Configuration.UI_MODE_TYPE_MASK;
+      // 部分厂商投屏只改 Configuration，不切换 UiModeManager。
+      if (configUiModeType == Configuration.UI_MODE_TYPE_CAR) carMode = true;
+      if (configUiModeType == Configuration.UI_MODE_TYPE_DESK) deskMode = true;
+      systemLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE;
+      smallestScreenWidthDp = configuration.smallestScreenWidthDp;
+      widthDp = configuration.screenWidthDp;
+      heightDp = configuration.screenHeightDp;
+      largeScreen = smallestScreenWidthDp >= 600;
+
+      try {
+        automotive = reactContext.getPackageManager()
+            .hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE);
+      } catch (Throwable ignored) {
+        automotive = false;
+      }
+
+      DisplayManager dm =
+          (DisplayManager) reactContext.getSystemService(Context.DISPLAY_SERVICE);
+      if (dm != null) {
+        Display[] displays = dm.getDisplays();
+        displayCount = displays.length;
+        for (Display display : displays) {
+          if (display == null || display.getDisplayId() == Display.DEFAULT_DISPLAY) continue;
+          if (!display.isValid()) continue;
+          // 镜像投屏常创建不带 FLAG_PRESENTATION 的 virtual display。
+          extraDisplay = true;
+          boolean presentation = (display.getFlags() & Display.FLAG_PRESENTATION) != 0;
+          boolean typeHit = false;
+          try {
+            Object typeValue = Display.class.getMethod("getType").invoke(display);
+            Object externalConst = Display.class.getField("TYPE_EXTERNAL").get(null);
+            Object wifiConst = Display.class.getField("TYPE_WIFI").get(null);
+            if (typeValue instanceof Number && externalConst instanceof Number && wifiConst instanceof Number) {
+              int type = ((Number) typeValue).intValue();
+              typeHit = type == ((Number) externalConst).intValue()
+                  || type == ((Number) wifiConst).intValue();
+            }
+          } catch (Throwable ignore) {
+            // 隐藏 API 不可用时退化为公开的 FLAG_PRESENTATION 判断。
+            typeHit = false;
+          }
+          if (presentation || typeHit) externalDisplay = true;
+        }
+      }
+    } catch (Throwable t) {
+      Log.w("UtilsModule", "getDisplayEnvironment failed", t);
+    }
+
+    WritableMap environment = Arguments.createMap();
+    environment.putInt("uiMode", uiMode);
+    environment.putBoolean("carMode", carMode);
+    environment.putBoolean("deskMode", deskMode);
+    environment.putBoolean("automotive", automotive);
+    environment.putBoolean("externalDisplay", externalDisplay);
+    environment.putBoolean("extraDisplay", extraDisplay);
+    environment.putBoolean("systemLandscape", systemLandscape);
+    environment.putBoolean("largeScreen", largeScreen);
+    environment.putInt("currentDisplayId", currentDisplayId);
+    environment.putBoolean("onExternalDisplay", onExternalDisplay);
+    environment.putInt("displayCount", displayCount);
+    environment.putBoolean("usbConnected", usbConnected);
+    environment.putBoolean("usbPlugged", usbPlugged);
+    environment.putBoolean("usbPersisted", usbPersisted);
+    environment.putInt("smallestScreenWidthDp", smallestScreenWidthDp);
+    environment.putInt("widthDp", widthDp);
+    environment.putInt("heightDp", heightDp);
+    Log.i(TAG_CAR_MODE, "[CarModeCast] env uiMode=" + uiMode
+        + " car=" + carMode + " desk=" + deskMode + " automotive=" + automotive
+        + " externalDisplay=" + externalDisplay + " extraDisplay=" + extraDisplay
+        + " systemLandscape=" + systemLandscape + " largeScreen=" + largeScreen
+        + " currentDisplayId=" + currentDisplayId + " onExternalDisplay=" + onExternalDisplay
+        + " displayCount=" + displayCount + " usbConnected=" + usbConnected
+        + " usbPlugged=" + usbPlugged + " usbPersisted=" + usbPersisted
+        + " swDp=" + smallestScreenWidthDp + " wDp=" + widthDp + " hDp=" + heightDp);
+    promise.resolve(environment);
   }
 
   @ReactMethod

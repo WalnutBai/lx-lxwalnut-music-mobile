@@ -1,4 +1,5 @@
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config')
+const exclusionList = require('metro-config/src/defaults/exclusionList')
 
 /**
  * Metro configuration
@@ -8,6 +9,14 @@ const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config')
  */
 const config = {
   resolver: {
+    // Gradle's concurrent native/resource tasks create and remove transient
+    // directories inside node_modules/android while Metro crawls.
+    // Watching them makes the release bundle task crash with ENOENT.
+    blockList: exclusionList([
+      /node_modules\/.*\/android\/\.cxx\/.*/,
+      /node_modules\/.*\/android\/build\/.*/,
+      /node_modules\/.*\/build\/intermediates\/.*/,
+    ]),
     extraNodeModules: {
       // crypto: require.resolve('react-native-quick-crypto'),
       // stream: require.resolve('stream-browserify'),

@@ -85,13 +85,23 @@ export default async () => {
   void initPlatformAccounts()
   bootLog('Platform account status check started.')
 
+  // 参考 v26.09.20：先完成车机/投屏环境识别，再做横竖屏决策。
+  // 26.11.28 起把识别放在方向决策之后且改为手动设置，导致投屏不自动进车机模式。
+  await initUiMode()
+  const {
+    shouldLockLandscape,
+    applyLandscapeOrientation,
+  } = require('@/utils/landscape') as {
+    shouldLockLandscape: () => boolean
+    applyLandscapeOrientation: () => boolean
+  }
+  applyLandscapeOrientation()
   const { Navigation } = require('react-native-navigation')
-  const lockLandscape = setting['common.lockLandscape']
-  const { setScreenOrientation } = require('@/utils/nativeModules/utils')
-  setScreenOrientation(lockLandscape ? 'landscape' : 'auto')
+  // 非车机环境传空数组 → RNN 默认 SCREEN_ORIENTATION_UNSPECIFIED，
+  // 恢复 26.09.20「跟随系统/投屏方向」的行为，不会把投屏横屏重置成竖屏。
   Navigation.setDefaultOptions({
     layout: {
-      orientation: ['portrait', 'landscape'],
+      orientation: shouldLockLandscape() ? ['landscape'] : [],
     },
   })
 
@@ -102,7 +112,7 @@ export default async () => {
   }
   bootLog('Statusbar height restored.')
 
-  await Promise.all([initTheme(setting), initI18n(setting), initUserApi(setting), initUiMode()])
+  await Promise.all([initTheme(setting), initI18n(setting), initUserApi(setting)])
   bootLog('Theme, I18n, UserApi inited.')
 
   setApiSource(setting['common.apiSource'])

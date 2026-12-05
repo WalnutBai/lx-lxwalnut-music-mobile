@@ -24,6 +24,85 @@ export const getWIFIIPV4Address = UtilsModule.getWIFIIPV4Address as () => Promis
 
 export const getUiMode = UtilsModule.getUiMode as () => Promise<number>
 
+/** 原生显示环境快照（车机 / 投屏 / 外屏 / 大屏判定依据）。 */
+export interface DisplayEnvironment {
+  uiMode: number
+  carMode: boolean
+  deskMode: boolean
+  automotive: boolean
+  externalDisplay: boolean
+  extraDisplay: boolean
+  systemLandscape: boolean
+  largeScreen: boolean
+  /** APP 自身窗口所在的 display id（0 为手机默认屏）。 */
+  currentDisplayId: number
+  /** APP 被系统拉起在外接屏 / 车机屏（车机桌面点击图标时常见）。 */
+  onExternalDisplay: boolean
+  displayCount: number
+  /** USB 数据线连接（AOA accessory / USB device）——车机投屏最稳定的物理信号。 */
+  usbConnected: boolean
+  /** 电池广播报告的 USB 充电连接（MTP 投屏时 accessory 列表可能为空）。 */
+  usbPlugged: boolean
+  /** 由 USB 插入/CAR 广播持久化、带时间戳防过期的连接记录。 */
+  usbPersisted: boolean
+  smallestScreenWidthDp: number
+  widthDp: number
+  heightDp: number
+}
+
+const DEFAULT_DISPLAY_ENVIRONMENT: DisplayEnvironment = {
+  uiMode: 1,
+  carMode: false,
+  deskMode: false,
+  automotive: false,
+  externalDisplay: false,
+  extraDisplay: false,
+  systemLandscape: false,
+  largeScreen: false,
+  currentDisplayId: 0,
+  onExternalDisplay: false,
+  displayCount: 0,
+  usbConnected: false,
+  usbPlugged: false,
+  usbPersisted: false,
+  smallestScreenWidthDp: 0,
+  widthDp: 0,
+  heightDp: 0,
+}
+
+// 旧版 APK / 原生模块缺失时返回安全默认值，保证 JS 侧不会因新增接口崩溃。
+export const getDisplayEnvironment = async (): Promise<DisplayEnvironment> => {
+  const fn = (UtilsModule as unknown as Record<string, unknown>).getDisplayEnvironment as
+    | (() => Promise<DisplayEnvironment>)
+    | undefined
+  if (typeof fn !== 'function') return DEFAULT_DISPLAY_ENVIRONMENT
+  try {
+    const env = await fn()
+    return { ...DEFAULT_DISPLAY_ENVIRONMENT, ...(env ?? {}) }
+  } catch {
+    return DEFAULT_DISPLAY_ENVIRONMENT
+  }
+}
+
+export interface DisplayEnvironmentChangeEvent {
+  reason: string
+  timestamp: number
+}
+
+/** 监听原生显示环境变化（UiMode / CAR_MODE 广播 / 外屏 add-remove-change）。 */
+export const onDisplayEnvironmentChange = (
+  handler: (event: DisplayEnvironmentChangeEvent) => void
+): (() => void) => {
+  const hasEmitter =
+    typeof (UtilsModule as unknown as Record<string, unknown>).addListener === 'function'
+  if (!hasEmitter) return () => {}
+  const eventEmitter = new NativeEventEmitter(UtilsModule)
+  const listener = eventEmitter.addListener('display-environment-changed', (event) => {
+    handler(event as DisplayEnvironmentChangeEvent)
+  })
+  return () => listener.remove()
+}
+
 export const startProxyServer = UtilsModule.startProxyServer as (port: number) => Promise<number>
 export const stopProxyServer = UtilsModule.stopProxyServer as () => Promise<void>
 export const activateProxySession = async (

@@ -34,17 +34,23 @@ export const windowSizeTools = {
     }
   },
   async init() {
-    Dimensions.addEventListener('change', ({ screen }) => {
-      if (!screen.width || !screen.height) return
+    Dimensions.addEventListener('change', ({ window, screen }) => {
+      // 投屏 / 外接虚拟屏场景：screen 是手机物理屏(恒竖)，window 才是 APP
+      // 实际所在的窗口(车机横屏)。横竖判定必须以 window 为准，否则车机
+      // 投屏时物理屏方向不变，此监听永远 return，UI 卡在竖屏无侧边栏。
+      const win = window && window.width && window.height ? window : screen
+      if (!win.width || !win.height) return
       if (!this.size.width || !this.size.height) return
       const wasHorizontal = this.size.width / this.size.height > HORIZONTAL_RATIO
-      const nowHorizontal = screen.width / screen.height > HORIZONTAL_RATIO
+      const nowHorizontal = win.width / win.height > HORIZONTAL_RATIO
       if (wasHorizontal === nowHorizontal) return
-      this.setWindowSize(screen.width, screen.height)
+      this.setWindowSize(win.width, win.height)
     })
     const screen = Dimensions.get('screen')
     const size = await getWindowSize()
     // log.info('win size', size)
+    // 初始化沿用 screen（普通手机场景基准不变，避免回归）；投屏冷启动时
+    // 记录的竖屏尺寸由 landscape 的轮询/进入会话同步按 window 纠正。
     if (screen.width && screen.height) {
       this.size = {
         width: Math.round(screen.width),
