@@ -19,6 +19,7 @@ import StatusBar from '@/components/common/StatusBar'
 import useCoverLuminance from '@/utils/hooks/useCoverLuminance'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
 import TransitionGuardView from '../../components/TransitionGuardView'
+import { IMMERSIVE_ENTRY_WIDTH, ImmersiveEntryButton } from './Btn'
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 const ICON_SIZE = 22
 const DOT_ACTIVE_WIDTH = scaleSizeW(18)
@@ -56,7 +57,9 @@ const AnimatedIndicatorDot = ({ isActive, color }: { isActive: boolean; color: s
 }
 
 const HeaderNew = memo(
-  ({ pageIndex, pageCount = 2 }: { pageIndex?: number; pageCount?: 2 | 3 }) => {
+  ({ pageIndex, pageCount = 2, onEnterImmersive }: {
+    pageIndex?: number; pageCount?: 2 | 3; onEnterImmersive?: () => void
+  }) => {
     const popupRef = useRef<SettingPopupType>(null)
     const statusBarHeight = useStatusbarHeight()
     const theme = useTheme()
@@ -75,7 +78,7 @@ const HeaderNew = memo(
     const activeIndex = pageIndex ?? 0
     const isThreePage = pageCount === 3
 
-    const sideAreaWidth = winWidth * 0.2
+    const sideAreaWidth = Math.max(winWidth * 0.2, onEnterImmersive ? scaleSizeW(24) + IMMERSIVE_ENTRY_WIDTH : 0)
     const iconGap = scaleSizeW(12)
     const dotGap = scaleSizeW(8)
     const containerPadding = scaleSizeW(10)
@@ -89,6 +92,7 @@ const HeaderNew = memo(
         <View style={[styles.containerNew, { paddingHorizontal: containerPadding }]}>
           <View style={[styles.leftArea, { width: sideAreaWidth }]}>
             <Icon name="chevron-left" color={iconColor} size={24} onPress={back} />
+            {onEnterImmersive && <ImmersiveEntryButton color={iconColor} onPress={onEnterImmersive} />}
           </View>
           <View style={styles.centerArea}>
             <View style={[styles.pageIndicator, { gap: dotGap }]}>
@@ -120,7 +124,9 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   leftArea: {
-    alignItems: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: '100%',
   },
   centerArea: {
     flex: 1,

@@ -128,9 +128,9 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
   }, [isKeepAwake, handleSwitchToLyricPage, handleShowPlaylist])
   return (
     <>
-      {!immersive && <Header isNewUI={false} pageIndex={pageIndex} />}
+      {!immersive && <Header isNewUI={false} onEnterImmersive={isLyricPage ? toggleLyricImmersive : undefined} />}
       <View style={styles.container}>
-        <ImmersiveLyricsButton visible={isLyricPage} immersive={immersive} onToggle={toggleLyricImmersive}>
+        <ImmersiveLyricsButton immersive={immersive} onToggle={toggleLyricImmersive}>
           <PagerView
             offscreenPageLimit={keepFoliaPage ? 1 : undefined}
             onPageScroll={onPageScroll}

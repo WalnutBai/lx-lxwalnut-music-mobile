@@ -24,8 +24,7 @@ const EDGE_INSET = 10
 const HOLD_MS = 360
 const TOUCH_SLOP = 8
 
-export default function ImmersiveLyricsButton({ visible, immersive, onToggle, children }: {
-  visible: boolean
+export default function ImmersiveLyricsButton({ immersive, onToggle, children }: {
   immersive: boolean
   onToggle: () => void
   children: ReactNode
@@ -36,7 +35,6 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle, ch
   const pageVisible = useContext(PlayDetailVisibilityContext)
   const [offset] = useState(() => new Animated.ValueXY())
   const [fade] = useState(() => new Animated.Value(1))
-  // 沉浸态下退出按钮是否处于显示中（进入按钮不受自动隐藏影响，恒显示）
   const [exitShown, setExitShown] = useState(true)
   const position = useRef({ x: 0, y: 0 })
   const bounds = useRef({ width: 0, height: 0 })
@@ -44,8 +42,7 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle, ch
     x: number; y: number; pressedAt: number; cancelled: boolean
   } | null>(null)
   const tapStart = useRef<TouchPoint | null>(null)
-  const buttonVisible = visible && pageVisible
-  const shouldAutoHide = buttonVisible && immersive
+  const buttonVisible = immersive && pageVisible
 
   const autoHide = useMemo(
     () => createAutoHideTimer(IMMERSIVE_EXIT_HIDE_DELAY_MS, () => setExitShown(false)),
@@ -54,26 +51,25 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle, ch
 
   useEffect(() => {
     setExitShown(true)
-    if (!shouldAutoHide) return
+    if (!buttonVisible) return
     autoHide.poke()
     return autoHide.clear
-  }, [shouldAutoHide, autoHide])
+  }, [buttonVisible, autoHide])
 
-  const presented = !immersive || exitShown
   useEffect(() => {
     const animation = Animated.timing(fade, {
-      toValue: presented ? 1 : 0,
+      toValue: exitShown ? 1 : 0,
       duration: 200,
       useNativeDriver: true,
     })
     animation.start()
     return () => animation.stop()
-  }, [presented, fade])
+  }, [exitShown, fade])
 
   const moveTo = useCallback((x: number, y: number) => {
     const width = Math.max(0, bounds.current.width - BUTTON_WIDTH - EDGE_INSET * 2)
     const height = Math.max(0, bounds.current.height - topInset - BUTTON_HEIGHT - EDGE_INSET * 2)
-    const next = { x: Math.max(-width, Math.min(0, x)), y: Math.max(0, Math.min(height, y)) }
+    const next = { x: Math.max(0, Math.min(width, x)), y: Math.max(0, Math.min(height, y)) }
     position.current = next
     offset.setValue(next)
   }, [offset, topInset])
@@ -99,7 +95,7 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle, ch
       moveTo(start.x + dx, start.y + dy)
     },
     onPanResponderRelease: (_, { dx, dy }) => {
-      if (shouldAutoHide) autoHide.poke()
+      if (buttonVisible) autoHide.poke()
       const start = gesture.current
       gesture.current = null
       if (start && !start.cancelled && performance.now() - start.pressedAt < HOLD_MS &&
@@ -107,9 +103,9 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle, ch
     },
     onPanResponderTerminate: () => {
       gesture.current = null
-      if (shouldAutoHide) autoHide.poke()
+      if (buttonVisible) autoHide.poke()
     },
-  }), [moveTo, onToggle, autoHide, shouldAutoHide])
+  }), [moveTo, onToggle, autoHide, buttonVisible])
 
   // Observe touches on the pager's parent, so its native children still receive the gesture.
   const onRevealTouchStart = ({ nativeEvent }: GestureResponderEvent) => {
@@ -138,7 +134,7 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle, ch
   }
 
   const isDark = theme.isDark
-  const canReveal = shouldAutoHide && !exitShown
+  const canReveal = buttonVisible && !exitShown
 
   return (
     <View
@@ -153,10 +149,10 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle, ch
       {buttonVisible && (
         <Animated.View
           {...responder.panHandlers}
-          pointerEvents={presented ? 'auto' : 'none'}
+          pointerEvents={exitShown ? 'auto' : 'none'}
           accessible
           accessibilityRole="button"
-          accessibilityLabel={immersive ? '退出沉浸模式' : '进入沉浸模式'}
+          accessibilityLabel="退出沉浸模式"
           accessibilityHint="长按可拖动位置"
           accessibilityActions={[{ name: 'activate' }]}
           onAccessibilityAction={({ nativeEvent }) => {
@@ -173,7 +169,7 @@ export default function ImmersiveLyricsButton({ visible, immersive, onToggle, ch
             },
           ]}
         >
-          <Text style={[styles.label, { color: theme['c-font'] }]}>{immersive ? '退出沉浸' : '沉浸'}</Text>
+          <Text style={[styles.label, { color: theme['c-font'] }]}>退出沉浸</Text>
         </Animated.View>
       )}
     </View>
@@ -184,7 +180,7 @@ const styles = StyleSheet.create({
   area: { flex: 1 },
   button: {
     position: 'absolute',
-    right: EDGE_INSET,
+    left: EDGE_INSET,
     width: BUTTON_WIDTH,
     height: BUTTON_HEIGHT,
     borderRadius: BUTTON_HEIGHT / 2,

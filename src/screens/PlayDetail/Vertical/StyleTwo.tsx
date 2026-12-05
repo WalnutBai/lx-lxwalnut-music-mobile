@@ -474,10 +474,11 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   return (
     <>
       {!immersive && (
-        <Header isNewUI={true} pageIndex={pageIndex} pageCount={showInfoPage ? 3 : 2} />
+        <Header isNewUI={true} pageIndex={pageIndex} pageCount={showInfoPage ? 3 : 2}
+          onEnterImmersive={isLyricPage ? toggleLyricImmersive : undefined} />
       )}
       <View ref={containerRef} style={styles.container} onLayout={measureLyricOverlay}>
-        <ImmersiveLyricsButton visible={isLyricPage} immersive={immersive} onToggle={toggleLyricImmersive}>
+        <ImmersiveLyricsButton immersive={immersive} onToggle={toggleLyricImmersive}>
           <PagerView
             key={showInfoPage ? 'three-page' : 'two-page'}
             initialPage={restorePage}
