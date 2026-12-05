@@ -22,7 +22,7 @@ import commonState from '@/store/common/state'
 import { NAV_SHEAR_NATIVE_IDS, COMPONENT_IDS } from '@/config/constant'
 import { getStatusBarStyle, popTo } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
-import { shouldForceOrientation, applyLandscapeOrientation } from '@/utils/landscape'
+import { shouldLockLandscape, applyLandscapeOrientation } from '@/utils/landscape'
 import { type ListInfoItem } from '@/store/songlist/state'
 
 const PUSH_SLOT_TIMEOUT = 1200
@@ -239,7 +239,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
   if (playDetailPushLockTimer) clearTimeout(playDetailPushLockTimer)
   playDetailPushLockTimer = setTimeout(releasePlayDetailPushLock, PLAY_DETAIL_PUSH_LOCK_TIMEOUT)
 
-  const lockLandscape = shouldForceOrientation()
+  const lockLandscape = shouldLockLandscape()
 
   const homeComponentId = commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id
   if (homeComponentId) {
