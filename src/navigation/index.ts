@@ -6,7 +6,7 @@ import commonActions from '@/store/common/action'
 import { onAppLaunched } from './regLaunchedEvent'
 import { initLogFilter } from '@/utils/debugLog'
 import commonState from '@/store/common/state'
-import { shouldLockLandscape } from '@/utils/landscape'
+import { shouldForceOrientation } from '@/utils/landscape'
 
 let unRegisterEvent: ReturnType<
   ReturnType<typeof Navigation.events>['registerScreenPoppedListener']
@@ -21,16 +21,18 @@ function getOrientationForScreen(
 }
 
 export function applyOrientationToAll(): void {
-  const lock = shouldLockLandscape()
+  // 自动车机会话下不主动锁 RNN 方向，交还投屏协议（对齐 v26.09.20）。
+  // 横屏 UI 仍由 Dimensions 宽高比自动切换，两者互不影响。
+  const force = shouldForceOrientation()
   Navigation.setDefaultOptions({
     layout: {
-      orientation: getOrientationForScreen('__default__', lock),
+      orientation: getOrientationForScreen('__default__', force),
     },
   })
   for (const item of commonState.componentIds) {
     Navigation.mergeOptions(item.id, {
       layout: {
-        orientation: getOrientationForScreen(item.name, lock),
+        orientation: getOrientationForScreen(item.name, force),
       },
     })
   }

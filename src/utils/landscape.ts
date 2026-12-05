@@ -433,6 +433,24 @@ const releaseOrientationToSystem = (): void => {
   nativeOrientationLocked = false
 }
 
+/** 自动车机会话是否激活（供 navigation 决定方向策略）。 */
+export const isAutoCarSessionActive = (): boolean => session.active
+
+/**
+ * 是否需要「主动」锁定原生 / RNN 方向。
+ *
+ * 关键区分：横屏 UI 判定（shouldLockLandscape/isLandscapeEnvironment）与
+ * 方向锁定是两件事。v26.09.20 能正常投屏，正是因为它完全不主动干预方向，
+ * 由投屏协议把 Activity 置横屏、Dimensions 变化自动切横屏 UI。
+ * 自动车机会话下若硬锁 SCREEN_ORIENTATION_LANDSCAPE，手机会横屏但车机
+ * 投屏协议仍按竖屏渲染（真机实证：手机横屏车机 UI、车机屏幕竖屏）。
+ * 因此自动车机会话下把方向交还投屏协议；只有用户手动横屏才主动锁。
+ */
+export const shouldForceOrientation = (): boolean => {
+  if (session.active) return false
+  return shouldLockLandscape()
+}
+
 const forceLockLandscape = (): void => {
   setScreenOrientation('landscape')
   nativeOrientationLocked = true
@@ -443,14 +461,14 @@ const forceLockLandscape = (): void => {
  * 非车机环境且我们没有主动锁过方向时不干预，保持 26.09.20 的跟随系统行为。
  */
 export const applyLandscapeOrientation = (): boolean => {
-  const lock = shouldLockLandscape()
-  if (lock) {
+  const force = shouldForceOrientation()
+  if (force) {
     forceLockLandscape()
   } else if (nativeOrientationLocked) {
     releaseOrientationToSystem()
   }
-  carLog('apply native orientation', { lock, nativeOrientationLocked })
-  return lock
+  carLog('apply native orientation', { force, nativeOrientationLocked, sessionActive: session.active })
+  return force
 }
 
 /** 同步 RNN 各屏 orientation（延迟 require 规避与 navigation 的循环依赖）。 */
