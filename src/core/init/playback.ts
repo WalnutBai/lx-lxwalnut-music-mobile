@@ -4,12 +4,19 @@ import { getUserLists, setUserList } from '@/core/list'
 import { setApiSource } from '@/core/apiSource'
 import { init as initMusicSdk } from '@/utils/musicSdk'
 import { play } from '@/core/player/player'
+import { bootLog } from '@/utils/bootLog'
 import initI18n from './i18n'
 import initUserApi from './userApi'
 import initPlayerEvents from './player'
 import restorePlayInfo from './player/playInfo'
 
-let initialization: Promise<{ setting: LX.AppSetting; restored: boolean }> | undefined
+type PlaybackInitialization = {
+  setting: LX.AppSetting
+  restored: boolean
+  restoreFailure?: { error: unknown }
+}
+
+let initialization: Promise<PlaybackInitialization> | undefined
 let initializedPlayerEvents = false
 let externalControl = false
 
@@ -27,8 +34,9 @@ export const invalidatePlaybackInitialization = () => {
   global.lx.playerStatus.isInitialized = false
 }
 
-export const initializePlayback = () => {
-  initialization ??= (async () => {
+const preparePlayback = () => {
+  if (initialization) return initialization
+  const attempt: Promise<PlaybackInitialization> = (async () => {
     const setting = await initSetting()
     global.lx.isEnableLog = setting['common.isEnableLog'] ?? true
     global.lx.isEnableAccountLog = setting['common.isEnableAccountLog'] ?? false
@@ -46,11 +54,30 @@ export const initializePlayback = () => {
       await initPlayerEvents(setting)
       initializedPlayerEvents = true
     }
-    const restored = await restorePlayInfo()
-    return { setting, restored }
+    try {
+      return { setting, restored: await restorePlayInfo() }
+    } catch (error: unknown) {
+      if (initialization === attempt) initialization = undefined
+      return { setting, restored: false, restoreFailure: { error } }
+    }
   })().catch((error: unknown) => {
-    initialization = undefined
+    if (initialization === attempt) initialization = undefined
     throw error
   })
-  return initialization
+  initialization = attempt
+  return attempt
+}
+
+export const initializePlayback = async () => {
+  const result = await preparePlayback()
+  if (result.restoreFailure) throw result.restoreFailure.error
+  return result
+}
+
+export const initializePlaybackForHome = async () => {
+  const result = await preparePlayback()
+  if (result.restoreFailure) {
+    bootLog(`Saved playback restore failed: ${String(result.restoreFailure.error)}`)
+  }
+  return result
 }

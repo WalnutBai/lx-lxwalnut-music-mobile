@@ -1,4 +1,4 @@
-import { initializePlayback, startForegroundAutoPlay } from './playback'
+import { initializePlaybackForHome, startForegroundAutoPlay } from './playback'
 import { StatusBar } from 'react-native'
 import { setStatusbarHeight } from '@/core/common'
 import { showPactModal } from '@/navigation'
@@ -63,11 +63,15 @@ const handlePushedHomeScreen = async () => {
 
 let isInited = false
 export default async () => {
-  if (isInited) return handlePushedHomeScreen
+  const { setting, restored, restoreFailure } = await initializePlaybackForHome()
+  const retryPlayback = !!restoreFailure
+  if (isInited) {
+    if (restored && setting['player.startupAutoPlay']) startForegroundAutoPlay()
+    return { handlePushedHomeScreen, retryPlayback }
+  }
   bootLog('Initing...')
   commonActions.setFontSize(global.lx.fontSize)
   bootLog('Font size changed.')
-  const { setting, restored } = await initializePlayback()
   const { Navigation } = require('react-native-navigation')
   const lockLandscape = setting['common.lockLandscape']
   const { setScreenOrientation } = require('@/utils/nativeModules/utils')
@@ -123,7 +127,7 @@ export default async () => {
     }
   }
 
-  isInited ||= true
+  isInited = true
 
-  return handlePushedHomeScreen
+  return { handlePushedHomeScreen, retryPlayback }
 }

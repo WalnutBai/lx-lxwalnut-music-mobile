@@ -69,9 +69,19 @@ const initializeHome = async () => {
 
 const startUi = async () => {
   try {
-    const { init: initNavigation, navigations } = await (uiReady ??= prepareUi())
+    const uiAttempt = (uiReady ??= prepareUi())
+    const { init: initNavigation, navigations } = await uiAttempt.catch((error: unknown) => {
+      if (uiReady === uiAttempt) uiReady = undefined
+      throw error
+    })
     initNavigation()
-    const handlePushedHomeScreen = await (homeReady ??= initializeHome())
+    const homeAttempt = (homeReady ??= initializeHome())
+    const { handlePushedHomeScreen, retryPlayback } = await homeAttempt.catch((error: unknown) => {
+      if (homeReady === homeAttempt) homeReady = undefined
+      throw error
+    })
+    // Keep the UI open after a failed restore, but retry playback on the next Activity launch.
+    if (retryPlayback && homeReady === homeAttempt) homeReady = undefined
     bootLog('Push home screen start.')
     try {
       await navigations.pushHomeScreen()
