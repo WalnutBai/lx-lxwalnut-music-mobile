@@ -180,7 +180,6 @@ public class MusicService extends MediaBrowserService {
 
     @Override
     public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
-        if (!VIVO_BROWSER_PACKAGE.equals(clientPackageName)) return null;
         if (getSessionToken() == null) {
             ensureManager();
             if (!started) manager.getMetadata().prepareBrowserSession();
