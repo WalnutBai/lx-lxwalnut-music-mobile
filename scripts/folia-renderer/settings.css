@@ -1,0 +1,72 @@
+.lx-settings {
+    --st-t1: #f5f3fa;
+    --st-t2: #d5d0df;
+    --st-t3: #b1aabc;
+    --st-card: #29262f;
+    --st-line: #494451;
+    --st-fill: #35313b;
+    --st-fill2: #494451;
+    --st-pv: #201d26;
+    --st-accent: #c8b6f6;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100%;
+    background: var(--st-pv);
+    color: var(--st-t1);
+    color-scheme: dark;
+    font: 15px system-ui, sans-serif;
+}
+.lx-settings.lx-light {
+    --st-t1: #22202a;
+    --st-t2: #454153;
+    --st-t3: #625d70;
+    --st-card: #fff;
+    --st-line: #ded9e6;
+    --st-fill: #ebe7f1;
+    --st-fill2: #ddd5ec;
+    --st-pv: #f7f5fa;
+    --st-accent: #5e418c;
+    color-scheme: light;
+}
+.lx-settings nav {
+    display: flex;
+    padding: 8px 12px;
+    gap: 4px;
+    border-bottom: 1px solid var(--st-line);
+}
+.lx-settings nav button {
+    flex: 1;
+    min-height: 44px;
+    border-radius: 8px;
+    color: var(--st-t2);
+}
+.lx-settings nav button[aria-pressed="true"] {
+    color: var(--st-accent);
+    background: var(--st-fill);
+    font-weight: 650;
+}
+.lx-settings > section {
+    overflow: auto;
+    padding: 10px 18px max(18px, env(safe-area-inset-bottom));
+}
+.lx-reset { display: block; margin-left: auto; min-height: 40px; color: var(--st-accent); font-size: 13px; }
+.lx-settings h3 { margin: 18px 0 4px; font-weight: 650; }
+.lx-settings summary { padding: 12px 0; }
+.lx-settings p { margin: 8px 0; color: var(--st-t2); }
+.lx-row { display: flex; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--st-line); }
+.lx-row select { margin-left: auto; max-width: 60%; padding: 6px 8px; border-radius: 6px; background: var(--st-card); }
+.lx-row > span:not(.lx-row-label), .lx-row input[type="checkbox"] { margin-left: auto; }
+.lx-row input[type="range"] { width: 40%; }
+.lx-row input[type="text"] { margin-left: auto; width: 56%; min-width: 0; padding: 6px 8px; border-radius: 6px; background: var(--st-card); }
+.lx-palette { flex-wrap: wrap; padding: 8px 0; }
+.lx-palette textarea { width: 100%; padding: 6px 8px; border-radius: 6px; background: var(--st-card); }
+.lx-action { min-height: 44px; color: var(--st-accent); }
+.lx-row input { accent-color: var(--st-accent); }
+.lx-segments { display: flex; margin-left: auto; padding: 3px; border-radius: 8px; background: var(--st-card); }
+.lx-segments button { min-height: 36px; padding: 0 10px; border-radius: 6px; color: var(--st-t2); }
+.lx-segments button[aria-pressed="true"] { color: var(--st-accent); background: var(--st-fill2); font-weight: 650; }
+@media (orientation: landscape) {
+    .lx-settings { grid-template: minmax(0, 1fr) / 116px minmax(0, 1fr); }
+    .lx-settings nav { flex-direction: column; overflow-y: auto; border-bottom: none; border-right: 1px solid var(--st-line); }
+    .lx-settings nav button { flex: 0 0 44px; }
+}

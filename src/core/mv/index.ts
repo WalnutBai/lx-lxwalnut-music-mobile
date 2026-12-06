@@ -123,7 +123,7 @@ export const saveMvPlayerPrefs = (patch: Partial<MvPlayerPrefs>) => {
 const normalizePlatform = (source: string): MvPlatform | null =>
   source === 'wy' || source === 'tx' || source === 'kg' ? source : null
 
-const getMvTargetFromMusicInfo = (musicInfo: LX.Music.MusicInfo): MvTarget | null => {
+export const getMvTargetFromMusicInfo = (musicInfo: LX.Music.MusicInfo): MvTarget | null => {
   const platform = normalizePlatform(musicInfo.source)
   if (!platform) return null
 

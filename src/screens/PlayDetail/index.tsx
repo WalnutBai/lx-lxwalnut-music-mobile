@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Animated, AppState, StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
+import LinearGradient from 'react-native-linear-gradient'
+import MaskedView from '@react-native-masked-view/masked-view'
 import useOrientation from '@/hooks/useOrientation'
 
 import Vertical from './Vertical'
 import Horizontal from './Horizontal'
+import { landscapeLyricWidth } from './Horizontal/constant'
 import EqualizerPopup from './components/EqualizerPopup'
 import PageContent from '@/components/PageContent'
 import { OverlayHostProvider } from '@/components/common/OverlayHost'
@@ -20,6 +23,8 @@ import {
   endPlayDetailProfileSync,
 } from '@/core/playDetailProfile'
 import usePlainBlurBackground from './usePlainBlurBackground'
+import { FoliaBackgroundContext, type FoliaBackground } from './folia/FoliaSurface'
+import { PlayDetailVisibilityContext } from './visibility'
 
 export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useOrientation() === 'horizontal'
@@ -30,6 +35,18 @@ export default ({ componentId }: { componentId: string }) => {
     | undefined
   const plainBlurBackground = usePlainBlurBackground()
   const forceDynamicBg = bgDynamic !== false && !plainBlurBackground
+  const [foliaBackground, setFoliaBackground] = useState<FoliaBackground | null>(null)
+  const [landscapeFoliaBackground, setLandscapeFoliaBackground] = useState<FoliaBackground | null>(null)
+  const activeFoliaBackground = isHorizontalMode ? landscapeFoliaBackground : foliaBackground
+  const [pageVisible, setPageVisible] = useState(true)
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active')
+  const visible = pageVisible && appActive
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => setAppActive(state === 'active'))
+    setAppActive(AppState.currentState === 'active')
+    return () => subscription.remove()
+  }, [])
 
   const [mountedDirs, setMountedDirs] = useState(() => ({
     vertical: !isHorizontalMode,
@@ -64,12 +81,16 @@ export default ({ componentId }: { componentId: string }) => {
   useEffect(() => {
     const appearSubscription = Navigation.events().registerComponentDidAppearListener(
       ({ componentId: appearedId }) => {
-        if (appearedId === componentId) applyProfile()
+        if (appearedId !== componentId) return
+        setPageVisible(true)
+        applyProfile()
       }
     )
     const disappearSubscription = Navigation.events().registerComponentDidDisappearListener(
       ({ componentId: disappearedId }) => {
-        if (disappearedId === componentId) deactivatePlayDetailProfile(componentId)
+        if (disappearedId !== componentId) return
+        setPageVisible(false)
+        deactivatePlayDetailProfile(componentId)
       }
     )
     return () => {
@@ -88,13 +109,48 @@ export default ({ componentId }: { componentId: string }) => {
     >
       <StatusBar />
       <View style={styles.stack}>
+        {activeFoliaBackground ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { opacity: activeFoliaBackground.opacity },
+              !isHorizontalMode && { backgroundColor: activeFoliaBackground.color },
+            ]}
+          >
+            {isHorizontalMode && (
+              <MaskedView
+                style={styles.landscapeBlend}
+                androidRenderingMode="hardware"
+                maskElement={
+                  <LinearGradient
+                    style={StyleSheet.absoluteFill}
+                    colors={['#00000000', '#000000']}
+                    locations={[0.25, 1]}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                  />
+                }
+              >
+                <LinearGradient
+                  style={StyleSheet.absoluteFill}
+                  colors={activeFoliaBackground.edgeTones ?? [activeFoliaBackground.color, activeFoliaBackground.color]}
+                />
+              </MaskedView>
+            )}
+          </Animated.View>
+        ) : null}
         <OverlayHostProvider>
           {mountedDirs.vertical ? (
             <View
               style={[styles.layer, isHorizontalMode ? styles.layerHidden : null]}
               pointerEvents={isHorizontalMode ? 'none' : 'auto'}
             >
-              <Vertical key="play-detail-vertical" componentId={componentId} />
+              <FoliaBackgroundContext.Provider value={setFoliaBackground}>
+                <PlayDetailVisibilityContext.Provider value={visible && !isHorizontalMode}>
+                  <Vertical key="play-detail-vertical" componentId={componentId} />
+                </PlayDetailVisibilityContext.Provider>
+              </FoliaBackgroundContext.Provider>
             </View>
           ) : null}
           {mountedDirs.horizontal ? (
@@ -102,7 +158,11 @@ export default ({ componentId }: { componentId: string }) => {
               style={[styles.layer, isHorizontalMode ? null : styles.layerHidden]}
               pointerEvents={isHorizontalMode ? 'auto' : 'none'}
             >
-              <Horizontal key="play-detail-horizontal" componentId={componentId} />
+              <FoliaBackgroundContext.Provider value={setLandscapeFoliaBackground}>
+                <PlayDetailVisibilityContext.Provider value={visible && isHorizontalMode}>
+                  <Horizontal key="play-detail-horizontal" componentId={componentId} />
+                </PlayDetailVisibilityContext.Provider>
+              </FoliaBackgroundContext.Provider>
             </View>
           ) : null}
           {}
@@ -117,6 +177,10 @@ const styles = StyleSheet.create({
   stack: {
     flex: 1,
     overflow: 'hidden',
+  },
+  landscapeBlend: {
+    ...StyleSheet.absoluteFillObject,
+    right: landscapeLyricWidth,
   },
   layer: {
     position: 'absolute',

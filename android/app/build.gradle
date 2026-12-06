@@ -171,6 +171,7 @@ if (releaseRequested && releaseSigning == null) {
 }
 
 android {
+    sourceSets.main.assets.srcDir(rootProject.file('../.tmp/folia-assets'))
     ndkVersion rootProject.ext.ndkVersion
 
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -240,6 +241,7 @@ android {
 }
 
 dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
     if (System.getenv("NO_FLIPPER") != "1") {

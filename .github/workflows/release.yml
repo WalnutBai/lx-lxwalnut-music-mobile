@@ -22,8 +22,35 @@ jobs:
       - name: Check out git repository
         uses: actions/checkout@v4
 
+      - name: Setup Node.js 24 for Folia renderer
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check out Folia (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: Folia-CE/folia-sonnet
+          ref: fe2f2a86a1ffba669f3964555550beacb9bb0140
+          path: folia-sonnet
+
+      - name: Build Folia offline assets
+        shell: bash
+        env:
+          FOLIA_LX_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}
+        run: |
+          cd folia-sonnet
+          npm ci --ignore-scripts
+          cd ..
+          node scripts/folia-renderer/build.mjs folia-sonnet
+          test -s .tmp/folia-assets/folia/index.html
+          rm -rf folia-sonnet
+
       - name: Setup Env
         uses: ./.github/actions/setup
+
+      - name: Run unit tests
+        run: npm run test:unit
 
       - name: Build Packages
         env:

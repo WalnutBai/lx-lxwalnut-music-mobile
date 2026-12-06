@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo } from 'react'
+import { memo, useContext, useEffect, useMemo } from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import Animated, {
   cancelAnimation,
@@ -18,6 +18,7 @@ import Image from '@/components/common/Image'
 import { useStatusbarHeight } from '@/store/common/hook'
 
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
+import { PlayDetailVisibilityContext } from '../visibility'
 import usePageScale from './usePageScale'
 
 const SPIN_DURATION = 25000
@@ -29,23 +30,24 @@ export default memo(({ componentId }: { componentId: string }) => {
   const statusBarHeight = useStatusbarHeight()
   const isPlay = useIsPlay()
   const isCoverSpin = usePlayDetailProfileValue('playDetail.isCoverSpin')
+  const canSpin = useContext(PlayDetailVisibilityContext) && isPlay && isCoverSpin
   const coverSizeRaw = usePlayDetailProfileValue('playDetail.style.coverSize')
   const coverSize = typeof coverSizeRaw === 'number' && !isNaN(coverSizeRaw) ? coverSizeRaw : 100
   const coverRadius = usePlayDetailProfileValue('playDetail.style.coverRadius')
   const spin = useSharedValue(0)
 
   useEffect(() => {
-    if (isPlay && isCoverSpin) {
+    if (canSpin) {
       spin.value = withRepeat(withTiming(1, { duration: SPIN_DURATION, easing: Easing.linear }), -1)
     } else {
       cancelAnimation(spin)
     }
-  }, [isPlay, isCoverSpin, spin])
+  }, [canSpin, spin])
 
   useEffect(() => {
     cancelAnimation(spin)
     spin.value = 0
-    if (isPlay && isCoverSpin) {
+    if (canSpin) {
       spin.value = withRepeat(withTiming(1, { duration: SPIN_DURATION, easing: Easing.linear }), -1)
     }
   }, [musicInfo.id, isCoverSpin])
