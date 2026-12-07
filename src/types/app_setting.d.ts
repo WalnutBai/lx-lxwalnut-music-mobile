@@ -161,6 +161,8 @@ declare global {
 
       'theme.bottomPlayerBgRadius': number
 
+      'theme.searchTipOpacity': number
+
       'theme.fontShadow': boolean
 
       'theme.isLandscapeStretch': boolean

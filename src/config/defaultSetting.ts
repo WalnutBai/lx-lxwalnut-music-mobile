@@ -283,6 +283,7 @@ const defaultSetting: LX.AppSetting = {
   'theme.picOpacity': 60,
   'theme.bottomPlayerBgOpacity': 95,
   'theme.bottomPlayerBgRadius': 16,
+  'theme.searchTipOpacity': 50,
 }
 
 if (new Date().getMonth() < 2) {

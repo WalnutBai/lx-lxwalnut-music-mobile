@@ -14,9 +14,10 @@ import extended from './extended'
 import homeFeed from './homeFeed'
 import { resolveQualityAlias } from '@/utils/musicSdk/utils'
 import { getLogFilter } from '@/utils/debugLog'
+import tipSearch from './tipSearch'
 
 const wy = {
-  // tipSearch,
+  tipSearch,
   leaderboard,
   musicSearch,
   songList,
