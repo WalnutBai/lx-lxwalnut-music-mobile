@@ -75,6 +75,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     const keyboardOffset = keyboardAware && keyboardShown ? keyboardHeight : 0
     const [isVisible, setIsVisible] = useState(false)
     const hideNavigationBar = useSettingValue('common.hideNavigationBar')
+  const immersiveFullscreen = useSettingValue('common.immersiveFullscreen') ?? true
     const hideStatusBar = useSettingValue('common.hideStatusBar')
 
     const hiddenOffset = Math.max(
@@ -343,8 +344,8 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
         animationType="none"
         hardwareAccelerated
         onRequestClose={hide}
-        statusBarTranslucent
-        navigationBarTranslucent
+        statusBarTranslucent={immersiveFullscreen}
+        navigationBarTranslucent={immersiveFullscreen}
         transparent
         visible
       >

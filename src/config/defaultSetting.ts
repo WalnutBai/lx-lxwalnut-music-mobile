@@ -50,6 +50,8 @@ const defaultSetting: LX.AppSetting = {
   'common.lockLandscape': false,
   'common.hideNavigationBar': false,
   'common.hideStatusBar': false,
+  // 沉浸式全屏：开启=内容铺到系统栏下（当前默认）；关闭=系统自动避让，内容排在导航栏上方
+  'common.immersiveFullscreen': true,
   'common.isEnableLog': false,
   'common.isEnableAccountLog': false,
   'common.isEnablePlayerLog': false,

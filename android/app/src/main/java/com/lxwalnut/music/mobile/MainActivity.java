@@ -91,6 +91,15 @@ public class MainActivity extends NavigationActivity {
         Window window = getWindow();
         String tag = "LX_CUTOUT";
 
+        // 「沉浸式全屏」关闭：回到上游行为，由系统自动避让状态栏/导航栏。
+        // 不设置透明栏、也不挂吞掉 insets 的 listener，内容会排在车机导航栏上方。
+        if (!getSharedPreferences("lx_system_bars", MODE_PRIVATE)
+                .getBoolean("immersive_fullscreen", true)) {
+            WindowCompat.setDecorFitsSystemWindows(window, true);
+            android.util.Log.i(tag, "immersive fullscreen OFF -> fitsSystemWindows(true)");
+            return;
+        }
+
         // Allow content to extend into cutout area (notch) on short edges
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams lp = window.getAttributes();

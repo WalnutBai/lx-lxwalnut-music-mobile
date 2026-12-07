@@ -78,6 +78,20 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   private static final String INSET_PREF_KEY = "last_inset_px";
   private static volatile int cachedBottomInsetPx = -1;
 
+  // 「沉浸式全屏」开关持久化：MainActivity.onCreate 早于 React Native，必须走 SP
+  private static final String PREF_SYSTEM_BARS = "lx_system_bars";
+  private static final String PREF_IMMERSIVE_FULLSCREEN = "immersive_fullscreen";
+  private static volatile boolean immersiveFullscreen = true;
+
+  public static boolean isImmersiveFullscreen(Context context) {
+    try {
+      return context.getSharedPreferences(PREF_SYSTEM_BARS, Context.MODE_PRIVATE)
+        .getBoolean(PREF_IMMERSIVE_FULLSCREEN, true);
+    } catch (Throwable ignored) {
+      return true;
+    }
+  }
+
   private static int readCachedBottomInsetPx(Context context) {
     if (cachedBottomInsetPx >= 0) return cachedBottomInsetPx;
     try {
@@ -197,19 +211,29 @@ public class UtilsModule extends ReactContextBaseJavaModule {
 
   private static void applyToWindow(Window window, Activity activity) {
     View decorView = window.getDecorView();
-    WindowCompat.setDecorFitsSystemWindows(window, false);
+    // 开关关闭时交回系统避让（true = 内容不伸到系统栏下方）
+    WindowCompat.setDecorFitsSystemWindows(window, !immersiveFullscreen);
     boolean immersive = navigationBarHidden || statusBarHidden;
     int windowBackground = immersive ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT;
     decorView.setBackgroundColor(windowBackground);
     View contentView = window.findViewById(android.R.id.content);
     if (contentView != null) contentView.setBackgroundColor(windowBackground);
     window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-    window.setNavigationBarColor(
-      navigationBarHidden ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT
-    );
-    int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-      | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-      | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+    if (immersiveFullscreen) {
+      window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+      window.setNavigationBarColor(
+        navigationBarHidden ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT
+      );
+    } else {
+      // 非沉浸式：让系统自己绘制导航栏，App 不再铺到它下面
+      window.clearFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+      window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+    }
+    int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+    if (immersiveFullscreen) {
+      layoutFlags |= View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+    }
     if (navigationBarHidden || statusBarHidden) {
       layoutFlags |= View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
     }
@@ -230,9 +254,11 @@ public class UtilsModule extends ReactContextBaseJavaModule {
 
   private static void applyToDialogDecorView(View decorView, Activity activity) {
     try {
-      int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+      int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+      if (immersiveFullscreen) {
+        layoutFlags |= View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+          | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+      }
       if (navigationBarHidden || statusBarHidden) {
         layoutFlags |= View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
       }
@@ -279,6 +305,17 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     if (currentActivity == null) return;
     applySystemBarsHidden(currentActivity);
   }
+
+  @ReactMethod
+  public void setImmersiveFullscreen(boolean enabled) {
+    immersiveFullscreen = enabled;
+    try {
+      reactContext.getSharedPreferences(PREF_SYSTEM_BARS, Context.MODE_PRIVATE)
+        .edit().putBoolean(PREF_IMMERSIVE_FULLSCREEN, enabled).apply();
+    } catch (Throwable ignored) {}
+    Activity currentActivity = reactContext.getCurrentActivity();
+    if (currentActivity != null) applySystemBarsHidden(currentActivity);
+  }
   private final ReactApplicationContext reactContext;
 
   @ReactMethod
@@ -312,6 +349,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     this.reactContext = reactContext;
     utilsEvent = new UtilsEvent(reactContext);
     instance = this;
+    immersiveFullscreen = isImmersiveFullscreen(reactContext);
     registerScreenBroadcastReceiver();
   }
 
@@ -1635,7 +1673,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         promise.resolve(0);
         return;
       }
-      int bottom = resolveBottomInsetPx(currentActivity);
+      // 非沉浸式时系统已自动避让，再补偿会重复抬高底部
+      int bottom = immersiveFullscreen ? resolveBottomInsetPx(currentActivity) : 0;
       lastReportedBottomInsetPx = Math.max(bottom, 0);
       promise.resolve(lastReportedBottomInsetPx);
     } catch (Throwable e) {
