@@ -298,6 +298,11 @@ export const createLog = (source: LogSource, tag = DEFAULT_TAG): LogWriter => ({
 
 export const log = createLog(LOG_SOURCE.APP)
 
+export const playerLog = createLog(LOG_SOURCE.PLAYER, 'player')
+export const preloadLog = createLog(LOG_SOURCE.PRELOAD, 'preload')
+export const searchLog = createLog(LOG_SOURCE.SEARCH, 'search')
+export const txLog = createLog(LOG_SOURCE.ACCOUNT, 'tx')
+
 export const crashLog = (...msgs: unknown[]) => {
   logTools.writeLog(
     `${new Date().toLocaleString()} ERROR [${LOG_SOURCE.APP}][CRASH] ${formatLogMessage(msgs)}`

@@ -1,6 +1,6 @@
 import { httpFetch } from '../../request'
 import { formatPlayTime } from '../../index'
-import { searchLog } from '@/utils/searchLog'
+import { searchLog } from '@/utils/log'
 
 const log = searchLog
 

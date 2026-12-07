@@ -242,6 +242,7 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
     if (System.getenv("NO_FLIPPER") != "1") {
         implementation("com.facebook.react:flipper-integration")
     }

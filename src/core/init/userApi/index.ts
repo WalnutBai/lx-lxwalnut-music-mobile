@@ -1,3 +1,4 @@
+import { onAppLaunched } from '@/navigation/regLaunchedEvent'
 import { Alert } from 'react-native'
 import {
   type InitParams,
@@ -249,9 +250,11 @@ export default async (setting: LX.AppSetting) => {
     if (!status || !info?.sources) {
       rejectUserApiRuntime(apiId, new Error(errorMessage || 'plugin initialization failed'))
       if (errorMessage && apiId === settingState.setting['common.apiSource']) {
-        void tipDialog({
-          message: `${global.i18n.t('user_api__init_failed_alert', { name: info?.name || apiId })}\n${errorMessage}`,
-          btnText: global.i18n.t('ok'),
+        onAppLaunched(() => {
+          void tipDialog({
+            message: `${global.i18n.t('user_api__init_failed_alert', { name: info?.name || apiId })}\n${errorMessage}`,
+            btnText: global.i18n.t('ok'),
+          })
         })
       }
       if (apiId !== settingState.setting['common.apiSource']) {
@@ -293,7 +296,7 @@ export default async (setting: LX.AppSetting) => {
         cancelRequest(event.data)
         break
       case 'showUpdateAlert':
-        void showUpdateAlert(event.apiId, event.data)
+        onAppLaunched(() => showUpdateAlert(event.apiId, event.data))
         break
       case 'log':
         break

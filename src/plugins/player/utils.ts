@@ -12,15 +12,14 @@ import settingState from '@/store/setting/state'
 
 export { useBufferProgress } from './hook'
 
-const emptyIdRxp = /\/\/default$/
-const tempIdRxp = /\/\/default$|\/\/default\/\/restorePlay$/
-export const isEmpty = (trackId = global.lx.playerTrackId) => {
-  return !trackId || emptyIdRxp.test(trackId)
-}
-export const isTempId = (trackId = global.lx.playerTrackId) => !trackId || tempIdRxp.test(trackId)
+export const isRestoreTrackId = (trackId = global.lx.playerTrackId) =>
+  !!trackId && trackId.endsWith('//default//restorePlay')
+export const isEmpty = (trackId = global.lx.playerTrackId) =>
+  !trackId || trackId.endsWith('//default') || isRestoreTrackId(trackId)
+export const isTempId = isEmpty
 
 const playMusic = ((
-  fn: (musicInfo: LX.Player.PlayMusic, url: string, time: number) => void,
+  fn: (musicInfo: LX.Player.PlayMusic, url: string, time: number, shouldPlay?: () => boolean) => void,
   delay = 800
 ) => {
   let delayTimer: number | null = null
@@ -29,10 +28,12 @@ const playMusic = ((
   let _musicInfo: LX.Player.PlayMusic | null = null
   let _url = ''
   let _time = 0
-  return (musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
+  let _shouldPlay: (() => boolean) | undefined
+  return (musicInfo: LX.Player.PlayMusic, url: string, time: number, shouldPlay?: () => boolean) => {
     _musicInfo = musicInfo
     _url = url
     _time = time
+    _shouldPlay = shouldPlay
     if (timer) {
       BackgroundTimer.clearTimeout(timer)
       timer = null
@@ -47,27 +48,34 @@ const playMusic = ((
         let musicInfo = _musicInfo
         let url = _url
         let time = _time
+        const shouldPlay = _shouldPlay
         _musicInfo = null
         _url = ''
         _time = 0
+        _shouldPlay = undefined
         isDelayRun = false
-        fn(musicInfo!, url, time)
+        fn(musicInfo!, url, time, shouldPlay)
       }, delay)
     } else {
       isDelayRun = true
-      fn(musicInfo, url, time)
+      fn(musicInfo, url, time, shouldPlay)
       delayTimer = BackgroundTimer.setTimeout(() => {
         delayTimer = null
         isDelayRun = false
       }, 500)
     }
   }
-})((musicInfo, url, time) => {
-  handlePlayMusic(musicInfo, url, time)
+})((musicInfo, url, time, shouldPlay) => {
+  handlePlayMusic(musicInfo, url, time, shouldPlay)
 })
 
-export const setResource = (musicInfo: LX.Player.PlayMusic, url: string, duration?: number) => {
-  playMusic(musicInfo, url, duration ?? 0)
+export const setResource = (
+  musicInfo: LX.Player.PlayMusic,
+  url: string,
+  duration?: number,
+  shouldPlay?: () => boolean
+) => {
+  playMusic(musicInfo, url, duration ?? 0, shouldPlay)
 }
 
 export const setPlay = async () => TrackPlayer.play()
@@ -100,7 +108,7 @@ export const updateNowPlayingTitles = async (
   artist: string,
   album: string
 ) => {
-  return TrackPlayer.updateNowPlayingTitles(duration, title, artist, album)
+  return TrackPlayer.updateNowPlayingTitles(isTempId() ? 0 : duration, title, artist, album)
 }
 
 export const resetPlay = async () => Promise.all([setPause(), setCurrentTime(0)])

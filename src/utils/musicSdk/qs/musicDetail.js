@@ -2,7 +2,7 @@ import RNFetchBlob from 'rn-fetch-blob'
 import { httpFetch } from '../../request'
 import { sizeFormate } from '../../index'
 import { getConfiguredUserApiId } from '@/core/userApi'
-import { searchLog } from '@/utils/searchLog'
+import { searchLog } from '@/utils/log'
 import { decryptQsUrl, resolveKey, decryptAudioAsync } from '@/utils/qsCencDecrypt'
 
 const log = searchLog

@@ -3,7 +3,6 @@ import * as screenNames from './screenNames'
 import * as navigations from './navigation'
 import registerScreens from './registerScreens'
 import commonActions from '@/store/common/action'
-import { onAppLaunched } from './regLaunchedEvent'
 import { initLogFilter } from '@/utils/debugLog'
 import settingState from '@/store/setting/state'
 import commonState from '@/store/common/state'
@@ -36,7 +35,7 @@ export function applyOrientationToAll(): void {
   }
 }
 
-const init = (callback: () => void | Promise<void>) => {
+const init = () => {
   void initLogFilter()
 
   // Register all screens on launch
@@ -48,10 +47,6 @@ const init = (callback: () => void | Promise<void>) => {
   applyOrientationToAll()
   unRegisterEvent = Navigation.events().registerScreenPoppedListener(({ componentId }) => {
     commonActions.removeComponentId(componentId)
-  })
-  onAppLaunched(() => {
-    console.log('Register app launched listener')
-    void callback()
   })
 }
 
