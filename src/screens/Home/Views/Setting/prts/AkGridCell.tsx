@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import Text from '@/components/common/Text'
 import { useAk } from './useAk'
 
+export { AkGrid } from './AkGrid'
+
 const CELL_H = 48
 const BAR_H = 16
 const BOX_SIZE = 18
@@ -11,23 +13,45 @@ const BOX_DOT = 8
 interface Props {
   label: string
   labelEn?: string
+  value?: boolean
   active?: boolean
   odd?: boolean
   last?: boolean
+  danger?: boolean
+  disabled?: boolean
   onPress?: () => void
+  onChange?: (value: boolean) => void
   right?: ReactNode
 }
 
 export default memo(
-  ({ label, labelEn, active = false, odd = false, last = false, onPress, right }: Props) => {
+  ({
+    label,
+    labelEn,
+    value,
+    active = false,
+    odd = false,
+    last = false,
+    danger = false,
+    disabled = false,
+    onPress,
+    onChange,
+    right,
+  }: Props) => {
     const { ak, s } = useAk()
+    const checked = active || Boolean(value)
+    const locked = disabled || (!onPress && !onChange)
 
     return (
       <Pressable
-        onPress={onPress}
-        disabled={!onPress}
+        onPress={() => {
+          if (locked) return
+          if (onChange) onChange(!checked)
+          else onPress?.()
+        }}
+        disabled={locked}
         accessibilityRole="radio"
-        accessibilityState={{ checked: active, disabled: !onPress }}
+        accessibilityState={{ checked, disabled: locked }}
         accessibilityLabel={label}
         style={({ pressed }) => [
           {
@@ -41,7 +65,8 @@ export default memo(
             borderRightColor: ak.border,
             borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
             borderBottomColor: ak.border,
-            backgroundColor: pressed && onPress ? ak.accentSubtle : 'transparent',
+            backgroundColor: pressed && !locked ? ak.accentSubtle : 'transparent',
+            opacity: disabled ? 0.45 : 1,
           },
         ]}
       >
@@ -50,15 +75,15 @@ export default memo(
             width: s(2),
             height: s(BAR_H),
             marginRight: s(9),
-            backgroundColor: active ? ak.accent : ak.borderStrong,
+            backgroundColor: danger ? ak.danger : checked ? ak.accent : ak.borderStrong,
           }}
         />
         <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline' }}>
           <Text
             size={13}
-            color={active ? ak.fg : ak.fgSecondary}
+            color={danger ? ak.danger : checked ? ak.fg : ak.fgSecondary}
             numberOfLines={1}
-            style={{ fontWeight: active ? '600' : '400', flexShrink: 1 }}
+            style={{ fontWeight: checked ? '600' : '400', flexShrink: 1 }}
           >
             {label}
           </Text>
@@ -89,13 +114,13 @@ export default memo(
               height: s(BOX_SIZE),
               marginLeft: s(8),
               borderWidth: StyleSheet.hairlineWidth,
-              borderColor: active ? ak.accent : ak.borderStrong,
-              backgroundColor: active ? ak.accent : 'transparent',
+              borderColor: checked ? ak.accent : ak.borderStrong,
+              backgroundColor: checked ? ak.accent : 'transparent',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            {active ? (
+            {checked ? (
               <View
                 style={{
                   width: s(BOX_DOT),

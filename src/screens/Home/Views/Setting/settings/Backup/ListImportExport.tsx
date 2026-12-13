@@ -70,7 +70,12 @@ export default forwardRef<ListImportExportType, {}>((props, ref) => {
     else {
       void handleExportList(path, selection).then((info) => {
         if (info) {
-          void addBackupRecord({ time: Date.now(), size: info.size, label: info.fileName })
+          void addBackupRecord({
+            time: Date.now(),
+            size: info.size,
+            label: info.fileName,
+            action: 'export',
+          })
         }
       })
     }

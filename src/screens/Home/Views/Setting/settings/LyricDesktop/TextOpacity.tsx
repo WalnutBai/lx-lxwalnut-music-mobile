@@ -22,7 +22,7 @@ export default memo(({ last = false }: { last?: boolean }) => {
       min={MIN}
       max={MAX}
       step={2}
-      unit="%"
+      suffix="%"
       active={value !== DEFAULT}
       last={last}
       onCommit={(next) => {

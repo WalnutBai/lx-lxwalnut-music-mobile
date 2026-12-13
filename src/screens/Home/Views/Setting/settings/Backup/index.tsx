@@ -9,10 +9,10 @@ export default memo(() => {
 
   return (
     <Section
-      title={t('setting_backup')}
+      title={t('setting_data_backup')}
       titleEn="backup"
       index="01"
-      count={12}
+      count={7}
       sectionId="data_backup"
     >
       <Part />

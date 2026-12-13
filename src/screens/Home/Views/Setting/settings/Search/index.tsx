@@ -1,10 +1,8 @@
 import { memo } from 'react'
 
-import Panel from '../Content/Panel'
+import Section from '../../components/Section'
 import IsShowHotSearch from './IsShowHotSearch'
 import IsShowHistorySearch from './IsShowHistorySearch'
-
-import { useI18n } from '@/lang'
 
 export const SearchContent = memo(() => (
   <>
@@ -14,17 +12,15 @@ export const SearchContent = memo(() => (
 ))
 
 export default memo(() => {
-  const t = useI18n()
-
   return (
-    <Panel
-      title={t('setting_search')}
-      titleEn="SEARCH CONTENT"
-      sectionId="setting_search"
+    <Section
+      title="搜索"
+      titleEn="SEARCH"
       index="01"
       count={2}
+      sectionId="setting_search"
     >
       <SearchContent />
-    </Panel>
+    </Section>
   )
 })

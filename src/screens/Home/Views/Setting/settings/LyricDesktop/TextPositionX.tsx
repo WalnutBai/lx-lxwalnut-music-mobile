@@ -28,9 +28,9 @@ export default memo(({ last = false }: { last?: boolean }) => {
       label={t('setting_lyric_desktop_text_x')}
       labelEn="Align X"
       options={options}
-      activeId={x}
+      value={x}
       last={last}
-      onSelect={(id) => {
+      onChange={(id) => {
         setPosition(id as X_TYPE)
       }}
     />

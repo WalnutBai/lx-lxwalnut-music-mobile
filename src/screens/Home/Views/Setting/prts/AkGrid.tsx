@@ -9,7 +9,7 @@ interface Props {
   style?: StyleProp<ViewStyle>
 }
 
-export default memo(({ children, style }: Props) => {
+export const AkGrid = memo(({ children, style }: Props) => {
   const { ak, s } = useAk()
   const items = Children.toArray(children)
   const filled = items.length % 2 === 0
@@ -42,3 +42,5 @@ export default memo(({ children, style }: Props) => {
     </View>
   )
 })
+
+export default AkGrid

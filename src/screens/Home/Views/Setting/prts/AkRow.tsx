@@ -8,6 +8,7 @@ interface Props {
   label: string
   labelEn?: string
   desc?: string
+  danger?: boolean
   right?: ReactNode
   active?: boolean
   last?: boolean
@@ -21,6 +22,7 @@ export default memo(
     label,
     labelEn,
     desc,
+    danger = false,
     right,
     active = false,
     last = false,
@@ -48,7 +50,7 @@ export default memo(
             width: s(2),
             height: s(16),
             marginRight: s(8),
-            backgroundColor: active ? ak.accent : ak.borderStrong,
+            backgroundColor: danger ? ak.danger : active ? ak.accent : ak.borderStrong,
           }}
         />
         <View
@@ -61,7 +63,7 @@ export default memo(
         >
           <Text
             size={15}
-            color={active ? ak.fg : ak.fgSecondary}
+            color={danger ? ak.danger : active ? ak.fg : ak.fgSecondary}
             numberOfLines={1}
             style={{ fontWeight: '500', flexShrink: 1 }}
           >

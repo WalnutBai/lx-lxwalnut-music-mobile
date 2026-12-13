@@ -1,20 +1,28 @@
 import { memo, useEffect, useState } from 'react'
 import { StyleSheet, TextInput, View } from 'react-native'
 
+import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
 import { useAk } from '../../prts/useAk'
 
 interface Props {
+  label?: string
+  icon?: string
+  secure?: boolean
   value: string
   onCommit: (value: string) => void
   inline?: boolean
   width?: number
-  keyboardType?: 'default' | 'number-pad' | 'numeric' | 'decimal-pad'
+  keyboardType?: 'default' | 'number-pad' | 'numeric' | 'decimal-pad' | 'url'
   placeholder?: string
   disabled?: boolean
 }
 
 export default memo(
   ({
+    label,
+    icon,
+    secure = false,
     value,
     onCommit,
     inline = false,
@@ -31,35 +39,60 @@ export default memo(
     }, [value])
 
     const input = (
-      <TextInput
-        value={local}
-        onChangeText={setLocal}
-        onBlur={() => {
-          if (local !== value) onCommit(local)
-        }}
-        onSubmitEditing={() => {
-          if (local !== value) onCommit(local)
-        }}
-        editable={!disabled}
-        keyboardType={keyboardType}
-        placeholder={placeholder}
-        placeholderTextColor={ak.fgSubtle}
+      <View
         style={{
+          flexDirection: 'row',
+          alignItems: 'center',
           minWidth: s(width ?? 72),
-          height: s(30),
+          height: s(32),
           paddingHorizontal: s(8),
-          color: ak.fg,
-          fontSize: s(12),
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: ak.borderSubtle,
           backgroundColor: ak.surface3,
-          textAlign: inline ? 'center' : 'left',
         }}
-      />
+      >
+        {icon ? (
+          <Icon rawSize={s(13)} name={icon} color={ak.fgSubtle} style={{ marginRight: s(6) }} />
+        ) : null}
+        <TextInput
+          value={local}
+          onChangeText={setLocal}
+          onBlur={() => {
+            if (local !== value) onCommit(local)
+          }}
+          onSubmitEditing={() => {
+            if (local !== value) onCommit(local)
+          }}
+          editable={!disabled}
+          secureTextEntry={secure}
+          keyboardType={keyboardType}
+          placeholder={placeholder}
+          placeholderTextColor={ak.fgSubtle}
+          style={{
+            flexGrow: 1,
+            flexShrink: 1,
+            flexBasis: 0,
+            height: s(30),
+            padding: 0,
+            color: ak.fg,
+            fontSize: s(12),
+            textAlign: inline ? 'center' : 'left',
+          }}
+        />
+      </View>
     )
 
     if (inline) return input
 
-    return <View style={{ paddingHorizontal: s(14), paddingVertical: s(8) }}>{input}</View>
+    return (
+      <View style={{ paddingHorizontal: s(14), paddingVertical: s(6) }}>
+        {label ? (
+          <Text size={11} color={ak.fgMuted} numberOfLines={1} style={{ marginBottom: s(5) }}>
+            {label}
+          </Text>
+        ) : null}
+        {input}
+      </View>
+    )
   }
 )
