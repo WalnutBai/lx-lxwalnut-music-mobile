@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import Image from './Image'
 import Text from './Text'
@@ -35,7 +35,7 @@ export default memo(
           style={{
             width: s(52),
             height: s(52),
-            borderWidth: 1,
+            borderWidth: StyleSheet.hairlineWidth,
             borderColor: ak.borderSubtle,
           }}
         >

@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -8,28 +9,20 @@ import {
   useState,
   type Ref,
 } from 'react'
-import { ScrollView, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
 import Text from '@/components/common/Text'
+import Image from '@/components/common/Image'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
 import PanelHandle from '@/components/common/PanelHandle'
 import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import PanelHeader from '@/screens/PlayDetail/components/SettingPopup/components/PanelHeader'
-import Section from '@/screens/Home/Views/Setting/components/Section'
-import AkRow from '@/screens/Home/Views/Setting/prts/AkRow'
-import AkCheck from '@/screens/Home/Views/Setting/prts/AkCheck'
-import AkButton from '@/screens/Home/Views/Setting/prts/AkButton'
-import AkGrid from '@/screens/Home/Views/Setting/prts/AkGrid'
-import AkGridCell from '@/screens/Home/Views/Setting/prts/AkGridCell'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
-import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useWindowSize } from '@/utils/hooks'
-import useBottomInset from '@/hooks/useBottomInset'
-import { useI18n } from '@/lang'
-import type { Message } from '@/lang'
+import { getPageScaleSoft } from '@/utils/pixelRatio'
 import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
 import { addTask as addDownloadTask } from '@/core/download'
 import { QUALITY_RANK } from '@/core/music/utils'
@@ -52,16 +45,6 @@ const DOWNLOAD_QUALITY_ORDER = [...QUALITY_RANK].reverse()
 type SheetTarget = 'local' | 'onedrive' | 'webdav' | 'wycloud'
 
 type QualityId = LX.Quality | '192k'
-
-const QUALITY_LABEL_KEY: Partial<Record<QualityId, keyof Message>> = {
-  master: 'master',
-  atmos_plus: 'atmos_plus',
-  atmos: 'atmos',
-  hires: 'hires',
-  flac: 'flac',
-  '320k': '320k',
-  '128k': '128k',
-}
 
 const QUALITY_LABEL_EN: Partial<Record<QualityId, string>> = {
   master: 'Master',
@@ -99,12 +82,198 @@ export interface MusicDownloadModalType {
   show: (info: LX.Music.MusicInfo) => void
 }
 
+const Slab = memo(
+  ({
+    index,
+    label,
+    labelEn,
+    right,
+    s,
+  }: {
+    index: string
+    label: string
+    labelEn: string
+    right?: string
+    s: (v: number) => number
+  }) => {
+    const { ak } = useAk()
+
+    return (
+      <View
+        style={{
+          height: s(26),
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: s(10),
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: ak.border,
+          backgroundColor: ak.surface2,
+        }}
+      >
+        <Text
+          size={9}
+          color={ak.accent}
+          style={{ fontFamily: 'monospace', fontWeight: '700', letterSpacing: s(9) * 0.1 }}
+        >
+          {index}
+        </Text>
+        <Text
+          size={11.5}
+          color={ak.fg}
+          numberOfLines={1}
+          style={{ fontWeight: '800', marginLeft: s(7) }}
+        >
+          {label}
+        </Text>
+        <Text
+          size={8}
+          color={ak.fgSubtle}
+          numberOfLines={1}
+          style={{
+            marginLeft: s(7),
+            fontFamily: 'monospace',
+            fontWeight: '700',
+            letterSpacing: s(8) * 0.16,
+            textTransform: 'uppercase',
+          }}
+        >
+          {labelEn}
+        </Text>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }} />
+        {right ? (
+          <Text
+            size={8}
+            color={ak.fgSubtle}
+            numberOfLines={1}
+            style={{ fontFamily: 'monospace', fontWeight: '700', letterSpacing: s(8) * 0.12 }}
+          >
+            {right}
+          </Text>
+        ) : null}
+      </View>
+    )
+  }
+)
+
+const GridCell = memo(
+  ({
+    label,
+    labelEn,
+    sizeText,
+    active,
+    onPress,
+    s,
+  }: {
+    label: string
+    labelEn: string
+    sizeText?: string
+    active: boolean
+    onPress: () => void
+    s: (v: number) => number
+  }) => {
+    const { ak } = useAk()
+
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="radio"
+        accessibilityState={{ checked: active }}
+        accessibilityLabel={label}
+        style={({ pressed }) => ({
+          width: '50%',
+          height: s(48),
+          justifyContent: 'center',
+          paddingLeft: s(11),
+          paddingRight: s(9),
+          borderRightWidth: StyleSheet.hairlineWidth,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderColor: ak.border,
+          backgroundColor: active
+            ? ak.surface2
+            : pressed
+              ? ak.accentSubtle
+              : 'transparent',
+        })}
+      >
+        <View
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: s(2),
+            backgroundColor: active ? ak.accent : 'transparent',
+          }}
+        />
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Text
+            size={13}
+            color={active ? ak.fg : ak.fgSecondary}
+            numberOfLines={1}
+            style={{ fontWeight: '700', flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
+          >
+            {label}
+          </Text>
+          {sizeText ? (
+            <Text
+              size={9.5}
+              color={active ? ak.accent : ak.fgMuted}
+              numberOfLines={1}
+              style={{
+                marginLeft: s(6),
+                fontFamily: 'monospace',
+                letterSpacing: s(9.5) * 0.02,
+              }}
+            >
+              {sizeText}
+            </Text>
+          ) : null}
+        </View>
+        <Text
+          size={8.5}
+          color={ak.fgSubtle}
+          numberOfLines={1}
+          style={{
+            marginTop: s(3),
+            fontFamily: 'monospace',
+            fontWeight: '700',
+            letterSpacing: s(8.5) * 0.12,
+            textTransform: 'uppercase',
+          }}
+        >
+          {labelEn}
+        </Text>
+      </Pressable>
+    )
+  }
+)
+
+const SpareCell = memo(({ s }: { s: (v: number) => number }) => {
+  const { ak } = useAk()
+
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+      style={{
+        width: '50%',
+        height: s(48),
+        borderRightWidth: StyleSheet.hairlineWidth,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderColor: ak.border,
+        backgroundColor: ak.accentSubtle,
+      }}
+    />
+  )
+})
+
 function MusicDownloadModal(_props: MusicDownloadModalProps, ref: Ref<MusicDownloadModalType>) {
-  const { ak, s } = useAk()
-  const theme = useTheme()
-  const t = useI18n()
-  const bottomInset = useBottomInset()
-  const { height: windowHeight } = useWindowSize()
+  const { ak } = useAk()
+  const { width: windowWidth, height: windowHeight } = useWindowSize()
+  const s = useCallback(
+    (v: number) => Math.round(v * getPageScaleSoft(windowWidth || 360)),
+    [windowWidth]
+  )
   const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
   const selectedInfo = useRef<LX.Music.MusicInfo>(initSelectInfo as LX.Music.MusicInfo)
   const selectedQualityRef = useRef<QualityId>('128k')
@@ -114,7 +283,8 @@ function MusicDownloadModal(_props: MusicDownloadModalProps, ref: Ref<MusicDownl
   const [selectedTarget, setSelectedTarget] = useState<SheetTarget>('local')
   const [playQualityList, setPlayQualityList] = useState<MusicOption[]>([])
   const [visible, setVisible] = useState(false)
-  const [track, setTrack] = useState({ name: '', singer: '', source: '' })
+  const [coverError, setCoverError] = useState(false)
+  const [track, setTrack] = useState({ name: '', singer: '', source: '', cover: '' })
 
   const showOneDriveDownload = useSettingValue('menu.downloadOneDrive')
   const showWebDavDownload = useSettingValue('menu.downloadWebDav')
@@ -161,9 +331,11 @@ function MusicDownloadModal(_props: MusicDownloadModalProps, ref: Ref<MusicDownl
     ref,
     () => ({
       async show(info) {
+        const cover = (info.meta as { picUrl?: string } | undefined)?.picUrl ?? ''
         hasUserSelectedQuality.current = false
         selectedInfo.current = info
-        setTrack({ name: info.name, singer: info.singer, source: info.source ?? '' })
+        setCoverError(false)
+        setTrack({ name: info.name, singer: info.singer, source: info.source ?? '', cover })
         calcQualitys(info)
         setVisible(true)
         sheetRef.current?.setVisible(true)
@@ -205,12 +377,7 @@ function MusicDownloadModal(_props: MusicDownloadModalProps, ref: Ref<MusicDownl
   }, [showOneDriveDownload, showWebDavDownload, showWyCloudDownload, wyCookie])
 
   const activeOption = playQualityList.find((item) => item.id === selectedQuality)
-  const pickLabel = `${activeOption?.id ?? selectedQuality} · ${activeOption?.size ?? '--'}`
-
-  const qualityLabel = (id: QualityId) => {
-    const key = QUALITY_LABEL_KEY[id]
-    return key ? t(key) : id.toUpperCase()
-  }
+  const qualityLabel = (id: QualityId) => QUALITY_LABEL_EN[id] ?? id.toUpperCase()
 
   const handleSelectQuality = useCallback(
     (id: QualityId) => {
@@ -255,15 +422,16 @@ function MusicDownloadModal(_props: MusicDownloadModalProps, ref: Ref<MusicDownl
   }, [selectedTarget, showOneDriveDownload, wyCookie, close, selectQuality])
 
   const panelHeight = useMemo(() => {
-    const section = s(62)
     const row = s(48)
-    const quality = section + playQualityList.length * row + s(11)
-    const target = section + Math.ceil(targets.length / 2) * row + s(11)
-    const chrome = s(16 + 56 + 48 + 58) + bottomInset
-    return Math.min(Math.floor((windowHeight || 800) * 0.9), chrome + quality + target)
-  }, [s, windowHeight, playQualityList.length, targets.length, bottomInset])
+    const qualityRows = Math.ceil(playQualityList.length / 2)
+    const targetRows = Math.ceil(targets.length / 2)
+    const chrome = s(16 + 56 + 60 + 30)
+    const body = s(26) + qualityRows * row + s(26) + targetRows * row
+    return Math.min(Math.floor((windowHeight || 800) * 0.9), chrome + body + s(48))
+  }, [s, windowHeight, playQualityList.length, targets.length])
 
   const sourceLabel = track.source ? track.source.toUpperCase() : ''
+  const coverInitial = track.name ? track.name.trim().charAt(0) : '♪'
 
   return (
     <AnimatedSlideUpPanel
@@ -284,7 +452,7 @@ function MusicDownloadModal(_props: MusicDownloadModalProps, ref: Ref<MusicDownl
             borderTopRightRadius: s(16),
             borderTopWidth: 1,
             borderTopColor: ak.accentMuted,
-            backgroundColor: theme['c-root-background'],
+            backgroundColor: ak.tile,
           }}
         >
           <PanelSheetBackground />
@@ -293,154 +461,334 @@ function MusicDownloadModal(_props: MusicDownloadModalProps, ref: Ref<MusicDownl
 
           <View
             style={{
+              height: s(60),
               flexDirection: 'row',
               alignItems: 'center',
-              paddingHorizontal: s(14),
-              paddingVertical: s(9),
-              borderBottomWidth: 1,
-              borderBottomColor: ak.borderSubtle,
+              paddingHorizontal: s(12),
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: ak.border,
             }}
           >
+            <View
+              style={{
+                width: s(44),
+                height: s(44),
+                marginRight: s(10),
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: ak.border,
+                backgroundColor: ak.surface2,
+              }}
+            >
+              {track.cover && !coverError ? (
+                <Image
+                  url={track.cover}
+                  style={{ width: '100%', height: '100%' }}
+                  onError={() => {
+                    setCoverError(true)
+                  }}
+                />
+              ) : (
+                <Text
+                  size={13}
+                  color={ak.fgMuted}
+                  numberOfLines={1}
+                  style={{ fontFamily: 'monospace', fontWeight: '700' }}
+                >
+                  {coverInitial}
+                </Text>
+              )}
+            </View>
+
             <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
-              <Text size={15} color={ak.fg} numberOfLines={1} style={{ fontWeight: '700' }}>
+              <Text
+                size={14}
+                color={ak.fg}
+                numberOfLines={1}
+                style={{ fontWeight: '700', lineHeight: s(17) }}
+              >
                 {track.name}
               </Text>
-              <Text size={10} color={ak.fgMuted} numberOfLines={1} style={{ marginTop: s(3) }}>
+              <Text
+                size={11}
+                color={ak.fgMuted}
+                numberOfLines={1}
+                style={{ marginTop: s(4) }}
+              >
                 {track.singer}
               </Text>
             </View>
+
             {sourceLabel ? (
-              <Text
-                size={8}
-                color={ak.fgSubtle}
-                numberOfLines={1}
+              <View
                 style={{
                   marginLeft: s(8),
-                  fontFamily: 'monospace',
-                  fontWeight: '700',
-                  letterSpacing: s(8) * 0.16,
-                  textTransform: 'uppercase',
+                  paddingHorizontal: s(5),
+                  paddingVertical: s(3),
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: ak.accent,
                 }}
               >
-                {sourceLabel}
-              </Text>
+                <Text
+                  size={8}
+                  color={ak.accent}
+                  numberOfLines={1}
+                  style={{
+                    fontFamily: 'monospace',
+                    fontWeight: '700',
+                    letterSpacing: s(8) * 0.16,
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {sourceLabel}
+                </Text>
+              </View>
             ) : null}
+          </View>
+
+          <View
+            style={{
+              height: s(30),
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: s(10),
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: ak.border,
+              backgroundColor: ak.surface2,
+            }}
+          >
+            <View
+              style={{
+                width: s(2),
+                height: s(12),
+                marginRight: s(7),
+                backgroundColor: ak.accent,
+              }}
+            />
+            <Text
+              size={8}
+              color={ak.fgMuted}
+              style={{
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                letterSpacing: s(8) * 0.16,
+                textTransform: 'uppercase',
+              }}
+            >
+              TARGET
+            </Text>
+            <Text
+              size={8}
+              color={ak.fg}
+              style={{ marginLeft: s(5), fontFamily: 'monospace', fontWeight: '700' }}
+            >
+              {String(targets.length).padStart(2, '0')}
+            </Text>
+            <Text
+              size={8}
+              color={ak.border}
+              style={{ marginHorizontal: s(6), fontFamily: 'monospace' }}
+            >
+              ·
+            </Text>
+            <Text
+              size={8}
+              color={ak.fgMuted}
+              style={{
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                letterSpacing: s(8) * 0.16,
+                textTransform: 'uppercase',
+              }}
+            >
+              QUALITY
+            </Text>
+            <Text
+              size={8}
+              color={ak.fg}
+              style={{ marginLeft: s(5), fontFamily: 'monospace', fontWeight: '700' }}
+            >
+              {String(playQualityList.length).padStart(2, '0')}
+            </Text>
+            <Text
+              size={8}
+              color={ak.border}
+              style={{ marginHorizontal: s(6), fontFamily: 'monospace' }}
+            >
+              ·
+            </Text>
+            <Text
+              size={8}
+              color={ak.fgMuted}
+              style={{
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                letterSpacing: s(8) * 0.16,
+                textTransform: 'uppercase',
+              }}
+            >
+              SEL
+            </Text>
+            <Text
+              size={8}
+              color={ak.fg}
+              numberOfLines={1}
+              style={{ marginLeft: s(5), fontFamily: 'monospace', fontWeight: '700' }}
+            >
+              {qualityLabel(selectedQuality)}
+            </Text>
+            <Text
+              size={8}
+              color={ak.fgMuted}
+              numberOfLines={1}
+              style={{ marginLeft: s(5), fontFamily: 'monospace', fontWeight: '700' }}
+            >
+              {activeOption?.size ?? '--'}
+            </Text>
+            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }} />
+            <View style={{ width: s(5), height: s(5), backgroundColor: ak.accent }} />
           </View>
 
           <ScrollView
             style={{ flex: 1 }}
-            contentContainerStyle={{
-              paddingHorizontal: s(14),
-              paddingTop: s(9),
-              paddingBottom: s(14),
-            }}
+            contentContainerStyle={{ paddingBottom: 0 }}
             showsVerticalScrollIndicator={false}
           >
-            <Section
-              title="音质"
-              titleEn="quality"
+            <Slab
               index="01"
-              count={playQualityList.length}
-              sectionId="download_music_quality"
+              label="音质"
+              labelEn="quality"
+              right={`${String(playQualityList.length).padStart(2, '0')} 可选`}
+              s={s}
+            />
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="选择下载音质"
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                borderLeftWidth: StyleSheet.hairlineWidth,
+                borderLeftColor: ak.border,
+              }}
             >
-              {playQualityList.map((item, index) => {
-                const active = selectedQuality === item.id
-                return (
-                  <AkRow
-                    key={item.id}
-                    label={qualityLabel(item.id)}
-                    labelEn={QUALITY_LABEL_EN[item.id]}
-                    active={active}
-                    last={index === playQualityList.length - 1}
-                    indent={14}
-                    onPress={() => {
-                      handleSelectQuality(item.id)
-                    }}
-                    right={
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text
-                          size={11}
-                          color={active ? ak.accent : ak.fgMuted}
-                          numberOfLines={1}
-                          style={{
-                            marginRight: s(10),
-                            fontFamily: 'monospace',
-                            letterSpacing: s(11) * 0.02,
-                          }}
-                        >
-                          {item.size ?? '--'}
-                        </Text>
-                        <AkCheck
-                          value={active}
-                          onChange={() => {
-                            handleSelectQuality(item.id)
-                          }}
-                        />
-                      </View>
-                    }
-                  />
-                )
-              })}
-            </Section>
+              {playQualityList.map((item) => (
+                <GridCell
+                  key={item.id}
+                  label={qualityLabel(item.id)}
+                  labelEn={item.id}
+                  sizeText={item.size ?? '--'}
+                  active={selectedQuality === item.id}
+                  onPress={() => {
+                    handleSelectQuality(item.id)
+                  }}
+                  s={s}
+                />
+              ))}
+              {playQualityList.length % 2 === 1 ? <SpareCell s={s} /> : null}
+            </View>
 
-            <Section
-              title="下载到"
-              titleEn="target"
+            <Slab
               index="02"
-              count={targets.length}
-              sectionId="download_music_target"
+              label="下载到"
+              labelEn="target"
+              right={`${String(targets.length).padStart(2, '0')} 项`}
+              s={s}
+            />
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="选择下载目标"
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                borderLeftWidth: StyleSheet.hairlineWidth,
+                borderLeftColor: ak.border,
+              }}
             >
-              <AkGrid>
-                {targets.map((id) => (
-                  <AkGridCell
-                    key={id}
-                    label={TARGET_META[id].label}
-                    labelEn={TARGET_META[id].labelEn}
-                    active={selectedTarget === id}
-                    onPress={() => {
-                      setSelectedTarget(id)
-                    }}
-                    right={
-                      <AkCheck
-                        value={selectedTarget === id}
-                        onChange={() => {
-                          setSelectedTarget(id)
-                        }}
-                      />
-                    }
-                  />
-                ))}
-              </AkGrid>
-            </Section>
+              {targets.map((id) => (
+                <GridCell
+                  key={id}
+                  label={TARGET_META[id].label}
+                  labelEn={TARGET_META[id].labelEn}
+                  active={selectedTarget === id}
+                  onPress={() => {
+                    setSelectedTarget(id)
+                  }}
+                  s={s}
+                />
+              ))}
+              {targets.length % 2 === 1 ? <SpareCell s={s} /> : null}
+            </View>
           </ScrollView>
 
           <View
             style={{
+              height: s(48),
               flexDirection: 'row',
-              alignItems: 'center',
-              paddingHorizontal: s(12),
-              paddingTop: s(10),
-              paddingBottom: s(10) + bottomInset,
-              borderTopWidth: 1,
+              borderTopWidth: StyleSheet.hairlineWidth,
               borderTopColor: ak.border,
             }}
           >
-            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, marginRight: s(8) }}>
-              <AkButton variant="default" stretch onPress={close}>
+            <Pressable
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel="取消"
+              style={({ pressed }) => ({
+                flexGrow: 1,
+                flexShrink: 1,
+                flexBasis: 0,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRightWidth: StyleSheet.hairlineWidth,
+                borderRightColor: ak.border,
+                backgroundColor: pressed ? ak.accentSubtle : 'transparent',
+              })}
+            >
+              <Text size={12.5} color={ak.fgSecondary} numberOfLines={1}>
                 取消
-              </AkButton>
-            </View>
-            <View style={{ flexGrow: 2, flexShrink: 1, flexBasis: 0 }}>
-              <AkButton
-                variant="primary"
-                stretch
-                onPress={() => {
-                  void handleDownloadMusic()
-                }}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                void handleDownloadMusic()
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="下载"
+              style={({ pressed }) => ({
+                flexGrow: 2,
+                flexShrink: 1,
+                flexBasis: 0,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: ak.accent,
+                opacity: pressed ? 0.88 : 1,
+              })}
+            >
+              <Text
+                size={13}
+                color={ak.accentFg}
+                numberOfLines={1}
+                style={{ fontWeight: '700' }}
               >
                 下载
-              </AkButton>
-            </View>
+              </Text>
+              <Text
+                size={9}
+                color={ak.accentFg}
+                numberOfLines={1}
+                style={{
+                  marginLeft: s(7),
+                  fontFamily: 'monospace',
+                  fontWeight: '700',
+                  letterSpacing: s(9) * 0.1,
+                  opacity: 0.85,
+                }}
+              >
+                {activeOption?.size ?? '--'}
+              </Text>
+            </Pressable>
           </View>
         </View>
       </View>

@@ -1,11 +1,13 @@
 import { useRef } from 'react'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import TimeoutExitEditModal, {
   type TimeoutExitEditModalType,
   useTimeInfo,
 } from '@/components/TimeoutExitEditModal'
 import { useTimeoutExitTimeInfo } from '@/core/player/timeoutExit'
 import { showEqualizerPopup } from '@/screens/PlayDetail/components/EqualizerPopup'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import { useI18n } from '@/lang'
 import QuickModule from './QuickModule'
 
 const formatTimer = (time: number) => {
@@ -15,6 +17,8 @@ const formatTimer = (time: number) => {
 }
 
 const QuickActions = () => {
+  const t = useI18n()
+  const { ak } = useAk()
   const timerModalRef = useRef<TimeoutExitEditModalType>(null)
   const timerInfo = useTimeoutExitTimeInfo()
   const exitTimeInfo = useTimeInfo()
@@ -23,38 +27,40 @@ const QuickActions = () => {
     showEqualizerPopup()
   }
 
+  const equalizerLabel = t('setting_equalizer')
+  const timerLabel = t('timeout_exit_title')
+  const timerValue = formatTimer(timerInfo.time)
+  const timerActive = timerInfo.time >= 0
+
   return (
     <>
       <View
-        style={{ flexDirection: 'row', justifyContent: 'space-between' }}
+        style={{
+          flexDirection: 'row',
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: ak.border,
+          borderRadius: 0,
+        }}
         accessibilityRole="toolbar"
-        accessibilityLabel="快捷操作"
+        accessibilityLabel={equalizerLabel}
       >
-        <View style={{ width: '49%' }}>
-          <QuickModule
-            icon="slider"
-            label="均衡器"
-            en="equalizer"
-            value="EQ"
-            onPress={handleEqualizer}
-            accessibilityLabel="均衡器"
-          />
-        </View>
-        <View style={{ width: '49%' }}>
-          <QuickModule
-            icon="music_time"
-            label="定时关闭"
-            en="timer"
-            value={formatTimer(timerInfo.time)}
-            active={timerInfo.time >= 0}
-            onPress={() => timerModalRef.current?.show()}
-            accessibilityLabel={
-              timerInfo.time >= 0
-                ? `定时关闭，剩余 ${formatTimer(timerInfo.time)}`
-                : '定时关闭，未开启'
-            }
-          />
-        </View>
+        <QuickModule
+          icon="slider"
+          label={equalizerLabel}
+          labelEn="equalizer"
+          value="EQ"
+          onPress={handleEqualizer}
+        />
+        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: ak.border }} />
+        <QuickModule
+          icon="music_time"
+          label={timerLabel}
+          labelEn="timer"
+          value={timerValue}
+          active={timerActive}
+          onPress={() => timerModalRef.current?.show()}
+          accessibilityLabel={timerActive ? `${timerLabel} · ${timerValue}` : timerLabel}
+        />
       </View>
 
       <TimeoutExitEditModal ref={timerModalRef} timeInfo={exitTimeInfo} />

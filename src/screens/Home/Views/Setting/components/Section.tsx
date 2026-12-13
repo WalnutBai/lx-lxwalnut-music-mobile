@@ -2,6 +2,7 @@ import { createContext, memo, useContext, useEffect, useState, type ReactNode } 
 import { StyleSheet, Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
 import Animated, {
   Easing,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -137,15 +138,24 @@ export default memo(
     const [expanded, setExpanded] = useState(() =>
       forceExpanded ? true : sectionId ? (expandedStatus[sectionId] ?? defaultExpanded) : true
     )
+    const [settled, setSettled] = useState(expanded)
 
     const progress = useSharedValue(expanded ? 1 : 0)
     const contentH = useSharedValue(0)
 
     useEffect(() => {
-      progress.value = withTiming(expanded ? 1 : 0, {
-        duration: expanded ? 260 : 240,
-        easing: Easing.out(Easing.cubic),
-      })
+      if (expanded) {
+        progress.value = withTiming(
+          1,
+          { duration: 260, easing: Easing.out(Easing.cubic) },
+          (finished) => {
+            if (finished) runOnJS(setSettled)(true)
+          }
+        )
+        return
+      }
+      setSettled(false)
+      progress.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) })
     }, [expanded, progress])
 
     const bodyStyle = useAnimatedStyle(() => ({
@@ -153,9 +163,12 @@ export default memo(
       overflow: 'hidden',
     }))
 
+    const spacerStyle = useAnimatedStyle(() => ({ height: Math.max(0, contentH.value) }))
+
     const toggleExpanded = () => {
       if (!sectionId) return
       const next = !expanded
+      if (!next) setSettled(false)
       setExpanded(next)
       settingAction.updateSetting({
         'common.sectionExpandedStatus': { ...expandedStatus, [sectionId]: next },
@@ -242,7 +255,8 @@ export default memo(
           ) : null}
         </Pressable>
 
-        <Animated.View style={bodyStyle}>
+        <Animated.View style={[{ overflow: 'hidden' }, settled ? null : bodyStyle]}>
+          {settled ? <Animated.View style={spacerStyle} /> : null}
           <View
             collapsable={false}
             style={{ position: 'absolute', left: 0, right: 0, top: 0 }}

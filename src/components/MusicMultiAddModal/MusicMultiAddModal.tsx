@@ -33,12 +33,12 @@ const PLATFORM_OPTIONS = [
   { id: 'wy', label: '网易歌单' },
   { id: 'tx', label: 'QQ歌单' },
   { id: 'kg', label: '酷狗歌单' },
-] as const
+]
 
 const POSITION_OPTIONS = [
   { id: 'top', label: '顶部' },
   { id: 'bottom', label: '底部' },
-] as const
+]
 
 export interface SelectInfo {
   selectedList: LX.Music.MusicInfo[]
@@ -67,7 +67,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
   const wyUid = useWyUid()
 
   useEffect(() => {
-    getPlaylistType().then(setPlaylistType)
+    getPlaylistType().then((v) => setPlaylistType(v as 'local' | 'wy' | 'tx' | 'kg'))
   }, [])
 
   const handlePlaylistTypeChange = (type: 'local' | 'wy' | 'tx') => {
@@ -143,7 +143,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
           clearListDetailCache('wy', toListId)
           global.app_event.playlist_updated({ source: 'wy', listId: toListId })
         })
-        .catch((err) => {
+        .catch((err: any) => {
           log.error(
             `LIBRARY song_add_failed platform=wy listId=${toListId} count=${songIds.length} reason=${err?.message ?? 'unknown'}`
           )
@@ -215,13 +215,13 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
           console.log(
             `[TX_BATCH_ADD] event=api_resolved | submitted=${res?.resolvedCount ?? '?'} failed=${res?.failedCount ?? '?'} fixed=${res?.fixedSongs?.length ?? 0}`
           )
-          if (listInfo.dirid === 201) {
+          if ((listInfo as any).dirid === 201) {
             for (const music of selectedList) {
               const txSongId = (music.meta as any).id
               const isNumericId = txSongId && /^\d+$/.test(String(txSongId))
               const likeKey = isNumericId
                 ? String(txSongId)
-                : String(music.meta.mid || music.meta.songId)
+                : String((music.meta as any).mid || music.meta.songId)
               addTxLikedSong(likeKey)
             }
           }
@@ -254,7 +254,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         .then(() => {
           onAdded?.()
         })
-        .catch((err) => {
+        .catch((err: any) => {
           log.error(
             `LIBRARY song_add_failed platform=tx listId=${toListId} count=${songMids.length} reason=${err?.message ?? 'unknown'}`
           )
@@ -283,7 +283,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         return
       }
 
-      const invalidSongs = selectedList.filter((m) => !m.meta.hash && !m.meta.songId)
+      const invalidSongs = selectedList.filter((m) => !(m.meta as any).hash && !m.meta.songId)
       if (invalidSongs.length > 0) {
         log.error(
           `LIBRARY song_add_failed platform=kg stage=validate count=${invalidSongs.length} reason=invalid_param`
@@ -297,9 +297,9 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
 
       const songsInfo = selectedList.map((music) => ({
         name: music.name,
-        hash: music.meta.hash || '',
-        album_id: Number(music.meta.albumId) || 0,
-        mixsongid: Number(music.meta.mixSongId || music.meta.songId) || 0,
+        hash: (music.meta as any).hash || '',
+        album_id: Number((music.meta as any).albumId) || 0,
+        mixsongid: Number((music.meta as any).mixSongId || music.meta.songId) || 0,
       }))
 
       kgBatchAddSongs(cookie, listid, songsInfo)
@@ -307,8 +307,8 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
           onAdded?.()
           if (result.success) {
             selectedList.forEach((music) => {
-              if (music.meta.fee !== undefined) {
-                addKgLikedSong(String(music.meta.songId || music.meta.hash))
+              if ((music.meta as any).fee !== undefined) {
+                addKgLikedSong(String(music.meta.songId || (music.meta as any).hash))
               }
             })
             toast(t('list_edit_action_tip_add_success'))
@@ -317,7 +317,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
           }
           global.app_event.playlist_updated({ source: 'kg', listId: toListId })
         })
-        .catch((err) => {
+        .catch((err: any) => {
           log.error(
             `LIBRARY song_batch_add_failed platform=kg listId=${listid} count=${selectedList.length} reason=${err?.message ?? 'unknown'}`
           )

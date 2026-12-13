@@ -4,7 +4,8 @@ import PanelHandle from '@/components/common/PanelHandle'
 import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
-import { useSurface, useTheme } from '@/store/theme/hook'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import PanelHeader from '@/screens/PlayDetail/components/SettingPopup/components/PanelHeader'
 import { scaleSizeW } from '@/utils/pixelRatio'
 
 interface Props {
@@ -32,8 +33,7 @@ const AddMusicPanel = ({
   confirmDisabled = false,
   children,
 }: Props) => {
-  const theme = useTheme()
-  const surface = useSurface()
+  const { ak } = useAk()
   const [coverFailed, setCoverFailed] = useState(false)
 
   useEffect(() => {
@@ -49,62 +49,27 @@ const AddMusicPanel = ({
         borderTopLeftRadius: scaleSizeW(16),
         borderTopRightRadius: scaleSizeW(16),
         borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: surface.border,
-        backgroundColor: surface.surface,
+        borderTopColor: ak.border,
+        backgroundColor: ak.surface,
       }}
     >
       <PanelSheetBackground />
       <PanelHandle onDragClose={onClose} />
-      <View
-        style={{
-          height: scaleSizeW(52),
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingLeft: scaleSizeW(14),
-          paddingRight: scaleSizeW(12),
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: surface.border,
-        }}
-      >
-        <Text size={16} style={{ fontWeight: '700', color: theme['c-font'] }}>
-          添加到列表
-        </Text>
-        <Text
-          size={9}
-          numberOfLines={1}
-          style={{ marginLeft: scaleSizeW(8), color: theme['c-font-label'] }}
-        >
-          ADD TO LIST
-        </Text>
-        <View style={{ flexGrow: 1 }} />
-        <Text
-          size={15}
-          style={{ fontWeight: '700', color: theme['c-primary'] }}
-        >
-          {String(count)}
-        </Text>
-        <Text size={8} style={{ marginLeft: scaleSizeW(3), color: theme['c-font-label'] }}>
-          首
-        </Text>
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="关闭"
-          style={{
-            width: scaleSizeW(26),
-            height: scaleSizeW(26),
-            marginLeft: scaleSizeW(10),
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: surface.border,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text size={11} style={{ color: theme['c-font-label'] }}>
-            ✕
-          </Text>
-        </Pressable>
-      </View>
+      <PanelHeader
+        title="添加到列表"
+        subtitle="add to list"
+        onClose={onClose}
+        right={
+          <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+            <Text size={15} color={ak.accent} style={{ fontWeight: '700' }}>
+              {String(count)}
+            </Text>
+            <Text size={8} color={ak.fgSubtle} style={{ marginLeft: scaleSizeW(3) }}>
+              首
+            </Text>
+          </View>
+        }
+      />
       <View
         style={{
           height: scaleSizeW(58),
@@ -112,7 +77,7 @@ const AddMusicPanel = ({
           alignItems: 'center',
           paddingHorizontal: scaleSizeW(14),
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: surface.border,
+          borderBottomColor: ak.border,
         }}
       >
         {mode === 'single' ? (
@@ -121,8 +86,8 @@ const AddMusicPanel = ({
               width: scaleSizeW(44),
               height: scaleSizeW(44),
               borderWidth: StyleSheet.hairlineWidth,
-              borderColor: surface.border,
-              backgroundColor: theme['c-primary-background-hover'],
+              borderColor: ak.border,
+              backgroundColor: ak.accentSubtle,
               alignItems: 'center',
               justifyContent: 'center',
               marginRight: scaleSizeW(11),
@@ -140,7 +105,7 @@ const AddMusicPanel = ({
               <Text
                 size={16}
                 numberOfLines={1}
-                style={{ fontWeight: '700', color: theme['c-font-label'] }}
+                style={{ fontWeight: '700', color: ak.fgMuted }}
               >
                 {initial || '·'}
               </Text>
@@ -152,13 +117,13 @@ const AddMusicPanel = ({
               width: scaleSizeW(44),
               height: scaleSizeW(44),
               borderWidth: StyleSheet.hairlineWidth,
-              borderColor: theme['c-primary'],
+              borderColor: ak.accent,
               alignItems: 'center',
               justifyContent: 'center',
               marginRight: scaleSizeW(11),
             }}
           >
-            <Text size={16} style={{ fontWeight: '700', color: theme['c-primary'] }}>
+            <Text size={16} style={{ fontWeight: '700', color: ak.accent }}>
               {count < 10 ? `0${count}` : String(count)}
             </Text>
           </View>
@@ -168,14 +133,14 @@ const AddMusicPanel = ({
             size={14}
             numberOfLines={1}
             ellipsizeMode="tail"
-            style={{ fontWeight: '700', color: theme['c-font'] }}
+            style={{ fontWeight: '700', color: ak.fg }}
           >
             {mode === 'single' ? (songTitle ?? '') : `已选 ${count} 首歌曲`}
           </Text>
           <Text
             size={11}
             numberOfLines={1}
-            style={{ marginTop: scaleSizeW(4), color: theme['c-font-label'] }}
+            style={{ marginTop: scaleSizeW(4), color: ak.fgMuted }}
           >
             {mode === 'single' ? (artist ?? '未知歌手') : `${count} tracks selected`}
           </Text>
@@ -204,10 +169,10 @@ const AddMusicPanel = ({
             alignItems: 'center',
             justifyContent: 'center',
             borderWidth: StyleSheet.hairlineWidth,
-            borderColor: surface.border,
+            borderColor: ak.border,
           }}
         >
-          <Text size={13} style={{ fontWeight: '700', color: theme['c-font'] }}>
+          <Text size={13} style={{ fontWeight: '700', color: ak.fg }}>
             取消
           </Text>
         </Pressable>
@@ -224,16 +189,16 @@ const AddMusicPanel = ({
             height: scaleSizeW(44),
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: confirmDisabled ? surface.elevated : theme['c-primary'],
+            backgroundColor: confirmDisabled ? ak.surface3 : ak.accent,
             borderWidth: StyleSheet.hairlineWidth,
-            borderColor: confirmDisabled ? surface.border : theme['c-primary'],
+            borderColor: confirmDisabled ? ak.border : ak.accent,
           }}
         >
           <Text
             size={13}
             style={{
               fontWeight: '700',
-              color: confirmDisabled ? theme['c-font-label'] : theme['c-primary-font'],
+              color: confirmDisabled ? ak.fgMuted : ak.accentFg,
             }}
           >
             添加 {count} 首

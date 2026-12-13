@@ -41,6 +41,23 @@ const rgba = (hex: string, alpha: number) => {
   return `rgba(${r},${g},${b},${alpha})`
 }
 
+const readableOn = (color: string) => {
+  const h = (color || '').replace('#', '')
+  const full =
+    h.length === 3
+      ? h
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : h
+  const r = parseInt(full.slice(0, 2), 16)
+  const g = parseInt(full.slice(2, 4), 16)
+  const b = parseInt(full.slice(4, 6), 16)
+  if ([r, g, b].some((v) => Number.isNaN(v))) return '#ffffff'
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  return lum > 0.62 ? '#111417' : '#ffffff'
+}
+
 export const useAk = () => {
   const theme = useTheme()
   const { width } = useWindowSize()
@@ -53,7 +70,7 @@ export const useAk = () => {
     const isDark = theme['c-primary-font'] === '#ffffff' ? true : Boolean(theme.isDark)
     return {
       accent,
-      accentFg: theme['c-primary-font'] ?? '#ffffff',
+      accentFg: readableOn(accent),
       accentSubtle: rgba(accent, 0.12),
       accentMuted: rgba(accent, 0.26),
       fg: theme['c-font'] ?? '#111417',

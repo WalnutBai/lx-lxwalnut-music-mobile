@@ -68,7 +68,7 @@ export default ({
       }
       wyApi
         .createPlaylist(name)
-        .then((playlist) => {
+        .then((playlist: any) => {
           toast('创建成功')
           addWySubscribedPlaylist({
             id: playlist.id,
@@ -78,7 +78,7 @@ export default ({
             trackCount: playlist.trackCount,
           })
         })
-        .catch((err) => {
+        .catch((err: any) => {
           toast(`创建失败: ${err.message}`)
         })
     } else if (playlistType === 'tx') {

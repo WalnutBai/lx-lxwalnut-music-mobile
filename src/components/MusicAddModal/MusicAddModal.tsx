@@ -34,12 +34,12 @@ const PLATFORM_OPTIONS = [
   { id: 'wy', label: '网易歌单' },
   { id: 'tx', label: 'QQ歌单' },
   { id: 'kg', label: '酷狗歌单' },
-] as const
+]
 
 const POSITION_OPTIONS = [
   { id: 'top', label: '顶部' },
   { id: 'bottom', label: '底部' },
-] as const
+]
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo | null
@@ -70,12 +70,12 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   const kgCookie = useSettingValue('common.kg_cookie')
 
   useEffect(() => {
-    getPlaylistType().then(setPlaylistType)
+    getPlaylistType().then((v) => setPlaylistType(v as 'local' | 'wy' | 'tx' | 'kg'))
   }, [])
 
   const handlePlaylistTypeChange = (type: 'local' | 'wy' | 'tx' | 'kg') => {
     setPlaylistType(type)
-    void savePlaylistType(type)
+    void savePlaylistType(type as 'local' | 'wy' | 'tx')
   }
 
   useImperativeHandle(ref, () => ({
@@ -150,7 +150,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
             clearListDetailCache('wy', sourcePlaylistId)
             global.app_event.playlist_updated({ source: 'wy', listId: sourcePlaylistId })
           })
-          .catch((err) => {
+          .catch((err: any) => {
             log.error(
               `LIBRARY song_move_failed platform=wy listId=${toListId} songId=${songId} reason=${err?.message ?? 'unknown'}`
             )
@@ -169,7 +169,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
             clearListDetailCache('wy', toListId)
             global.app_event.playlist_updated({ source: 'wy', listId: toListId })
           })
-          .catch((err) => {
+          .catch((err: any) => {
             log.error(
               `LIBRARY song_add_failed platform=wy listId=${toListId} songId=${songId} reason=${err?.message ?? 'unknown'}`
             )
@@ -197,7 +197,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
       const songMid =
         txNumericId != null && /^\d+$/.test(String(txNumericId))
           ? String(txNumericId)
-          : musicInfo.meta.mid || musicInfo.meta.songId
+          : (musicInfo.meta as any).mid || musicInfo.meta.songId
       if (!songMid) {
         log.error('LIBRARY song_add_failed platform=tx stage=validate reason=invalid_param')
         toast('歌曲 mid 为空，无法添加')
@@ -218,7 +218,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
         txApi
           .addSongToPlaylist(toListId, [String(songMid)])
           .then(() => {
-            if (listInfo.dirid === 201) {
+            if ((listInfo as any).dirid === 201) {
               const txSongId = (musicInfo.meta as any).id
               const isNumericId = txSongId && /^\d+$/.test(String(txSongId))
               const likeKey = isNumericId ? String(txSongId) : songMid
@@ -234,7 +234,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
             clearListDetailCache('tx', sourcePlaylistId)
             global.app_event.playlist_updated({ source: 'tx', listId: sourcePlaylistId })
           })
-          .catch((err) => {
+          .catch((err: any) => {
             log.error(
               `LIBRARY song_move_failed platform=tx listId=${toListId} songId=${songMid} reason=${err?.message ?? 'unknown'}`
             )
@@ -244,7 +244,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
         txApi
           .addSongToPlaylist(toListId, [String(songMid)])
           .then(() => {
-            if (listInfo.dirid === 201) {
+            if ((listInfo as any).dirid === 201) {
               const txSongId = (musicInfo.meta as any).id
               const isNumericId = txSongId && /^\d+$/.test(String(txSongId))
               const likeKey = isNumericId ? String(txSongId) : songMid
@@ -254,7 +254,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
             toast(t('list_edit_action_tip_add_success'))
             global.app_event.playlist_updated({ source: 'tx', listId: toListId })
           })
-          .catch((err) => {
+          .catch((err: any) => {
             log.error(
               `LIBRARY song_add_failed platform=tx listId=${toListId} songId=${songMid} reason=${err?.message ?? 'unknown'}`
             )
@@ -317,7 +317,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
               toast(result?.message || t('list_edit_action_tip_move_failed'))
             }
           })
-          .catch((err) => {
+          .catch((err: any) => {
             log.error(
               `LIBRARY song_move_failed platform=kg listId=${sourcePlaylistId} songId=${songHash} reason=${err?.message ?? 'unknown'}`
             )
@@ -336,13 +336,13 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
               toast(t('list_edit_action_tip_add_success'))
               const globalCollectionId = String(listInfo.id).replace('kg__', '')
               clearListDetailCache('kg', globalCollectionId)
-              const newCover = result.song?.cover
-                ? result.song.cover.replace('{size}', '400')
+              const newCover = (result as any).song?.cover
+                ? (result as any).song.cover.replace('{size}', '400')
                 : undefined
               global.app_event.playlist_updated({
                 source: 'kg',
                 listId: globalCollectionId,
-                addedSong: result.song,
+                addedSong: (result as any).song,
                 newCover,
               })
             } else {
@@ -352,7 +352,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
               toast(result.message || t('list_edit_action_tip_add_failed'))
             }
           })
-          .catch((err) => {
+          .catch((err: any) => {
             log.error(
               `LIBRARY song_add_failed platform=kg listId=${toListId} reason=${err?.message ?? 'unknown'}`
             )

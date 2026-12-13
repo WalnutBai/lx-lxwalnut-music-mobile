@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import Text from '@/components/common/Text'
-import { useSurface, useTheme } from '@/store/theme/hook'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import { useMusicExistsList } from '@/store/list/hook'
 import { scaleSizeW } from '@/utils/pixelRatio'
 
@@ -28,8 +28,7 @@ export const GridCell = memo(
     count?: number
     onPress: (info: LX.List.MyListInfo) => void
   }) => {
-    const theme = useTheme()
-    const surface = useSurface()
+    const { ak } = useAk()
     const source = sourceLabel(String(info.id))
     const meta = count == null ? source : `${source} · ${count} 首`
 
@@ -49,10 +48,10 @@ export const GridCell = memo(
           paddingLeft: scaleSizeW(10),
           paddingRight: scaleSizeW(10),
           borderTopWidth: index >= 2 ? StyleSheet.hairlineWidth : 0,
-          borderTopColor: surface.border,
+          borderTopColor: ak.border,
           borderRightWidth: index % 2 === 0 ? StyleSheet.hairlineWidth : 0,
-          borderRightColor: surface.border,
-          backgroundColor: pressed && !exists ? theme['c-primary-background-hover'] : 'transparent',
+          borderRightColor: ak.border,
+          backgroundColor: pressed && !exists ? ak.accentSubtle : 'transparent',
           opacity: exists ? 0.45 : 1,
         })}
       >
@@ -61,7 +60,7 @@ export const GridCell = memo(
             width: scaleSizeW(2),
             height: scaleSizeW(16),
             marginRight: scaleSizeW(8),
-            backgroundColor: selected ? theme['c-primary'] : theme['c-font-label'],
+            backgroundColor: selected ? ak.accent : ak.fgMuted,
           }}
         />
         <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
@@ -69,7 +68,7 @@ export const GridCell = memo(
             size={13}
             numberOfLines={1}
             ellipsizeMode="tail"
-            style={{ fontWeight: '600', color: theme['c-font'] }}
+            style={{ fontWeight: '600', color: ak.fg }}
           >
             {info.name || '未命名列表'}
           </Text>
@@ -78,7 +77,7 @@ export const GridCell = memo(
             numberOfLines={1}
             style={{
               marginTop: scaleSizeW(3),
-              color: theme['c-font-label'],
+              color: ak.fgMuted,
             }}
           >
             {meta}
@@ -90,7 +89,7 @@ export const GridCell = memo(
             height: scaleSizeW(18),
             marginLeft: scaleSizeW(8),
             borderWidth: StyleSheet.hairlineWidth,
-            borderColor: selected ? theme['c-primary'] : surface.border,
+            borderColor: selected ? ak.accent : ak.border,
             alignItems: 'center',
             justifyContent: 'center',
           }}
@@ -100,7 +99,7 @@ export const GridCell = memo(
               style={{
                 width: scaleSizeW(8),
                 height: scaleSizeW(8),
-                backgroundColor: theme['c-primary'],
+                backgroundColor: ak.accent,
               }}
             />
           ) : null}
@@ -166,8 +165,7 @@ export const MultiAddListRow = memo(
 )
 
 export const NewListRow = ({ onPress }: { onPress: () => void }) => {
-  const theme = useTheme()
-  const surface = useSurface()
+  const { ak } = useAk()
   return (
     <Pressable
       onPress={onPress}
@@ -181,8 +179,8 @@ export const NewListRow = ({ onPress }: { onPress: () => void }) => {
         paddingHorizontal: scaleSizeW(12),
         borderWidth: StyleSheet.hairlineWidth,
         borderStyle: 'dashed',
-        borderColor: theme['c-primary'],
-        backgroundColor: pressed ? theme['c-primary-background-hover'] : 'transparent',
+        borderColor: ak.accent,
+        backgroundColor: pressed ? ak.accentSubtle : 'transparent',
       })}
     >
       <Text
@@ -190,12 +188,12 @@ export const NewListRow = ({ onPress }: { onPress: () => void }) => {
         style={{
           marginRight: scaleSizeW(8),
           fontWeight: '700',
-          color: theme['c-primary'],
+          color: ak.accent,
         }}
       >
         +
       </Text>
-      <Text size={13} numberOfLines={1} style={{ fontWeight: '700', color: theme['c-primary'] }}>
+      <Text size={13} numberOfLines={1} style={{ fontWeight: '700', color: ak.accent }}>
         新建列表
       </Text>
       <Text
@@ -205,12 +203,12 @@ export const NewListRow = ({ onPress }: { onPress: () => void }) => {
           marginLeft: scaleSizeW(8),
           flexGrow: 1,
           flexShrink: 1,
-          color: theme['c-font-label'],
+          color: ak.fgMuted,
         }}
       >
         NEW LIST
       </Text>
-      <Text size={12} style={{ color: theme['c-primary'] }}>
+      <Text size={12} style={{ color: ak.accent }}>
         ›
       </Text>
       <View style={{ width: 0 }} />

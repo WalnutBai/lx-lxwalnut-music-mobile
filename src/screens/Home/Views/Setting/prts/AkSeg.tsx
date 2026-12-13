@@ -40,7 +40,10 @@ export default memo(
               accessibilityRole="radio"
               accessibilityState={{ checked: active, disabled }}
               style={{
-                flex: 1,
+                flexGrow: stretch ? 1 : 0,
+                flexShrink: 0,
+                flexBasis: stretch ? 0 : undefined,
+                paddingHorizontal: s(stretch ? 6 : 12),
                 height: h,
                 alignItems: 'center',
                 justifyContent: 'center',

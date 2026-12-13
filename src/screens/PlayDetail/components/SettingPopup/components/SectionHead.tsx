@@ -18,18 +18,22 @@ export default memo(({ index, title, en, count, last = false }: Props) => {
   return (
     <View
       style={{
+        height: s(24),
         flexDirection: 'row',
         alignItems: 'center',
-        gap: s(8),
-        paddingTop: s(12),
-        paddingBottom: s(6),
-        marginBottom: last ? 0 : s(2),
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: ak.borderSubtle,
+        gap: s(7),
+        borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
+        borderBottomColor: ak.border,
+        marginBottom: last ? 0 : s(6),
       }}
     >
       {index ? (
-        <Text size={9} color={ak.fgSubtle} style={{ fontFamily: 'monospace', fontWeight: '700' }}>
+        <Text
+          size={9}
+          color={ak.fgSubtle}
+          numberOfLines={1}
+          style={{ fontFamily: 'monospace', fontWeight: '700', letterSpacing: s(9) * 0.08 }}
+        >
           {index}
         </Text>
       ) : null}
@@ -37,13 +41,28 @@ export default memo(({ index, title, en, count, last = false }: Props) => {
         {title}
       </Text>
       {en ? (
-        <Text size={8} color={ak.fgSubtle} numberOfLines={1} style={{ fontFamily: 'monospace' }}>
+        <Text
+          size={8}
+          color={ak.fgSubtle}
+          numberOfLines={1}
+          style={{
+            fontFamily: 'monospace',
+            fontWeight: '700',
+            letterSpacing: s(8) * 0.14,
+            textTransform: 'uppercase',
+          }}
+        >
           {en}
         </Text>
       ) : null}
-      <View style={{ flex: 1 }} />
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }} />
       {count ? (
-        <Text size={9} color={ak.fgSubtle} style={{ fontFamily: 'monospace' }}>
+        <Text
+          size={9}
+          color={ak.fgSubtle}
+          numberOfLines={1}
+          style={{ fontFamily: 'monospace', fontWeight: '700' }}
+        >
           {count}
         </Text>
       ) : null}

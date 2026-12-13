@@ -1,7 +1,8 @@
 import { memo } from 'react'
-import { Pressable, StyleSheet } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 
 import Text from '@/components/common/Text'
+import AkSwitch from '../../prts/AkSwitch'
 import { useAk } from '../../prts/useAk'
 
 interface Props {
@@ -13,43 +14,69 @@ interface Props {
   onChange: (value: boolean) => void
 }
 
-export default memo(({ label, labelEn, value, odd = false, disabled = false, onChange }: Props) => {
-  const { ak, s } = useAk()
+const CELL_H = 44
 
-  return (
-    <Pressable
-      onPress={() => {
-        if (disabled) return
-        onChange(!value)
-      }}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: value, disabled }}
-      style={{
-        flex: 1,
-        minHeight: s(40),
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: s(10),
-        paddingVertical: s(4),
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: value ? ak.accent : ak.borderSubtle,
-        backgroundColor: value ? ak.accentSubtle : odd ? ak.surface2 : 'transparent',
-        opacity: disabled ? 0.5 : 1,
-      }}
-    >
-      <Text
-        size={12}
-        color={value ? ak.fg : ak.fgMuted}
-        numberOfLines={1}
-        style={{ flex: 1, fontWeight: value ? '700' : '400' }}
+export default memo(
+  ({ label, labelEn, value, odd = false, disabled = false, onChange }: Props) => {
+    const { ak, s } = useAk()
+
+    return (
+      <Pressable
+        onPress={() => {
+          if (disabled) return
+          onChange(!value)
+        }}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: value, disabled }}
+        style={{
+          width: '50%',
+          height: s(CELL_H),
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingLeft: s(12),
+          paddingRight: s(10),
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: ak.border,
+          borderRightWidth: odd ? StyleSheet.hairlineWidth : 0,
+          borderRightColor: ak.border,
+          opacity: disabled ? 0.45 : 1,
+        }}
       >
-        {label}
-      </Text>
-      {labelEn ? (
-        <Text size={8} color={ak.fgSubtle} numberOfLines={1} style={{ fontFamily: 'monospace' }}>
-          {labelEn}
+        <View
+          style={{
+            width: s(2),
+            height: s(15),
+            marginRight: s(8),
+            backgroundColor: value ? ak.accent : ak.borderStrong,
+          }}
+        />
+        <Text
+          size={12.5}
+          color={ak.fgSecondary}
+          numberOfLines={1}
+          style={{ flexShrink: 1, minWidth: 0 }}
+        >
+          {label}
         </Text>
-      ) : null}
-    </Pressable>
-  )
-})
+        {labelEn ? (
+          <Text
+            size={7.5}
+            color={ak.fgSubtle}
+            numberOfLines={1}
+            style={{
+              marginLeft: s(5),
+              fontFamily: 'monospace',
+              fontWeight: '700',
+              letterSpacing: s(7.5) * 0.12,
+              flexShrink: 0,
+            }}
+          >
+            {labelEn}
+          </Text>
+        ) : null}
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }} />
+        <AkSwitch value={value} onChange={onChange} disabled={disabled} />
+      </Pressable>
+    )
+  }
+)

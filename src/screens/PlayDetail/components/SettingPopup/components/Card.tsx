@@ -3,7 +3,6 @@ import { StyleSheet, View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { safeChildren } from '@/utils/safeChildren'
-import { useTheme } from '@/store/theme/hook'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 
 interface Props {
@@ -14,25 +13,52 @@ interface Props {
 }
 
 export default memo(({ label, en, active = false, children }: Props) => {
-  const theme = useTheme()
-  const { s } = useAk()
+  const { ak, s } = useAk()
 
   return (
     <View
       style={{
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: active ? theme['c-primary'] : theme['c-border-background'],
-        padding: s(10),
-        marginBottom: s(8),
+        borderColor: ak.border,
+        borderLeftWidth: s(2),
+        borderLeftColor: active ? ak.accent : ak.borderStrong,
+        backgroundColor: ak.tile,
+        borderRadius: 0,
+        paddingHorizontal: s(12),
+        paddingTop: s(8),
+        paddingBottom: s(10),
       }}
     >
       {label ? (
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: s(6), marginBottom: s(6) }}>
-          <Text size={12} color={theme['c-font']} numberOfLines={1} style={{ fontWeight: '700' }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'baseline',
+            gap: s(7),
+            marginBottom: s(8),
+          }}
+        >
+          <Text
+            size={13}
+            color={ak.fg}
+            numberOfLines={2}
+            style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, fontWeight: '500' }}
+          >
             {label}
           </Text>
           {en ? (
-            <Text size={8} color={theme['c-font-label']} numberOfLines={1} style={{ fontFamily: 'monospace' }}>
+            <Text
+              size={8}
+              color={ak.fgSubtle}
+              numberOfLines={1}
+              style={{
+                flexShrink: 0,
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                letterSpacing: s(8) * 0.14,
+                textTransform: 'uppercase',
+              }}
+            >
               {en}
             </Text>
           ) : null}

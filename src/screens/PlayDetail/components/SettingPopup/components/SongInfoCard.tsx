@@ -8,6 +8,7 @@ import { handleLikeMusic } from '@/components/OnlineList/listAction'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 import { useDesign } from '../design'
+import { useI18n } from '@/lang'
 
 const qualityLabel = (meta: unknown): string => {
   if (!meta || typeof meta !== 'object') return ''
@@ -48,6 +49,7 @@ const Chip = ({ label }: { label: string }) => {
 
 const SongInfoCard = memo(() => {
   const d = useDesign()
+  const t = useI18n()
   const { width } = useWindowSize()
   const k = getPageScaleSoft(width)
   const s = (v: number) => Math.round(v * k)
@@ -95,7 +97,7 @@ const SongInfoCard = memo(() => {
           numberOfLines={1}
           style={{ color: d.text, fontWeight: '800', letterSpacing: 0.3 }}
         >
-          {musicInfo.name || '未在播放'}
+          {musicInfo.name || t('play_detail_nothing_playing')}
         </Text>
         {subtitle ? (
           <Text size={10.5} numberOfLines={1} style={{ marginTop: s(3), color: d.dim }}>
@@ -112,7 +114,7 @@ const SongInfoCard = memo(() => {
         onPress={handleLike}
         accessibilityRole="button"
         accessibilityState={{ selected: liked }}
-        accessibilityLabel={liked ? '取消收藏' : '收藏'}
+        accessibilityLabel={liked ? t('uncollect') : t('collect')}
         style={{
           width: s(32),
           height: s(32),

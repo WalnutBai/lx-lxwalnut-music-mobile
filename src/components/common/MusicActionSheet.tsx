@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { Icon } from './Icon'
 import PanelSheetBackground from './PanelSheetBackground'
@@ -187,7 +187,7 @@ const GROUP_OF: Record<string, GroupKey> = {
 }
 
 const DANGER_ACTIONS = new Set(['remove', 'delete'])
-const WIDE_ACTIONS = new Set<string>([])
+const WIDE_ACTIONS = new Set<string>(['playbackIdentity'])
 
 const isDanger = (action: string) => DANGER_ACTIONS.has(action)
 const isWide = (action: string) => DANGER_ACTIONS.has(action) || WIDE_ACTIONS.has(action)
@@ -235,7 +235,13 @@ export const estimateSheetHeight = (menus: Menus, s: (v: number) => number) => {
   for (const group of groupMenus(menus)) {
     body += s(MENU_TOKENS.sectionH) + countRows(group.items) * s(MENU_TOKENS.cellH)
   }
-  return s(MENU_TOKENS.gripH) + s(MENU_TOKENS.headH) + StyleSheet.hairlineWidth + body
+  return (
+    s(MENU_TOKENS.gripH) +
+    s(MENU_TOKENS.headH) +
+    StyleSheet.hairlineWidth +
+    body +
+    s(MENU_TOKENS.bodyPadBottom)
+  )
 }
 
 const MusicActionSheet = <M extends Menus>({
@@ -249,6 +255,48 @@ const MusicActionSheet = <M extends Menus>({
   const { ak, s } = useMenuMetrics()
 
   const groups = useMemo(() => groupMenus(menus), [menus])
+
+  const { nodes, sticky } = useMemo(() => {
+    const list: ReactNode[] = []
+    const indices: number[] = []
+    groups.forEach((group, index) => {
+      indices.push(list.length)
+      list.push(
+        <MenuSectionLabel
+          key={`label-${group.key}`}
+          index={index + 1}
+          label={group.cn}
+          labelEn={group.en}
+          count={group.items.length}
+        />
+      )
+      list.push(
+        <MenuGrid key={`grid-${group.key}`}>
+          {group.items.map((menu) => (
+            <MenuCell
+              key={menu.action}
+              label={menu.label}
+              overline={ACTION_EN[menu.action]}
+              icon={ACTION_ICONS[menu.action] ?? 'music_time'}
+              svgIcon={ACTION_SVG_ICONS[menu.action]}
+              danger={isDanger(menu.action)}
+              full={isWide(menu.action)}
+              disabled={menu.disabled}
+              trailing={
+                isWide(menu.action) ? (isDanger(menu.action) ? 'DANGER' : 'ID') : undefined
+              }
+              accessibilityLabel={typeof menu.label === 'string' ? menu.label : menu.action}
+              onPress={() => {
+                onPress(menu as M[number])
+                onHide()
+              }}
+            />
+          ))}
+        </MenuGrid>
+      )
+    })
+    return { nodes: list, sticky: indices }
+  }, [groups, onPress, onHide])
 
   const styles = useMemo(
     () =>
@@ -310,42 +358,12 @@ const MusicActionSheet = <M extends Menus>({
         </View>
         <ScrollView
           style={[listStyle, { flexShrink: 1 }]}
-          contentContainerStyle={{ paddingBottom: s(6) }}
+          contentContainerStyle={{ paddingBottom: s(MENU_TOKENS.bodyPadBottom) }}
+          stickyHeaderIndices={sticky}
           keyboardShouldPersistTaps="always"
           showsVerticalScrollIndicator={false}
         >
-          {groups.map((group, index) => (
-            <View key={group.key}>
-              <MenuSectionLabel
-                index={index + 1}
-                label={group.cn}
-                labelEn={group.en}
-                count={group.items.length}
-              />
-              <MenuGrid>
-                {group.items.map((menu) => (
-                  <MenuCell
-                    key={menu.action}
-                    label={menu.label}
-                    overline={ACTION_EN[menu.action]}
-                    icon={ACTION_ICONS[menu.action] ?? 'music_time'}
-                    svgIcon={ACTION_SVG_ICONS[menu.action]}
-                    danger={isDanger(menu.action)}
-                    full={isWide(menu.action)}
-                    disabled={menu.disabled}
-                    trailing={
-                      isWide(menu.action) ? (isDanger(menu.action) ? 'DANGER' : 'ID') : undefined
-                    }
-                    accessibilityLabel={typeof menu.label === 'string' ? menu.label : menu.action}
-                    onPress={() => {
-                      onPress(menu as M[number])
-                      onHide()
-                    }}
-                  />
-                ))}
-              </MenuGrid>
-            </View>
-          ))}
+          {nodes}
         </ScrollView>
       </View>
     </View>

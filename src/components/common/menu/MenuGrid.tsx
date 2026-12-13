@@ -5,9 +5,15 @@ import { safeChildren } from '@/utils/safeChildren'
 import { useMenuMetrics } from './menuTokens'
 
 export default memo(({ children }: { children?: ReactNode }) => {
-  const { s } = useMenuMetrics()
+  const { s, tokens } = useMenuMetrics()
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: s(8), paddingHorizontal: s(12) }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        paddingHorizontal: s(tokens.cellPadX),
+      }}
+    >
       {safeChildren(children)}
     </View>
   )

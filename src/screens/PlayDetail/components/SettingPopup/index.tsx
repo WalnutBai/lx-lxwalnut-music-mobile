@@ -16,6 +16,7 @@ import PanelHeader from './components/PanelHeader'
 import PanelHandle from '@/components/common/PanelHandle'
 import { bindSubPanelParent, SubPanelHostContext } from './components/SubPanel'
 import { useDesign } from './design'
+import { useI18n } from '@/lang'
 
 import SettingLyricProgress from './settings/SettingLyricProgress'
 import SettingLrcFontSize from './settings/SettingLrcFontSize'
@@ -39,6 +40,7 @@ export interface SettingPopupType {
 
 export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, ref) => {
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
+  const t = useI18n()
   const d = useDesign()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const k = getPageScaleSoft(windowWidth)
@@ -82,7 +84,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
       <SubPanelHostContext.Provider value={hostApi}>
         <View style={styles.host}>
           <View
-            accessibilityLabel="播放设置抽屉"
+            accessibilityLabel={t('setting_player')}
             style={[styles.sheet, { backgroundColor: d.sheet, borderTopColor: d.line }]}
           >
             <PanelSheetBackground />
@@ -99,9 +101,9 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
         <PanelHandle onDragClose={() => panelRef.current?.setVisible(false)} />
 
             <PanelHeader
-              title="播放设置"
+              title={t('setting_player')}
               subtitle="play detail · settings"
-              meta="11 项"
+              meta="11"
               expanded
               onToggle={() => panelRef.current?.setVisible(false)}
             />
@@ -119,10 +121,10 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
             >
               <SongInfoCard />
 
-              <SectionHead index="01" title="快捷操作" en="quick actions" count="02" />
+              <SectionHead index="01" title={t('play_detail_section_quick')} en="quick actions" count="02" />
               <QuickActions />
 
-              <SectionHead index="02" title="显示与歌词" en="display & lyric" count="09" />
+              <SectionHead index="02" title={t('play_detail_section_display')} en="display & lyric" count="09" />
               <View style={styles.grid}>
                 <View style={{ width: cardWidth, marginBottom: gap }}>
                   <SettingLyricProgress />
@@ -154,7 +156,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
                 <SettingMiniLyricFontSize />
               </View>
 
-              <SectionHead index="03" title="音量与速率" en="level & rate" count="02" />
+              <SectionHead index="03" title={t('play_detail_section_level')} en="level & rate" count="02" />
               <View style={{ marginBottom: gap }}>
                 <SettingPlaybackRate />
               </View>
