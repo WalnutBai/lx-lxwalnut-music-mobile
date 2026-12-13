@@ -60,15 +60,12 @@ const PX = {
 
 const S = StyleSheet.create({
   section: { paddingHorizontal: scaleSizeW(PAGE.paddingH) },
-  // 与首页 SectionHeader 保持同一标题行高度/间距规范
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: scaleSizeH(PAGE.sectionTitleGap) },
-  headerSubtitle: { marginLeft: scaleSizeW(8), opacity: 0.6 },
-  // 与首页 recBar 的刷新胶囊（S.recPill）保持一致
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: scaleSizeH(8) },
   refresh: {
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: scaleSizeW(10),
-    paddingVertical: 5,
+    paddingVertical: 4,
     marginLeft: 8,
   },
   card: {
@@ -216,12 +213,7 @@ const PersonalDailySection = ({
         <Text size={FONT.sectionTitle} color={theme['c-primary-font']} numberOfLines={1}>
           {title}
         </Text>
-        <Text
-          size={FONT.sectionAction}
-          color={theme['c-primary-font']}
-          numberOfLines={1}
-          style={S.headerSubtitle}
-        >
+        <Text size={11} color={theme['c-font-label']} numberOfLines={1} style={{ marginLeft: scaleSizeW(8) }}>
           {date ? `${date.slice(5).replace('-', '/')} · 每天更新` : '每天更新'}
         </Text>
         <View style={{ flex: 1 }} />
