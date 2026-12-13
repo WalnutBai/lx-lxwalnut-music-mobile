@@ -813,13 +813,17 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     const list: Section[] = []
     const failed = (block: FeedBlock) => !showSkeleton && feed.failures?.[block] === true
     const blockError = (block: FeedBlock) => list.push({ key: 'blockError', block })
-    if (feed.source === 'wy') list.push({ key: 'recBar' })
-    list.push({ key: 'personalDaily' })
+    const hasRecBar = feed.source === 'wy'
+    if (hasRecBar) list.push({ key: 'recBar' })
+    // 有「每日推荐」标题行时，私人甄选排到推荐卡片之后，避免把标题与卡片拆散；
+    // 其它平台私人甄选保持在首页顶部，与推荐新歌、推荐歌单并列（与真机截图一致）。
+    if (!hasRecBar) list.push({ key: 'personalDaily' })
     if (RICH_SOURCES.includes(feed.source)) {
       if (feed.featureCards.length) list.push({ key: 'feature', cards: feed.featureCards })
       else if (showSkeleton) list.push({ key: 'skeleton', kind: 'feature' })
       else if (failed('feature')) blockError('feature')
     }
+    if (hasRecBar) list.push({ key: 'personalDaily' })
     if (feed.playlists.length) list.push({ key: 'playlists', items: feed.playlists })
     else if (showSkeleton) list.push({ key: 'skeleton', kind: 'square' })
     else if (failed('playlists')) blockError('playlists')
