@@ -1,7 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import { Dimensions, ScrollView, StyleSheet, View } from 'react-native'
 
-import LinearGradient from 'react-native-linear-gradient'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
@@ -40,6 +39,7 @@ export interface SettingPopupType {
 
 export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, ref) => {
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
+  const scrollRef = useRef<ScrollView>(null)
   const t = useI18n()
   const d = useDesign()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
@@ -47,10 +47,6 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   const s = useCallback((v: number) => Math.round(v * k), [k])
 
   const panelHeight = Math.floor(((windowHeight || Dimensions.get('window').height) * 2) / 3)
-
-  const contentWidth = windowWidth - s(28)
-  const cardWidth = Math.floor((contentWidth - s(8)) / 2)
-  const gap = s(8)
 
   const hostApi = useMemo(
     () => ({
@@ -64,6 +60,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
     ref,
     () => ({
       show() {
+        scrollRef.current?.scrollTo({ y: 0, animated: false })
         panelRef.current?.setVisible(true)
       },
     }),
@@ -89,26 +86,18 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
           >
             <PanelSheetBackground />
 
-            <LinearGradient
-              pointerEvents="none"
-              colors={['transparent', d.accent, d.accent, 'transparent']}
-              locations={[0, 0.22, 0.78, 1]}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={styles.topLine}
-            />
 
-        <PanelHandle onDragClose={() => panelRef.current?.setVisible(false)} />
+            <PanelHandle onDragClose={() => panelRef.current?.setVisible(false)} />
 
             <PanelHeader
               title={t('setting_player')}
-              subtitle="play detail · settings"
               meta="11"
               expanded
               onToggle={() => panelRef.current?.setVisible(false)}
             />
 
             <ScrollView
+              ref={scrollRef}
               style={styles.scroll}
               contentContainerStyle={{
                 paddingTop: s(9),
@@ -121,45 +110,34 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
             >
               <SongInfoCard />
 
-              <SectionHead index="01" title={t('play_detail_section_quick')} en="quick actions" count="02" />
+              <SectionHead
+                index="01"
+                title={t('play_detail_section_quick')}
+                count="02"
+              />
               <QuickActions />
 
-              <SectionHead index="02" title={t('play_detail_section_display')} en="display & lyric" count="09" />
-              <View style={styles.grid}>
-                <View style={{ width: cardWidth, marginBottom: gap }}>
-                  <SettingLyricProgress />
-                </View>
-                <View style={{ width: cardWidth, marginBottom: gap }}>
-                  <SettingCoverSpin />
-                </View>
-                <View style={{ width: contentWidth, marginBottom: gap }}>
-                  <SettingMiniLyricAlign />
-                </View>
-                <View style={{ width: contentWidth, marginBottom: gap }}>
-                  <SettingLrcAlign />
-                </View>
-                <View style={{ width: contentWidth, marginBottom: gap }}>
-                  <SettingShowPlayerOnLyric />
-                </View>
-              </View>
+              <SectionHead
+                index="02"
+                title={t('play_detail_section_display')}
+                count="09"
+              />
+              <SettingLyricProgress />
+              <SettingCoverSpin />
+              <SettingMiniLyricAlign />
+              <SettingLrcAlign />
+              <SettingShowPlayerOnLyric />
+              <SettingCoverSize />
+              <SettingCoverRadius />
+              <SettingLrcFontSize direction={direction} />
+              <SettingMiniLyricFontSize />
 
-              <View style={{ marginBottom: gap }}>
-                <SettingCoverSize />
-              </View>
-              <View style={{ marginBottom: gap }}>
-                <SettingCoverRadius />
-              </View>
-              <View style={{ marginBottom: gap }}>
-                <SettingLrcFontSize direction={direction} />
-              </View>
-              <View style={{ marginBottom: gap }}>
-                <SettingMiniLyricFontSize />
-              </View>
-
-              <SectionHead index="03" title={t('play_detail_section_level')} en="level & rate" count="02" />
-              <View style={{ marginBottom: gap }}>
-                <SettingPlaybackRate />
-              </View>
+              <SectionHead
+                index="03"
+                title={t('play_detail_section_level')}
+                count="02"
+              />
+              <SettingPlaybackRate />
               <SettingVolume />
             </ScrollView>
           </View>
@@ -181,31 +159,10 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     overflow: 'hidden',
   },
-  topLine: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    height: 1,
-    opacity: 0.6,
-  },
-  handle: {
-    height: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  handleBar: {
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-  },
-
   scroll: {
     flex: 1,
   },
   grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    flexDirection: 'column',
   },
 })

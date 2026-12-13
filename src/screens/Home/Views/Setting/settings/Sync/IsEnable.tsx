@@ -1,4 +1,4 @@
-import { memo, useCallback, useState, useEffect, useRef, useMemo } from 'react'
+﻿import { memo, useCallback, useState, useEffect, useRef, useMemo } from 'react'
 import { View } from 'react-native'
 
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
@@ -161,6 +161,7 @@ export default memo(({ host, setHost }: { host: string; setHost: (host: string) 
       <AkRow
         label={t('setting_sync_enable')}
         disabled={!host}
+        active={isEnableSync}
         right={
           <AkCheck value={isEnableSync} onChange={handleSetEnableSync} disabled={!host} />
         }

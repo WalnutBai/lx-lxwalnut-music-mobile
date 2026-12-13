@@ -64,11 +64,15 @@ export default ({
   onPress,
   playlistType,
   selectedId,
+  selectedIds,
+  keyword = '',
 }: {
   musicInfo: LX.Music.MusicInfo
   onPress: (listInfo: LX.List.MyListInfo) => void
   playlistType: 'local' | 'wy' | 'tx' | 'kg'
   selectedId?: string
+  selectedIds?: string[]
+  keyword?: string
 }) => {
   const { ak, s } = useAk()
   const localLists = useMyList()
@@ -176,6 +180,12 @@ export default ({
     return localLists
   }, [playlistType, localLists, onlinePlaylists, uid, txPlaylists, kgPlaylists])
 
+  const visibleList = useMemo(() => {
+    const k = keyword.trim().toLowerCase()
+    if (!k) return allList
+    return allList.filter((p: any) => String(p.name ?? '').toLowerCase().includes(k))
+  }, [allList, keyword])
+
   return (
     <ScrollView
       style={{ flexGrow: 0, flexShrink: 1, maxHeight: 360 }}
@@ -183,7 +193,7 @@ export default ({
       showsVerticalScrollIndicator={false}
     >
       <View style={{ paddingHorizontal: s(12) }}>
-        <ListHead count={allList.length} />
+        <ListHead count={visibleList.length} />
         {creating ? (
           <CreateUserList
             inline
@@ -209,17 +219,17 @@ export default ({
             marginBottom: s(4),
           }}
         >
-          {allList.map((info, index) => (
+          {visibleList.map((info, index) => (
             <AddListRow
               key={info.id}
               info={info as LX.List.MyListInfo}
               index={index}
               musicInfo={musicInfo}
-              selected={selectedId != null && String(info.id) === selectedId}
+              selected={(selectedId != null && String(info.id) === selectedId) || (selectedIds != null && selectedIds.includes(String(info.id)))}
               onPress={onPress}
             />
           ))}
-          {allList.length % 2 === 1 ? <View style={{ width: '50%' }} /> : null}
+          {visibleList.length % 2 === 1 ? <View style={{ width: '50%' }} /> : null}
         </View>
       </View>
     </ScrollView>

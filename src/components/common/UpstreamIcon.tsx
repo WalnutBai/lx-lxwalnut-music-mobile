@@ -17,6 +17,8 @@ export type UpstreamIconName =
   | 'javascript'
   | 'trash-outline'
   | 'arrow-down-tray'
+  | 'arrow-path'
+  | 'link'
   | 'share'
   | 'sort-outline'
 
@@ -82,6 +84,36 @@ const ICONS: Record<UpstreamIconName, IconData> = {
           strokeLinecap: 'round',
           strokeLinejoin: 'round',
           d: 'M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3',
+        },
+      ],
+    ],
+  },
+  'arrow-path': {
+    vb: '0 0 24 24',
+    mode: 'stroke',
+    sw: 1.5,
+    nodes: [
+      [
+        'path',
+        {
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          d: 'M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99',
+        },
+      ],
+    ],
+  },
+  link: {
+    vb: '0 0 24 24',
+    mode: 'stroke',
+    sw: 1.5,
+    nodes: [
+      [
+        'path',
+        {
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          d: 'M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244',
         },
       ],
     ],

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+﻿import { useMemo } from 'react'
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
@@ -15,6 +15,7 @@ export interface AkPalette {
   border: string
   borderStrong: string
   borderSubtle: string
+  barIdle: string
   surface: string
   surface2: string
   surface3: string
@@ -80,6 +81,7 @@ export const useAk = () => {
       border: rgba(theme['c-font'] ?? '#111417', 0.3),
       borderStrong: rgba(theme['c-font'] ?? '#111417', 0.5),
       borderSubtle: rgba(theme['c-font'] ?? '#111417', 0.12),
+      barIdle: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.16)',
       surface: isDark ? 'rgba(0,0,0,0.46)' : 'rgba(255,255,255,0.54)',
       surface2: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.46)',
       surface3: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.08)',

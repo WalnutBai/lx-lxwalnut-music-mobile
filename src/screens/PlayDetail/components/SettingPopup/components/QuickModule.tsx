@@ -8,7 +8,6 @@ import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 interface Props {
   icon?: string
   label: string
-  labelEn?: string
   value?: string
   active?: boolean
   onPress?: () => void
@@ -16,7 +15,7 @@ interface Props {
 }
 
 export default memo(
-  ({ icon, label, labelEn, value, active = false, onPress, accessibilityLabel }: Props) => {
+  ({ icon, label, value, active = false, onPress, accessibilityLabel }: Props) => {
     const { ak, s } = useAk()
 
     return (
@@ -28,59 +27,56 @@ export default memo(
           flexGrow: 1,
           flexShrink: 1,
           flexBasis: 0,
-          height: s(64),
-          justifyContent: 'center',
-          gap: s(6),
+          minWidth: 0,
+          height: s(58),
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: s(7),
           paddingHorizontal: s(12),
-          backgroundColor: pressed
-            ? ak.accentSubtle
-            : active
-              ? ak.accentSubtle
-              : 'transparent',
+          paddingLeft: s(21),
+          backgroundColor: pressed ? ak.accentSubtle : 'transparent',
         })}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: s(6) }}>
-          {icon ? (
-            <Icon name={icon} rawSize={s(18)} color={active ? ak.accent : ak.fgMuted} />
-          ) : null}
-          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }} />
-          {value ? (
-            <Text
-              size={11}
-              color={active ? ak.accent : ak.fgMuted}
-              numberOfLines={1}
-              style={{ fontFamily: 'monospace', fontWeight: '700' }}
-            >
-              {value}
-            </Text>
-          ) : null}
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            bottom: 0,
+            justifyContent: 'center',
+          }}
+        >
+          <View
+            style={{
+              width: s(2),
+              height: s(24),
+              backgroundColor: active ? ak.accent : ak.barIdle,
+            }}
+          />
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: s(6) }}>
+        {icon ? (
+          <Icon name={icon} rawSize={s(15)} color={active ? ak.accent : ak.fgSecondary} />
+        ) : null}
+        <Text
+          size={13}
+          color={ak.fgSecondary}
+          numberOfLines={1}
+          style={{ fontWeight: '500', flexShrink: 1 }}
+        >
+          {label}
+        </Text>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: s(6) }} />
+        {value ? (
           <Text
-            size={13}
-            color={active ? ak.accent : ak.fg}
+            size={10}
+            color={active ? ak.accent : ak.fgSubtle}
             numberOfLines={1}
-            style={{ fontWeight: '500', flexShrink: 1 }}
+            style={{ fontFamily: 'monospace', fontWeight: '700' }}
           >
-            {label}
+            {value}
           </Text>
-          {labelEn ? (
-            <Text
-              size={8}
-              color={ak.fgSubtle}
-              numberOfLines={1}
-              style={{
-                flexShrink: 1,
-                fontFamily: 'monospace',
-                fontWeight: '700',
-                letterSpacing: s(8) * 0.14,
-                textTransform: 'uppercase',
-              }}
-            >
-              {labelEn}
-            </Text>
-          ) : null}
-        </View>
+        ) : null}
       </Pressable>
     )
   }

@@ -10,6 +10,7 @@ import MenuGrid from './menu/MenuGrid'
 import MenuCell from './menu/MenuCell'
 import MenuSectionLabel from './menu/MenuSectionLabel'
 import { MENU_TOKENS, useMenuMetrics } from './menu/menuTokens'
+import VariantPlain, { estimatePlainHeight } from './menu/variants/VariantPlain'
 
 import type { Menus } from './Menu'
 
@@ -231,17 +232,7 @@ const groupMenus = (menus: Menus) => {
 }
 
 export const estimateSheetHeight = (menus: Menus, s: (v: number) => number) => {
-  let body = 0
-  for (const group of groupMenus(menus)) {
-    body += s(MENU_TOKENS.sectionH) + countRows(group.items) * s(MENU_TOKENS.cellH)
-  }
-  return (
-    s(MENU_TOKENS.gripH) +
-    s(MENU_TOKENS.headH) +
-    StyleSheet.hairlineWidth +
-    body +
-    s(MENU_TOKENS.bodyPadBottom)
-  )
+  return estimatePlainHeight(menus, s)
 }
 
 const MusicActionSheet = <M extends Menus>({
@@ -340,33 +331,14 @@ const MusicActionSheet = <M extends Menus>({
   }, [maxHeight, s])
 
   return (
-    <View style={[styles.container, { backgroundColor: ak.surface }]}>
-      <PanelSheetBackground />
-      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
-        <PanelHandle onDragClose={onHide} marginTop={s(MENU_TOKENS.gripH) - 4} marginBottom={0} />
-        <View style={styles.head}>
-          <MusicActionSheetHeader musicInfo={musicInfo} info={info} />
-          <TouchableOpacity
-            accessibilityLabel="关闭操作卡片"
-            accessibilityRole="button"
-            hitSlop={10}
-            onPress={onHide}
-            style={styles.close}
-          >
-            <Icon name="close" rawSize={s(12)} color={ak.fgMuted} />
-          </TouchableOpacity>
-        </View>
-        <ScrollView
-          style={[listStyle, { flexShrink: 1 }]}
-          contentContainerStyle={{ paddingBottom: s(MENU_TOKENS.bodyPadBottom) }}
-          stickyHeaderIndices={sticky}
-          keyboardShouldPersistTaps="always"
-          showsVerticalScrollIndicator={false}
-        >
-          {nodes}
-        </ScrollView>
-      </View>
-    </View>
+    <VariantPlain
+      menus={menus}
+      musicInfo={musicInfo}
+      info={info}
+      maxHeight={maxHeight}
+      onPress={onPress}
+      onHide={onHide}
+    />
   )
 }
 

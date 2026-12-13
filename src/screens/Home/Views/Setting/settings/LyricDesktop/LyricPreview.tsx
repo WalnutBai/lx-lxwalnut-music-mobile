@@ -1,4 +1,4 @@
-import { memo, useEffect } from 'react'
+﻿import { memo, useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
@@ -93,7 +93,7 @@ export default memo(() => {
           style={{
             width: s(5),
             height: s(5),
-            backgroundColor: enable ? ak.accent : ak.borderStrong,
+            backgroundColor: enable ? ak.accent : ak.barIdle,
           }}
         />
         <Text

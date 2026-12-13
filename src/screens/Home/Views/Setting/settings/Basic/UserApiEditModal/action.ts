@@ -4,8 +4,8 @@ import { getUserApiScript, getUserApiList } from '@/utils/data'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 
-export const handleImportScript = async (script: string) => {
-  await importUserApi(script)
+export const handleImportScript = async (script: string, sourceUrl?: string) => {
+  await importUserApi(script, sourceUrl)
     .then(() => {
       toast(global.i18n.t('user_api_import_success_tip'))
     })

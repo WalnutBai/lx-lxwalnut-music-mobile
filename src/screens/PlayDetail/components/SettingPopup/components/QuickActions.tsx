@@ -11,9 +11,9 @@ import { useI18n } from '@/lang'
 import QuickModule from './QuickModule'
 
 const formatTimer = (time: number) => {
-  if (time < 0) return 'OFF'
+  if (time < 0) return '关'
   const minutes = Math.max(1, Math.ceil(time / 60000))
-  return `${minutes} MIN`
+  return `${minutes} 分`
 }
 
 const QuickActions = () => {
@@ -37,9 +37,9 @@ const QuickActions = () => {
       <View
         style={{
           flexDirection: 'row',
-          borderWidth: StyleSheet.hairlineWidth,
+          borderWidth: 1,
           borderColor: ak.border,
-          borderRadius: 0,
+          backgroundColor: ak.tile,
         }}
         accessibilityRole="toolbar"
         accessibilityLabel={equalizerLabel}
@@ -47,15 +47,13 @@ const QuickActions = () => {
         <QuickModule
           icon="slider"
           label={equalizerLabel}
-          labelEn="equalizer"
-          value="EQ"
+          value="开"
           onPress={handleEqualizer}
         />
-        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: ak.border }} />
+        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: ak.borderSubtle }} />
         <QuickModule
           icon="music_time"
           label={timerLabel}
-          labelEn="timer"
           value={timerValue}
           active={timerActive}
           onPress={() => timerModalRef.current?.show()}

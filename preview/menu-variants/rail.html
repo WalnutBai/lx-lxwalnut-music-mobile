@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAIL · 左编号轨道</title>
+<style>
+  :root {
+    --accent: #ff7650;
+    --accent-subtle: rgba(255, 118, 80, .12);
+    --accent-muted: rgba(255, 118, 80, .26);
+    --fg: #d2d0c9;
+    --fg-secondary: #8c8b85;
+    --fg-muted: rgba(210, 208, 201, .72);
+    --fg-subtle: rgba(210, 208, 201, .5);
+    --border: rgba(210, 208, 201, .3);
+    --border-strong: rgba(210, 208, 201, .5);
+    --border-subtle: rgba(210, 208, 201, .12);
+    --surface: rgba(0, 0, 0, .46);
+    --surface-2: rgba(255, 255, 255, .12);
+    --danger: #ff5c5c;
+    --canvas: #101419;
+    --wallpaper:
+      radial-gradient(120% 90% at 16% 6%, rgba(255, 118, 80, .34), transparent 62%),
+      radial-gradient(90% 70% at 90% 14%, rgba(140, 139, 133, .2), transparent 55%),
+      linear-gradient(180deg, #1b232c 0%, #101419 56%, #0a0d11 100%);
+    --sheet-shadow: rgba(0, 0, 0, .2);
+  }
+
+  :root[data-theme="light"] {
+    --accent: #d94b32;
+    --accent-subtle: rgba(217, 75, 50, .12);
+    --accent-muted: rgba(217, 75, 50, .26);
+    --fg: #3c3b38;
+    --fg-secondary: #6a6967;
+    --fg-muted: rgba(60, 59, 56, .72);
+    --fg-subtle: rgba(60, 59, 56, .5);
+    --border: rgba(60, 59, 56, .3);
+    --border-strong: rgba(60, 59, 56, .5);
+    --border-subtle: rgba(60, 59, 56, .12);
+    --surface: rgba(255, 255, 255, .54);
+    --surface-2: rgba(255, 255, 255, .46);
+    --danger: #e5484d;
+    --canvas: #f3f0e9;
+    --wallpaper:
+      radial-gradient(120% 90% at 16% 6%, rgba(217, 75, 50, .2), transparent 62%),
+      radial-gradient(90% 70% at 90% 14%, rgba(106, 105, 103, .14), transparent 55%),
+      linear-gradient(180deg, #fbf7ef 0%, #f3f0e9 56%, #ece7dd 100%);
+    --sheet-shadow: rgba(42, 39, 34, .12);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+  }
+
+  body {
+    background: #eceef1;
+    color: #23262a;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .mono {
+    font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  }
+
+  .page {
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 40px 24px 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .topbar {
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .intro {
+    min-width: 0;
+    max-width: 720px;
+  }
+
+  .kicker {
+    margin: 0 0 7px;
+    font-size: 9.5px;
+    line-height: 1.4;
+    letter-spacing: 1.2px;
+    color: #8a9096;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: .2px;
+  }
+
+  .desc {
+    margin: 8px 0 0;
+    max-width: 620px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #4b5157;
+  }
+
+  .diffs {
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 5px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #363b40;
+  }
+
+  .diffs li {
+    display: flex;
+    gap: 8px;
+  }
+
+  .diffs .n {
+    flex: 0 0 auto;
+    padding-top: 1px;
+    font-size: 10.5px;
+    color: #8a9096;
+  }
+
+  .theme-btn {
+    flex: 0 0 auto;
+    width: 64px;
+    height: 32px;
+    margin-top: 2px;
+    border: 1px solid rgba(0, 0, 0, .28);
+    background: transparent;
+    color: #23262a;
+    font-size: 10px;
+    letter-spacing: 1px;
+    cursor: pointer;
+  }
+
+  .theme-btn:hover { background: rgba(0, 0, 0, .05); }
+  .theme-btn:active { background: rgba(0, 0, 0, .1); }
+
+  .stage {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    margin-top: 2px;
+  }
+
+  .phone {
+    position: relative;
+    width: 390px;
+    height: 844px;
+    flex: 0 0 auto;
+    border: 1px solid rgba(0, 0, 0, .18);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--wallpaper);
+    box-shadow: 0 18px 44px rgba(20, 24, 28, .16);
+    color: var(--fg);
+  }
+
+  .status {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 2;
+    height: 44px;
+    padding: 14px 22px 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    color: var(--fg);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .2px;
+    pointer-events: none;
+    opacity: .86;
+  }
+
+  .signal {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 8px;
+    margin-top: 3px;
+  }
+
+  .signal i {
+    display: block;
+    width: 3px;
+    background: currentColor;
+    border-radius: 1px;
+  }
+
+  .signal i:nth-child(1) { height: 3px; }
+  .signal i:nth-child(2) { height: 5px; }
+  .signal i:nth-child(3) { height: 8px; }
+
+  .sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 590px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--surface);
+    -webkit-backdrop-filter: blur(28px) saturate(1.25);
+    backdrop-filter: blur(28px) saturate(1.25);
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -22px 50px var(--sheet-shadow);
+  }
+
+  .grip {
+    height: 30px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .grip i {
+    width: 38px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--fg-subtle);
+    opacity: .7;
+  }
+
+  .sheet-head {
+    height: 64px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .cover {
+    width: 52px;
+    height: 52px;
+    flex: 0 0 auto;
+    border: 1px solid var(--border-subtle);
+    background:
+      radial-gradient(circle at 30% 28%, rgba(255, 255, 255, .36), transparent 40%),
+      radial-gradient(circle at 72% 78%, var(--accent-muted), transparent 58%),
+      linear-gradient(135deg, var(--accent) 0%, #4a3a34 55%, #1a1c20 100%);
+  }
+
+  .song {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 12px;
+  }
+
+  .title {
+    font-size: 16px;
+    line-height: 1.35;
+    font-weight: 700;
+    color: var(--fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .subtitle {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--fg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .close {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+    margin-left: 8px;
+    padding: 0;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--fg-muted);
+    display: grid;
+    place-items: center;
+    font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .close:active { background: var(--surface-2); }
+
+  .rail {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .group-head {
+    height: 24px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+  }
+
+  .gutter {
+    width: 28px;
+    flex: 0 0 auto;
+    padding-right: 8px;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .num {
+    font-size: 8.5px;
+    line-height: 1;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .rail-gap {
+    width: 24px;
+    flex: 0 0 auto;
+  }
+
+  .group-label {
+    font-size: 7.5px;
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: 1.3px;
+    color: var(--fg-muted);
+    white-space: nowrap;
+  }
+
+  .group-rule {
+    flex: 1 1 auto;
+    height: 1px;
+    margin-left: 8px;
+    margin-right: 16px;
+    background: var(--border-subtle);
+  }
+
+  .group-body {
+    position: relative;
+    flex: 0 0 auto;
+  }
+
+  .group-body::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 39.5px;
+    width: 1px;
+    background: var(--border);
+  }
+
+  .row {
+    position: relative;
+    width: 100%;
+    height: 52px;
+    margin: 0;
+    padding: 0 14px 0 0;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    display: flex;
+    align-items: center;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .row:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .row-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--surface-2);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+  }
+
+  .row:active .row-fill {
+    opacity: 1;
+    transition-duration: 90ms;
+  }
+
+  .row-gutter {
+    width: 28px;
+    flex: 0 0 auto;
+  }
+
+  .rail-cell {
+    width: 24px;
+    height: 52px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--fg-subtle);
+    transition: transform 120ms ease;
+  }
+
+  .row:active .dot {
+    transform: scale(1.35);
+  }
+
+  .icon {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 auto;
+    margin-right: 10px;
+    display: grid;
+    place-items: center;
+    color: var(--fg);
+  }
+
+  .icon svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .label {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .overline {
+    flex: 0 0 auto;
+    max-width: 42%;
+    margin-left: 8px;
+    font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    font-size: 7px;
+    letter-spacing: 1px;
+    color: var(--fg-subtle);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mark {
+    width: 2px;
+    height: 0;
+    flex: 0 0 auto;
+    margin-left: 8px;
+    border-radius: 1px;
+    background: transparent;
+  }
+
+  .row.danger .label,
+  .row.danger .overline,
+  .row.danger .icon {
+    color: var(--danger);
+  }
+
+  .row.danger .dot {
+    background: var(--danger);
+  }
+
+  .row.danger .mark {
+    height: 16px;
+    background: var(--danger);
+  }
+
+  .palette {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    border: 1px solid rgba(0, 0, 0, .14);
+    background: #fff;
+  }
+
+  .swatch {
+    min-width: 0;
+    padding: 8px 8px 10px;
+    border-right: 1px solid rgba(0, 0, 0, .08);
+  }
+
+  .swatch:last-child { border-right: 0; }
+
+  .chip {
+    position: relative;
+    height: 30px;
+    overflow: hidden;
+    border: 1px solid rgba(0, 0, 0, .12);
+    background-color: #fff;
+    background-image:
+      linear-gradient(45deg, rgba(0, 0, 0, .05) 25%, transparent 25%, transparent 75%, rgba(0, 0, 0, .05) 75%),
+      linear-gradient(45deg, rgba(0, 0, 0, .05) 25%, transparent 25%, transparent 75%, rgba(0, 0, 0, .05) 75%);
+    background-size: 8px 8px;
+    background-position: 0 0, 4px 4px;
+  }
+
+  .chip::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--sw);
+  }
+
+  .swatch .k {
+    margin-top: 6px;
+    font-size: 9px;
+    color: #5b6167;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .swatch .v {
+    margin-top: 2px;
+    font-size: 9.5px;
+    color: #23262a;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .note {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.6;
+    color: #6d747a;
+    text-align: center;
+  }
+
+  .sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+
+  @media (max-width: 760px) {
+    .topbar {
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .theme-btn {
+      align-self: flex-end;
+      margin-top: 0;
+    }
+
+    .palette { grid-template-columns: repeat(4, 1fr); }
+    .swatch:nth-child(4n) { border-right: 0; }
+    .swatch:nth-child(-n + 4) { border-bottom: 1px solid rgba(0, 0, 0, .08); }
+  }
+
+  @media (max-width: 440px) {
+    .page { padding: 24px 12px 40px; }
+    .phone { transform: scale(.9); transform-origin: top center; }
+    .stage { margin-bottom: -84px; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="topbar">
+    <div class="intro">
+      <p class="kicker mono">MENU VARIANT · RAIL · 390 × 844</p>
+      <h1>RAIL · 左编号轨道</h1>
+      <p class="desc">单列纵向流水，左侧一条贯穿全组的编号轨道；组与组之间轨道断开，动作按 01 / 02 / 03 章节向下推进。</p>
+      <ol class="diffs">
+        <li><span class="n mono">01</span><span>双列宫格改为单列纵向，一行只放一个动作。</span></li>
+        <li><span class="n mono">02</span><span>横向分组标签改为轨道断开 + 极小号英文组名，不再用分隔条。</span></li>
+        <li><span class="n mono">03</span><span>组号竖排在轨道左侧，英文 overline 右对齐；危险项只留右侧短竖线，不整行变红。</span></li>
+      </ol>
+    </div>
+    <button class="theme-btn mono" id="themeBtn" type="button" aria-label="切换到明色预览">明色</button>
+  </header>
+
+  <div class="stage">
+    <div class="phone" role="img" aria-label="RAIL 版式，390 × 844 手机预览">
+      <div class="status mono">
+        <span>9:41</span>
+        <span class="signal" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
+
+      <section class="sheet" aria-label="歌曲操作卡片">
+        <div class="grip" aria-hidden="true"><i></i></div>
+
+        <header class="sheet-head">
+          <div class="cover" aria-hidden="true"></div>
+          <div class="song">
+            <div class="title">Baby, Don't Cry (人鱼的眼泪) (Ch…</div>
+            <div class="subtitle">EXO · The 1st Album XOXO (KISS&amp;HUG)</div>
+          </div>
+          <button class="close" type="button" aria-label="关闭操作卡片">×</button>
+        </header>
+
+        <div class="rail">
+          <div class="group">
+            <div class="group-head">
+              <span class="gutter"><span class="num mono">01</span></span>
+              <span class="rail-gap" aria-hidden="true"></span>
+              <span class="group-label mono">MANAGE</span>
+              <span class="group-rule" aria-hidden="true"></span>
+            </div>
+            <div class="group-body">
+              <button class="row" type="button">
+                <span class="row-fill" aria-hidden="true"></span>
+                <span class="row-gutter" aria-hidden="true"></span>
+                <span class="rail-cell" aria-hidden="true"><i class="dot"></i></span>
+                <span class="icon" aria-hidden="true"><svg><use href="#i-share"></use></svg></span>
+                <span class="label">分享歌曲</span>
+                <span class="overline">SHARE TRACK</span>
+                <span class="mark" aria-hidden="true"></span>
+              </button>
+              <button class="row" type="button">
+                <span class="row-fill" aria-hidden="true"></span>
+                <span class="row-gutter" aria-hidden="true"></span>
+                <span class="rail-cell" aria-hidden="true"><i class="dot"></i></span>
+                <span class="icon" aria-hidden="true"><svg><use href="#i-download"></use></svg></span>
+                <span class="label">下载歌曲</span>
+                <span class="overline">DOWNLOAD SONG</span>
+                <span class="mark" aria-hidden="true"></span>
+              </button>
+              <button class="row" type="button">
+                <span class="row-fill" aria-hidden="true"></span>
+                <span class="row-gutter" aria-hidden="true"></span>
+                <span class="rail-cell" aria-hidden="true"><i class="dot"></i></span>
+                <span class="icon" aria-hidden="true"><svg><use href="#i-add"></use></svg></span>
+                <span class="label">添加到歌单</span>
+                <span class="overline">ADD TO</span>
+                <span class="mark" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-head">
+              <span class="gutter"><span class="num mono">02</span></span>
+              <span class="rail-gap" aria-hidden="true"></span>
+              <span class="group-label mono">LINK</span>
+              <span class="group-rule" aria-hidden="true"></span>
+            </div>
+            <div class="group-body">
+              <button class="row" type="button">
+                <span class="row-fill" aria-hidden="true"></span>
+                <span class="row-gutter" aria-hidden="true"></span>
+                <span class="rail-cell" aria-hidden="true"><i class="dot"></i></span>
+                <span class="icon" aria-hidden="true"><svg><use href="#i-page"></use></svg></span>
+                <span class="label">歌曲详情页</span>
+                <span class="overline">SOURCE PAGE</span>
+                <span class="mark" aria-hidden="true"></span>
+              </button>
+              <button class="row" type="button">
+                <span class="row-fill" aria-hidden="true"></span>
+                <span class="row-gutter" aria-hidden="true"></span>
+                <span class="rail-cell" aria-hidden="true"><i class="dot"></i></span>
+                <span class="icon" aria-hidden="true"><svg><use href="#i-detail"></use></svg></span>
+                <span class="label">歌曲详情</span>
+                <span class="overline">TRACK DETAIL</span>
+                <span class="mark" aria-hidden="true"></span>
+              </button>
+              <button class="row" type="button">
+                <span class="row-fill" aria-hidden="true"></span>
+                <span class="row-gutter" aria-hidden="true"></span>
+                <span class="rail-cell" aria-hidden="true"><i class="dot"></i></span>
+                <span class="icon" aria-hidden="true"><svg><use href="#i-similar"></use></svg></span>
+                <span class="label">相似歌曲</span>
+                <span class="overline">SIMILAR</span>
+                <span class="mark" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-head">
+              <span class="gutter"><span class="num mono">03</span></span>
+              <span class="rail-gap" aria-hidden="true"></span>
+              <span class="group-label mono">STATE</span>
+              <span class="group-rule" aria-hidden="true"></span>
+            </div>
+            <div class="group-body">
+              <button class="row" type="button">
+                <span class="row-fill" aria-hidden="true"></span>
+                <span class="row-gutter" aria-hidden="true"></span>
+                <span class="rail-cell" aria-hidden="true"><i class="dot"></i></span>
+                <span class="icon" aria-hidden="true"><svg><use href="#i-clear"></use></svg></span>
+                <span class="label">清理缓存</span>
+                <span class="overline">CLEAR CACHE</span>
+                <span class="mark" aria-hidden="true"></span>
+              </button>
+              <button class="row" type="button">
+                <span class="row-fill" aria-hidden="true"></span>
+                <span class="row-gutter" aria-hidden="true"></span>
+                <span class="rail-cell" aria-hidden="true"><i class="dot"></i></span>
+                <span class="icon" aria-hidden="true"><svg><use href="#i-dislike"></use></svg></span>
+                <span class="label">不喜欢</span>
+                <span class="overline">DISLIKE</span>
+                <span class="mark" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <section class="palette" aria-label="配色色板">
+    <div class="swatch">
+      <div class="chip" style="--sw: var(--accent)"></div>
+      <div class="k mono">accent</div>
+      <div class="v mono" data-hex-dark="#FF7650" data-hex-light="#D94B32">#FF7650</div>
+    </div>
+    <div class="swatch">
+      <div class="chip" style="--sw: var(--fg)"></div>
+      <div class="k mono">fg</div>
+      <div class="v mono" data-hex-dark="#D2D0C9" data-hex-light="#3C3B38">#D2D0C9</div>
+    </div>
+    <div class="swatch">
+      <div class="chip" style="--sw: var(--fg-secondary)"></div>
+      <div class="k mono">fgSecondary</div>
+      <div class="v mono" data-hex-dark="#8C8B85" data-hex-light="#6A6967">#8C8B85</div>
+    </div>
+    <div class="swatch">
+      <div class="chip" style="--sw: var(--border-subtle)"></div>
+      <div class="k mono">borderSubtle</div>
+      <div class="v mono" data-hex-dark="#D2D0C91F" data-hex-light="#3C3B381F">#D2D0C91F</div>
+    </div>
+    <div class="swatch">
+      <div class="chip" style="--sw: var(--surface)"></div>
+      <div class="k mono">surface</div>
+      <div class="v mono" data-hex-dark="#00000075" data-hex-light="#FFFFFF8A">#00000075</div>
+    </div>
+    <div class="swatch">
+      <div class="chip" style="--sw: var(--surface-2)"></div>
+      <div class="k mono">surface2</div>
+      <div class="v mono" data-hex-dark="#FFFFFF1F" data-hex-light="#FFFFFF75">#FFFFFF1F</div>
+    </div>
+    <div class="swatch">
+      <div class="chip" style="--sw: var(--danger)"></div>
+      <div class="k mono">danger</div>
+      <div class="v mono" data-hex-dark="#FF5C5C" data-hex-light="#E5484D">#FF5C5C</div>
+    </div>
+    <div class="swatch">
+      <div class="chip" style="--sw: var(--canvas)"></div>
+      <div class="k mono">canvas</div>
+      <div class="v mono" data-hex-dark="#101419" data-hex-light="#F3F0E9">#101419</div>
+    </div>
+  </section>
+
+  <p class="note">按住任意行查看 press 态 · 色板随明暗切换更新 · 主题：editorial（暗色取 darkConfig）</p>
+</main>
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-share" viewBox="0 0 24 24">
+    <path d="M12 16V4"></path>
+    <path d="m7.5 8.5 4.5-4.5 4.5 4.5"></path>
+    <path d="M5 14v5h14v-5"></path>
+  </symbol>
+  <symbol id="i-download" viewBox="0 0 24 24">
+    <path d="M12 4v12"></path>
+    <path d="m7.5 11.5 4.5 4.5 4.5-4.5"></path>
+    <path d="M5 20h14"></path>
+  </symbol>
+  <symbol id="i-add" viewBox="0 0 24 24">
+    <path d="M12 5v14"></path>
+    <path d="M5 12h14"></path>
+  </symbol>
+  <symbol id="i-page" viewBox="0 0 24 24">
+    <path d="M7 3h7l4 4v14H7z"></path>
+    <path d="M14 3v5h4"></path>
+    <path d="M10 13h5"></path>
+    <path d="M10 17h5"></path>
+  </symbol>
+  <symbol id="i-detail" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8"></circle>
+    <path d="M12 11v5"></path>
+    <circle cx="12" cy="8" r=".7" fill="currentColor" stroke="none"></circle>
+  </symbol>
+  <symbol id="i-similar" viewBox="0 0 24 24">
+    <circle cx="9" cy="12" r="5"></circle>
+    <circle cx="15" cy="12" r="5"></circle>
+  </symbol>
+  <symbol id="i-clear" viewBox="0 0 24 24">
+    <path d="M5 7h14"></path>
+    <path d="M9 7V4h6v3"></path>
+    <path d="m7 7 1 13h8l1-13"></path>
+    <path d="M10 11v5"></path>
+    <path d="M14 11v5"></path>
+  </symbol>
+  <symbol id="i-dislike" viewBox="0 0 24 24">
+    <path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z"></path>
+    <path d="M4 4 20 20"></path>
+  </symbol>
+</svg>
+
+<script>
+  const root = document.documentElement
+  const themeBtn = document.getElementById('themeBtn')
+  const hexLabels = Array.from(document.querySelectorAll('[data-hex-dark]'))
+
+  const renderTheme = (theme) => {
+    root.setAttribute('data-theme', theme)
+    const isDark = theme === 'dark'
+    themeBtn.textContent = isDark ? '明色' : '暗色'
+    themeBtn.setAttribute('aria-label', isDark ? '切换到明色预览' : '切换到暗色预览')
+    themeBtn.setAttribute('aria-pressed', String(!isDark))
+    hexLabels.forEach((el) => {
+      el.textContent = isDark ? el.getAttribute('data-hex-dark') : el.getAttribute('data-hex-light')
+    })
+  }
+
+  themeBtn.addEventListener('click', () => {
+    renderTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark')
+  })
+
+  const initialTheme =
+    new URLSearchParams(window.location.search).get('theme') === 'light' ? 'light' : 'dark'
+
+  renderTheme(initialTheme)
+</script>
+</body>
+</html>

@@ -23,7 +23,6 @@ export default () => {
   return (
     <AlignRow
       label={t('play_detail_setting_mini_lrc_align')}
-      en="mini align"
       options={options}
       activeId={align}
       onSelect={(id) => {

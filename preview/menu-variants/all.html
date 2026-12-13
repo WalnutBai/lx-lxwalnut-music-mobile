@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>更多操作</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; }
+  body {
+    display: grid;
+    place-items: center;
+    font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    position: relative;
+    width: 390px;
+    height: 844px;
+    overflow: hidden;
+    background: #0e0e0f;
+    isolation: isolate;
+  }
+
+  /* ---------- backdrop: song list page ---------- */
+  .page { position: absolute; inset: 0; padding: 0 16px; }
+  .nav {
+    height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: rgba(255, 255, 255, .9);
+  }
+  .nav .back { font-size: 20px; line-height: 1; }
+  .nav .name { font-size: 15px; font-weight: 600; }
+  .nav .spacer { flex: 1; }
+  .nav .act { display: flex; gap: 16px; color: rgba(255, 255, 255, .82); }
+  .nav .act svg { width: 20px; height: 20px; display: block; }
+
+  .pl {
+    display: flex;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .pl .thumb {
+    width: 110px;
+    height: 110px;
+    flex: none;
+    background:
+      radial-gradient(70% 60% at 30% 20%, rgba(126, 168, 150, .95), transparent 62%),
+      linear-gradient(150deg, #2f4a44, #131c1b);
+    position: relative;
+  }
+  .pl .thumb .tag {
+    position: absolute; left: 6px; top: 6px;
+    font: 600 9px/1 ui-monospace, monospace;
+    color: #fff;
+    background: rgba(0, 0, 0, .45);
+    padding: 3px 5px;
+    border-radius: 4px;
+  }
+  .pl .thumb .play {
+    position: absolute; right: 6px; bottom: 6px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: rgba(0, 0, 0, .5);
+    display: grid; place-items: center;
+  }
+  .pl .thumb .play svg { width: 10px; height: 10px; fill: #fff; }
+  .pl .info { padding-top: 34px; }
+  .pl .info h2 { margin: 0; font-size: 20px; font-weight: 700; color: rgba(255, 255, 255, .92); }
+  .pl .info p { margin: 6px 0 0; font-size: 12px; color: rgba(255, 255, 255, .55); }
+
+  .rows { margin-top: 18px; opacity: .5; }
+  .rows .r { height: 54px; display: flex; align-items: center; gap: 12px; color: rgba(255, 255, 255, .8); }
+  .rows .r .n { width: 18px; font: 600 11px/1 ui-monospace, monospace; color: rgba(255, 255, 255, .45); }
+  .rows .r .t { flex: 1; font-size: 14px; }
+  .rows .r .s { font-size: 11px; color: rgba(255, 255, 255, .4); }
+
+  .scrim {
+    position: absolute; inset: 0;
+    background: rgba(0, 0, 0, .62);
+    backdrop-filter: blur(2px);
+  }
+
+  /* ---------- sheet ---------- */
+  .sheet {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    top: 236px;
+    background: #17171a;
+    border-radius: 18px 18px 0 0;
+    padding: 0 8px 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  .grip { height: 18px; display: grid; place-items: center; flex: none; }
+  .grip i { width: 34px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .3); display: block; }
+
+  .sheet-title {
+    height: 44px;
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff;
+    flex: none;
+  }
+
+  .card {
+    background: #2b2b2f;
+    border-radius: 14px;
+    margin: 0 4px;
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    flex: none;
+  }
+  .head .cover {
+    width: 58px;
+    height: 58px;
+    border-radius: 12px;
+    flex: none;
+    background:
+      radial-gradient(70% 60% at 30% 20%, rgba(126, 168, 150, .95), transparent 62%),
+      linear-gradient(150deg, #35504a, #121a19);
+  }
+  .head .txt { min-width: 0; }
+  .head .t1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .head .t2, .head .t3 {
+    font-size: 12px;
+    color: rgba(255, 255, 255, .55);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .head .t2 { margin-top: 4px; }
+  .head .t3 { margin-top: 2px; }
+
+  .acts { margin-top: 10px; overflow: hidden; }
+  .act-row {
+    height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 14px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background .12s;
+  }
+  .act-row:active { background: rgba(255, 255, 255, .06); }
+  .act-row svg { width: 19px; height: 19px; flex: none; color: rgba(255, 255, 255, .78); }
+  .act-row span { font-size: 15px; color: #fff; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="page">
+    <div class="nav">
+      <span class="back">←</span>
+      <span class="name">歌单</span>
+      <span class="spacer"></span>
+      <span class="act">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5h14M6 5l1 11h6l1-11M8 3h4"/></svg>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5h14M3 10h14M3 15h9"/></svg>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/></svg>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 13V4M7 7l3-3 3 3M4 14v2h12v-2"/></svg>
+      </span>
+    </div>
+
+    <div class="pl">
+      <div class="thumb">
+        <span class="tag">SVIP</span>
+        <span class="play"><svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z"/></svg></span>
+      </div>
+      <div class="info">
+        <h2>测试</h2>
+        <p>2 首歌曲 · 03:20</p>
+      </div>
+    </div>
+
+    <div class="rows">
+      <div class="r"><span class="n">01</span><span class="t">况是花繁月正明 Camellia Night</span><span class="s">03:20</span></div>
+      <div class="r"><span class="n">02</span><span class="t">神女劈观</span><span class="s">02:41</span></div>
+      <div class="r"><span class="n">03</span><span class="t">Liyue 璃月</span><span class="s">03:04</span></div>
+      <div class="r"><span class="n">04</span><span class="t">Rapid as Wildfires 疾如猛火</span><span class="s">02:18</span></div>
+    </div>
+  </div>
+
+  <div class="scrim"></div>
+
+  <div class="sheet">
+    <div class="grip"><i></i></div>
+    <div class="sheet-title">更多操作</div>
+
+    <div class="card head">
+      <div class="cover"></div>
+      <div class="txt">
+        <div class="t1">况是花繁月正明 Camellia Night</div>
+        <div class="t2">HOYO-MiX</div>
+        <div class="t3">原神-沉玉沐芳 Jadeite Redolence</div>
+      </div>
+    </div>
+
+    <div class="card acts">
+      <div class="act-row">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 4h9M3 9h9M3 14h5"/><path d="M15 7v8M12.5 12.5L15 15l2.5-2.5"/></svg>
+        <span>添加到歌单</span>
+      </div>
+      <div class="act-row">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 5h11M3 10h11M3 15h7"/><path d="M16 4v9"/></svg>
+        <span>添加到队列</span>
+      </div>
+      <div class="act-row">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 6h10M3 11h7"/><path d="M13 13l3 2.5-3 2.5z" fill="currentColor" stroke="none"/></svg>
+        <span>下一首播放</span>
+      </div>
+      <div class="act-row">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 4l9 6-9 6z"/></svg>
+        <span>推送小爱</span>
+      </div>
+      <div class="act-row">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 8h9V5l4 4-4 4v-3H4z"/><path d="M16 12v4H3"/></svg>
+        <span>换源</span>
+      </div>
+      <div class="act-row">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10 12V3M7 6l3-3 3 3M4 13v3h12v-3"/></svg>
+        <span>分享</span>
+      </div>
+      <div class="act-row">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 113 1.7c-.6.4-1 .8-1 1.5"/><circle cx="10" cy="13.6" r=".8" fill="currentColor" stroke="none"/></svg>
+        <span>AI 解读歌曲</span>
+      </div>
+      <div class="act-row">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10 3v9M7 9l3 3 3-3M4 15h12"/></svg>
+        <span>下载歌曲</span>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

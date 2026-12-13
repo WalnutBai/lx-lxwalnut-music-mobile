@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import AnimatedSlideUpPanel, { type AnimatedSlideUpPanelType } from '@/components/common/AnimatedSlideUpPanel'
 import { toast } from '@/utils/tools'
 import List from './List'
-import AddMusicPanel from './AddMusicPanel'
+import AddMusicPanel from './AddMusicPanelV2'
 import AkSeg from '@/screens/Home/Views/Setting/prts/AkSeg'
 import Text from '@/components/common/Text'
 import settingAction from '@/store/setting/action'
@@ -61,6 +61,8 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   const t = useI18n()
   const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
   const [targetList, setTargetList] = useState<LX.List.MyListInfo | null>(null)
+  const [multi, setMulti] = useState(false)
+  const [selectedLists, setSelectedLists] = useState<LX.List.MyListInfo[]>([])
   const addMusicLocationType = useSettingValue('list.addMusicLocationType')
   const [selectInfo, setSelectInfo] = useState<SelectInfo>(initSelectInfo as SelectInfo)
   const [playlistType, setPlaylistType] = useState<'local' | 'wy' | 'tx' | 'kg'>('local')
@@ -82,6 +84,8 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
     show(selectInfo) {
       setSelectInfo(selectInfo)
       setTargetList(null)
+      setMulti(false)
+      setSelectedLists([])
       requestAnimationFrame(() => {
         sheetRef.current?.setVisible(true)
       })
@@ -91,13 +95,32 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   const handleHide = () => {
     requestAnimationFrame(() => {
       setTargetList(null)
+      setMulti(false)
+      setSelectedLists([])
       setSelectInfo({ ...selectInfo, musicInfo: null })
     })
   }
 
+  const confirmLists = (lists: LX.List.MyListInfo[]) => {
+    if (!lists.length) return
+    sheetRef.current?.setVisible(false)
+    for (const item of lists) handleSelect(item)
+  }
+
+  const handleListPress = (info: LX.List.MyListInfo) => {
+    if (!multi) {
+      confirmLists([info])
+      return
+    }
+    setSelectedLists((prev) =>
+      prev.some((p) => String(p.id) === String(info.id))
+        ? prev.filter((p) => String(p.id) !== String(info.id))
+        : [...prev, info]
+    )
+  }
+
   const handleSelect = (listInfo: LX.List.MyListInfo) => {
     const { musicInfo, listId: fromListId, isMove } = selectInfo
-    sheetRef.current?.setVisible(false)
 
     if (playlistType === 'wy') {
       if (!musicInfo) {
@@ -422,7 +445,10 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
           }}
           confirmDisabled={targetList == null}
         >
+          {(keyword: string) => (
+            <>
           <List
+            keyword={keyword}
             musicInfo={selectInfo.musicInfo}
             playlistType={playlistType}
             selectedId={targetList ? String(targetList.id) : undefined}
@@ -455,6 +481,8 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
               />
             </View>
           </View>
+            </>
+          )}
         </AddMusicPanel>
       ) : null}
     </AnimatedSlideUpPanel>

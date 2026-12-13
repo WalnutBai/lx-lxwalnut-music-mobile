@@ -1,6 +1,7 @@
-import { useI18n } from '@/lang'
+﻿import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 
+import { EnterBlock } from '@/components/common/EnterAnim'
 import Section from '../../components/Section'
 import FailureStrategy from './FailureStrategy'
 import IsEnableAutoToggleSource from './IsEnableAutoToggleSource'
@@ -21,8 +22,9 @@ export const PlayerStyleSettings = () => {
 
   return (
     <>
-      <Section
-        title={t('setting_player_group_playback')}
+      <EnterBlock>
+        <Section
+          title={t('setting_player_group_playback')}
         titleEn="playback"
         index="01"
         count={7}
@@ -41,19 +43,22 @@ export const PlayerStyleSettings = () => {
           settingKey="playDetail.isKeepAwake"
           labelKey="setting_basic_play_detail_keep_awake"
         />
-        <IsShowBluetoothLyric last />
-      </Section>
+          <IsShowBluetoothLyric last />
+        </Section>
+      </EnterBlock>
 
-      <Section
-        title={t('setting_player_group_quality')}
+      <EnterBlock>
+        <Section
+          title={t('setting_player_group_quality')}
         titleEn="quality"
         index="02"
         count={qualityRowCount}
         sectionId="player_quality"
         defaultExpanded
       >
-        <QualityRows />
-      </Section>
+          <QualityRows />
+        </Section>
+      </EnterBlock>
     </>
   )
 }
@@ -63,18 +68,20 @@ export const PlayerStrategySettings = () => {
   const showLiquidGlass = useSettingValue('debug.showLiquidGlass') === true
 
   return (
-    <Section
-      title={t('setting_player_group_misc')}
-      titleEn="misc"
-      index="04"
-      count={5}
-      sectionId="player_other"
-    >
-      <IsEnableAutoToggleSource />
-      <ToggleSourceMaxRetry />
-      <RequestTimeout />
-      <FailureStrategy />
-      {showLiquidGlass ? <LiquidGlassSettings /> : null}
-    </Section>
+    <EnterBlock>
+      <Section
+        title={t('setting_player_group_misc')}
+        titleEn="misc"
+        index="04"
+        count={5}
+        sectionId="player_other"
+      >
+        <IsEnableAutoToggleSource />
+        <ToggleSourceMaxRetry />
+        <RequestTimeout />
+        <FailureStrategy />
+        {showLiquidGlass ? <LiquidGlassSettings /> : null}
+      </Section>
+    </EnterBlock>
   )
 }

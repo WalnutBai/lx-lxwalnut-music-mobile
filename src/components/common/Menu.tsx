@@ -1,6 +1,7 @@
 import React, { useImperativeHandle, forwardRef, useMemo, useRef, useState, type Ref } from 'react'
 import { StyleSheet, View, ScrollView, TouchableHighlight } from 'react-native'
 import { useWindowSize } from '@/utils/hooks'
+import useBottomInset from '@/hooks/useBottomInset'
 
 import Modal, { type ModalType } from './Modal'
 import AnimatedSlideUpPanel, { type AnimatedSlideUpPanelType } from './AnimatedSlideUpPanel'
@@ -304,6 +305,7 @@ const Component = <M extends Menus>(
   const windowSize = useWindowSize()
   const { s } = useAk()
   const maxSheetHeight = Math.floor(windowSize.height * 0.88)
+  const bottomInset = useBottomInset()
   const calculatedSheetHeight = estimateSheetHeight(menus, s)
 
   const hide = () => {
@@ -328,7 +330,7 @@ const Component = <M extends Menus>(
       <AnimatedSlideUpPanel
         ref={sheetRef}
         onHide={onHide}
-        height={Math.min(calculatedSheetHeight, maxSheetHeight)}
+        height={Math.min(calculatedSheetHeight + bottomInset, maxSheetHeight)}
         inline
         showBackdrop={false}
       >

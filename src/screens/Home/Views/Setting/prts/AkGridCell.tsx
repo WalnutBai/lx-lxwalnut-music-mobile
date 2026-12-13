@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react'
+﻿import { memo, type ReactNode } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import Text from '@/components/common/Text'
 import { useAk } from './useAk'
@@ -75,7 +75,7 @@ export default memo(
             width: s(2),
             height: s(BAR_H),
             marginRight: s(9),
-            backgroundColor: danger ? ak.danger : checked ? ak.accent : ak.borderStrong,
+            backgroundColor: danger ? ak.danger : checked ? ak.accent : ak.barIdle,
           }}
         />
         <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline' }}>

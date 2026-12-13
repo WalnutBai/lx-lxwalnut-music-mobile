@@ -18,7 +18,7 @@ interface Props {
 }
 
 const HEIGHT = { sm: 26, md: 30, lg: 34 }
-const FONT = { sm: 11, md: 12, lg: 12.5 }
+const FONT = { sm: 12.5, md: 12, lg: 12.5 }
 
 export default memo(
   ({ options, activeId, onSelect, size = 'md', stretch = false, disabled = false }: Props) => {
@@ -49,7 +49,7 @@ export default memo(
                 justifyContent: 'center',
                 backgroundColor: active ? ak.accent : 'transparent',
                 borderLeftWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
-                borderLeftColor: ak.border,
+                borderLeftColor: ak.borderSubtle,
               }}
             >
               <Text

@@ -1,4 +1,4 @@
-import { memo } from 'react'
+﻿import { memo } from 'react'
 
 import { AkRow, AkSwitch } from '../../prts'
 
@@ -17,6 +17,7 @@ export default memo(
       label={label}
       labelEn={labelEn}
       last={last}
+      active={value}
       right={<AkSwitch value={value} disabled={disabled} onChange={onChange} />}
     />
   )

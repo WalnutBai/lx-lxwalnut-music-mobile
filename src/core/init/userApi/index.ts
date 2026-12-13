@@ -16,6 +16,8 @@ import {
   setUserApiIgnoredUpdate,
   setUserApiList,
   setUserApiStatus,
+  updateUserApiSourceUrl,
+  updateUserApisFromUrls,
   type UserApiAdapter,
   type UserApiRuntimeApis,
   type UserApiSource,
@@ -24,7 +26,8 @@ import { state as userApiState } from '@/store/userApi'
 import BackgroundTimer from 'react-native-background-timer'
 import { fetchData } from './request'
 import { getUserApiList } from '@/utils/data'
-import { openUrl, tipDialog } from '@/utils/tools'
+import { pluginLog } from '@/utils/log'
+import { openUrl, tipDialog, toast } from '@/utils/tools'
 import settingState from '@/store/setting/state'
 import { extractQmcMeta } from '@/core/qmc'
 import { extractQsCencMeta, resolveQsCencUrl } from '@/core/qmc/qsCenc'
@@ -35,6 +38,11 @@ const getUpdateAlertSignature = (apiId: string, update: UpdateInfoParams) =>
 const requestId = () => `request__${Math.random().toString().substring(2)}`
 
 const showUpdateAlert = (apiId: string, { name, log: updateLog, updateUrl }: UpdateInfoParams) => {
+  // Plugins that were installed without a recorded source url expose their new
+  // version url here; store it so later single / startup updates can reuse it.
+  if (updateUrl && !userApiState.list.find((api) => api.id === apiId)?.sourceUrl) {
+    void updateUserApiSourceUrl(apiId, updateUrl).catch(() => {})
+  }
   if (!name && !updateLog) return
   const message =
     `${global.i18n.t('user_api_update_alert', { name: name || apiId })}\n${updateLog || ''}`.trim()
@@ -48,13 +56,38 @@ const showUpdateAlert = (apiId: string, { name, log: updateLog, updateUrl }: Upd
       text: global.i18n.t('version_btn_ignore'),
       onPress: () => void setUserApiIgnoredUpdate(apiId, signature),
     },
+    {
+      text: global.i18n.t('user_api_btn_auto_update'),
+      onPress: () => {
+        void (async () => {
+          try {
+            const api = userApiState.list.find((item) => item.id === apiId)
+            if (!api?.sourceUrl && updateUrl) await updateUserApiSourceUrl(apiId, updateUrl)
+            const { results } = await updateUserApisFromUrls([apiId])
+            const result = results[0]
+            if (!result) return
+            if (result.status === 'updated') {
+              toast(global.i18n.t('user_api_update_done', { name: result.name }))
+            } else if (result.status === 'unchanged') {
+              toast(global.i18n.t('user_api_update_unchanged'))
+            } else if (result.status === 'failed') {
+              toast(`${global.i18n.t('user_api_update_failed')}: ${result.message ?? ''}`)
+              if (updateUrl) setTimeout(() => void openUrl(updateUrl), 300)
+            } else {
+              toast(global.i18n.t('user_api_update_no_url'))
+            }
+          } catch (error) {
+            toast(
+              `${global.i18n.t('user_api_update_failed')}: ${
+                error instanceof Error ? error.message : String(error)
+              }`
+            )
+            if (updateUrl) setTimeout(() => void openUrl(updateUrl), 300)
+          }
+        })()
+      },
+    },
   ]
-  if (updateUrl) {
-    buttons.push({
-      text: global.i18n.t('user_api_update_alert_open_url'),
-      onPress: () => setTimeout(() => void openUrl(updateUrl), 300),
-    })
-  }
   Alert.alert('', message, buttons)
 }
 
@@ -313,5 +346,17 @@ export default async (setting: LX.AppSetting) => {
     }
   }
   const pluginsToLoad = list.filter((api) => configuredApiIds.has(api.id))
-  void Promise.allSettled(pluginsToLoad.map((api) => setUserApi(api.id, false)))
+  // Silent batch update for plugins that opted in and have a recorded source url.
+  // Runs after the initial load so replacing a script never races with startup.
+  // Failures stay silent so a single bad plugin never blocks startup.
+  const autoIds = list.filter((api) => api.autoUpdate && api.sourceUrl).map((api) => api.id)
+  void Promise.allSettled(pluginsToLoad.map((api) => setUserApi(api.id, false))).then(() => {
+    if (!autoIds.length) return
+    return updateUserApisFromUrls(autoIds)
+      .then(({ summary }) => {
+        if (summary.updated > 0)
+          pluginLog(`user_api auto update status: ${summary.updated} updated`)
+      })
+      .catch(() => {})
+  })
 }

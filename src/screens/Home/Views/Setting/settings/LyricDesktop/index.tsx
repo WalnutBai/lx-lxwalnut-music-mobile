@@ -1,6 +1,7 @@
-import { memo } from 'react'
+﻿import { memo } from 'react'
 import { View } from 'react-native'
 import { useI18n } from '@/lang'
+import { EnterBlock } from '@/components/common/EnterAnim'
 import Section from '../../components/Section'
 import IsShowLyric from './IsShowLyric'
 import IsLockLyric from './IsLockLyric'
@@ -20,54 +21,64 @@ export default memo(() => {
 
   return (
     <View>
-      <LyricPreview />
+      <EnterBlock>
+        <LyricPreview />
+      </EnterBlock>
 
-      <Section
-        title={t('setting_lyric_desktop_theme')}
-        titleEn="theme"
-        index="01"
-        count={1}
-        sectionId="lyric_theme"
-      >
-        <Theme last />
-      </Section>
+      <EnterBlock>
+        <Section
+          title={t('setting_lyric_desktop_theme')}
+          titleEn="theme"
+          index="01"
+          count={1}
+          sectionId="lyric_theme"
+        >
+          <Theme last />
+        </Section>
+      </EnterBlock>
 
-      <Section
-        title={t('setting_lyric_desktop_group_display')}
-        titleEn="display"
-        index="02"
-        count={4}
-        sectionId="lyric_display"
-      >
-        <IsShowLyric />
-        <IsLockLyric />
-        <IsSingleLine />
-        <IsShowToggleAnima last />
-      </Section>
+      <EnterBlock>
+        <Section
+          title={t('setting_lyric_desktop_group_display')}
+          titleEn="display"
+          index="02"
+          count={4}
+          sectionId="lyric_display"
+        >
+          <IsShowLyric />
+          <IsLockLyric />
+          <IsSingleLine />
+          <IsShowToggleAnima last />
+        </Section>
+      </EnterBlock>
 
-      <Section
-        title={t('setting_lyric_desktop_group_align')}
-        titleEn="align"
-        index="03"
-        count={2}
-        sectionId="lyric_align"
-      >
-        <TextPositionX />
-        <TextPositionY last />
-      </Section>
+      <EnterBlock>
+        <Section
+          title={t('setting_lyric_desktop_group_align')}
+          titleEn="align"
+          index="03"
+          count={2}
+          sectionId="lyric_align"
+        >
+          <TextPositionX />
+          <TextPositionY last />
+        </Section>
+      </EnterBlock>
 
-      <Section
-        title={t('setting_lyric_desktop_group_metrics')}
-        titleEn="metrics"
-        index="04"
-        count={4}
-        sectionId="lyric_metrics"
-      >
-        <TextSize />
-        <ViewWidth />
-        <MaxLineNum />
-        <TextOpacity last />
-      </Section>
+      <EnterBlock>
+        <Section
+          title={t('setting_lyric_desktop_group_metrics')}
+          titleEn="metrics"
+          index="04"
+          count={4}
+          sectionId="lyric_metrics"
+        >
+          <TextSize />
+          <ViewWidth />
+          <MaxLineNum />
+          <TextOpacity last />
+        </Section>
+      </EnterBlock>
     </View>
   )
 })

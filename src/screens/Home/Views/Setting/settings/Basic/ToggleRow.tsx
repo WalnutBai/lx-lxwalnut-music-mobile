@@ -1,4 +1,4 @@
-import { memo } from 'react'
+﻿import { memo } from 'react'
 
 import { updateSetting } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
@@ -20,6 +20,7 @@ export default memo(({ settingKey, label, labelEn, last = false, disabled = fals
       label={label}
       labelEn={labelEn}
       last={last}
+      active={value === true}
       right={
         <AkSwitch
           value={value === true}

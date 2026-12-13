@@ -19,7 +19,6 @@ export default () => {
   return (
     <AlignRow
       label={t('play_detail_setting_lrc_align')}
-      en="lyric align"
       options={options}
       activeId={align}
       onSelect={(id) => {

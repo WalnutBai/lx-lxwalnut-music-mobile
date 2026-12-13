@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>添加到歌单</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; }
+  body {
+    display: grid;
+    place-items: center;
+    font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app {
+    position: relative;
+    width: 390px;
+    height: 844px;
+    overflow: hidden;
+    background: #0d0d0e;
+  }
+  .art {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(55% 40% at 24% 18%, rgba(226, 186, 120, .9), transparent 60%),
+      radial-gradient(50% 36% at 74% 26%, rgba(180, 96, 52, .85), transparent 62%),
+      linear-gradient(160deg, #7a5a34 0%, #3a2a1e 45%, #12100f 100%);
+  }
+  .scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .58); }
+
+  .sheet {
+    position: absolute;
+    left: 0; right: 0; bottom: 0; top: 88px;
+    background: #17171a;
+    border-radius: 18px 18px 0 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0 12px 16px;
+  }
+  .grip { height: 20px; display: grid; place-items: center; flex: none; }
+  .grip i { width: 36px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .3); display: block; }
+
+  .title {
+    flex: none;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  .search {
+    flex: none;
+    height: 48px;
+    border-radius: 24px;
+    background: #2f3033;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    margin-top: 6px;
+    color: rgba(255, 255, 255, .42);
+  }
+  .search svg { width: 18px; height: 18px; flex: none; }
+  .search span { font-size: 14.5px; }
+
+  .chips { flex: none; display: flex; gap: 10px; margin-top: 14px; }
+  .chip {
+    flex: 1;
+    height: 40px;
+    border-radius: 20px;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    color: #fff;
+    background: #2f3033;
+    cursor: pointer;
+  }
+  .chip.on { background: #26407a; }
+
+  .filters { flex: none; display: flex; gap: 10px; margin-top: 14px; }
+  .pill {
+    height: 38px;
+    border-radius: 19px;
+    padding: 0 20px;
+    background: #2f3033;
+    color: #fff;
+    font-size: 14px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pill.on { background: #26407a; }
+
+  .list {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 16px;
+    overflow: hidden;
+  }
+  .row {
+    flex: none;
+    height: 74px;
+    border-radius: 14px;
+    background: #2f3033;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 14px;
+    cursor: pointer;
+  }
+  .row:active { background: #38393d; }
+  .cov { width: 48px; height: 48px; flex: none; border-radius: 10px; }
+  .c1 { background: linear-gradient(150deg, #9fb2c4, #5d7488); }
+  .c2 { background: linear-gradient(150deg, #a9b8de, #4a5a86); }
+  .c3 { background: linear-gradient(150deg, #c9a9d8, #6a4a7c); }
+  .c4 { background: linear-gradient(150deg, #a8c9a9, #4a6a4c); }
+  .c5 { background: linear-gradient(150deg, #d8c9a9, #7c6a4a); }
+  .c6 { background: linear-gradient(150deg, #c49fa9, #7a4854); }
+  .txt { min-width: 0; flex: 1; }
+  .n { font-size: 15px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m { margin-top: 3px; font-size: 12.5px; color: rgba(255, 255, 255, .5); }
+
+  .mark {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, .28);
+    display: none;
+  }
+  .multi .mark { display: block; }
+  .row.sel .mark {
+    border-color: #3f74ff;
+    background: #3f74ff;
+    box-shadow: inset 0 0 0 4px #2f3033;
+  }
+
+  .row.new .plus { width: 48px; height: 48px; flex: none; display: grid; place-items: center; color: rgba(255, 255, 255, .62); }
+  .row.new .plus svg { width: 22px; height: 22px; }
+  .row.new .n { font-size: 16px; font-weight: 500; }
+
+  .foot { flex: none; display: flex; gap: 10px; margin-top: 12px; }
+  .btn {
+    height: 52px;
+    border-radius: 14px;
+    background: #2f3033;
+    color: #fff;
+    font-size: 15px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .btn:active { background: #38393d; }
+  .btn.cancel { flex: 1; }
+  .btn.confirm { flex: 1.6; background: #3f74ff; display: none; font-weight: 700; }
+  .multi-view .btn.confirm { display: grid; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="art"></div>
+  <div class="scrim"></div>
+
+  <div class="sheet" id="sheet">
+    <div class="grip"><i></i></div>
+    <div class="title">添加到歌单</div>
+
+    <div class="search">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="5.6"/><path d="M13.2 13.2L17 17"/></svg>
+      <span>搜索</span>
+    </div>
+
+    <div class="chips">
+      <div class="chip on">本地</div>
+      <div class="chip">企鹅</div>
+      <div class="chip">网易</div>
+      <div class="chip">酷狗</div>
+    </div>
+
+    <div class="filters">
+      <div class="pill" id="posBtn">添加到开头</div>
+      <div class="pill" id="multiBtn">多选</div>
+    </div>
+
+    <div class="list" id="list">
+      <div class="row new">
+        <div class="plus"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M11 4.5v13M4.5 11h13"/></svg></div>
+        <div class="txt"><div class="n">新建歌单</div></div>
+      </div>
+
+      <div class="row" data-row><div class="cov c1"></div><div class="txt"><div class="n">国语</div><div class="m">186 首歌曲</div></div><i class="mark"></i></div>
+      <div class="row" data-row><div class="cov c2"></div><div class="txt"><div class="n">少女</div><div class="m">86 首歌曲</div></div><i class="mark"></i></div>
+      <div class="row" data-row><div class="cov c3"></div><div class="txt"><div class="n">日语</div><div class="m">228 首歌曲</div></div><i class="mark"></i></div>
+      <div class="row" data-row><div class="cov c4"></div><div class="txt"><div class="n">泽野弘之</div><div class="m">18 首歌曲</div></div><i class="mark"></i></div>
+      <div class="row" data-row><div class="cov c5"></div><div class="txt"><div class="n">纯音乐</div><div class="m">192 首歌曲</div></div><i class="mark"></i></div>
+      <div class="row" data-row><div class="cov c6"></div><div class="txt"><div class="n">英语</div><div class="m">385 首歌曲</div></div><i class="mark"></i></div>
+    </div>
+
+    <div class="foot">
+      <div class="btn cancel" id="cancelBtn">取消</div>
+      <div class="btn confirm" id="confirmBtn">添加</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var sheet = document.getElementById('sheet')
+    var posBtn = document.getElementById('posBtn')
+    var multiBtn = document.getElementById('multiBtn')
+    var list = document.getElementById('list')
+    var confirmBtn = document.getElementById('confirmBtn')
+    var atTop = true
+    var multi = false
+
+    function render() {
+      posBtn.textContent = atTop ? '添加到开头' : '添加到结尾'
+      multiBtn.classList.toggle('on', multi)
+      sheet.classList.toggle('multi-view', multi)
+      list.classList.toggle('multi', multi)
+      var n = list.querySelectorAll('.row.sel').length
+      confirmBtn.textContent = n > 0 ? '添加 ' + n + ' 个歌单' : '添加'
+    }
+
+    posBtn.addEventListener('click', function () {
+      atTop = !atTop
+      render()
+    })
+
+    multiBtn.addEventListener('click', function () {
+      multi = !multi
+      if (!multi) {
+        list.querySelectorAll('.row.sel').forEach(function (r) { r.classList.remove('sel') })
+      }
+      render()
+    })
+
+    list.querySelectorAll('[data-row]').forEach(function (row) {
+      row.addEventListener('click', function () {
+        if (!multi) return
+        row.classList.toggle('sel')
+        render()
+      })
+    })
+
+    render()
+  })()
+</script>
+</body>
+</html>

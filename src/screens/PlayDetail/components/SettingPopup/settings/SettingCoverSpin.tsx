@@ -10,14 +10,20 @@ export default () => {
   const isCoverSpin = useSettingValue('playDetail.isCoverSpin')
 
   return (
-    <Card label={label} en="cover spin" active={isCoverSpin}>
-      <RectSwitch
-        value={isCoverSpin}
-        accessibilityLabel={label}
-        onChange={(value) => {
-          updateSetting({ 'playDetail.isCoverSpin': value })
-        }}
-      />
-    </Card>
+    <Card
+      full
+      label={label}
+      value={isCoverSpin ? 'ON' : 'OFF'}
+      active={isCoverSpin}
+      right={
+        <RectSwitch
+          value={isCoverSpin}
+          accessibilityLabel={label}
+          onChange={(value) => {
+            updateSetting({ 'playDetail.isCoverSpin': value })
+          }}
+        />
+      }
+    />
   )
 }

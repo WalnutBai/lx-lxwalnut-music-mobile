@@ -10,14 +10,20 @@ export default () => {
   const isShow = useSettingValue('playDetail.isShowLyricProgressSetting')
 
   return (
-    <Card label={label} en="progress" active={isShow}>
-      <RectSwitch
-        value={isShow}
-        accessibilityLabel={label}
-        onChange={(value) => {
-          updateSetting({ 'playDetail.isShowLyricProgressSetting': value })
-        }}
-      />
-    </Card>
+    <Card
+      full
+      label={label}
+      value={isShow ? 'ON' : 'OFF'}
+      active={isShow}
+      right={
+        <RectSwitch
+          value={isShow}
+          accessibilityLabel={label}
+          onChange={(value) => {
+            updateSetting({ 'playDetail.isShowLyricProgressSetting': value })
+          }}
+        />
+      }
+    />
   )
 }

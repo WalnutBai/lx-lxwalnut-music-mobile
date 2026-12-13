@@ -1,5 +1,6 @@
-import { memo, useEffect, useState } from 'react'
+﻿import { memo, useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { Icon } from '@/components/common/Icon'
 import Input from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { useAk } from './useAk'
@@ -7,12 +8,14 @@ import { useAk } from './useAk'
 interface Props {
   label: string
   labelEn?: string
+  icon?: string
   value: string
   onCommit: (text: string) => void
   placeholder?: string
   keyboardType?: 'default' | 'number-pad' | 'numeric' | 'email-address' | 'url'
   secureTextEntry?: boolean
   disabled?: boolean
+  editable?: boolean
   last?: boolean
   maxLength?: number
 }
@@ -21,12 +24,14 @@ export default memo(
   ({
     label,
     labelEn,
+    icon,
     value,
     onCommit,
     placeholder,
     keyboardType = 'default',
     secureTextEntry = false,
     disabled = false,
+    editable = !disabled,
     last = false,
     maxLength,
   }: Props) => {
@@ -80,10 +85,15 @@ export default memo(
             </Text>
           ) : null}
         </View>
+        <View style={{ marginTop: s(2), flexDirection: 'row', alignItems: 'center' }}>
+          {icon ? (
+            <Icon name={icon} rawSize={s(14)} color={ak.fgMuted} style={{ marginRight: s(6) }} />
+          ) : null}
+          <View style={{ flex: 1 }}>
         <Input
           value={text}
           size={13}
-          editable={!disabled}
+          editable={editable}
           placeholder={placeholder}
           placeholderTextColor={ak.fgSubtle}
           keyboardType={keyboardType}
@@ -109,6 +119,8 @@ export default memo(
             color: disabled ? ak.fgMuted : ak.fg,
           }}
         />
+          </View>
+        </View>
       </View>
     )
   }

@@ -1,4 +1,4 @@
-import { memo } from 'react'
+﻿import { memo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 import Text from '@/components/common/Text'
@@ -47,7 +47,7 @@ export default memo(
             width: s(2),
             height: s(15),
             marginRight: s(8),
-            backgroundColor: value ? ak.accent : ak.borderStrong,
+            backgroundColor: value ? ak.accent : ak.barIdle,
           }}
         />
         <Text

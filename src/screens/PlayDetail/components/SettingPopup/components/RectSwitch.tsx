@@ -65,7 +65,7 @@ export default memo(({ value, onChange, disabled = false, accessibilityLabel }: 
           width: trackW,
           height: trackH,
           borderRadius: 0,
-          backgroundColor: value ? ak.accent : ak.switchOff,
+          backgroundColor: value ? ak.accent : ak.barIdle,
           justifyContent: 'center',
         }}
       >

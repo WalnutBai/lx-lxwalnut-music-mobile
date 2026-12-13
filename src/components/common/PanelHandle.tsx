@@ -1,6 +1,6 @@
 import { memo, useRef } from 'react'
 import { PanResponder, View } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
 
@@ -15,7 +15,7 @@ interface Props {
 }
 
 export default memo(({ marginTop = 10, marginBottom = 8, onDragClose }: Props) => {
-  const theme = useTheme()
+  const { ak } = useAk()
   const { width } = useWindowSize()
   const k = getPageScaleSoft(width)
   const s = (v: number) => Math.round(v * k)
@@ -50,9 +50,7 @@ export default memo(({ marginTop = 10, marginBottom = 8, onDragClose }: Props) =
         style={{
           width: s(W),
           height: s(H),
-          borderRadius: s(2),
-          backgroundColor: theme['c-font-label'],
-          opacity: 0.35,
+          backgroundColor: ak.barIdle,
         }}
       />
     </View>

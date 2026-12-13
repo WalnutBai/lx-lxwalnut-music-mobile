@@ -1,4 +1,4 @@
-import { memo } from 'react'
+﻿import { memo } from 'react'
 
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
@@ -25,6 +25,7 @@ export default memo(
         label={text}
         labelEn={labelEn}
         last={last}
+        active={value === true}
         right={
           <AkSwitch
             value={value === true}

@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useEffect } from 'react'
+﻿import { memo, type ReactNode, useEffect } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
@@ -86,7 +86,7 @@ export default memo(
               width: s(2),
               height: s(15),
               marginRight: s(8),
-              backgroundColor: expanded ? ak.accent : ak.borderStrong,
+              backgroundColor: expanded ? ak.accent : ak.barIdle,
             }}
           />
           <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline' }}>

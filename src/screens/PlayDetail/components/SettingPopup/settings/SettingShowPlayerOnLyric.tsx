@@ -10,14 +10,20 @@ export default () => {
   const isShowPlayer = useSettingValue('playDetail.isShowPlayerOnLyric')
 
   return (
-    <Card label={label} en="player on lyric" active={isShowPlayer}>
-      <RectSwitch
-        value={isShowPlayer}
-        accessibilityLabel={label}
-        onChange={(value) => {
-          updateSetting({ 'playDetail.isShowPlayerOnLyric': value })
-        }}
-      />
-    </Card>
+    <Card
+      full
+      label={label}
+      value={isShowPlayer ? 'ON' : 'OFF'}
+      active={isShowPlayer}
+      right={
+        <RectSwitch
+          value={isShowPlayer}
+          accessibilityLabel={label}
+          onChange={(value) => {
+            updateSetting({ 'playDetail.isShowPlayerOnLyric': value })
+          }}
+        />
+      }
+    />
   )
 }

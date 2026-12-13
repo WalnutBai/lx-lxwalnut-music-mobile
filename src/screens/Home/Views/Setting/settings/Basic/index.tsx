@@ -1,5 +1,6 @@
-import { memo } from 'react'
+﻿import { memo } from 'react'
 
+import { EnterBlock } from '@/components/common/EnterAnim'
 import Section from '../../components/Section'
 import Language from './Language'
 import FontSize from './FontSize'
@@ -22,36 +23,44 @@ export default memo(() => {
 
   return (
     <>
-      <Section
-        title={t('setting_basic_group_general')}
-        titleEn="GENERAL"
-        index="01"
-        count={6}
-        sectionId="setting_basic_general"
-      >
-        <SplitLeaderboard />
-        <IsAlwaysKeepStatusbarHeight />
-        <IsUseSystemFileSelector />
-        <IsStartupAutoPlay />
-        <IsStartupPushPlayDetailScreen />
-        <IsHomePageScroll />
-      </Section>
-      <Section
-        title={t('setting_basic_group_interface')}
-        titleEn="INTERFACE"
-        index="02"
-        count={6}
-        sectionId="setting_basic_interface"
-      >
-        <Language />
-        <ShareType />
-        <LandscapeMode />
-        <DrawerLayoutPosition />
-        <FontSize />
-        <ShowSidebarFooter last />
-      </Section>
-      <SidebarDisplay />
-      <OnlinePlatformVisibility />
+      <EnterBlock>
+        <Section
+          title={t('setting_basic_group_general')}
+          titleEn="GENERAL"
+          index="01"
+          count={6}
+          sectionId="setting_basic_general"
+        >
+          <SplitLeaderboard />
+          <IsAlwaysKeepStatusbarHeight />
+          <IsUseSystemFileSelector />
+          <IsStartupAutoPlay />
+          <IsStartupPushPlayDetailScreen />
+          <IsHomePageScroll />
+        </Section>
+      </EnterBlock>
+      <EnterBlock>
+        <Section
+          title={t('setting_basic_group_interface')}
+          titleEn="INTERFACE"
+          index="02"
+          count={6}
+          sectionId="setting_basic_interface"
+        >
+          <Language />
+          <ShareType />
+          <LandscapeMode />
+          <DrawerLayoutPosition />
+          <FontSize />
+          <ShowSidebarFooter last />
+        </Section>
+      </EnterBlock>
+      <EnterBlock>
+        <SidebarDisplay />
+      </EnterBlock>
+      <EnterBlock>
+        <OnlinePlatformVisibility />
+      </EnterBlock>
     </>
   )
 })
