@@ -34,15 +34,6 @@ import {
   type MusicInfo,
 } from '../core/personalDailyRec'
 import '../core/deps' // 副作用 import：确保依赖适配层已装配
-import {
-  isPersonalDailyEnabled,
-  setPersonalDailyEnabled,
-  clearPersonalDailyData,
-} from '../core/deps'
-
-/** P0 隐私披露：画像只在本机生成，但关键词会发给平台上公开搜索接口。 */
-const PRIVACY_DISCLOSURE =
-  '本功能根据本机最近 30 天播放统计、播放历史和收藏生成关键词，并调用酷狗/网易云/QQ音乐公开搜索接口获取候选；数据不上传自建服务器，但搜索关键词会发给上述平台。'
 
 export interface PersonalDailySectionProps {
   /** 该歌单在播放列表体系中的唯一 id，例如 'personalDaily'。 */
@@ -109,28 +100,6 @@ const S = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  privacyNote: {
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: scaleSizeW(12),
-    paddingVertical: scaleSizeH(8),
-  },
-  privacyAction: {
-    minHeight: 44,
-    marginTop: scaleSizeH(8),
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  disabledCard: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: scaleSizeH(20),
-    paddingHorizontal: scaleSizeW(12),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 })
 
 const Cover = memo(
@@ -174,55 +143,25 @@ const PersonalDailySection = ({
   const [songs, setSongs] = useState<MusicInfo[]>(() => (cachedPersonalDailyRec()?.songs ?? []))
   const [date, setDate] = useState(() => cachedPersonalDailyRec()?.date ?? '')
   const [busy, setBusy] = useState(false)
-  const [switching, setSwitching] = useState(false)
-  const [enabled, setEnabled] = useState<boolean | null>(null)
-  const enabledRef = useRef(false)
   const mountedRef = useRef(true)
-  // 关闭时递增，避免已发起的生成/刷新结果回写 UI。
-  const loadTokenRef = useRef(0)
-  // 关闭前等待在途生成结束，确保清除画像不会被后续写入覆盖。
-  const pendingRef = useRef<Array<Promise<unknown>>>([])
 
   const apply = useCallback((rec: PersonalDailyRec | null) => {
     setSongs((rec?.songs ?? []) as MusicInfo[])
     setDate(rec?.date ?? '')
   }, [])
 
-  const trackPending = useCallback((task: Promise<unknown>) => {
-    pendingRef.current.push(task)
-    const forget = () => {
-      pendingRef.current = pendingRef.current.filter((item) => item !== task)
-    }
-    void task.then(forget, forget)
-  }, [])
-
-  // 关闭状态下所有加载入口都必须直接返回，确保不再发起任何画像/搜索请求。
   const load = useCallback(() => {
-    if (!enabledRef.current) return
-    const token = loadTokenRef.current
-    const task = getPersonalDailyRec().then((rec) => {
-      if (mountedRef.current && enabledRef.current && token === loadTokenRef.current) apply(rec)
-    })
-    trackPending(task)
-  }, [apply, trackPending])
+    void getPersonalDailyRec()
+      .then((rec) => {
+        if (mountedRef.current) apply(rec)
+      })
+      .catch(() => {})
+  }, [apply])
 
-  // 每天生成一次；App 从后台回到前台且跨天时也重新生成。开关状态由 deps 持久化。
+  // 每天生成一次；App 从后台回到前台且跨天时也重新生成。
   useEffect(() => {
     mountedRef.current = true
-    void isPersonalDailyEnabled()
-      .then((value) => {
-        if (!mountedRef.current) return
-        enabledRef.current = value
-        setEnabled(value)
-        if (value) load()
-        else apply(null)
-      })
-      .catch(() => {
-        if (!mountedRef.current) return
-        enabledRef.current = true
-        setEnabled(true)
-        load()
-      })
+    load()
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active') load()
     })
@@ -230,7 +169,7 @@ const PersonalDailySection = ({
       mountedRef.current = false
       sub.remove()
     }
-  }, [apply, load])
+  }, [load])
 
   const openDetail = useCallback(
     (scrollInfo: MusicInfo | null = null) => {
@@ -248,60 +187,20 @@ const PersonalDailySection = ({
     [listId, onOpenDetail, songs, titles]
   )
 
-  // 可选：注册长按定位，使「正在播放」能定位回本歌单。关闭后注销。
+  // 可选：注册长按定位，使「正在播放」能定位回本歌单。
   useEffect(() => {
-    if (!enabled || !onRegisterLocator || !songs.length) return
+    if (!onRegisterLocator || !songs.length) return
     return onRegisterLocator(listId, (song) => openDetail(song))
-  }, [enabled, onRegisterLocator, listId, songs.length, openDetail])
+  }, [onRegisterLocator, listId, songs.length, openDetail])
 
   const handleRefresh = useCallback(() => {
-    if (busy || !enabledRef.current) return
-    const token = loadTokenRef.current
+    if (busy) return
     setBusy(true)
-    const task = refreshPersonalDailyRec().then((rec) => {
-      if (mountedRef.current && enabledRef.current && token === loadTokenRef.current) apply(rec)
-    })
-    trackPending(task)
-    void task.catch(() => {}).finally(() => setBusy(false))
-  }, [apply, busy, trackPending])
-
-  const handleDisable = useCallback(() => {
-    if (switching) return
-    setSwitching(true)
-    // 内存开关立刻关闭：在途任务不再回写 UI，也不会新增加载。
-    loadTokenRef.current += 1
-    enabledRef.current = false
-    setEnabled(false)
-    apply(null)
-    void (async () => {
-      // 等在途生成落盘后再清除，避免清除结果被随后的写入覆盖。
-      await Promise.all(pendingRef.current.slice().map((task) => task.catch(() => {})))
-      try {
-        await setPersonalDailyEnabled(false)
-      } catch {}
-      try {
-        await clearPersonalDailyData()
-      } catch {}
-    })().finally(() => {
-      if (mountedRef.current) setSwitching(false)
-    })
-  }, [apply, switching])
-
-  const handleEnable = useCallback(() => {
-    if (switching) return
-    setSwitching(true)
-    void setPersonalDailyEnabled(true)
-      .then(() => {
-        if (!mountedRef.current) return
-        enabledRef.current = true
-        setEnabled(true)
-        load()
-      })
+    void refreshPersonalDailyRec()
+      .then((rec) => apply(rec))
       .catch(() => {})
-      .finally(() => {
-        if (mountedRef.current) setSwitching(false)
-      })
-  }, [load, switching])
+      .finally(() => setBusy(false))
+  }, [apply, busy])
 
   const title = titles?.title ?? RECOMMEND_CONFIG.title
   const coverTitle = titles?.coverTitle ?? RECOMMEND_CONFIG.coverTitle
@@ -320,7 +219,7 @@ const PersonalDailySection = ({
         <View style={{ flex: 1 }} />
         <TouchableOpacity
           activeOpacity={0.7}
-          disabled={busy || !enabled}
+          disabled={busy}
           onPress={handleRefresh}
           style={[S.refresh, { borderColor: surface.border }]}
         >
@@ -328,29 +227,7 @@ const PersonalDailySection = ({
         </TouchableOpacity>
       </View>
 
-      <View
-        style={[
-          S.privacyNote,
-          { backgroundColor: surface.surface, borderColor: surface.border },
-        ]}
-      >
-        <Text size={FONT.cardSubtitle} color={theme['c-font-label']}>
-          {PRIVACY_DISCLOSURE}
-        </Text>
-      </View>
-
-      {enabled === false ? (
-        <View
-          style={[
-            S.disabledCard,
-            { backgroundColor: surface.surface, borderColor: surface.border },
-          ]}
-        >
-          <Text size={FONT.cardSubtitle} color={theme['c-font-label']}>
-            个性化推荐已关闭，不会生成推荐或发起搜索。
-          </Text>
-        </View>
-      ) : songs.length ? (
+      {songs.length ? (
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => openDetail()}
@@ -383,28 +260,12 @@ const PersonalDailySection = ({
       ) : (
         <TouchableOpacity
           activeOpacity={0.7}
-          disabled={busy || !enabled}
+          disabled={busy}
           onPress={handleRefresh}
           style={[S.emptyCard, { backgroundColor: surface.surface, borderColor: surface.border }]}
         >
           <Text size={FONT.cardSubtitle} color={theme['c-font-label']}>
             {busy ? '正在生成…' : emptyText}
-          </Text>
-        </TouchableOpacity>
-      )}
-
-      {enabled === null ? null : (
-        <TouchableOpacity
-          activeOpacity={0.7}
-          disabled={switching}
-          onPress={enabled ? handleDisable : handleEnable}
-          style={[
-            S.privacyAction,
-            { backgroundColor: surface.surface, borderColor: surface.border },
-          ]}
-        >
-          <Text size={FONT.cardSubtitle} color={theme['c-font-label']}>
-            {switching ? '处理中…' : enabled ? '关闭个性化推荐 / 清除画像' : '重新开启'}
           </Text>
         </TouchableOpacity>
       )}
