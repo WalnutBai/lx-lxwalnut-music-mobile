@@ -1,11 +1,14 @@
-import { memo } from 'react'
+import { memo, useEffect } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import { useTheme } from '@/store/theme/hook'
 
 const FAB_SIZE = 56
 const FAB_CROSS = 22
 const FAB_BAR = 2
+// Matches the bottom player hide slide so the button travels with the reserved space.
+const BOTTOM_SLIDE_DURATION = 280
 
 export default memo(
   ({
@@ -20,9 +23,16 @@ export default memo(
   }) => {
     const theme = useTheme()
     const plusColor = theme['c-font']
+    const bottomOffset = useSharedValue(bottom)
+
+    useEffect(() => {
+      bottomOffset.value = withTiming(bottom, { duration: BOTTOM_SLIDE_DURATION })
+    }, [bottom, bottomOffset])
+
+    const wrapStyle = useAnimatedStyle(() => ({ bottom: bottomOffset.value }))
 
     return (
-      <View style={[styles.wrap, { bottom }]} pointerEvents="box-none">
+      <Animated.View style={[styles.wrap, wrapStyle]} pointerEvents="box-none">
         <TouchableOpacity
           activeOpacity={0.8}
           accessibilityRole="button"
@@ -61,7 +71,7 @@ export default memo(
             />
           </View>
         </TouchableOpacity>
-      </View>
+      </Animated.View>
     )
   }
 )
@@ -86,7 +96,6 @@ const styles = StyleSheet.create({
   fabCross: {
     width: FAB_CROSS,
     height: FAB_CROSS,
-    transform: [{ translateY: -2 }],
   },
   fabBar: {
     position: 'absolute',

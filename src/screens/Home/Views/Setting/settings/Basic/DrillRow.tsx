@@ -81,14 +81,6 @@ export default memo(
             paddingRight: s(12),
           }}
         >
-          <View
-            style={{
-              width: s(2),
-              height: s(15),
-              marginRight: s(8),
-              backgroundColor: expanded ? ak.accent : ak.barIdle,
-            }}
-          />
           <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline' }}>
             <Text size={14} color={ak.fg} numberOfLines={1} style={{ fontWeight: '700', flexShrink: 1 }}>
               {label}

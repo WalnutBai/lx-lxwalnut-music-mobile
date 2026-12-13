@@ -270,9 +270,6 @@ export default memo(({ freqs, levels, range, step, onChange }: Props) => {
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: s(6) }}>
-        <View
-          style={{ width: s(2), height: s(8), backgroundColor: ak.accent, marginRight: s(6) }}
-        />
         <Text
           size={8}
           color={ak.fgSubtle}

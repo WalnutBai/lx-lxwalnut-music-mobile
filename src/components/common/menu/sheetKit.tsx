@@ -5,6 +5,7 @@ import Text from '@/components/common/Text'
 import PanelHandle from '@/components/common/PanelHandle'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import useBottomInset from '@/hooks/useBottomInset'
+import { useWindowSize } from '@/utils/hooks'
 
 export const SHEET = {
   radius: 18,
@@ -38,21 +39,25 @@ export const useSheetPalette = () => {
 interface SheetFrameProps {
   title: string
   onDragClose?: () => void
+  fill?: boolean
   children?: ReactNode
 }
 
-export const SheetFrame = memo(({ title, onDragClose, children }: SheetFrameProps) => {
+export const SheetFrame = memo(({ title, onDragClose, fill = false, children }: SheetFrameProps) => {
   const { s, bottomInset, palette } = useSheetPalette()
+  const { height: windowHeight } = useWindowSize()
+  const maxH = Math.max(0, Math.floor(windowHeight * 0.9))
 
   return (
     <View
       style={{
-        flex: 1,
+        flex: fill ? 1 : undefined,
         borderTopLeftRadius: s(SHEET.radius),
         borderTopRightRadius: s(SHEET.radius),
         overflow: 'hidden',
+        maxHeight: maxH,
         backgroundColor: palette.sheet,
-        paddingBottom: bottomInset,
+        paddingBottom: Math.max(bottomInset, s(16)),
       }}
     >
       <PanelHandle

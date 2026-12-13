@@ -46,6 +46,7 @@ const styles = createStyle({
     position: 'absolute',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'lightgray',
+    borderRadius: 10,
     overflow: 'hidden',
   },
   menuItem: {

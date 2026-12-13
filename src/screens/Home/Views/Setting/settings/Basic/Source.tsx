@@ -22,7 +22,6 @@ import ScriptImportExport, {
 } from './UserApiEditModal/ScriptImportExport'
 import ApiSourceByPlatform from './ApiSourceByPlatform'
 import PluginCard from './PluginCard'
-import UpdateAllButton from './UserApiUpdateAllButton'
 import UserApiSourceUrlModal, { type UserApiSourceUrlModalType } from './UserApiSourceUrlModal'
 
 const apiSourceList = apiSourceInfo.map((api) => ({
@@ -102,12 +101,11 @@ export default memo(() => {
   }, [])
 
   const [updatingIds, setUpdatingIds] = useState<Record<string, boolean>>({})
-  const [updatingAll, setUpdatingAll] = useState(false)
   const [statusMap, setStatusMap] = useState<Record<string, UserApiUpdateItemResult>>({})
 
   const handleUpdateOne = useCallback(
     async (item: { id: string; name: string; sourceUrl?: string }) => {
-      if (updatingIds[item.id] || updatingAll) return
+      if (updatingIds[item.id]) return
       if (!item.sourceUrl?.trim()) {
         toast(t('user_api_update_no_url'))
         sourceUrlModalRef.current?.show(item.id)
@@ -135,41 +133,8 @@ export default memo(() => {
         })
       }
     },
-    [t, updatingAll, updatingIds]
+    [t, updatingIds]
   )
-
-  const handleUpdateAll = useCallback(async () => {
-    if (updatingAll || !userApiList.length) return
-    setUpdatingAll(true)
-    const nextUpdating: Record<string, boolean> = {}
-    for (const api of userApiList) nextUpdating[api.id] = true
-    setUpdatingIds(nextUpdating)
-    try {
-      const { results, summary } = await updateUserApisFromUrls()
-      setStatusMap((prev) => {
-        const next = { ...prev }
-        for (const item of results) next[item.id] = item
-        return next
-      })
-      toast(
-        t('user_api_update_all_done', {
-          num: summary.updated,
-          unchanged: summary.unchanged,
-          skipped: summary.skipped,
-          failed: summary.failed,
-        })
-      )
-    } catch (error) {
-      toast(
-        error instanceof Error
-          ? `${t('user_api_update_failed')}: ${error.message}`
-          : t('user_api_update_failed')
-      )
-    } finally {
-      setUpdatingIds({})
-      setUpdatingAll(false)
-    }
-  }, [t, updatingAll, userApiList])
 
   const handleToggleAutoUpdate = useCallback(
     (id: string, enabled: boolean) => {
@@ -227,15 +192,6 @@ export default memo(() => {
       {userApiList.length > 0 ? <ApiSourceByPlatform /> : null}
       {userApiList.length > 0 ? (
         <View style={styles.cards}>
-          {userApiList.length > 1 ? (
-            <UpdateAllButton
-              label={updatingAll ? t('user_api_updating') : t('user_api_update_all')}
-              onPress={() => {
-                void handleUpdateAll()
-              }}
-              disabled={updatingAll}
-            />
-          ) : null}
           {userApiList.map((api) => {
             const itemStatus = statusMap[api.id]
             const updatingLabel = updatingIds[api.id]

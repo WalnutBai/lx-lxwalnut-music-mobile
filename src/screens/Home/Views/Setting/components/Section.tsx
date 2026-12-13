@@ -1,4 +1,13 @@
-import { createContext, memo, useContext, useEffect, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { StyleSheet, Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
 import Animated, {
   Easing,
@@ -16,6 +25,44 @@ import { useEnterAnimStyle } from './EnterAnim'
 export const SectionFlatContext = createContext(false)
 
 export const SectionDefaultExpandedContext = createContext(false)
+
+interface SectionCountRegistry {
+  ids: Set<number>
+  listeners: Set<() => void>
+}
+
+const settingSectionRegistry: SectionCountRegistry = {
+  ids: new Set(),
+  listeners: new Set(),
+}
+
+const SectionCountContext = createContext<SectionCountRegistry | null>(null)
+
+const notifySectionCount = (registry: SectionCountRegistry) => {
+  registry.listeners.forEach((listener) => listener())
+}
+
+const subscribeSettingSectionCount = (listener: () => void) => {
+  settingSectionRegistry.listeners.add(listener)
+  return () => {
+    settingSectionRegistry.listeners.delete(listener)
+  }
+}
+
+const getSettingSectionCount = () => settingSectionRegistry.ids.size
+
+export const useSettingSectionCount = () =>
+  useSyncExternalStore(
+    subscribeSettingSectionCount,
+    getSettingSectionCount,
+    getSettingSectionCount
+  )
+
+export const SettingSectionCountProvider = ({ children }: { children: ReactNode }) => (
+  <SectionCountContext.Provider value={settingSectionRegistry}>{children}</SectionCountContext.Provider>
+)
+
+let nextSectionInstance = 0
 
 interface Props {
   title: string
@@ -100,19 +147,10 @@ export const SectionCard = ({ children, contentStyle, containerStyle }: SectionC
           backgroundColor: ak.tile,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: ak.border,
+          borderRadius: s(10),
           overflow: 'hidden',
         }}
       >
-        <View
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: s(2),
-            backgroundColor: ak.accent,
-          }}
-        />
         <View style={contentStyle}>{children}</View>
       </View>
     </Animated.View>
@@ -140,6 +178,18 @@ export default memo(
     )
     const [settled, setSettled] = useState(expanded)
 
+    const countRegistry = useContext(SectionCountContext)
+    useEffect(() => {
+      if (!countRegistry || !showTitle) return
+      const id = ++nextSectionInstance
+      countRegistry.ids.add(id)
+      notifySectionCount(countRegistry)
+      return () => {
+        countRegistry.ids.delete(id)
+        notifySectionCount(countRegistry)
+      }
+    }, [countRegistry, showTitle])
+
     const progress = useSharedValue(expanded ? 1 : 0)
     const contentH = useSharedValue(0)
 
@@ -162,8 +212,6 @@ export default memo(
       height: progress.value * Math.max(0, contentH.value),
       overflow: 'hidden',
     }))
-
-    const spacerStyle = useAnimatedStyle(() => ({ height: Math.max(0, contentH.value) }))
 
     const toggleExpanded = () => {
       if (!sectionId) return
@@ -255,11 +303,10 @@ export default memo(
           ) : null}
         </Pressable>
 
-        <Animated.View style={[{ overflow: 'hidden' }, settled ? null : bodyStyle]}>
-          {settled ? <Animated.View style={spacerStyle} /> : null}
+        <Animated.View style={[styles.body, settled ? null : bodyStyle]}>
           <View
             collapsable={false}
-            style={{ position: 'absolute', left: 0, right: 0, top: 0 }}
+            style={settled ? null : styles.measureLayer}
             onLayout={(e) => {
               const h = e.nativeEvent.layout.height
               if (h > 0 && Math.abs(h - contentH.value) > 1) contentH.value = h
@@ -277,5 +324,14 @@ export default memo(
 const styles = StyleSheet.create({
   container: {
     marginBottom: 11,
+  },
+  body: {
+    overflow: 'hidden',
+  },
+  measureLayer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
   },
 })

@@ -256,9 +256,9 @@ const Hero = memo(({ version }: { version: string }) => {
       style={{
         borderWidth: HAIRLINE,
         borderColor: ak.border,
-        borderLeftWidth: s(2),
-        borderLeftColor: ak.accent,
+        borderRadius: s(10),
         backgroundColor: ak.tile,
+        overflow: 'hidden',
         marginBottom: s(14),
       }}
     >

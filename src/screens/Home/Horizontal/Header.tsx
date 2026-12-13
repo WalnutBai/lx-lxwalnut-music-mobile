@@ -16,6 +16,7 @@ import { HEADER_HEIGHT as _HEADER_HEIGHT } from '@/config/constant'
 import { type InitState as CommonState } from '@/store/common/state'
 import SearchTypeSelector from '@/screens/Home/Views/Search/SearchTypeSelector'
 import GlobalSearch from '@/components/GlobalSearch'
+import { SettingGroupCount } from '../Vertical/Header'
 import { Icon } from '@/components/common/Icon'
 import { requestSettingDetailBack } from '@/core/common'
 
@@ -48,8 +49,6 @@ const Header = () => {
     titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || navTitle
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
-  const isSourceTestPage =
-    id === 'nav_setting' && titleOverride === t('setting_basic_source_test_title')
   const isSearchPage = id === 'nav_search'
   const hideForFullscreenDetail = useHideHomeHeader()
   const isOwnHeaderPage =
@@ -90,7 +89,9 @@ const Header = () => {
       </TouchableOpacity>
       {isSearchPage ? (
         headerComponents[id]
-      ) : id !== 'nav_setting' || isSourceTestPage ? null : (
+      ) : id !== 'nav_setting' ? null : isSettingDetail ? (
+        <SettingGroupCount />
+      ) : (
         <GlobalSearch />
       )}
     </View>

@@ -6,6 +6,8 @@ import Button, { type BtnType } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
+import { updateUserApisFromUrls } from '@/core/userApi'
+import { toast } from '@/utils/tools'
 import PluginSort, {
   type PluginSortType,
 } from '@/screens/Home/Views/Setting/settings/Basic/PluginSort'
@@ -13,6 +15,8 @@ import SourceTestPage, { type SourceTestPageType } from '@/screens/Home/Views/So
 
 const MENU_ITEM_WIDTH = 156
 const MENU_ITEM_HEIGHT = 46
+
+type MenuAction = 'sourceTest' | 'sort' | 'updateAll'
 
 export default memo(() => {
   const theme = useTheme()
@@ -27,6 +31,7 @@ export default memo(() => {
   const menus = [
     { action: 'sourceTest', label: t('setting_basic_source_test_title') },
     { action: 'sort', label: t('plugin_manage_sort') },
+    { action: 'updateAll', label: t('user_api_update_all') },
   ] as const
 
   const showMenu = useCallback(() => {
@@ -38,16 +43,43 @@ export default memo(() => {
     })
   }, [])
 
-  const handleMenuPress = useCallback((menu: { action: 'sourceTest' | 'sort' }) => {
-    switch (menu.action) {
-      case 'sourceTest':
-        sourceTestRef.current?.show()
-        break
-      case 'sort':
-        sortRef.current?.show()
-        break
-    }
-  }, [])
+  const handleUpdateAll = useCallback(() => {
+    void updateUserApisFromUrls()
+      .then(({ summary }) => {
+        toast(
+          t('user_api_update_all_done', {
+            num: summary.updated,
+            unchanged: summary.unchanged,
+            skipped: summary.skipped,
+            failed: summary.failed,
+          })
+        )
+      })
+      .catch((error: unknown) => {
+        toast(
+          `${t('user_api_update_failed')}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        )
+      })
+  }, [t])
+
+  const handleMenuPress = useCallback(
+    (menu: { action: MenuAction }) => {
+      switch (menu.action) {
+        case 'sourceTest':
+          sourceTestRef.current?.show()
+          break
+        case 'sort':
+          sortRef.current?.show()
+          break
+        case 'updateAll':
+          handleUpdateAll()
+          break
+      }
+    },
+    [handleUpdateAll]
+  )
 
   return (
     <View style={styles.row}>

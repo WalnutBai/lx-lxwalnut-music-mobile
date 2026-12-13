@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
 
 import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { SHEET, SheetFrame, useSheetPalette } from '@/components/common/menu/sheetKit'
 
@@ -12,61 +13,76 @@ interface Props {
   songTitle?: string
   artist?: string
   tabs: ReactNode
+  atTop: boolean
+  onToggleAtTop: () => void
+  multi: boolean
+  onToggleMulti: () => void
+  selectedCount: number
   onClose: () => void
   onConfirm: () => void
-  confirmDisabled?: boolean
+  flashSale?: never
   children: ReactNode | ((keyword: string) => ReactNode)
 }
 
 const AddMusicPanelV2 = ({
-  count,
-  mode,
-  cover: _cover,
-  songTitle,
-  artist,
   tabs,
+  atTop,
+  onToggleAtTop,
+  multi,
+  onToggleMulti,
+  selectedCount,
   onClose,
   onConfirm,
-  confirmDisabled = false,
   children,
 }: Props) => {
   const { s, palette } = useSheetPalette()
   const [keyword, setKeyword] = useState('')
 
-  const subtitle =
-    mode === 'single'
-      ? [songTitle, artist].filter(Boolean).join(' · ')
-      : `已选 ${count} 首歌曲`
-
   const body = typeof children === 'function' ? children(keyword) : children
+  const canConfirm = selectedCount > 0
+
+  const pill = (label: string, active: boolean, onPress: () => void) => (
+    <Pressable
+      key={label}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
+      style={{
+        height: s(38),
+        borderRadius: s(19),
+        paddingHorizontal: s(20),
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: active ? palette.accent : palette.card,
+      }}
+    >
+      <Text
+        size={14}
+        color={active ? palette.accentFg : palette.fg}
+        style={{ fontWeight: active ? '600' : '400' }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  )
 
   return (
-    <SheetFrame title="添加到歌单" onDragClose={onClose}>
-      {subtitle ? (
-        <Text
-          size={12}
-          color={palette.fg2}
-          numberOfLines={1}
-          style={{ textAlign: 'center', marginTop: -s(6), marginBottom: s(4) }}
-        >
-          {subtitle}
-        </Text>
-      ) : null}
-
+    <SheetFrame title="添加到歌单" onDragClose={onClose} fill>
       <View
         style={{
-          height: s(46),
+          height: s(48),
           marginHorizontal: s(SHEET.padX),
-          marginTop: s(4),
-          marginBottom: s(SHEET.cardGap),
-          borderRadius: s(23),
+          marginTop: s(3),
+          marginBottom: s(SHEET.cardGap / 2),
+          borderRadius: s(24),
           backgroundColor: palette.card,
           flexDirection: 'row',
           alignItems: 'center',
-          paddingHorizontal: s(14),
+          paddingHorizontal: s(16),
         }}
       >
-        <Icon name="search" rawSize={s(17)} color={palette.fg3} />
+        <SvgIcon name="fuzzy-search" rawSize={s(17)} color={palette.fg3} />
         <TextInput
           value={keyword}
           onChangeText={setKeyword}
@@ -98,14 +114,26 @@ const AddMusicPanelV2 = ({
 
       <View style={{ paddingHorizontal: s(SHEET.padX) }}>{tabs}</View>
 
-      <View style={{ flexShrink: 1, marginTop: s(SHEET.cardGap) }}>{body}</View>
+      <View
+        style={{
+          flexDirection: 'row',
+          gap: s(5),
+          paddingHorizontal: s(SHEET.padX),
+          marginTop: s(6),
+        }}
+      >
+        {pill(atTop ? '添加到开头' : '添加到结尾', false, onToggleAtTop)}
+        {pill('多选', multi, onToggleMulti)}
+      </View>
+
+      <View style={{ flex: 1, minHeight: 0, marginTop: s(SHEET.cardGap / 2) }}>{body}</View>
 
       <View
         style={{
           flexDirection: 'row',
           paddingHorizontal: s(SHEET.padX),
-          paddingTop: s(12),
-          paddingBottom: s(8),
+          paddingTop: s(6),
+          paddingBottom: s(4),
         }}
       >
         <Pressable
@@ -114,42 +142,44 @@ const AddMusicPanelV2 = ({
           accessibilityLabel="取消"
           style={{
             flex: 1,
-            height: s(44),
-            marginRight: s(10),
-            borderRadius: s(12),
+            height: s(52),
+            marginRight: multi ? s(10) : 0,
+            borderRadius: s(14),
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: palette.card,
           }}
         >
-          <Text size={14} color={palette.fg} style={{ fontWeight: '600' }}>
+          <Text size={15} color={palette.fg} style={{ fontWeight: '600' }}>
             取消
           </Text>
         </Pressable>
-        <Pressable
-          onPress={onConfirm}
-          disabled={confirmDisabled}
-          accessibilityRole="button"
-          accessibilityLabel={`添加 ${count} 首`}
-          accessibilityState={{ disabled: confirmDisabled }}
-          style={{
-            flex: 1.6,
-            height: s(44),
-            borderRadius: s(12),
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: confirmDisabled ? palette.chip : palette.accent,
-            opacity: confirmDisabled ? 0.6 : 1,
-          }}
-        >
-          <Text
-            size={14}
-            color={confirmDisabled ? palette.fg2 : palette.accentFg}
-            style={{ fontWeight: '700' }}
+        {multi ? (
+          <Pressable
+            onPress={onConfirm}
+            disabled={!canConfirm}
+            accessibilityRole="button"
+            accessibilityLabel={`添加 ${selectedCount} 个歌单`}
+            accessibilityState={{ disabled: !canConfirm }}
+            style={{
+              flex: 1.6,
+              height: s(52),
+              borderRadius: s(14),
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: canConfirm ? palette.accent : palette.chip,
+              opacity: canConfirm ? 1 : 0.6,
+            }}
           >
-            添加 {count} 首
-          </Text>
-        </Pressable>
+            <Text
+              size={15}
+              color={canConfirm ? palette.accentFg : palette.fg2}
+              style={{ fontWeight: '700' }}
+            >
+              {canConfirm ? `添加 ${selectedCount} 个歌单` : '添加'}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     </SheetFrame>
   )

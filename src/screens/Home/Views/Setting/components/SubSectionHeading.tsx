@@ -4,7 +4,6 @@ import { View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { useAk } from '../prts/useAk'
-import { AK_SHAPE } from '../prts/tokens'
 
 interface Props {
   title: string
@@ -20,8 +19,6 @@ export default memo(({ title, titleEn, right }: Props) => {
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        borderLeftWidth: s(AK_SHAPE.bar),
-        borderLeftColor: ak.accent,
         paddingLeft: s(10),
         paddingRight: s(12),
         marginTop: s(16),

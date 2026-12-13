@@ -21,6 +21,7 @@ import LyricDesktopGroup from '../settings/LyricDesktop/Group'
 
 import SourceTest from '../settings/SourceTest'
 import { EnterAnimProvider } from '../components/EnterAnim'
+import { SettingSectionCountProvider } from '../components/Section'
 import { useAk } from '../prts'
 
 type GroupId = 'play' | 'basic' | 'content' | 'lyric' | 'data' | 'about'
@@ -88,7 +89,7 @@ const GROUP_EN: Record<GroupId, string> = {
 
 const GROUP_ROW_HEIGHT = 82
 const INDEX_COL_WIDTH = 42
-const CARD_RADIUS = 0
+const CARD_RADIUS = 10
 
 const SOLO_SECTIONS = {
   sourceTest: { components: [SourceTest], titleKey: 'setting_basic_source_test_title' },
@@ -116,16 +117,6 @@ const GroupRow = memo(
           opacity: pressed ? 0.72 : 1,
         })}
       >
-        <View
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: s(2),
-            backgroundColor: ak.accent,
-          }}
-        />
         <Text
           size={24}
           color={ak.fgSubtle}
@@ -357,9 +348,11 @@ export default memo(() => {
             style={{ backgroundColor: 'transparent' }}
           >
             <EnterAnimProvider key={activeGroup.id}>
-              {activeGroup.components.map((Component, index) => (
-                <Component key={`${activeGroup.id}_${index}`} />
-              ))}
+              <SettingSectionCountProvider>
+                {activeGroup.components.map((Component, index) => (
+                  <Component key={`${activeGroup.id}_${index}`} />
+                ))}
+              </SettingSectionCountProvider>
             </EnterAnimProvider>
           </ScrollView>
         </View>
@@ -371,7 +364,7 @@ export default memo(() => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   visiblePage: { flex: 1 },
-  hiddenPage: { flex: 1, opacity: 0 },
+  hiddenPage: { flex: 1, opacity: 0 },
 
   detailContent: {
     paddingHorizontal: getIconSize(15),

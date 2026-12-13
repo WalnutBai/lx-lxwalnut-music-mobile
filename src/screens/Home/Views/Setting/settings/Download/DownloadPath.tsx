@@ -1,17 +1,17 @@
 import { memo, useRef } from 'react'
-import { View } from 'react-native'
-import SubTitle from '../../components/SubTitle'
-import Button from '../../components/Button'
+import { Pressable } from 'react-native'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
-import { createStyle, toast } from '@/utils/tools'
 import Text from '@/components/common/Text'
+import { toast } from '@/utils/tools'
 import RNFetchBlob from 'rn-fetch-blob'
+import { AkRow, useAk } from '../../prts'
 
 export default memo(() => {
   const t = useI18n()
+  const { ak } = useAk()
   const downloadPath = useSettingValue('download.path')
   const fileSelectRef = useRef<FileSelectType>(null)
 
@@ -38,25 +38,24 @@ export default memo(() => {
 
   return (
     <>
-      <SubTitle title={t('setting_download_path')}>
-        <Text style={styles.path} numberOfLines={2}>
-          {t('setting_download_path_label', { path: downloadPath || defaultDownloadPath })}
-        </Text>
-        <View style={styles.btns}>
-          <Button onPress={handleSelectPath}>{t('setting_download_path_select')}</Button>
-          <Button onPress={handleResetPath}>{t('setting_download_path_default')}</Button>
-        </View>
-      </SubTitle>
+      <AkRow
+        label={t('setting_download_path')}
+        desc={downloadPath || defaultDownloadPath}
+        onPress={handleSelectPath}
+        right={
+          <Pressable
+            onPress={handleResetPath}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={t('setting_download_path_default')}
+          >
+            <Text size={11} color={downloadPath ? ak.accent : ak.fgSubtle}>
+              {t('setting_download_path_default')}
+            </Text>
+          </Pressable>
+        }
+      />
       <FileSelect ref={fileSelectRef} />
     </>
   )
-})
-
-const styles = createStyle({
-  path: {
-    marginBottom: 10,
-  },
-  btns: {
-    flexDirection: 'row',
-  },
 })

@@ -1,5 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import AnimatedSlideUpPanel, { type AnimatedSlideUpPanelType } from '@/components/common/AnimatedSlideUpPanel'
+import AnimatedSlideUpPanel, {
+  type AnimatedSlideUpPanelType,
+} from '@/components/common/AnimatedSlideUpPanel'
+import { useWindowSize } from '@/utils/hooks'
 import { toast } from '@/utils/tools'
 import List from './List'
 import AddMusicPanel from './AddMusicPanelV2'
@@ -17,7 +20,7 @@ import { useI18n } from '@/lang'
 import { addListMusics, moveListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
 import { getPlaylistType, savePlaylistType } from '@/utils/data'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import {
   addWyLikedSong,
   removeWyLikedSong,
@@ -34,7 +37,7 @@ const PLATFORM_OPTIONS = [
   { id: 'wy', label: '网易歌单' },
   { id: 'tx', label: 'QQ歌单' },
   { id: 'kg', label: '酷狗歌单' },
-]
+] as const
 
 const POSITION_OPTIONS = [
   { id: 'top', label: '顶部' },
@@ -67,6 +70,10 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   const [selectInfo, setSelectInfo] = useState<SelectInfo>(initSelectInfo as SelectInfo)
   const [playlistType, setPlaylistType] = useState<'local' | 'wy' | 'tx' | 'kg'>('local')
   const { ak, s } = useAk()
+  const { height: windowHeight } = useWindowSize()
+  const sheetHeight = Math.floor(windowHeight * 0.86)
+  // The list fills whatever the fixed sheet leaves after grip / title / search / chips / footer.
+  const listMaxHeight = Math.max(s(160), sheetHeight - s(280))
   const subscribedPlaylists = useWySubscribedPlaylists()
   const wyUid = useWyUid()
   const kgCookie = useSettingValue('common.kg_cookie')
@@ -420,7 +427,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   }
 
   return (
-    <AnimatedSlideUpPanel ref={sheetRef} onHide={handleHide}>
+    <AnimatedSlideUpPanel inline ref={sheetRef} onHide={handleHide} height={sheetHeight}>
       {selectInfo.musicInfo ? (
         <AddMusicPanel
           mode="single"
@@ -429,59 +436,63 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
           songTitle={selectInfo.musicInfo?.name}
           artist={selectInfo.musicInfo?.singer}
           tabs={
-            <AkSeg
-              options={PLATFORM_OPTIONS}
-              activeId={playlistType}
-              onSelect={(id) => {
-                handlePlaylistTypeChange(id as 'local' | 'wy' | 'tx' | 'kg')
-              }}
-              size="lg"
-              stretch
-            />
+            <View style={{ flexDirection: 'row', gap: s(10) }}>
+              {PLATFORM_OPTIONS.map((option) => {
+                const active = option.id === playlistType
+                return (
+                  <Pressable
+                    key={option.id}
+                    onPress={() => {
+                      handlePlaylistTypeChange(option.id as 'local' | 'wy' | 'tx' | 'kg')
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={{
+                      flex: 1,
+                      height: s(40),
+                      borderRadius: s(20),
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: active ? ak.accent : ak.surface3,
+                    }}
+                  >
+                    <Text size={14} color={active ? ak.accentFg : ak.fg} numberOfLines={1}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
           }
           onClose={handleClose}
-          onConfirm={() => {
-            if (targetList) handleSelect(targetList)
+          atTop={addMusicLocationType === 'top'}
+          onToggleAtTop={() => {
+            settingAction.updateSetting({
+              'list.addMusicLocationType': addMusicLocationType === 'top' ? 'bottom' : 'top',
+            })
           }}
-          confirmDisabled={targetList == null}
+          multi={multi}
+          onToggleMulti={() => {
+            setMulti((prev) => {
+              if (prev) setSelectedLists([])
+              return !prev
+            })
+          }}
+          selectedCount={selectedLists.length}
+          onConfirm={() => {
+            confirmLists(selectedLists)
+          }}
         >
           {(keyword: string) => (
-            <>
-          <List
-            keyword={keyword}
-            musicInfo={selectInfo.musicInfo}
-            playlistType={playlistType}
-            selectedId={targetList ? String(targetList.id) : undefined}
-            onPress={(info) => {
-              setTargetList(info)
-            }}
-          />
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              paddingHorizontal: s(12),
-              paddingTop: s(10),
-            }}
-          >
-            <Text size={11} style={{ fontWeight: '700', color: ak.fgMuted }}>
-              添加位置
-            </Text>
-            <View style={{ flexGrow: 1, flexShrink: 1, marginLeft: s(10) }}>
-              <AkSeg
-                options={POSITION_OPTIONS}
-                activeId={addMusicLocationType}
-                onSelect={(id) => {
-                  settingAction.updateSetting({
-                    'list.addMusicLocationType': id as LX.AddMusicLocationType,
-                  })
-                }}
-                size="lg"
-                stretch
-              />
-            </View>
-          </View>
-            </>
+            <List
+              keyword={keyword}
+              musicInfo={selectInfo.musicInfo as LX.Music.MusicInfo}
+              playlistType={playlistType}
+              multi={multi}
+              maxHeight={listMaxHeight}
+              selectedIds={selectedLists.map((item) => String(item.id))}
+              onPress={handleListPress}
+            />
           )}
         </AddMusicPanel>
       ) : null}

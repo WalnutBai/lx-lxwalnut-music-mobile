@@ -147,13 +147,6 @@ export default memo(
             paddingRight: s(BOARD_PAD),
           }}
         >
-          <View
-            style={{
-              width: s(2),
-              height: s(16),
-              backgroundColor: active ? ak.accent : ak.switchOff,
-            }}
-          />
           <Text
             size={9}
             color={ak.fgSubtle}

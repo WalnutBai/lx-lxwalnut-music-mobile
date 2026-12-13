@@ -198,7 +198,7 @@ const VariantPlain = <M extends Menus>({
   )
 
   return (
-    <SheetFrame title="更多操作" onDragClose={onHide}>
+    <SheetFrame title="更多操作" onDragClose={onHide} fill>
       <View style={{ marginTop: s(SHEET.cardGap) }}>
         <InfoCard title={title} subtitle={subtitle} album={album} cover={cover} />
       </View>

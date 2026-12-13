@@ -42,14 +42,6 @@ export default memo(
           opacity: disabled ? 0.45 : 1,
         }}
       >
-        <View
-          style={{
-            width: s(2),
-            height: s(15),
-            marginRight: s(8),
-            backgroundColor: value ? ak.accent : ak.barIdle,
-          }}
-        />
         <Text
           size={12.5}
           color={ak.fgSecondary}

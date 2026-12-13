@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>播放器设置 · 方案 C</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg1:#e9edf6;--bg2:#ffffff;--phone:#fbfcff;--sheet:#ffffff;--card:#f4f6fb;
+  --text:#13151b;--muted:#8a90a0;--accent:#2f6bff;--line:#e8eaf1;
+  --track:#dfe3ec;--tint:rgba(47,107,255,.11);--shadow:0 26px 70px rgba(18,22,38,.22);
+}
+[data-theme=dark]{
+  --bg1:#07080b;--bg2:#14171e;--phone:#0f1116;--sheet:#14161c;--card:#1c1f27;
+  --text:#f1f3f8;--muted:#858da0;--accent:#5c8bff;--line:#262b36;
+  --track:#2b3040;--tint:rgba(92,139,255,.16);--shadow:0 26px 80px rgba(0,0,0,.75);
+}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:26px 0;
+  background:radial-gradient(780px 540px at 50% -12%,var(--bg2),var(--bg1) 72%);color:var(--text);
+  font-family:system-ui,-apple-system,"PingFang SC",sans-serif;transition:background .25s}
+.topbar{width:390px;display:flex;justify-content:flex-end}
+.theme{font:inherit;font-size:12px;letter-spacing:.05em;color:var(--text);background:var(--card);border:1px solid var(--line);
+  border-radius:99px;padding:7px 15px;cursor:pointer;transition:.2s}
+.theme:hover{border-color:var(--accent);color:var(--accent)}
+.phone{position:relative;width:390px;height:844px;flex:none;border-radius:46px;background:var(--phone);
+  border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden;transition:background .25s}
+.sheet{position:absolute;left:0;right:0;top:26px;bottom:0;padding:8px 18px 18px;background:var(--sheet);
+  border-radius:30px 30px 0 0;display:flex;flex-direction:column;overflow:hidden;transition:background .25s}
+.hd{width:38px;height:4px;flex:none;border-radius:2px;background:var(--muted);opacity:.4;margin:4px auto 10px}
+h1{margin:0 0 12px;font-size:16px;font-weight:600;text-align:center;letter-spacing:.02em}
+.track{display:flex;align-items:center;gap:11px;flex:none;padding:9px;border-radius:16px;background:var(--card)}
+.cover{width:40px;height:40px;flex:none;border-radius:11px;
+  background:linear-gradient(135deg,#6f5bff,#3aa7ff 48%,#35e2b6);box-shadow:0 5px 14px rgba(58,120,255,.35)}
+.name{font-size:14px;font-weight:600}
+.artist{font-size:11.5px;color:var(--muted);margin-top:2px}
+.cap{display:flex;align-items:center;gap:7px;margin:15px 2px 9px;font-size:10px;font-weight:700;
+  letter-spacing:.16em;color:var(--muted)}
+.cap::before{content:"";width:2px;height:11px;border-radius:2px;background:var(--accent)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:16px;background:var(--card);transition:background .25s}
+.card.wide{flex-direction:row;align-items:center;justify-content:space-between;padding:13px 14px}
+.lbl{font-size:11.5px;line-height:14px;color:var(--muted)}
+.val{font-size:15px;font-weight:600;line-height:22px}
+.num{display:flex;align-items:center;gap:6px}
+.num .v{flex:1;display:flex;align-items:baseline;justify-content:center;gap:2px}
+.num b{font-size:19px;font-weight:600;letter-spacing:-.02em}
+.num i{font-size:10px;font-style:normal;color:var(--muted)}
+.step{width:20px;height:20px;flex:none;padding:0;display:grid;place-items:center;cursor:pointer;
+  font:inherit;font-size:13px;line-height:1;color:var(--muted);background:transparent;
+  border:1px solid var(--line);border-radius:7px;transition:.15s}
+.step:active{background:var(--tint);color:var(--accent);border-color:transparent}
+.sw{position:relative;width:38px;height:22px;flex:none;border-radius:99px;background:var(--track);cursor:pointer;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.28);transition:transform .2s}
+.sw.on{background:var(--accent)}
+.sw.on::after{transform:translateX(16px)}
+.act{flex-direction:row;align-items:center;gap:9px;padding:13px 12px;font-size:13px;font-weight:500}
+.ico{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:9px;background:var(--tint);color:var(--accent)}
+.rg{-webkit-appearance:none;appearance:none;width:100%;height:12px;margin:0;background:transparent;cursor:pointer}
+.rg::-webkit-slider-runnable-track{height:4px;border-radius:99px;background:var(--track)}
+.rg::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-4.5px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 3px var(--sheet)}
+.rg::-moz-range-track{height:4px;border-radius:99px;background:var(--track)}
+.rg::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:var(--accent)}
+</style>
+</head>
+<body data-theme="dark">
+<div class="page">
+  <div class="topbar"><button id="theme" class="theme">深色</button></div>
+  <div class="phone">
+    <div class="sheet">
+      <div class="hd"></div>
+      <h1>播放器设置</h1>
+
+      <div class="track">
+        <div class="cover"></div>
+        <div class="meta">
+          <div class="name">夜空中最亮的星</div>
+          <div class="artist">逃跑计划</div>
+        </div>
+      </div>
+
+      <div class="cap">QUICK</div>
+      <div class="grid">
+        <div class="card act">
+          <span class="ico"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13.2S1.8 9.6 1.8 5.9A3.2 3.2 0 0 1 8 4.4a3.2 3.2 0 0 1 6.2 1.5c0 3.7-6.2 7.3-6.2 7.3Z"/></svg></span>
+          收藏
+        </div>
+        <div class="card act">
+          <span class="ico"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.6 13.4 5 11 7.4"/><path d="M13.4 5H7a3.5 3.5 0 0 0 0 7h1"/></svg></span>
+          分享
+        </div>
+      </div>
+
+      <div class="cap">DISPLAY</div>
+      <div class="grid">
+        <div class="card"><span class="lbl">显示歌词进度</span><div class="sw on"></div></div>
+        <div class="card"><span class="lbl">封面旋转</span><div class="sw on"></div></div>
+        <div class="card"><span class="lbl">迷你歌词对齐</span><div class="val">居中</div></div>
+        <div class="card"><span class="lbl">歌词对齐</span><div class="val">居中</div></div>
+        <div class="card wide"><span class="lbl">歌词页显示播放器</span><div class="sw on"></div></div>
+        <div class="card">
+          <span class="lbl">封面大小</span>
+          <div class="num" data-min="60" data-max="300">
+            <button class="step" data-d="-1">−</button>
+            <span class="v"><b>150</b><i>px</i></span>
+            <button class="step" data-d="1">+</button>
+          </div>
+        </div>
+        <div class="card">
+          <span class="lbl">封面圆角</span>
+          <div class="num" data-min="0" data-max="60">
+            <button class="step" data-d="-1">−</button>
+            <span class="v"><b>16</b><i>px</i></span>
+            <button class="step" data-d="1">+</button>
+          </div>
+        </div>
+        <div class="card">
+          <span class="lbl">歌词字号</span>
+          <div class="num" data-min="100" data-max="400" data-step="5">
+            <button class="step" data-d="-1">−</button>
+            <span class="v"><b>250</b><i>px</i></span>
+            <button class="step" data-d="1">+</button>
+          </div>
+        </div>
+        <div class="card">
+          <span class="lbl">迷你歌词字号</span>
+          <div class="num" data-min="80" data-max="200" data-step="5">
+            <button class="step" data-d="-1">−</button>
+            <span class="v"><b>130</b><i>px</i></span>
+            <button class="step" data-d="1">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cap">PLAYBACK</div>
+      <div class="grid">
+        <div class="card">
+          <span class="lbl">播放速度</span>
+          <div class="num" data-min="0.5" data-max="2" data-step="0.1" data-range="spd">
+            <button class="step" data-d="-1">−</button>
+            <span class="v"><b>1.0</b><i>x</i></span>
+            <button class="step" data-d="1">+</button>
+          </div>
+          <input class="rg" id="spd" type="range" min="0.5" max="2" step="0.1" value="1">
+        </div>
+        <div class="card">
+          <span class="lbl">音量</span>
+          <div class="num" data-min="0" data-max="100" data-step="5" data-range="vol">
+            <button class="step" data-d="-1">−</button>
+            <span class="v"><b>80</b><i>%</i></span>
+            <button class="step" data-d="1">+</button>
+          </div>
+          <input class="rg" id="vol" type="range" min="0" max="100" step="1" value="80">
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+<script>
+const root = document.documentElement, tb = document.getElementById('theme');
+tb.addEventListener('click', () => {
+  const dark = root.dataset.theme !== 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  tb.textContent = dark ? '浅色' : '深色';
+});
+document.querySelectorAll('.sw').forEach(s => s.addEventListener('click', () => s.classList.toggle('on')));
+const fmt = v => Number.isInteger(v) ? String(v) : v.toFixed(1);
+document.querySelectorAll('.num').forEach(box => {
+  const out = box.querySelector('b');
+  const step = +(box.dataset.step || 1), min = +(box.dataset.min || 0), max = +(box.dataset.max || 999);
+  const rg = box.dataset.range ? document.getElementById(box.dataset.range) : null;
+  const set = v => {
+    v = Math.min(max, Math.max(min, v));
+    out.textContent = fmt(v);
+    if (rg) rg.value = v;
+  };
+  box.querySelectorAll('.step').forEach(b => b.addEventListener('click', () => {
+    set(parseFloat(out.textContent) + (+b.dataset.d) * step);
+  }));
+  if (rg) rg.addEventListener('input', () => set(parseFloat(rg.value)));
+});
+</script>
+</body>
+</html>

@@ -23,6 +23,7 @@ import { requestSettingDetailBack } from '@/core/common'
 import { backToEntityNav, TOOL_NAV_IDS } from './v3BackNav'
 import { useHeaderActions, useHeaderCenter } from './headerActions'
 import { useAk } from '../Views/Setting/prts/useAk'
+import { useSettingSectionCount } from '../Views/Setting/components/Section'
 
 const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {
   nav_search: <SearchTypeSelector />,
@@ -33,6 +34,44 @@ const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
   'nav_tx_playlist',
   'nav_kg_playlist',
 ]
+
+const SETTING_GROUP_COUNT = 6
+
+export const SettingGroupCount = ({ count: countProp }: { count?: number } = {}) => {
+  const theme = useTheme()
+  const { ak } = useAk()
+  const liveCount = useSettingSectionCount()
+  const count = countProp ?? liveCount
+  return (
+    <View style={styles.settingCount}>
+      <Text
+        size={12}
+        color={ak.accent}
+        style={{
+          fontFamily: 'monospace',
+          fontWeight: '700',
+          fontSize: setSpText(12),
+          letterSpacing: 0.6,
+        }}
+      >
+        {String(count).padStart(2, '0')}
+      </Text>
+      <Text
+        size={10}
+        color={theme['c-app-bar-font']}
+        style={{
+          fontFamily: 'monospace',
+          fontWeight: '700',
+          fontSize: setSpText(10),
+          letterSpacing: 1.4,
+          opacity: 0.55,
+        }}
+      >
+        GROUPS
+      </Text>
+    </View>
+  )
+}
 
 const useNavTitle = (id: CommonState['navActiveId']) => {
   const t = useI18n()
@@ -65,7 +104,6 @@ const LeftHeader = ({
   const isSourceTestPage =
     id === 'nav_setting' && titleOverride === t('setting_basic_source_test_title')
   const isSearchPage = id === 'nav_search'
-  const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = true
 
   const isToolPage = TOOL_NAV_IDS.includes(id)
@@ -90,7 +128,6 @@ const LeftHeader = ({
             style={[
               styles.btn,
               { backgroundColor: surface.surface, borderColor: surface.border },
-              styles.btnSetting,
             ]}
             onPress={openMenu}
             accessibilityRole="button"
@@ -111,33 +148,7 @@ const LeftHeader = ({
             </Text>
           </View>
           <View style={{ flex: 1 }} />
-          <View style={styles.settingCount}>
-            <Text
-              size={12}
-              color={ak.accent}
-              style={{
-                fontFamily: 'monospace',
-                fontWeight: '700',
-                fontSize: setSpText(12),
-                letterSpacing: 0.6,
-              }}
-            >
-              06
-            </Text>
-            <Text
-              size={10}
-              color={theme['c-app-bar-font']}
-              style={{
-                fontFamily: 'monospace',
-                fontWeight: '700',
-                fontSize: setSpText(10),
-                letterSpacing: 1.4,
-                opacity: 0.55,
-              }}
-            >
-              GROUPS
-            </Text>
-          </View>
+          <SettingGroupCount count={SETTING_GROUP_COUNT} />
         </View>
         <View style={styles.settingSearchRow}>
           <GlobalSearch full />
@@ -166,7 +177,6 @@ const LeftHeader = ({
             style={[
               styles.btn,
               { backgroundColor: surface.surface, borderColor: surface.border },
-              isSetting ? styles.btnSetting : null,
             ]}
             onPress={openMenu}
             accessibilityRole="button"
@@ -204,9 +214,11 @@ const LeftHeader = ({
       {pageCenter ? <View style={styles.centerSlot}>{pageCenter}</View> : null}
       {isSearchPage ? (
         headerComponents[id]
-      ) : !showSearchEntry || isSourceTestPage || pageActions ? null : (
-        <GlobalSearch />
-      )}
+      ) : isSetting ? (
+        <View style={styles.detailCount}>
+          <SettingGroupCount />
+        </View>
+      ) : null}
       {pageActions ? <View style={styles.actions}>{pageActions}</View> : null}
     </View>
   )
@@ -231,10 +243,7 @@ const RightHeader = ({
     titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || navTitle
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
-  const isSourceTestPage =
-    id === 'nav_setting' && titleOverride === t('setting_basic_source_test_title')
   const isSearchPage = id === 'nav_search'
-  const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = true
 
   const isToolPage = TOOL_NAV_IDS.includes(id)
@@ -270,9 +279,15 @@ const RightHeader = ({
       {pageCenter ? <View style={styles.centerSlot}>{pageCenter}</View> : null}
       {isSearchPage ? (
         headerComponents[id]
-      ) : !showSearchEntry || isSourceTestPage || pageActions ? null : (
-        <GlobalSearch />
-      )}
+      ) : id === 'nav_setting' ? (
+        isSettingDetail ? (
+          <View style={styles.detailCount}>
+            <SettingGroupCount />
+          </View>
+        ) : (
+          <GlobalSearch />
+        )
+      ) : null}
       {pageActions ? <View style={styles.actions}>{pageActions}</View> : null}
       {canOpenMenu ? (
         <TouchableOpacity
@@ -363,7 +378,6 @@ const styles = createStyle({
   titleBtnHug: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   titleBtn: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center' },
   leftTitle: { paddingLeft: 7, paddingRight: 16, fontWeight: '500' },
-  btnSetting: { borderRadius: 0, width: 32, height: 32 },
   headerRowSetting: { paddingLeft: 16, gap: 7 },
   settingHead: {
     flexDirection: 'row',
@@ -381,5 +395,6 @@ const styles = createStyle({
     alignItems: 'baseline',
     gap: 5,
   },
+  detailCount: { marginRight: 11 },
   rightTitle: { paddingLeft: 16, paddingRight: 16, fontWeight: '500' },
 })

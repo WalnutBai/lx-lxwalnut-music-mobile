@@ -144,7 +144,6 @@ export default memo(() => {
           paddingVertical: s(6),
         }}
       >
-        <View style={{ width: s(2), height: s(12), backgroundColor: ak.accent }} />
         <Text
           size={11.5}
           color={ak.fgMuted}

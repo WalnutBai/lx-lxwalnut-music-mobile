@@ -47,14 +47,6 @@ export default memo(
       <>
         <View
           style={{
-            width: s(2),
-            height: s(16),
-            marginRight: s(8),
-            backgroundColor: danger ? ak.danger : active ? ak.accent : ak.barIdle,
-          }}
-        />
-        <View
-          style={{
             flex: 1,
             minWidth: 0,
             flexDirection: 'row',

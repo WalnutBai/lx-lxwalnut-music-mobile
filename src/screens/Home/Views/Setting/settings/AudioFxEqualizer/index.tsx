@@ -106,14 +106,6 @@ const Mini = memo(
         }}
       >
         <View
-          style={{
-            width: s(2),
-            height: s(18),
-            marginRight: s(7),
-            backgroundColor: on ? ak.accent : ak.switchOff,
-          }}
-        />
-        <View
           style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, justifyContent: 'center', gap: s(5) }}
         >
           <Text
@@ -320,7 +312,6 @@ export default memo(() => {
           >
             <Halftone size={3} gap={2} opacity={0.16} />
           </View>
-          <View style={{ width: s(2), backgroundColor: eq.enabled ? ak.accent : ak.switchOff }} />
           <View
             style={{
               flexGrow: 1,
@@ -628,7 +619,6 @@ export default memo(() => {
           }}
         >
           <View style={{ height: s(16), flexDirection: 'row', alignItems: 'center', gap: s(7) }}>
-            <View style={{ width: s(2), height: s(12), backgroundColor: ak.accent }} />
             <Text
               size={9}
               color={ak.fgSubtle}
@@ -1020,7 +1010,6 @@ export default memo(() => {
 
       {fx.supported ? null : (
         <View style={{ marginTop: s(9), flexDirection: 'row', alignItems: 'center', gap: s(7) }}>
-          <View style={{ width: s(2), height: s(10), backgroundColor: ak.fgSubtle }} />
           <Text size={10} color={ak.fgSubtle} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
             {t('setting_audiofx_need_package')}
           </Text>

@@ -102,11 +102,7 @@ const AddMusicPanel = ({
                 }}
               />
             ) : (
-              <Text
-                size={16}
-                numberOfLines={1}
-                style={{ fontWeight: '700', color: ak.fgMuted }}
-              >
+              <Text size={16} numberOfLines={1} style={{ fontWeight: '700', color: ak.fgMuted }}>
                 {initial || '·'}
               </Text>
             )}
@@ -137,11 +133,7 @@ const AddMusicPanel = ({
           >
             {mode === 'single' ? (songTitle ?? '') : `已选 ${count} 首歌曲`}
           </Text>
-          <Text
-            size={11}
-            numberOfLines={1}
-            style={{ marginTop: scaleSizeW(4), color: ak.fgMuted }}
-          >
+          <Text size={11} numberOfLines={1} style={{ marginTop: scaleSizeW(4), color: ak.fgMuted }}>
             {mode === 'single' ? (artist ?? '未知歌手') : `${count} tracks selected`}
           </Text>
         </View>

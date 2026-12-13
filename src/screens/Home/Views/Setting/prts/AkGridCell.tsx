@@ -6,7 +6,6 @@ import { useAk } from './useAk'
 export { AkGrid } from './AkGrid'
 
 const CELL_H = 48
-const BAR_H = 16
 const BOX_SIZE = 18
 const BOX_DOT = 8
 
@@ -70,14 +69,6 @@ export default memo(
           },
         ]}
       >
-        <View
-          style={{
-            width: s(2),
-            height: s(BAR_H),
-            marginRight: s(9),
-            backgroundColor: danger ? ak.danger : checked ? ak.accent : ak.barIdle,
-          }}
-        />
         <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline' }}>
           <Text
             size={13}

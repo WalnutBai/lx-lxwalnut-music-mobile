@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import Input, { type InputType } from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import { useSheetPalette } from '@/components/common/menu/sheetKit'
 import { confirmDialog, createStyle, toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import { createUserList } from '@/core/list'
@@ -42,6 +43,7 @@ export default ({
   inline?: boolean
 }) => {
   const { ak, s } = useAk()
+  const { palette } = useSheetPalette()
   const [text, setText] = useState('')
   const inputRef = useRef<InputType>(null)
   const t = useI18n()
@@ -173,14 +175,14 @@ export default ({
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          minHeight: s(44),
-          paddingLeft: s(12),
-          paddingRight: s(12),
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: ak.borderSubtle,
+          height: s(56),
+          paddingLeft: s(16),
+          paddingRight: s(10),
+          borderRadius: s(14),
+          backgroundColor: palette.card,
+          gap: s(8),
         }}
       >
-        <View style={{ width: s(2), height: s(18), marginRight: s(9), backgroundColor: ak.accent }} />
         <Input
           placeholder={t('list_create_input_placeholder')}
           value={text}
@@ -190,10 +192,9 @@ export default ({
           style={{
             flexGrow: 1,
             flexShrink: 1,
-            height: s(28),
+            height: s(32),
             fontSize: s(14),
-            borderRadius: 0,
-            color: ak.fg,
+            color: palette.fg,
           }}
         />
         <Pressable
@@ -201,15 +202,15 @@ export default ({
           accessibilityRole="button"
           accessibilityLabel="OK"
           style={{
-            height: s(28),
-            paddingHorizontal: s(9),
-            marginLeft: s(8),
+            height: s(32),
+            paddingHorizontal: s(14),
+            borderRadius: s(16),
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: ak.accent,
+            backgroundColor: palette.accent,
           }}
         >
-          <Text size={12} style={{ fontWeight: '700', color: ak.accentFg }}>
+          <Text size={13} style={{ fontWeight: '700', color: palette.accentFg }}>
             确定
           </Text>
         </Pressable>
@@ -221,16 +222,15 @@ export default ({
           accessibilityRole="button"
           accessibilityLabel="CANCEL"
           style={{
-            height: s(28),
-            paddingHorizontal: s(9),
-            marginLeft: s(6),
+            height: s(32),
+            paddingHorizontal: s(12),
+            borderRadius: s(16),
             alignItems: 'center',
             justifyContent: 'center',
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: ak.border,
+            backgroundColor: palette.chip,
           }}
         >
-          <Text size={12} style={{ color: ak.fgMuted }}>
+          <Text size={13} style={{ color: palette.fg2 }}>
             取消
           </Text>
         </Pressable>

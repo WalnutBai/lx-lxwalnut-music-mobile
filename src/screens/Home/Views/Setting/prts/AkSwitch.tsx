@@ -65,7 +65,7 @@ export default memo(({ value, onChange, disabled = false, size = 'md' }: AkSwitc
         style={{
           width: trackW,
           height: trackH,
-          borderRadius: 0,
+          borderRadius: trackH / 2,
           backgroundColor: value ? ak.accent : ak.switchOff,
           justifyContent: 'center',
         }}
@@ -76,7 +76,7 @@ export default memo(({ value, onChange, disabled = false, size = 'md' }: AkSwitc
               width: knob,
               height: knob,
               marginLeft: pad,
-              borderRadius: 0,
+              borderRadius: knob / 2,
               backgroundColor: '#ffffff',
               borderWidth: StyleSheet.hairlineWidth,
               borderColor: 'rgba(0, 0, 0, 0.30)',

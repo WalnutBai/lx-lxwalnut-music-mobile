@@ -6,7 +6,7 @@ import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import settingAction from '@/store/setting/action'
 import { useAk } from '../prts/useAk'
-import { AK_DUR, AK_SHAPE } from '../prts/tokens'
+import { AK_DUR } from '../prts/tokens'
 
 interface Props {
   title: string
@@ -56,8 +56,6 @@ export default memo(({ title, titleEn, children, collapsible = false, sectionId,
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        borderLeftWidth: s(AK_SHAPE.barLg),
-        borderLeftColor: ak.accent,
         marginLeft: s(12),
         marginRight: s(12),
         paddingLeft: s(10),

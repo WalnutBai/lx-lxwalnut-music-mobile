@@ -44,14 +44,6 @@ export default memo(({ last = false }: { last?: boolean }) => {
         borderBottomColor: ak.borderSubtle,
       }}
     >
-      <View
-        style={{
-          width: s(2),
-          height: s(26),
-          marginRight: s(9),
-          backgroundColor: ak.accent,
-        }}
-      />
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', marginBottom: s(7) }}>
           <Text

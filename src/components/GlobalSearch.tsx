@@ -31,7 +31,7 @@ const GlobalSearch = ({ full = false }: Props) => {
 
   const isSetting = full || scope === 'setting'
   const boxH = s(isSetting ? 36 : 32)
-  const radius = s(isSetting ? 0 : 999)
+  const radius = s(isSetting ? 10 : 999)
 
   const handleSearch = () => {
     const searchText = text.trim()

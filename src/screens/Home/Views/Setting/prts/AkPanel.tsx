@@ -24,7 +24,6 @@ interface Props {
 
 const HEAD_H = AK_SHAPE.headerH
 const FOLD = AK_SHAPE.foldSize
-const BAR_W = AK_SHAPE.barLg
 
 const AkPanel = ({
   title,
@@ -70,13 +69,6 @@ const AkPanel = ({
 
   const header = (
     <>
-      <View
-        style={{
-          width: s(BAR_W),
-          height: s(24),
-          backgroundColor: ak.accent,
-        }}
-      />
       {index ? (
         <Text
           size={11}
@@ -180,8 +172,7 @@ const AkPanel = ({
       style={{
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: ak.border,
-        borderLeftWidth: s(BAR_W),
-        borderLeftColor: ak.accent,
+        borderRadius: s(AK_SHAPE.radiusCard),
         backgroundColor: ak.tile,
         overflow: 'hidden',
       }}
