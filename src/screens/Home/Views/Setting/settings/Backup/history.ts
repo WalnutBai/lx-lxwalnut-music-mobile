@@ -59,3 +59,13 @@ export const clearBackupHistory = (): void => {
   notify()
   persist()
 }
+
+export const formatBackupTime = (time: number): string => {
+  if (!time) return '--'
+  const d = new Date(time)
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  if (d.toDateString() === now.toDateString()) return `今天 ${hm}`
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`
+}

@@ -71,7 +71,7 @@ export default memo(
         accessibilityRole="radiogroup"
         style={{
           flexDirection: 'row',
-          alignSelf: stretch ? 'stretch' : 'flex-start',
+          alignSelf: stretch ? 'stretch' : 'center',
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: ak.border,
           opacity: disabled ? 0.45 : 1,

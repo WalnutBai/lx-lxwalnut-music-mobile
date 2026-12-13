@@ -62,7 +62,7 @@ export default memo(() => {
   const [selection, setSelection] = useState(cachedSelection)
 
   useEffect(() => {
-    void getBackupHistory().then(setHistory)
+    void loadBackupHistory().then(setHistory)
     return subscribeBackupHistory(setHistory)
   }, [])
 
@@ -138,7 +138,7 @@ export default memo(() => {
         labelEn="last backup"
         right={
           <Text size={11} color={ak.fgMuted} style={{ fontFamily: 'monospace' }}>
-            {lastRecord ? `${formatBackupTime(lastRecord.time)} · ${sizeFormate(lastRecord.size)}` : '-- · --'}
+            {lastRecord ? `${formatBackupTime(lastRecord.time)} · ${sizeFormate(lastRecord.size ?? 0)}` : '-- · --'}
           </Text>
         }
       />
@@ -159,7 +159,7 @@ export default memo(() => {
         }
       />
       <ListImportExport ref={listImportExportRef} />
-      <BackupHistoryPanel ref={historyPanelRef} onChange={setHistory} />
+      <BackupHistoryPanel ref={historyPanelRef} />
     </>
   )
 })

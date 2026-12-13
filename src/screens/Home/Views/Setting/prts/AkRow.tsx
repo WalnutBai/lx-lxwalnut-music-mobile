@@ -7,6 +7,7 @@ import { AK_SHAPE } from './tokens'
 interface Props {
   label: string
   labelEn?: string
+  desc?: string
   right?: ReactNode
   active?: boolean
   last?: boolean
@@ -19,6 +20,7 @@ export default memo(
   ({
     label,
     labelEn,
+    desc,
     right,
     active = false,
     last = false,
@@ -65,6 +67,16 @@ export default memo(
           >
             {label}
           </Text>
+          {desc ? (
+            <Text
+              size={10}
+              color={ak.fgSubtle}
+              numberOfLines={1}
+              style={{ marginLeft: s(8), flexShrink: 1 }}
+            >
+              {desc}
+            </Text>
+          ) : null}
           {labelEn ? (
             <Text
               size={8.5}

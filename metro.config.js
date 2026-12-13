@@ -8,7 +8,14 @@ const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config')
  */
 const config = {
   resolver: {
-    blockList: [/[\\/]\.tmp[\\/]/, /[\\/]\.workbuddy[\\/]/, /[\\/]graphify-out[\\/]/],
+    blockList: [
+      /[\\/]\.tmp[\\/]/,
+      /[\\/]\.workbuddy[\\/]/,
+      /[\\/]graphify-out[\\/]/,
+      /\.tmpdir$/,
+      /[\\/]\.[^\\/]*\.tmpdir$/,
+      /[\\/]\.[^\\/]*\.\d+\.[0-9a-f-]+\.tmpdir$/,
+    ],
     extraNodeModules: {
       // crypto: require.resolve('react-native-quick-crypto'),
       // stream: require.resolve('stream-browserify'),

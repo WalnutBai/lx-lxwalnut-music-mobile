@@ -3,9 +3,7 @@ import { useSettingValue } from '@/store/setting/hook'
 
 import Section from '../../components/Section'
 import FailureStrategy from './FailureStrategy'
-import IsEnableAudioPreload from './IsEnableAudioPreload'
 import IsEnableAutoToggleSource from './IsEnableAutoToggleSource'
-import IsEnableCacheValidation from './IsEnableCacheValidation'
 import IsLyricBold from './IsLyricBold'
 import IsS2T from './IsS2T'
 import IsShowBluetoothLyric from './IsShowBluetoothLyric'
@@ -55,17 +53,6 @@ export const PlayerStyleSettings = () => {
         defaultExpanded
       >
         <QualityRows />
-        <IsEnableAudioPreload />
-        <IsEnableCacheValidation />
-        <PlayerSwitch
-          settingKey="playDetail.isShowQuality"
-          labelKey="play_detail_setting_show_quality"
-        />
-        <PlayerSwitch
-          settingKey="playDetail.isShowSource"
-          labelKey="play_detail_setting_show_source"
-          last
-        />
       </Section>
     </>
   )

@@ -13,6 +13,7 @@ interface Props {
   expanded: boolean
   onToggle: () => void
   children?: ReactNode | ReactNode[]
+  value?: string
   last?: boolean
 }
 
@@ -49,7 +50,7 @@ const FoldMark = memo(({ expanded, color, accent, accentFg }: { expanded: boolea
 })
 
 export default memo(
-  ({ label, labelEn, count, total, expanded, onToggle, children, last = false }: Props) => {
+  ({ label, labelEn, count, total, expanded, onToggle, children, value, last = false }: Props) => {
     const { ak, s } = useAk()
     const progress = useSharedValue(expanded ? 1 : 0)
     const contentH = useSharedValue(0)
@@ -83,7 +84,7 @@ export default memo(
           <View
             style={{
               width: s(2),
-              height: s(16),
+              height: s(15),
               marginRight: s(8),
               backgroundColor: expanded ? ak.accent : ak.borderStrong,
             }}
@@ -109,6 +110,16 @@ export default memo(
               </Text>
             ) : null}
           </View>
+          {value ? (
+            <Text
+              size={11}
+              color={ak.fgMuted}
+              numberOfLines={1}
+              style={{ fontFamily: 'monospace', fontWeight: '700', marginRight: s(8) }}
+            >
+              {value}
+            </Text>
+          ) : null}
           <Text
             size={10}
             color={ak.fgMuted}
