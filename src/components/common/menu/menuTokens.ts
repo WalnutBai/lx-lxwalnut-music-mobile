@@ -1,21 +1,17 @@
-import { useMemo } from 'react'
-import { Platform, StyleSheet } from 'react-native'
+import { StyleSheet } from 'react-native'
 
-import { useWindowSize } from '@/utils/hooks'
-import { getPageScaleSoft } from '@/utils/pixelRatio'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 
 export const MENU_TOKENS = {
   hair: StyleSheet.hairlineWidth,
-  mono: Platform.select({ android: 'monospace', ios: 'Menlo', default: 'monospace' }) as string,
-  cellMinH: 52,
-  gap: 8,
-  padH: 12,
-  radius: 0,
+  gripH: 18,
+  headH: 44,
+  sectionH: 28,
+  cellH: 52,
+  radiusTop: 14,
 } as const
 
 export const useMenuMetrics = () => {
-  const { width } = useWindowSize()
-  const scale = getPageScaleSoft(width)
-  const s = (value: number) => Math.round(value * scale)
-  return useMemo(() => ({ s, tokens: MENU_TOKENS, scale }), [scale])
+  const { ak, s } = useAk()
+  return { ak, s, tokens: MENU_TOKENS }
 }

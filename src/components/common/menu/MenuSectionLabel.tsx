@@ -1,38 +1,48 @@
-import { memo, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { memo } from 'react'
+import { StyleSheet, View } from 'react-native'
 
 import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
 import { useMenuMetrics } from './menuTokens'
 
 interface Props {
+  index?: number
   label?: string
   labelEn?: string
-  children?: ReactNode
+  count?: number
 }
 
-export default memo(({ label, labelEn, children }: Props) => {
-  const theme = useTheme()
-  const { s } = useMenuMetrics()
+export default memo(({ index, label, labelEn, count }: Props) => {
+  const { ak, s } = useMenuMetrics()
 
   return (
     <View
       style={{
         flexDirection: 'row',
-        alignItems: 'baseline',
+        alignItems: 'center',
         gap: s(7),
+        height: s(28),
         paddingHorizontal: s(12),
-        paddingTop: s(10),
-        paddingBottom: s(6),
       }}
     >
-      <View style={{ flex: 1, height: 1, backgroundColor: theme['c-border-background'] }} />
-      <Text size={10} color={theme['c-font-label']} style={{ fontWeight: '700' }}>
-        {label ?? children}
-      </Text>
+      {index != null ? (
+        <Text size={9} color={ak.fgSubtle} style={{ fontFamily: 'monospace', fontWeight: '700' }}>
+          {String(index).padStart(2, '0')}
+        </Text>
+      ) : null}
+      {label ? (
+        <Text size={10.5} color={ak.fgMuted} numberOfLines={1} style={{ fontWeight: '700' }}>
+          {label}
+        </Text>
+      ) : null}
       {labelEn ? (
-        <Text size={8} color={theme['c-font-label']} style={{ fontFamily: 'monospace' }}>
+        <Text size={8} color={ak.fgSubtle} numberOfLines={1} style={{ fontFamily: 'monospace' }}>
           {labelEn}
+        </Text>
+      ) : null}
+      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: ak.borderSubtle }} />
+      {count != null ? (
+        <Text size={9} color={ak.fgSubtle} style={{ fontFamily: 'monospace' }}>
+          {String(count).padStart(2, '0')}
         </Text>
       ) : null}
     </View>

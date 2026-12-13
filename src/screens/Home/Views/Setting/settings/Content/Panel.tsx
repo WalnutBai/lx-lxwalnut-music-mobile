@@ -1,27 +1,18 @@
 import { memo, type ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
 
-import { useAk } from '../../prts/useAk'
+import { safeChildren } from '@/utils/safeChildren'
+import AkPanel from '../../prts/AkPanel'
 
 interface Props {
+  title: string
+  titleEn?: string
+  index?: string
+  count?: number | string
+  sectionId?: string
+  right?: ReactNode
   children?: ReactNode
-  last?: boolean
-  style?: object
 }
 
-export default memo(({ children, last = false }: Props) => {
-  const { ak, s } = useAk()
-  return (
-    <View
-      style={{
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: ak.border,
-        backgroundColor: ak.tile,
-        marginBottom: last ? 0 : s(10),
-        overflow: 'hidden',
-      }}
-    >
-      {children}
-    </View>
-  )
-})
+export default memo(({ children, ...rest }: Props) => (
+  <AkPanel {...rest}>{safeChildren(children)}</AkPanel>
+))

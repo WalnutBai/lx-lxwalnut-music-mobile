@@ -1,7 +1,8 @@
 import { memo, type ReactNode } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet } from 'react-native'
 
 import Text from '@/components/common/Text'
+import { safeChildren } from '@/utils/safeChildren'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 
 interface Props {
@@ -30,7 +31,7 @@ export default memo(({ label, labelEn, icon, active = false, onPress }: Props) =
         backgroundColor: active ? ak.accentSubtle : 'transparent',
       }}
     >
-      {icon}
+      {safeChildren(icon)}
       <Text size={11} color={active ? ak.fg : ak.fgMuted} numberOfLines={1}>
         {label}
       </Text>
