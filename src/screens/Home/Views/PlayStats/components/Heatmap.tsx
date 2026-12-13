@@ -1,147 +1,121 @@
 import { memo } from 'react'
-import { TouchableOpacity, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
-import { createStyle } from '@/utils/tools'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import { adjustColorOpacity } from '@/screens/PlayDetail/components/SettingPopup/cardColor'
 import type { HeatmapDay } from '@/utils/playStatsAggregation'
+import { MONO } from './AkBits'
+const LEVEL_ALPHA = [0, 18, 38, 58, 100]
+const BAND_WEEKS = 26
 
-const LEVEL_OPACITY = [0, 0.25, 0.45, 0.7, 1]
-
-interface CellProps {
-  day: HeatmapDay | null
-  size: number
-  onPress?: (day: HeatmapDay) => void
-  selected?: boolean
-  showLabel?: boolean
-}
-
-export const HeatCell = memo(({ day, size, onPress, selected, showLabel }: CellProps) => {
-  const theme = useTheme()
-  if (!day) return <View style={{ width: size, height: size, margin: 2 }} />
-
-  const active = day.level > 0
-  const base = {
-    width: size,
-    height: size,
-    margin: 2,
-    borderRadius: Math.max(3, Math.round(size * 0.22)),
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    backgroundColor: active ? theme['c-primary'] : theme['c-border-background'],
-    opacity: active ? LEVEL_OPACITY[day.level] : day.future ? 0.3 : 1,
-    borderWidth: selected ? 1.5 : 0,
-    borderColor: selected ? theme['c-primary-font-active'] : 'transparent',
-  }
-
-  const content = showLabel ? (
-    <Text
-      size={11}
-      color={active ? theme['c-primary-font-active'] : theme['c-font-label']}
-      style={styles.cellLabel}
-    >
-      {new Date(day.ts).getDate()}
-    </Text>
-  ) : null
-
-  if (!onPress) return <View style={base}>{content}</View>
-  return (
-    <TouchableOpacity
-      activeOpacity={0.6}
-      style={base}
-      onPress={() => {
-        onPress(day)
-      }}
-    >
-      {content}
-    </TouchableOpacity>
-  )
-})
-
-interface HeatmapProps {
+interface Props {
   weeks: HeatmapDay[][]
-  cellSize?: number
   lessText: string
   moreText: string
   weekLabels: string[]
+  cell?: number
   onPressDay?: (day: HeatmapDay) => void
 }
 
-export default memo(
-  ({ weeks, cellSize = 16, lessText, moreText, weekLabels, onPressDay }: HeatmapProps) => {
-    const theme = useTheme()
-    return (
-      <View style={styles.container}>
-        <View style={styles.gridRow}>
-          <View style={styles.weekLabelCol}>
-            {weekLabels.map((label, index) => (
-              <View key={index} style={{ height: cellSize + 4, justifyContent: 'center' }}>
-                {index % 2 === 0 ? (
-                  <Text size={10} color={theme['c-font-label']}>
-                    {label}
-                  </Text>
-                ) : null}
-              </View>
-            ))}
-          </View>
-          <View style={styles.weeksRow}>
-            {weeks.map((week, wi) => (
-              <View key={wi}>
-                {week.map((day) => (
-                  <HeatCell key={day.ts} day={day} size={cellSize} onPress={onPressDay} />
-                ))}
-              </View>
-            ))}
-          </View>
-        </View>
-        <View style={styles.legend}>
-          <Text size={11} color={theme['c-font-label']}>
-            {lessText}
-          </Text>
-          {[0, 1, 2, 3, 4].map((level) => (
-            <View
-              key={level}
-              style={{
-                width: 11,
-                height: 11,
-                marginHorizontal: 2,
-                borderRadius: 3,
-                backgroundColor: level > 0 ? theme['c-primary'] : theme['c-border-background'],
-                opacity: level > 0 ? LEVEL_OPACITY[level] : 1,
-              }}
-            />
+const chunk = (weeks: HeatmapDay[][], size: number): HeatmapDay[][][] => {
+  const bands: HeatmapDay[][][] = []
+  for (let i = 0; i < weeks.length; i += size) bands.push(weeks.slice(i, i + size))
+  return bands
+}
+
+export default memo(({ weeks, lessText, moreText, weekLabels, cell = 10, onPressDay }: Props) => {
+  const { ak, s } = useAk()
+  const size = s(cell)
+  const gap = s(1)
+  const bands = chunk(weeks, BAND_WEEKS)
+
+  const levelColor = (level: number): string =>
+    level <= 0 ? ak.borderSubtle : adjustColorOpacity(ak.accent, LEVEL_ALPHA[level])
+
+  return (
+    <View>
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ marginRight: s(6) }}>
+          {weekLabels.map((label, index) => (
+            <View key={index} style={{ height: size + gap, justifyContent: 'center' }}>
+              {index % 2 === 0 ? (
+                <Text
+                  size={7}
+                  color={ak.fgSubtle}
+                  numberOfLines={1}
+                  style={{ fontFamily: MONO, letterSpacing: s(7) * 0.06 }}
+                >
+                  {label}
+                </Text>
+              ) : null}
+            </View>
           ))}
-          <Text size={11} color={theme['c-font-label']}>
-            {moreText}
-          </Text>
+        </View>
+
+        <View style={{ flex: 1 }}>
+          {bands.map((band, bandIndex) => (
+            <View
+              key={bandIndex}
+              style={{
+                flexDirection: 'row',
+                marginBottom: bandIndex === bands.length - 1 ? 0 : s(3),
+              }}
+            >
+              {band.map((week) => (
+                <View key={week[0]?.ts ?? bandIndex} style={{ marginRight: gap }}>
+                  {week.map((day) => {
+                    const cellStyle = {
+                      width: size,
+                      height: size,
+                      marginBottom: gap,
+                      backgroundColor: levelColor(day.level),
+                      opacity: day.future ? 0.35 : 1,
+                    }
+                    return onPressDay ? (
+                      <Pressable
+                        key={day.ts}
+                        onPress={() => {
+                          onPressDay(day)
+                        }}
+                        style={cellStyle}
+                      />
+                    ) : (
+                      <View key={day.ts} style={cellStyle} />
+                    )
+                  })}
+                </View>
+              ))}
+            </View>
+          ))}
         </View>
       </View>
-    )
-  }
-)
 
-const styles = createStyle({
-  container: {
-    marginTop: 10,
-  },
-  gridRow: {
-    flexDirection: 'row',
-  },
-  weekLabelCol: {
-    marginRight: 4,
-    paddingTop: 0,
-  },
-  weeksRow: {
-    flexDirection: 'row',
-    flex: 1,
-    justifyContent: 'space-between',
-  },
-  legend: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginTop: 8,
-  },
-  cellLabel: {
-    lineHeight: 13,
-  },
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          marginTop: s(6),
+        }}
+      >
+        <Text size={8} color={ak.fgSubtle} numberOfLines={1}>
+          {lessText}
+        </Text>
+        {[0, 1, 2, 3, 4].map((level) => (
+          <View
+            key={level}
+            style={{
+              width: s(10),
+              height: s(10),
+              marginHorizontal: s(1.5),
+              backgroundColor: levelColor(level),
+            }}
+          />
+        ))}
+        <Text size={8} color={ak.fgSubtle} numberOfLines={1}>
+          {moreText}
+        </Text>
+      </View>
+    </View>
+  )
 })

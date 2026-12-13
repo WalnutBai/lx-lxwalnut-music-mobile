@@ -1,21 +1,12 @@
 import { memo } from 'react'
-import { View } from 'react-native'
 
-import ToggleSettingItem from '@/components/setting/ToggleSettingItem'
-import { createStyle } from '@/utils/tools'
+import PlayerSwitch from './PlayerSwitch'
 
-export default memo(() => (
-  <View style={styles.content}>
-    <ToggleSettingItem
-      settingKey="player.isHandleAudioFocus"
-      label="setting_play_audio_mix"
-      invert
-    />
-  </View>
+export default memo(({ last = false }: { last?: boolean }) => (
+  <PlayerSwitch
+    settingKey="player.isHandleAudioFocus"
+    labelKey="setting_play_audio_mix"
+    invert
+    last={last}
+  />
 ))
-
-const styles = createStyle({
-  content: {
-    marginTop: 5,
-  },
-})

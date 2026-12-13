@@ -11,7 +11,7 @@ import { filterMusicList, fixNewMusicInfoQuality, toNewMusicInfo } from '@/utils
 import { log } from '@/utils/log'
 import { confirmDialog, handleReadFile, handleSaveFile, showImportTip, toast } from '@/utils/tools'
 import listState from '@/store/list/state'
-import { readFileAsBase64, writeFile } from '@/utils/fs'
+import { readFileAsBase64, stat, writeFile } from '@/utils/fs'
 import {
   LOCAL_BACKUP_FILES,
   createImagesBackup,
@@ -388,17 +388,32 @@ const exportAllList = async (path: string, selection: LX.ConfigFile.BackupSelect
     )
   }
   await Promise.all(tasks)
+
+  const names: string[] = []
+  if (selection.themes) names.push(LOCAL_BACKUP_FILES.themes)
+  if (selection.images) names.push(LOCAL_BACKUP_FILES.images)
+  if (Object.values(otherSelection).some(Boolean)) names.push(LOCAL_BACKUP_FILES.other)
+
+  let size = 0
+  for (const name of names) {
+    const info = await stat(`${path}/${name}`).catch(() => null)
+    if (info) size += info.size
+  }
+  const folder = path.split('/').filter(Boolean).pop() ?? 'backup'
+  return { size, fileName: names.length === 1 ? names[0] : folder }
 }
 export const handleExportList = (path: string, selection: LX.ConfigFile.BackupSelection) => {
   toast(global.i18n.t('setting_backup_part_export_list_tip_zip'))
-  void exportAllList(path, selection)
-    .then(() => {
+  return exportAllList(path, selection)
+    .then((info) => {
       toast(global.i18n.t('setting_backup_part_export_list_tip_success'))
+      return info
     })
     .catch((err: any) => {
       log.error(`SYNC export_list_failed reason=${err?.message}`)
       toast(
         global.i18n.t('setting_backup_part_export_list_tip_failed') + ': ' + (err.message as string)
       )
+      return null
     })
 }

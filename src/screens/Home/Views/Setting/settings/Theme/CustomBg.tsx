@@ -70,15 +70,15 @@ export default memo(() => {
 
   return (
     <>
-      <SubTitle title={'自定义背景'}>
+      <SubTitle title="自定义背景">
         {customBgPath ? (
           <Text style={styles.path} numberOfLines={2}>
             当前: {customBgPath}
           </Text>
         ) : null}
         <View style={styles.btns}>
-          <Button onPress={handleSelectPath}>{'选择图片'}</Button>
-          <Button onPress={handleClearPath}>{'清除背景'}</Button>
+          <Button onPress={handleSelectPath}>选择图片</Button>
+          <Button onPress={handleClearPath}>清除背景</Button>
         </View>
       </SubTitle>
       <FileSelect ref={fileSelectRef} />

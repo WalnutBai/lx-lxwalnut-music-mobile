@@ -1,37 +1,61 @@
 import { memo } from 'react'
-import { View } from 'react-native'
 
-import ToggleSettingItem from '@/components/setting/ToggleSettingItem'
-import SubSectionHeading from '@/screens/Home/Views/Setting/components/SubSectionHeading'
+import SwitchItem from '../../components/SwitchItem'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
+import { useSettingValue } from '@/store/setting/hook'
+import { updateSetting } from '@/core/common'
+
+type ClickKey = 'list.isClickPlaylistAdd' | 'list.isClickLeaderboardAdd' | 'list.isClickSearchAdd'
+
+const ClickToggle = memo(
+  ({
+    settingKey,
+    label,
+    labelEn,
+    last,
+  }: {
+    settingKey: ClickKey
+    label: string
+    labelEn: string
+    last?: boolean
+  }) => {
+    const value = useSettingValue(settingKey)
+
+    return (
+      <SwitchItem
+        label={label}
+        labelEn={labelEn}
+        value={value}
+        last={last}
+        onChange={(next) => {
+          updateSetting({ [settingKey]: next } as Partial<LX.AppSetting>)
+        }}
+      />
+    )
+  }
+)
 
 export default memo(() => {
   const t = useI18n()
 
   return (
     <>
-      <SubSectionHeading title={t('setting_list_click_action')} />
-      <View style={styles.content}>
-        <ToggleSettingItem
-          settingKey="list.isClickPlaylistAdd"
-          label="setting_list_click_action_playlist"
-        />
-        <ToggleSettingItem
-          settingKey="list.isClickLeaderboardAdd"
-          label="setting_list_click_action_leaderboard"
-        />
-        <ToggleSettingItem
-          settingKey="list.isClickSearchAdd"
-          label="setting_list_click_action_search"
-        />
-      </View>
+      <ClickToggle
+        settingKey="list.isClickPlaylistAdd"
+        label={t('setting_list_click_action_playlist')}
+        labelEn="playlist"
+      />
+      <ClickToggle
+        settingKey="list.isClickLeaderboardAdd"
+        label={t('setting_list_click_action_leaderboard')}
+        labelEn="board"
+      />
+      <ClickToggle
+        settingKey="list.isClickSearchAdd"
+        label={t('setting_list_click_action_search')}
+        labelEn="search"
+        last
+      />
     </>
   )
-})
-
-const styles = createStyle({
-  content: {
-    marginTop: 5,
-  },
 })

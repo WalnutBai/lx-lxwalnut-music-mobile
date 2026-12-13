@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
-import { View, PanResponder, StyleSheet } from 'react-native'
+import { PanResponder, StyleSheet, View } from 'react-native'
 import Animated, {
   cancelAnimation,
   makeMutable,
@@ -8,15 +8,15 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
+
+import Text from '@/components/common/Text'
+import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
-import { useTheme } from '@/store/theme/hook'
-import { updateSetting } from '@/core/common'
-import { createStyle } from '@/utils/tools'
-import { SvgIcon } from '@/components/common/SvgIcon'
-import Text from '@/components/common/Text'
 import SubTitle from '../../components/SubTitle'
+import { useAk } from '../../prts/useAk'
 import IsEnableFailureStrategy from './IsEnableFailureStrategy'
+import { AK_MONO } from './mono'
 
 const DEFAULT_STRATEGY = ['lowerQuality', 'togglePlatform', 'playNext', 'toggleSource']
 
@@ -35,17 +35,28 @@ const createAnim = (): DragAnim => ({
   opacity: makeMutable(1),
 })
 
+const Grip = memo(({ color }: { color: string }) => {
+  const { s } = useAk()
+  return (
+    <View style={{ width: s(9), height: s(9), justifyContent: 'space-between' }}>
+      <View style={{ height: s(1), backgroundColor: color }} />
+      <View style={{ height: s(1), backgroundColor: color }} />
+      <View style={{ height: s(1), backgroundColor: color }} />
+    </View>
+  )
+})
+
 const StrategyItem = memo(
   ({
     item,
     index,
-    isDragging,
     isDragSource,
     translateY,
     scale,
     opacity,
     zIndex,
     isDisabled,
+    isLast,
     onLayoutHeight,
     onLongPressStart,
     onDragMove,
@@ -54,20 +65,20 @@ const StrategyItem = memo(
   }: {
     item: { key: string; label: string }
     index: number
-    isDragging: boolean
     isDragSource: boolean
     translateY: SharedValue<number>
     scale: SharedValue<number>
     opacity: SharedValue<number>
     zIndex: number
     isDisabled: boolean
+    isLast: boolean
     onLayoutHeight: (index: number, height: number) => void
     onLongPressStart: (index: number) => void
     onDragMove: (dy: number) => void
     onDragRelease: () => void
     onDragCancel: () => void
   }) => {
-    const theme = useTheme()
+    const { ak, s } = useAk()
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const isActivatedRef = useRef(false)
 
@@ -146,46 +157,48 @@ const StrategyItem = memo(
         ? [{ translateY: translateY.value }, { scale: scale.value }]
         : [{ translateY: translateY.value }],
     }))
-    const elevation = isDragSource ? 8 : 0
-    const shadowOpacity = isDragSource ? 0.25 : 0
 
     return (
       <Animated.View
         onLayout={(e) => onLayoutHeight(index, e.nativeEvent.layout.height)}
         style={[
-          styles.item,
           {
-            backgroundColor: isDragSource ? theme['c-primary-background-active'] : 'transparent',
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingHorizontal: s(12),
+            paddingVertical: s(11),
+            borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth,
+            borderBottomColor: ak.borderSubtle,
+            backgroundColor: isDragSource ? ak.accentSubtle : 'transparent',
             zIndex,
-            elevation,
-            shadowOpacity,
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 2 },
-            shadowRadius: 4,
           },
           itemStyle,
         ]}
       >
-        <View style={styles.itemInfo}>
-          <View style={styles.dragHandle} {...panResponder.panHandlers}>
-            <SvgIcon name="drag-handle" color={theme['c-font-label']} size={24} />
-          </View>
-          <Text
-            style={[
-              styles.itemIndex,
-              { color: isDisabled ? theme['c-font-label'] : theme['c-font'] },
-            ]}
-          >
-            {`${index + 1}.`}
-          </Text>
-          <Text
-            style={[
-              styles.itemLabel,
-              { color: isDisabled ? theme['c-font-label'] : theme['c-font'] },
-            ]}
-          >
-            {item.label}
-          </Text>
+        <Text
+          size={10}
+          color={isDisabled ? ak.fgSubtle : ak.accent}
+          style={{
+            width: s(18),
+            fontFamily: AK_MONO,
+            letterSpacing: s(10) * 0.08,
+          }}
+        >
+          {String(index + 1).padStart(2, '0')}
+        </Text>
+        <Text
+          size={15}
+          color={isDisabled ? ak.fgSubtle : ak.fg}
+          numberOfLines={1}
+          style={{ flex: 1 }}
+        >
+          {item.label}
+        </Text>
+        <View
+          style={{ paddingLeft: s(10), paddingVertical: s(6) }}
+          {...panResponder.panHandlers}
+        >
+          <Grip color={isDisabled ? ak.fgSubtle : ak.fgMuted} />
         </View>
       </Animated.View>
     )
@@ -194,14 +207,9 @@ const StrategyItem = memo(
 
 export default memo(() => {
   const t = useI18n()
-  const theme = useTheme()
+  const { ak, s } = useAk()
   const failureStrategy = useSettingValue('player.failureStrategy')
   const isEnableAutoToggleSource = useSettingValue('player.enableAutoToggleSource')
-  const subContainerOpacity = 30
-
-  const subContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
-  const subMatch = subContentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
-  const subRgb = subMatch ? `${subMatch[1]}, ${subMatch[2]}, ${subMatch[3]}` : '255, 255, 255'
 
   const strategyList = useMemo(() => {
     const labelMap: Record<string, string> = {
@@ -256,7 +264,7 @@ export default memo(() => {
     setDraggingIndex(index)
     const anim = animsRef.current[index]
     if (!anim) return
-    anim.scale.value = withSpring(1.03, { damping: 14, stiffness: 200 })
+    anim.scale.value = withSpring(1.02, { damping: 14, stiffness: 200 })
     anim.opacity.value = withTiming(0.92, { duration: 120 })
   }, [])
 
@@ -345,81 +353,53 @@ export default memo(() => {
   const handleDragCancel = useCallback(() => {
     draggingIndexRef.current = null
     targetIndexRef.current = null
-    lastTargetRef.current = null
     setDraggingIndex(null)
     resetAllAnims()
   }, [resetAllAnims])
 
   return (
-    <SubTitle title={t('setting_play_failure_strategy')}>
-      <View
-        style={[
-          styles.list,
-          {
-            backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})`,
-            padding: 8,
-            borderRadius: 8,
-          },
-        ]}
-      >
-        <IsEnableFailureStrategy />
-        {strategyList.map((item, index) => {
-          const anim = animsRef.current[index] ?? createAnim()
-          const isDragSource = draggingIndex === index
-          return (
-            <StrategyItem
-              key={item.key}
-              item={item}
-              index={index}
-              isDragging={draggingIndex != null}
-              isDragSource={isDragSource}
-              translateY={anim.translateY}
-              scale={anim.scale}
-              opacity={anim.opacity}
-              zIndex={isDragSource ? 10 : 1}
-              isDisabled={item.key === 'toggleSource' && !isEnableAutoToggleSource}
-              onLayoutHeight={handleLayoutHeight}
-              onLongPressStart={handleLongPressStart}
-              onDragMove={handleDragMove}
-              onDragRelease={handleDragRelease}
-              onDragCancel={handleDragCancel}
-            />
-          )
-        })}
+    <SubTitle
+      title={t('setting_play_failure_strategy')}
+      titleEn="Priority"
+      collapsible
+      sectionId="setting_player_failure_strategy"
+    >
+      <View style={{ paddingBottom: s(12) }}>
+        <IsEnableFailureStrategy last />
+        <View
+          style={{
+            marginTop: s(8),
+            marginHorizontal: s(12),
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: ak.border,
+            backgroundColor: ak.surface2,
+          }}
+        >
+          {strategyList.map((item, index) => {
+            const anim = animsRef.current[index] ?? createAnim()
+            const isDragSource = draggingIndex === index
+            return (
+              <StrategyItem
+                key={item.key}
+                item={item}
+                index={index}
+                isDragSource={isDragSource}
+                translateY={anim.translateY}
+                scale={anim.scale}
+                opacity={anim.opacity}
+                zIndex={isDragSource ? 10 : 1}
+                isDisabled={item.key === 'toggleSource' && !isEnableAutoToggleSource}
+                isLast={index === strategyList.length - 1}
+                onLayoutHeight={handleLayoutHeight}
+                onLongPressStart={handleLongPressStart}
+                onDragMove={handleDragMove}
+                onDragRelease={handleDragRelease}
+                onDragCancel={handleDragCancel}
+              />
+            )
+          })}
+        </View>
       </View>
     </SubTitle>
   )
-})
-
-const styles = createStyle({
-  list: {
-    flexGrow: 0,
-    flexShrink: 1,
-  },
-  item: {
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(128, 128, 128, 0.2)',
-    borderRadius: 8,
-  },
-  itemInfo: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  dragHandle: {
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  itemIndex: {
-    fontSize: 16,
-    marginRight: 8,
-  },
-  itemLabel: {
-    fontSize: 16,
-    flex: 1,
-  },
 })

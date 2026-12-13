@@ -12,6 +12,8 @@ import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
 import { useI18n } from '@/lang'
+import PanelHandle from '@/components/common/PanelHandle'
+import PanelHeader from '@/screens/PlayDetail/components/SettingPopup/components/PanelHeader'
 import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import {
   Dimensions,
@@ -39,7 +41,6 @@ import { useSettingValue } from '@/store/setting/hook'
 import { defaultHeaders } from '@/components/common/Image'
 import listState from '@/store/list/state'
 import { addPlayLater } from '@/core/player/playLater'
-import { Icon } from '@/components/common/Icon.tsx'
 import { useWindowSize } from '@/utils/hooks'
 
 import OnlineListItem from '@/components/OnlineList/ListItem'
@@ -418,22 +419,13 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         >
           {}
           <PanelSheetBackground />
-          <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
-            <View style={styles.headerTitleContainer}>
-              <Text style={styles.panelTitle}>{customTitle || t('list_name_temp')}</Text>
-              {activeIndex > -1 && (
-                <Text style={styles.countText} size={12} color={theme['c-font-label']}>
-                  {activeIndex + 1} / {totalCount}
-                </Text>
-              )}
-            </View>
-            <TouchableOpacity
-              onPress={() => panelRef.current?.setVisible(false)}
-              style={styles.closeButton}
-            >
-              <Icon name="close" size={14} color={theme['c-font-label']} />
-            </TouchableOpacity>
-          </View>
+          <PanelHandle onDragClose={() => panelRef.current?.setVisible(false)} />
+          <PanelHeader
+            title={customTitle || t('list_name_temp')}
+            subtitle="play queue"
+            meta={activeIndex > -1 ? `${activeIndex + 1} / ${totalCount}` : undefined}
+            onClose={() => panelRef.current?.setVisible(false)}
+          />
           <FlatList
             key={`player-playlist-${columnCount}`}
             ref={flatListRef}
@@ -543,28 +535,6 @@ const styles = createStyle({
     overflow: 'hidden',
 
     paddingBottom: 16,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerTitleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: 15,
-  },
-  panelTitle: {
-    paddingVertical: 15,
-    // paddingLeft: 15,
-    fontSize: 14,
-  },
-  countText: {
-    marginLeft: 8,
-    paddingBottom: 1,
-  },
-  closeButton: {
-    padding: 15,
   },
   list: {
     flex: 1,

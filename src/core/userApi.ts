@@ -83,21 +83,51 @@ export const resolveUserApiAdapter = (
     setting['common.apiSourceMode'] === 'platform'
       ? setting['common.apiSourceBySource'][source]
       : undefined
+
+  // 调试：把脚本收到的 songInfo / quality 和它返回的结果打到调试面板
+  const wrap = (id: string, adapter?: UserApiAdapter): UserApiAdapter | undefined => {
+    if (!adapter || typeof adapter.getMusicUrl !== 'function') return adapter
+    const original = adapter.getMusicUrl.bind(adapter)
+    return {
+      ...adapter,
+      getMusicUrl(songInfo, quality) {
+        const info = songInfo as unknown as Record<string, unknown>
+        console.log(
+          `[USER_API][req] id=${id} source=${String(info?.source)} quality=${String(quality)} ` +
+            `songmid=${String(info?.songmid)} hash=${String(info?.hash)} ` +
+            `keys=${Object.keys(info || {}).join(',')}`
+        )
+        const result = original(songInfo, quality)
+        Promise.resolve(result?.promise)
+          .then((value) => {
+            console.log(`[USER_API][res] id=${id} -> ` + JSON.stringify(value))
+          })
+          .catch((error) => {
+            console.log(`[USER_API][err] id=${id} -> ` + String((error as Error)?.message || error))
+          })
+        return result
+      },
+    }
+  }
+
   if (pinned && pinned !== globalId) {
     const pinnedAdapter = runtimes.get(pinned)?.apis[source]
-    if (pinnedAdapter) return { id: pinned, adapter: pinnedAdapter, isFallback: false }
+    if (pinnedAdapter) {
+      return { id: pinned, adapter: wrap(pinned, pinnedAdapter), isFallback: false }
+    }
     const fallbackAdapter = runtimes.get(globalId)?.apis[source]
     if (fallbackAdapter) {
       console.log(
         `[PLUGIN][route] pinned_plugin=${pinned} unsupported_source=${source} fallback_to_default=${globalId}`
       )
-      return { id: globalId, adapter: fallbackAdapter, isFallback: true }
+      return { id: globalId, adapter: wrap(globalId, fallbackAdapter), isFallback: true }
     }
     return { id: pinned, adapter: undefined, isFallback: false }
   }
+  const resolvedId = pinned || globalId
   return {
-    id: pinned || globalId,
-    adapter: runtimes.get(pinned || globalId)?.apis[source],
+    id: resolvedId,
+    adapter: wrap(resolvedId, runtimes.get(resolvedId)?.apis[source]),
     isFallback: false,
   }
 }

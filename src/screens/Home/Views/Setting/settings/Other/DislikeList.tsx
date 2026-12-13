@@ -1,12 +1,9 @@
 import { memo, useRef } from 'react'
-import { StyleSheet, View } from 'react-native'
-
-import SubTitle from '../../components/SubTitle'
-import Button from '../../components/Button'
 import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
-import Text from '@/components/common/Text'
 import { state, useRuleNum } from '@/store/dislikeList'
+import AkRow from '../../prts/AkRow'
+import AkButton from '../../prts/AkButton'
 import DislikeEditModal, { type DislikeEditModalType } from './DislikeEditModal'
 import { overwirteDislikeInfo } from '@/core/dislikeList'
 
@@ -26,25 +23,18 @@ export default memo(() => {
   }
 
   return (
-    <SubTitle title={t('setting__other_dislike_list')}>
-      <View style={styles.row}>
-        <Text style={styles.ruleNum}>
-          {t('setting__other_dislike_list_label', { num: ruleNum })}
-        </Text>
-        <Button onPress={handleShow}>{t('setting_other_dislike_list_show_btn')}</Button>
-      </View>
+    <>
+      <AkRow
+        label={t('setting__other_dislike_list_label', { num: ruleNum })}
+        labelEn="rules"
+        last
+        right={
+          <AkButton size="sm" onPress={handleShow}>
+            {t('setting_other_dislike_list_show_btn')}
+          </AkButton>
+        }
+      />
       <DislikeEditModal ref={modalRef} onSave={handleSave} />
-    </SubTitle>
+    </>
   )
-})
-
-const styles = StyleSheet.create({
-  row: {
-    minHeight: 38,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  ruleNum: {
-    flex: 1,
-  },
 })

@@ -1,43 +1,35 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Image, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import Clipboard from '@react-native-clipboard/clipboard'
 
-import AppLogo from '@/components/common/AppLogo'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
+import { EnterBlock } from '@/components/common/EnterAnim'
 import { Icon } from '@/components/common/Icon'
 import Modal, { type ModalType } from '@/components/common/Modal'
-import Switch from '@/components/common/Switch'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
-import { useSurface, useTheme } from '@/store/theme/hook'
 import { useVersionInfo } from '@/store/version/hook'
 import { useAboutConfig } from '@/core/aboutConfig'
 import { setSettingDetailTitle, updateSetting } from '@/core/common'
 import { checkUpdate, showModal as showVersionModal } from '@/core/version'
 import { openAnnouncement } from '@/core/announcement'
 import { showPactModal } from '@/navigation'
-import { createStyle, openUrl, toast } from '@/utils/tools'
-import { useWindowSize } from '@/utils/hooks'
-import { getPageScaleSoft } from '@/utils/pixelRatio'
-import { setHeaderActions } from '@/screens/Home/Vertical/headerActions'
+import { openUrl, toast } from '@/utils/tools'
 import { buildInfo } from '@/config/buildInfo'
+import { setHeaderActions } from '@/screens/Home/Vertical/headerActions'
+import { useAk, AkSwitch } from '@/screens/Home/Views/Setting/prts'
+import AboutCard from '../components/AboutCard'
+import Section from '../components/Section'
 
 const HEADER_ACTIONS_NAV_ID = 'nav_setting'
 const DETAIL_TITLE = '应用信息'
-const ENTER_STEP_MS = 70
-const ENTER_DURATION_MS = 420
-const ENTER_MAX_INDEX = 8
 
-const APP_NAME = 'LX-X Music'
+const APP_NAME = 'LX-X MUSIC'
+const HERO_NO = 'NO.006 / APPLICATION'
+const FOOT_MARK = 'A-06 / TERMINAL'
+const REPO_LABEL = 'github.com/WalnutBai/lx-lxwalnut-music-mobile'
+
 const REPO = 'https://github.com/WalnutBai/lx-lxwalnut-music-mobile'
 const ORIGINAL_REPO = 'https://github.com/souvenp/lx-netease-music-mobile'
 const UPSTREAM_REPO = 'https://github.com/lyswhut/lx-music-mobile'
@@ -51,24 +43,9 @@ const CONTRIBUTORS = [
 ]
 
 const REF_REPOS = [
-  {
-    name: 'LX Music',
-    author: 'lyswhut',
-    license: 'Apache-2.0',
-    url: UPSTREAM_REPO,
-  },
-  {
-    name: 'LX-N MUSIC',
-    author: 'souvenp',
-    license: 'Apache-2.0',
-    url: ORIGINAL_REPO,
-  },
-  {
-    name: 'MusicFree',
-    author: 'Toskysun',
-    license: 'AGPL-3.0',
-    url: REFERENCE_REPO,
-  },
+  { name: 'LX Music', author: 'lyswhut', license: 'Apache-2.0', url: UPSTREAM_REPO },
+  { name: 'LX-N MUSIC', author: 'souvenp', license: 'Apache-2.0', url: ORIGINAL_REPO },
+  { name: 'MusicFree', author: 'Toskysun', license: 'AGPL-3.0', url: REFERENCE_REPO },
   {
     name: 'xiaomusic',
     author: 'hanxi',
@@ -95,197 +72,281 @@ const REF_REPOS = [
   },
 ]
 
+const REF_LICENSES = ['Apache-2.0', 'AGPL-3.0', 'MIT']
+const REF_LICENSE_TEXT = REF_LICENSES.join(' / ')
+
+const LOGO_BARS = [
+  { height: 18, opacity: 0.45 },
+  { height: 38, opacity: 0.85 },
+  { height: 26, opacity: 0.65 },
+  { height: 50, opacity: 1 },
+]
+
+const HAIRLINE = StyleSheet.hairlineWidth
+const MONO_FAMILY = Platform.select({ android: 'monospace', ios: 'Menlo', default: 'monospace' })
+
+const formatBuildTime = (value: string) => (value ? value.slice(0, 16).replace('T', ' ') : '-')
+
+const shortenCommit = (value: string) => (value ? value.slice(0, 8) : '-')
+
 type SubPage = 'contributors' | 'refs' | null
 
-const useScale = () => {
-  const { width } = useWindowSize()
-  const k = getPageScaleSoft(width)
-  return useCallback((size: number) => Math.round(size * k), [k])
-}
-
-const useEnterStyle = (index: number) => {
-  const enter = useSharedValue(0)
-
-  useEffect(() => {
-    enter.value = withDelay(
-      Math.min(index, ENTER_MAX_INDEX) * ENTER_STEP_MS,
-      withTiming(1, { duration: ENTER_DURATION_MS, easing: Easing.out(Easing.cubic) })
-    )
-  }, [enter, index])
-
-  return useAnimatedStyle(() => ({
-    opacity: enter.value,
-    transform: [{ translateY: (1 - enter.value) * 14 }, { scale: 0.94 + enter.value * 0.06 }],
-  }))
-}
-
-interface CardProps {
-  title?: string
-  index: number
-  height: number
-  arrow?: boolean
-  onPress?: () => void
-  children: ReactNode
-}
-
-const Card = ({ title, index, height, arrow = false, onPress, children }: CardProps) => {
-  const theme = useTheme()
-  const surface = useSurface()
-  const s = useScale()
-  const enterStyle = useEnterStyle(index)
-  const press = useSharedValue(1)
-
-  const pressStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: press.value }],
-  }))
-
-  return (
-    <Animated.View
-      style={[
-        {
-          height,
-          marginBottom: s(10),
-          borderRadius: s(12),
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: surface.border,
-          backgroundColor: surface.surface,
-          overflow: 'hidden',
-        },
-        enterStyle,
-      ]}
-    >
-      <Animated.View style={[{ flex: 1, justifyContent: 'center' }, pressStyle]}>
-        <TouchableOpacity
-          style={{ flex: 1, justifyContent: 'center' }}
-          activeOpacity={1}
-          disabled={!onPress}
-          onPressIn={() => {
-            press.value = withSpring(0.96, { damping: 18, stiffness: 320 })
-          }}
-          onPressOut={() => {
-            press.value = withSpring(1, { damping: 18, stiffness: 320 })
-          }}
-          onPress={onPress}
-          accessibilityRole={onPress ? 'button' : undefined}
-          accessibilityLabel={title}
-        >
-          <View style={{ paddingHorizontal: s(14) }}>
-            {title ? (
-              <Text size={13} color={theme['c-font-label']} style={{ marginBottom: s(6) }}>
-                {title}
-              </Text>
-            ) : null}
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
-              {arrow ? (
-                <Icon name="chevron-right" rawSize={s(16)} color={theme['c-font-label']} />
-              ) : null}
-            </View>
-          </View>
-        </TouchableOpacity>
-      </Animated.View>
-    </Animated.View>
-  )
-}
-
-const Hero = ({ version }: { version: string }) => {
-  const theme = useTheme()
-  const surface = useSurface()
-  const s = useScale()
-  const enterStyle = useEnterStyle(0)
-
-  return (
-    <Animated.View style={[{ paddingTop: s(4), paddingBottom: s(16) }, enterStyle]}>
-      <View style={styles.hero}>
-        <View
-          style={[
-            styles.logoBox,
-            {
-              width: s(84),
-              height: s(84),
-              borderRadius: s(22),
-              borderColor: surface.border,
-              backgroundColor: surface.surface,
-            },
-          ]}
-        >
-          <AppLogo size={56} />
-        </View>
-        <Text size={20} style={{ fontWeight: '600', marginTop: s(12) }}>
-          {APP_NAME}
-        </Text>
-        <Text size={13} color={theme['c-font-label']} style={{ marginTop: s(6) }}>
-          版本 {version}
-        </Text>
-        <Text size={12} color={theme['c-font-label']} style={{ marginTop: s(4), opacity: 0.8 }}>
-          构建时间: {buildInfo.buildTime}
-        </Text>
-      </View>
-    </Animated.View>
-  )
-}
-
-interface ActionRowProps {
+interface KvRowData {
   label: string
-  desc?: string
-  first?: boolean
-  disabled?: boolean
-  onPress?: () => void
-  right?: ReactNode
+  value: string
+  accent?: boolean
 }
 
-const ActionRow = ({
-  label,
-  desc,
-  first = false,
-  disabled = false,
-  onPress,
-  right,
-}: ActionRowProps) => {
-  const theme = useTheme()
-  const surface = useSurface()
-  const s = useScale()
-
+const Chev = memo(() => {
+  const { ak, s } = useAk()
   return (
-    <TouchableOpacity
+    <View
       style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        minHeight: s(48),
-        paddingHorizontal: s(14),
-        paddingVertical: s(10),
-        opacity: disabled ? 0.5 : 1,
-        ...(first
-          ? null
-          : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: surface.border }),
+        width: s(7),
+        height: s(7),
+        borderTopWidth: s(1),
+        borderRightWidth: s(1),
+        borderColor: ak.fgSubtle,
+        transform: [{ rotate: '45deg' }],
+        marginRight: s(2),
       }}
-      onPress={onPress}
-      activeOpacity={0.7}
-      disabled={disabled || !onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <View style={{ flex: 1, marginRight: s(10) }}>
-        <Text size={15}>{label}</Text>
-        {desc ? (
-          <Text size={12} color={theme['c-font-label']} style={{ marginTop: s(2) }}>
-            {desc}
-          </Text>
-        ) : null}
-      </View>
-      {right ??
-        (onPress ? (
-          <Icon name="chevron-right" rawSize={s(16)} color={theme['c-font-label']} />
-        ) : null)}
-    </TouchableOpacity>
+    />
   )
-}
+})
+
+const LogoMark = memo(() => {
+  const { ak, s } = useAk()
+  const size = s(88)
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'flex-end',
+          justifyContent: 'center',
+          gap: s(7),
+          paddingBottom: s(20),
+          borderWidth: HAIRLINE,
+          borderColor: ak.borderStrong,
+          backgroundColor: ak.accentSubtle,
+        }}
+      >
+        {LOGO_BARS.map((bar) => (
+          <View
+            key={bar.height}
+            style={{
+              width: s(6),
+              height: s(bar.height),
+              backgroundColor: ak.accent,
+              opacity: bar.opacity,
+            }}
+          />
+        ))}
+      </View>
+      <View
+        style={{
+          position: 'absolute',
+          left: s(18),
+          right: s(18),
+          bottom: s(18),
+          height: HAIRLINE,
+          backgroundColor: ak.borderStrong,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: -s(5),
+          top: -s(5),
+          width: s(14),
+          height: s(14),
+          borderLeftWidth: s(2),
+          borderTopWidth: s(2),
+          borderColor: ak.accent,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          right: -s(5),
+          bottom: -s(5),
+          width: s(14),
+          height: s(14),
+          borderRightWidth: s(2),
+          borderBottomWidth: s(2),
+          borderColor: ak.accent,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          right: 0,
+          top: 0,
+          width: 0,
+          height: 0,
+          borderTopWidth: s(10),
+          borderLeftWidth: s(10),
+          borderTopColor: ak.accent,
+          borderLeftColor: 'transparent',
+        }}
+      />
+    </View>
+  )
+})
+
+const KvTable = memo(({ rows }: { rows: KvRowData[] }) => {
+  const { ak, s } = useAk()
+  return (
+    <View>
+      {rows.map((row, index) => (
+        <View
+          key={row.label}
+          style={{
+            flexDirection: 'row',
+            borderBottomWidth: index === rows.length - 1 ? 0 : HAIRLINE,
+            borderBottomColor: ak.borderSubtle,
+          }}
+        >
+          <View
+            style={{
+              width: s(92),
+              justifyContent: 'center',
+              paddingLeft: s(12),
+              paddingVertical: s(7),
+            }}
+          >
+            <Text size={12} color={ak.fgMuted} numberOfLines={1} style={{ fontWeight: '600' }}>
+              {row.label}
+            </Text>
+          </View>
+          <View
+            style={{
+              flex: 1,
+              justifyContent: 'center',
+              paddingHorizontal: s(12),
+              paddingVertical: s(7),
+              borderLeftWidth: HAIRLINE,
+              borderLeftColor: ak.borderSubtle,
+            }}
+          >
+            <Text
+              size={12}
+              color={row.accent ? ak.accent : ak.fgSecondary}
+              numberOfLines={1}
+              style={[
+                { fontFamily: MONO_FAMILY, letterSpacing: s(12) * 0.03 },
+                row.accent ? { fontWeight: '700', letterSpacing: s(12) * 0.08 } : null,
+              ]}
+            >
+              {row.value}
+            </Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  )
+})
+
+const Hero = memo(({ version }: { version: string }) => {
+  const { ak, s } = useAk()
+  const t = useI18n()
+  return (
+    <View
+      style={{
+        borderWidth: HAIRLINE,
+        borderColor: ak.border,
+        borderLeftWidth: s(2),
+        borderLeftColor: ak.accent,
+        backgroundColor: ak.tile,
+        marginBottom: s(14),
+      }}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: s(16),
+          paddingVertical: s(14),
+          paddingHorizontal: s(14),
+        }}
+      >
+        <LogoMark />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            size={9.5}
+            color={ak.accent}
+            numberOfLines={1}
+            style={{
+              fontFamily: MONO_FAMILY,
+              fontWeight: '700',
+              letterSpacing: s(9.5) * 0.18,
+            }}
+          >
+            {HERO_NO}
+          </Text>
+          <Text
+            size={30}
+            color={ak.fg}
+            numberOfLines={1}
+            style={{ fontFamily: MONO_FAMILY, fontWeight: '800', marginTop: s(9) }}
+          >
+            {version}
+          </Text>
+          <Text
+            size={10}
+            color={ak.fgMuted}
+            numberOfLines={1}
+            style={{ fontFamily: MONO_FAMILY, marginTop: s(7) }}
+          >
+            BUILD {String(buildInfo.versionCode)} · {shortenCommit(buildInfo.gitCommit)}
+          </Text>
+          <Text
+            size={10.5}
+            color={ak.fgSecondary}
+            numberOfLines={1}
+            style={{ marginTop: s(8) }}
+          >
+            {APP_NAME}
+          </Text>
+        </View>
+      </View>
+
+    </View>
+  )
+})
+
+const HeaderChip = memo(
+  ({ label, icon, onPress }: { label: string; icon: string; onPress: () => void }) => {
+    const { ak, s } = useAk()
+    return (
+      <TouchableOpacity
+        onPress={onPress}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={{
+          height: s(26),
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: s(8),
+          borderWidth: HAIRLINE,
+          borderColor: ak.border,
+          backgroundColor: ak.tile,
+        }}
+      >
+        <Icon name={icon} rawSize={s(12)} color={ak.accent} />
+        <Text size={11} color={ak.fgSecondary} numberOfLines={1} style={{ marginLeft: s(4) }}>
+          {label}
+        </Text>
+      </TouchableOpacity>
+    )
+  }
+)
 
 export default memo(() => {
-  const theme = useTheme()
-  const surface = useSurface()
+  const { ak, s } = useAk()
   const t = useI18n()
-  const s = useScale()
   const versionInfo = useVersionInfo()
   const version = versionInfo.version || process.versions.app
   const autoCheckUpdate = useSettingValue('version.autoCheckUpdate')
@@ -298,9 +359,6 @@ export default memo(() => {
   const sponsorRef = useRef<ModalType>(null)
   const disclaimerRef = useRef<DialogType>(null)
   const updateRef = useRef<DialogType>(null)
-
-  const cardHeight = s(78)
-  const personHeight = s(68)
 
   const handleOpenPact = () => {
     showPactModal()
@@ -327,7 +385,9 @@ export default memo(() => {
 
   const openSubPage = (page: Exclude<SubPage, null>) => {
     setSubPage(page)
-    setSettingDetailTitle(page === 'contributors' ? '贡献者' : '引用仓库')
+    setSettingDetailTitle(
+      page === 'contributors' ? t('setting_about_contributors') : t('setting_about_refs')
+    )
   }
 
   useEffect(() => {
@@ -373,69 +433,50 @@ export default memo(() => {
     : versionInfo.isLatest
       ? t('version_tip_latest')
       : versionInfo.newVersion?.version
-        ? `新版本 ${versionInfo.newVersion.version}`
+        ? `v${versionInfo.newVersion.version}`
         : undefined
 
-  const headerEntries = useMemo(() => {
-    const entryStyle = [
-      styles.headerEntry,
+  const kvRows = useMemo<KvRowData[]>(
+    () => [
+      { label: t('setting_about_version'), value: version, accent: true },
+      { label: t('setting_about_build'), value: String(buildInfo.versionCode) },
+      { label: t('setting_about_build_time'), value: formatBuildTime(buildInfo.buildTime) },
+      { label: t('setting_about_commit'), value: shortenCommit(buildInfo.gitCommit) },
       {
-        height: s(30),
-        paddingHorizontal: s(9),
-        borderColor: surface.border,
-        backgroundColor: surface.surface,
+        label: t('setting_about_platform'),
+        value: `${Platform.OS === 'android' ? 'Android' : 'iOS'} · API ${Platform.Version}`,
       },
-    ]
-    const labelStyle = { marginLeft: s(4) }
-    return (
+      { label: t('setting_about_license'), value: 'Apache-2.0' },
+    ],
+    [t, version]
+  )
+
+  const headerEntries = useMemo(
+    () => (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: s(5) }}>
-        <TouchableOpacity
-          style={entryStyle}
+        <HeaderChip
+          label={t('version_btn_announcement')}
+          icon="comment"
           onPress={() => {
             void handleOpenAnnouncement()
           }}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="公告"
-        >
-          <Icon name="comment" rawSize={s(14)} color={theme['c-primary']} />
-          <Text size={12} color={theme['c-primary-font']} style={labelStyle} numberOfLines={1}>
-            公告
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={entryStyle}
-          onPress={() => {
-            updateRef.current?.setVisible(true)
-          }}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="更新"
-        >
-          <Icon name="available_updates" rawSize={s(14)} color={theme['c-primary']} />
-          <Text size={12} color={theme['c-primary-font']} style={labelStyle} numberOfLines={1}>
-            更新
-          </Text>
-        </TouchableOpacity>
+        />
+        <HeaderChip
+          label={t('setting_about_update')}
+          icon="available_updates"
+          onPress={() => updateRef.current?.setVisible(true)}
+        />
         {showSponsor ? (
-          <TouchableOpacity
-            style={entryStyle}
-            onPress={() => {
-              sponsorRef.current?.setVisible(true)
-            }}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="赞助"
-          >
-            <Icon name="love" rawSize={s(13)} color={theme['c-primary']} />
-            <Text size={12} color={theme['c-primary-font']} style={labelStyle} numberOfLines={1}>
-              赞助
-            </Text>
-          </TouchableOpacity>
+          <HeaderChip
+            label={t('setting_about_sponsor')}
+            icon="love"
+            onPress={() => sponsorRef.current?.setVisible(true)}
+          />
         ) : null}
       </View>
-    )
-  }, [handleOpenAnnouncement, showSponsor, s, surface.border, surface.surface, theme])
+    ),
+    [s, showSponsor, t, handleOpenAnnouncement]
+  )
 
   useEffect(() => {
     setHeaderActions(HEADER_ACTIONS_NAV_ID, headerEntries)
@@ -444,143 +485,177 @@ export default memo(() => {
 
   return (
     <>
-      {subPage === null ? <Hero version={version} /> : null}
+      {subPage === null ? (
+        <>
+          <EnterBlock>
+            <Hero version={version} />
+          </EnterBlock>
+
+          <EnterBlock>
+            <Section title={t('setting_about_dossier')} titleEn="DOSSIER" index="01" count={kvRows.length} sectionId="setting_about_dossier">
+              <KvTable rows={kvRows} />
+            </Section>
+          </EnterBlock>
+
+          <EnterBlock>
+            <Section title={t('setting_version')} titleEn="UPDATE" index="02" count={3} sectionId="setting_about_update">
+              <AboutCard
+                label={t('setting_version_auto_check_update')}
+                right={<AkSwitch value={autoCheckUpdate} onChange={handleAutoCheckUpdateChange} />}
+              />
+              <AboutCard
+                label={t('version_btn_check_update')}
+                desc={isCheckingUpdate ? t('setting_about_checking') : updateDesc}
+                disabled={isCheckingUpdate}
+                right={<Chev />}
+                onPress={() => {
+                  void handleCheckUpdate()
+                }}
+              />
+              <AboutCard
+                label={t('setting_version_show_ver_modal')}
+                right={<Chev />}
+                onPress={() => updateRef.current?.setVisible(true)}
+              />
+            </Section>
+          </EnterBlock>
+
+          <EnterBlock>
+            <Section title={t('setting_about_project')} titleEn="PROJECT" index="03" count={communityGroup ? 4 : 3} sectionId="setting_about_project">
+              <AboutCard
+                label={t('setting_about_repo')}
+                desc={REPO_LABEL}
+                right={<Chev />}
+                onPress={() => {
+                  void openUrl(REPO)
+                }}
+              />
+              <AboutCard
+                label={t('setting_about_contributors')}
+                desc={CONTRIBUTORS.map((item) => item.name).join(' · ')}
+                right={<Chev />}
+                onPress={() => openSubPage('contributors')}
+              />
+              <AboutCard
+                label={t('setting_about_refs')}
+                desc={[
+                  t('setting_about_refs_count', { count: REF_REPOS.length }),
+                  REF_LICENSE_TEXT,
+                ].join(' · ')}
+                right={<Chev />}
+                onPress={() => openSubPage('refs')}
+              />
+              {communityGroup ? (
+                <AboutCard
+                  label={communityGroup.label ?? t('setting_about_community')}
+                  desc={t('setting_about_copy_group')}
+                  right={<Chev />}
+                  onPress={handleCopyCommunityGroup}
+                />
+              ) : null}
+            </Section>
+          </EnterBlock>
+
+          <EnterBlock>
+            <Section title={t('setting_about_protocol')} titleEn="PROTOCOL" index="04" count={2} sectionId="setting_about_protocol">
+              <AboutCard
+                label={t('setting_about_pact')}
+                desc={t('setting_about_pact_desc')}
+                right={<Chev />}
+                onPress={handleOpenPact}
+              />
+              <AboutCard
+                label={t('setting_about_disclaimer')}
+                desc={t('setting_about_disclaimer_desc')}
+                right={<Chev />}
+                onPress={handleOpenDisclaimer}
+              />
+            </Section>
+          </EnterBlock>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: s(2) }}>
+            <View style={{ flex: 1, height: HAIRLINE, backgroundColor: ak.border }} />
+            <Text
+              size={9}
+              color={ak.fgSubtle}
+              style={{
+                marginLeft: s(8),
+                fontFamily: MONO_FAMILY,
+                letterSpacing: s(9) * 0.2,
+              }}
+            >
+              {FOOT_MARK}
+            </Text>
+          </View>
+        </>
+      ) : null}
 
       {subPage === 'contributors' ? (
-        <>
-          {CONTRIBUTORS.map((item, index) => (
-            <Card
-              key={item.handle}
-              index={index}
-              height={personHeight}
-              arrow
-              onPress={() => {
-                void openUrl(`https://github.com/${item.handle.replace('@', '')}`)
-              }}
-            >
-              <Text size={16} style={{ fontWeight: '600' }}>
-                {item.name}
-              </Text>
-              <Text size={13} color={theme['c-font-label']} style={{ marginTop: s(4) }}>
-                {item.handle}
-              </Text>
-            </Card>
-          ))}
-        </>
-      ) : subPage === 'refs' ? (
-        <>
-          <Text
-            size={13}
-            color={theme['c-font-label']}
-            style={{ marginLeft: s(4), marginTop: s(2), marginBottom: s(8) }}
+        <EnterBlock>
+          <Section
+            title={t('setting_about_contributors')}
+            titleEn="CONTRIBUTORS"
+            index="05"
+            count={CONTRIBUTORS.length}
+            sectionId="setting_about_contributors"
           >
-            开源项目
-          </Text>
-          {REF_REPOS.map((item, index) => (
-            <Card
-              key={item.url}
-              index={index}
-              height={personHeight}
-              arrow
-              onPress={() => {
-                void openUrl(item.url)
-              }}
-            >
-              <Text size={16} style={{ fontWeight: '600' }} numberOfLines={1}>
-                {item.name}
-              </Text>
-              <Text
-                size={13}
-                color={theme['c-font-label']}
-                style={{ marginTop: s(4) }}
-                numberOfLines={2}
-              >
-                {item.author} | {item.license}
-              </Text>
-            </Card>
-          ))}
-        </>
-      ) : (
-        <>
-          <Card title="许可协议" index={1} height={cardHeight} onPress={handleOpenPact}>
-            <Text size={14}>点击查看许可协议</Text>
-          </Card>
+            {CONTRIBUTORS.map((item, index) => (
+              <AboutCard
+                key={item.handle}
+                label={item.name}
+                desc={item.handle}
+                right={<Chev />}
+                onPress={() => {
+                  void openUrl(`https://github.com/${item.handle.replace('@', '')}`)
+                }}
+              />
+            ))}
+          </Section>
+        </EnterBlock>
+      ) : null}
 
-          <Card title="免责声明" index={2} height={cardHeight} onPress={handleOpenDisclaimer}>
-            <Text size={14}>点击查看免责声明</Text>
-          </Card>
-
-          <Card
-            title="本仓库"
-            index={3}
-            height={cardHeight}
-            arrow
-            onPress={() => {
-              void openUrl(REPO)
-            }}
+      {subPage === 'refs' ? (
+        <EnterBlock>
+          <Section
+            title={t('setting_about_refs')}
+            titleEn="REFS"
+            index="06"
+            count={REF_REPOS.length}
+            sectionId="setting_about_refs"
           >
-            <Text size={14}>查看本仓库</Text>
-          </Card>
+            {REF_REPOS.map((item, index) => (
+              <AboutCard
+                key={item.url}
+                label={item.name}
+                desc={`${item.author} | ${item.license}`}
+                right={<Chev />}
+                onPress={() => {
+                  void openUrl(item.url)
+                }}
+              />
+            ))}
+          </Section>
+        </EnterBlock>
+      ) : null}
 
-          <Card
-            title="贡献者"
-            index={4}
-            height={cardHeight}
-            arrow
-            onPress={() => {
-              openSubPage('contributors')
-            }}
-          >
-            <Text size={14}>查看贡献者</Text>
-          </Card>
-
-          <Card
-            title="引用仓库"
-            index={5}
-            height={cardHeight}
-            arrow
-            onPress={() => {
-              openSubPage('refs')
-            }}
-          >
-            <Text size={14}>查看引用仓库</Text>
-          </Card>
-
-          {communityGroup ? (
-            <Card
-              title={communityGroup.label ?? '交流群'}
-              index={6}
-              height={cardHeight}
-              onPress={handleCopyCommunityGroup}
-            >
-              <Text size={14} color={theme['c-primary-font']}>
-                点击复制群号
-              </Text>
-            </Card>
-          ) : null}
-        </>
-      )}
-
-      <Dialog ref={updateRef} title="更新" width="80%">
+      <Dialog ref={updateRef} title={t('setting_about_update')} width="80%">
         <View style={{ paddingBottom: s(12) }}>
-          <ActionRow
-            first
+          <AboutCard
             label={t('setting_version_auto_check_update')}
-            onPress={() => {
-              handleAutoCheckUpdateChange(!autoCheckUpdate)
-            }}
-            right={<Switch value={autoCheckUpdate} onChange={handleAutoCheckUpdateChange} />}
+            right={<AkSwitch value={autoCheckUpdate} onChange={handleAutoCheckUpdateChange} />}
           />
-          <ActionRow
+          <AboutCard
             label={t('version_btn_check_update')}
-            desc={isCheckingUpdate ? '检查中...' : updateDesc}
+            desc={isCheckingUpdate ? t('setting_about_checking') : updateDesc}
             disabled={isCheckingUpdate}
+            right={<Chev />}
             onPress={() => {
               closeUpdateDialogThen(handleCheckUpdate)
             }}
           />
-          <ActionRow
+          <AboutCard
             label={t('setting_version_show_ver_modal')}
+            right={<Chev />}
             onPress={() => {
               closeUpdateDialogThen(handleOpenVersionModal)
             }}
@@ -588,7 +663,7 @@ export default memo(() => {
         </View>
       </Dialog>
 
-      <Dialog ref={disclaimerRef} title="免责声明" width="86%">
+      <Dialog ref={disclaimerRef} title={t('setting_about_disclaimer')} width="86%">
         <ScrollView
           style={{ flexGrow: 0 }}
           contentContainerStyle={{ paddingHorizontal: s(16), paddingBottom: s(16) }}
@@ -618,39 +693,34 @@ export default memo(() => {
           <View
             style={[
               styles.sponsorCard,
-              {
-                borderRadius: s(14),
-                padding: s(18),
-                backgroundColor: theme['c-popup-background'],
-                borderColor: surface.border,
-              },
+              { borderRadius: 0, padding: s(18), backgroundColor: ak.tile, borderColor: ak.border },
             ]}
           >
-            <Text size={16} style={{ fontWeight: '600', textAlign: 'center' }}>
-              赞助
+            <Text size={16} color={ak.fg} style={{ fontWeight: '600', textAlign: 'center' }}>
+              {t('setting_about_sponsor')}
             </Text>
             <Text
               size={13}
-              color={theme['c-font-label']}
+              color={ak.fgMuted}
               style={{ textAlign: 'center', marginTop: s(8), lineHeight: s(20) }}
             >
-              如果 {APP_NAME} 对你有所帮助，欢迎赞助支持项目的持续开发与维护。
+              {t('setting_about_sponsor_tip', { name: 'LX-X Music' })}
             </Text>
             <Image
               source={require('@/resources/images/sponsor-code.png')}
               style={{ width: s(220), height: s(220), alignSelf: 'center', marginTop: s(10) }}
               resizeMode="contain"
-              accessibilityLabel="LX-X Music 赞助码"
+              accessibilityLabel={t('setting_about_sponsor')}
             />
             <TouchableOpacity
               style={[
                 styles.sponsorClose,
                 {
-                  marginTop: s(6),
+                  marginTop: s(10),
                   paddingHorizontal: s(24),
                   paddingVertical: s(8),
-                  borderRadius: s(8),
-                  backgroundColor: theme['c-button-background'],
+                  borderRadius: 0,
+                  backgroundColor: ak.accent,
                 },
               ]}
               onPress={() => {
@@ -658,7 +728,7 @@ export default memo(() => {
               }}
               activeOpacity={0.7}
             >
-              <Text size={14} color={theme['c-button-font']}>
+              <Text size={14} color={ak.accentFg}>
                 {t('close')}
               </Text>
             </TouchableOpacity>
@@ -669,23 +739,7 @@ export default memo(() => {
   )
 })
 
-const styles = createStyle({
-  headerEntry: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  hero: {
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  logoBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+const styles = StyleSheet.create({
   sponsorWrap: {
     flex: 1,
     justifyContent: 'center',

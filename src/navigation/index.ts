@@ -5,8 +5,8 @@ import registerScreens from './registerScreens'
 import commonActions from '@/store/common/action'
 import { onAppLaunched } from './regLaunchedEvent'
 import { initLogFilter } from '@/utils/debugLog'
-import settingState from '@/store/setting/state'
 import commonState from '@/store/common/state'
+import { shouldLockLandscape } from '@/utils/landscape'
 
 let unRegisterEvent: ReturnType<
   ReturnType<typeof Navigation.events>['registerScreenPoppedListener']
@@ -17,11 +17,11 @@ function getOrientationForScreen(
   lockLandscape: boolean
 ): ('portrait' | 'landscape')[] {
   if (screenName === screenNames.VISUALIZER_SCREEN) return ['landscape']
-  return lockLandscape ? ['landscape'] : ['portrait', 'landscape']
+  return lockLandscape ? ['landscape'] : []
 }
 
 export function applyOrientationToAll(): void {
-  const lock = settingState.setting['common.lockLandscape']
+  const lock = shouldLockLandscape()
   Navigation.setDefaultOptions({
     layout: {
       orientation: getOrientationForScreen('__default__', lock),

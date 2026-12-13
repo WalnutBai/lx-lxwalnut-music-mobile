@@ -1,6 +1,9 @@
 import { useRef, useImperativeHandle, forwardRef, useState, useEffect } from 'react'
 import { useI18n } from '@/lang'
 import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
+import TrackDossierPanel, {
+  type TrackDossierPanelType,
+} from '@/screens/PlayDetail/components/TrackDossierPanel'
 
 export interface SelectInfo {
   musicInfo: LX.WebDAV.MusicInfo
@@ -25,6 +28,7 @@ export default forwardRef<WebDAVListMenuType, WebDAVListMenuProps>((props, ref) 
   const t = useI18n()
   const [visible, setVisible] = useState(false)
   const menuRef = useRef<MenuType>(null)
+  const dossierRef = useRef<TrackDossierPanelType>(null)
   const [selectInfo, setSelectInfo] = useState<SelectInfo | null>(null)
   const [menus, setMenus] = useState<Menus>([])
 
@@ -52,6 +56,7 @@ export default forwardRef<WebDAVListMenuType, WebDAVListMenuProps>((props, ref) 
       menu.push({ action: 'download', label: '下载' })
       menu.push({ action: 'fetchPicFromOnline', label: '在线封面' })
       menu.push({ action: 'editMetadata', label: t('edit_metadata') })
+      menu.push({ action: 'trackDossier', label: t('track_detail') })
       menu.push({ action: 'remove', label: t('delete') })
 
       setMenus(menu)
@@ -76,6 +81,9 @@ export default forwardRef<WebDAVListMenuType, WebDAVListMenuProps>((props, ref) 
       case 'fetchPicFromOnline':
         props.onFetchPicFromOnline(info)
         break
+      case 'trackDossier':
+        dossierRef.current?.show(info.musicInfo, info.index)
+        break
       case 'remove':
         props.onRemove(info)
         break
@@ -84,13 +92,18 @@ export default forwardRef<WebDAVListMenuType, WebDAVListMenuProps>((props, ref) 
     }
   }
 
-  return visible ? (
-    <Menu
-      ref={menuRef}
-      menus={menus}
-      onPress={handleMenuPress}
-      presentation="sheet"
-      musicInfo={selectInfo?.musicInfo}
-    />
-  ) : null
+  return (
+    <>
+      {visible ? (
+        <Menu
+          ref={menuRef}
+          menus={menus}
+          onPress={handleMenuPress}
+          presentation="sheet"
+          musicInfo={selectInfo?.musicInfo}
+        />
+      ) : null}
+      <TrackDossierPanel ref={dossierRef} />
+    </>
+  )
 })

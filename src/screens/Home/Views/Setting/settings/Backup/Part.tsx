@@ -1,16 +1,25 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 
-import SubTitle from '../../components/SubTitle'
-import Button from '../../components/Button'
 import Text from '@/components/common/Text'
-import CheckBoxItem from '../../components/CheckBoxItem'
 import { useI18n } from '@/lang'
 import type { Message } from '@/lang'
-import { useTheme } from '@/store/theme/hook'
 import { toast } from '@/utils/tools'
 import { getData, saveData } from '@/plugins/storage'
+import SubLabel from './SubLabel'
+import { useAk } from '../../prts/useAk'
+import AkRow from '../../prts/AkRow'
+import AkButton from '../../prts/AkButton'
+import CheckGrid, { type CheckGridItem } from './CheckGrid'
 import ListImportExport, { type ListImportExportType } from './ListImportExport'
+import BackupHistoryPanel, { type BackupHistoryPanelType } from './BackupHistoryPanel'
+import {
+  formatBackupTime,
+  getBackupHistory,
+  subscribeBackupHistory,
+  type BackupRecord,
+} from './history'
+import { sizeFormate } from '@/utils'
 
 const SELECTION_STORAGE_KEY = 'backup_part_selection'
 
@@ -28,15 +37,15 @@ const INITIAL_SELECTION: LX.ConfigFile.BackupSelection = {
 const OPTIONS: Array<{
   key: keyof LX.ConfigFile.BackupSelection
   label: keyof Message
+  labelEn: string
 }> = [
-  { key: 'lists', label: 'setting_backup_option_lists' },
-  { key: 'playStats', label: 'setting_backup_option_play_stats' },
-  { key: 'downloadTasks', label: 'setting_backup_option_download_tasks' },
-  { key: 'settings', label: 'setting_backup_option_settings' },
-  { key: 'themes', label: 'setting_backup_option_themes' },
-  { key: 'images', label: 'setting_backup_option_images' },
-  { key: 'cookies', label: 'setting_backup_option_cookies' },
-  { key: 'webAccounts', label: 'setting_backup_option_web_accounts' },
+  { key: 'lists', label: 'setting_backup_option_lists', labelEn: 'lists' },
+  { key: 'playStats', label: 'setting_backup_option_play_stats', labelEn: 'stats' },
+  { key: 'downloadTasks', label: 'setting_backup_option_download_tasks', labelEn: 'tasks' },
+  { key: 'settings', label: 'setting_backup_option_settings', labelEn: 'config' },
+  { key: 'themes', label: 'setting_backup_option_themes', labelEn: 'theme' },
+  { key: 'images', label: 'setting_backup_option_images', labelEn: 'images' },
+  { key: 'cookies', label: 'setting_backup_option_cookies', labelEn: 'cookie' },
 ]
 
 let cachedSelection: LX.ConfigFile.BackupSelection | null = null
@@ -46,9 +55,16 @@ const selectionReady = getData<LX.ConfigFile.BackupSelection>(SELECTION_STORAGE_
 
 export default memo(() => {
   const t = useI18n()
-  const theme = useTheme()
+  const { ak, s } = useAk()
   const listImportExportRef = useRef<ListImportExportType>(null)
+  const historyPanelRef = useRef<BackupHistoryPanelType>(null)
+  const [history, setHistory] = useState<BackupRecord[]>([])
   const [selection, setSelection] = useState(cachedSelection)
+
+  useEffect(() => {
+    void getBackupHistory().then(setHistory)
+    return subscribeBackupHistory(setHistory)
+  }, [])
 
   useEffect(() => {
     if (selection) return
@@ -77,61 +93,73 @@ export default memo(() => {
     listImportExportRef.current?.[action](selection)
   }
 
+  const selectedCount = OPTIONS.filter((option) => selection[option.key]).length
+  const lastRecord = history[0]
+
+  const items: CheckGridItem[] = OPTIONS.map((option) => ({
+    key: option.key,
+    label: t(option.label),
+    labelEn: option.labelEn,
+    value: selection[option.key],
+    onChange: (check) => toggle(option.key, check),
+  }))
+
   return (
     <>
-      <SubTitle title={t('setting_backup_part')}>
-        <View style={styles.options}>
-          {OPTIONS.map((option, index) => (
-            <View key={option.key} style={[styles.option, index % 2 === 1 && styles.optionSecond]}>
-              <CheckBoxItem
-                check={selection[option.key]}
-                onChange={(check) => toggle(option.key, check)}
-              >
-                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.optionLabel}>
-                  {t(option.label)}
-                </Text>
-              </CheckBoxItem>
-            </View>
-          ))}
-        </View>
-        <Text style={styles.tip} size={12} color={theme['c-font-label']}>
-          {t('setting_backup_all_tip')}
-        </Text>
-        <View style={styles.actions}>
-          <Button onPress={() => run('import')}>{t('setting_backup_part_import_list')}</Button>
-          <Button onPress={() => run('export')}>{t('setting_backup_part_export_list')}</Button>
-        </View>
-      </SubTitle>
+      <SubLabel
+        title={t('setting_backup_all')}
+        titleEn="content"
+        count={`${selectedCount} / 7 项`}
+      />
+      <CheckGrid items={items} />
+      <AkRow
+        label={t('setting_backup_part_export_list')}
+        labelEn="export"
+        active
+        onPress={() => { run('export') }}
+        right={
+          <AkButton size="sm" onPress={() => { run('export') }}>
+            {t('setting_backup_all_export')}
+          </AkButton>
+        }
+      />
+      <AkRow
+        label={t('setting_backup_part_import_list')}
+        labelEn="import"
+        onPress={() => { run('import') }}
+        right={
+          <AkButton size="sm" onPress={() => { run('import') }}>
+            {t('setting_backup_all_import')}
+          </AkButton>
+        }
+      />
+      <AkRow
+        label="上次备份"
+        labelEn="last backup"
+        right={
+          <Text size={11} color={ak.fgMuted} style={{ fontFamily: 'monospace' }}>
+            {lastRecord ? `${formatBackupTime(lastRecord.time)} · ${sizeFormate(lastRecord.size)}` : '-- · --'}
+          </Text>
+        }
+      />
+      <AkRow
+        label="备份历史"
+        labelEn="history"
+        last
+        onPress={() => { historyPanelRef.current?.show() }}
+        right={
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text size={11} color={ak.fgMuted} style={{ fontFamily: 'monospace' }}>
+              {history.length}
+            </Text>
+            <Text size={16} color={ak.fgSubtle} style={{ marginLeft: s(6) }}>
+              ›
+            </Text>
+          </View>
+        }
+      />
       <ListImportExport ref={listImportExportRef} />
+      <BackupHistoryPanel ref={historyPanelRef} onChange={setHistory} />
     </>
   )
-})
-
-const styles = StyleSheet.create({
-  options: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginLeft: -25,
-    marginBottom: 2,
-  },
-  option: {
-    width: '50%',
-    minHeight: 30,
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  optionSecond: {
-    width: '70%',
-    marginLeft: '-20%',
-  },
-  optionLabel: {
-    flexShrink: 1,
-  },
-  tip: {
-    marginBottom: 12,
-  },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
 })

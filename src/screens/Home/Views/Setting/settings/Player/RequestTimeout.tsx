@@ -1,49 +1,37 @@
-import { memo, useMemo } from 'react'
-import { View } from 'react-native'
+import { memo, useCallback, useMemo } from 'react'
 
-import { type InputItemProps } from '../../components/InputItem'
-import InputRowItem from '../../components/InputRowItem'
-import { createStyle } from '@/utils/tools'
-import { useSettingValue } from '@/store/setting/hook'
-import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
+import { useI18n } from '@/lang'
+import { useSettingValue } from '@/store/setting/hook'
+import PlayerNumberField from './PlayerNumberField'
+
+const parseTimeout = (raw: string) => {
+  const value = parseInt(raw)
+  if (Number.isNaN(value) || value <= 0) return ''
+  return String(value)
+}
 
 export default memo(() => {
   const t = useI18n()
   const mainProcessTimeout = useSettingValue('player.mainProcessTimeout')
-  const setMainProcessTimeout = (timeout: string) => {
-    updateSetting({ 'player.mainProcessTimeout': timeout })
-  }
 
-  const timeout = useMemo(() => {
-    const n = parseInt(mainProcessTimeout)
-    if (Number.isNaN(n) || n <= 0) return ''
-    return n.toString()
-  }, [mainProcessTimeout])
+  const timeout = useMemo(() => parseTimeout(mainProcessTimeout), [mainProcessTimeout])
 
-  const set: InputItemProps['onChanged'] = (value, callback) => {
-    let n: number | string = parseInt(value)
-    if (Number.isNaN(n) || n <= 0) n = ''
-    n = n.toString()
-    callback(n)
-    if (mainProcessTimeout === n) return
-    setMainProcessTimeout(n)
-  }
+  const commit = useCallback(
+    (text: string) => {
+      const next = parseTimeout(text)
+      if (mainProcessTimeout === next) return
+      updateSetting({ 'player.mainProcessTimeout': next })
+    },
+    [mainProcessTimeout]
+  )
 
   return (
-    <View style={styles.content}>
-      <InputRowItem
-        value={timeout}
-        label={t('setting_play_main_process_timeout')}
-        onChanged={set}
-        keyboardType="number-pad"
-      />
-    </View>
+    <PlayerNumberField
+      label={t('setting_play_main_process_timeout')}
+      value={timeout}
+      onCommit={commit}
+      suffix="SEC"
+    />
   )
-})
-
-const styles = createStyle({
-  content: {
-    marginTop: 10,
-  },
 })

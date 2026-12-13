@@ -1,39 +1,39 @@
 import { memo, useRef } from 'react'
 import { View } from 'react-native'
-
-import CheckBoxItem from '../../components/CheckBoxItem'
-
-import { createStyle } from '@/utils/tools'
-
+import { AkRow, AkSwitch } from '@/screens/Home/Views/Setting/prts'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import DesktopLyricEnable, { type DesktopLyricEnableType } from '@/components/DesktopLyricEnable'
 
-export default memo(() => {
+export default memo(({ last = false }: { last?: boolean }) => {
   const t = useI18n()
   const isEnable = useSettingValue('desktopLyric.enable')
   const desktopLyricEnableRef = useRef<DesktopLyricEnableType>(null)
 
-  const handleChangeEnableDesktopLyric = async (isEnable: boolean) => {
-    desktopLyricEnableRef.current?.setEnabled(isEnable)
+  const apply = (next: boolean) => {
+    desktopLyricEnableRef.current?.setEnabled(next)
   }
 
   return (
-    <View style={styles.content}>
-      <CheckBoxItem
-        check={isEnable}
-        onChange={(enable) => {
-          void handleChangeEnableDesktopLyric(enable)
-        }}
+    <View>
+      <AkRow
         label={t('setting_lyric_desktop_enable')}
+        labelEn="SHOW"
+        last={last}
+        active={isEnable}
+        onPress={() => {
+          apply(!isEnable)
+        }}
+        right={
+          <AkSwitch
+            value={isEnable}
+            onChange={(next) => {
+              apply(next)
+            }}
+          />
+        }
       />
       <DesktopLyricEnable ref={desktopLyricEnableRef} />
     </View>
   )
-})
-
-const styles = createStyle({
-  content: {
-    marginTop: 5,
-  },
 })

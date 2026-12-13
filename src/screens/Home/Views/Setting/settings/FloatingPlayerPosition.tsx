@@ -87,6 +87,8 @@ export default memo(() => {
 const styles = createStyle({
   content: {
     flexGrow: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
     flexShrink: 1,
     flexDirection: 'row',
     flexWrap: 'nowrap',

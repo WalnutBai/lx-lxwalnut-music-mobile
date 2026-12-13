@@ -2,6 +2,7 @@ import ChoosePath, { type ChoosePathType } from '@/components/common/ChoosePath'
 import { LXM_FILE_EXT_RXP } from '@/config/constant'
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { handleExportList, handleImportList } from './actions'
+import { addBackupRecord } from './history'
 
 const BACKUP_FILE_EXTENSIONS = [...LXM_FILE_EXT_RXP, 'zip']
 
@@ -66,7 +67,13 @@ export default forwardRef<ListImportExportType, {}>((props, ref) => {
   const onConfirmPath = (path: string) => {
     const { action, selection } = selectInfoRef.current
     if (action === 'import') handleImportList([path], selection)
-    else handleExportList(path, selection)
+    else {
+      void handleExportList(path, selection).then((info) => {
+        if (info) {
+          void addBackupRecord({ time: Date.now(), size: info.size, fileName: info.fileName })
+        }
+      })
+    }
   }
 
   const onConfirmMultiple = (paths: string[]) => {

@@ -1,7 +1,6 @@
 import { memo } from 'react'
 
 import Section from '../../components/Section'
-import SubSectionHeading from '../../components/SubSectionHeading'
 import Language from './Language'
 import FontSize from './FontSize'
 import ShareType from './ShareType'
@@ -23,23 +22,36 @@ export default memo(() => {
 
   return (
     <>
-      <Section title={t('setting_basic')}>
+      <Section
+        title={t('setting_basic_group_general')}
+        titleEn="GENERAL"
+        index="01"
+        count={6}
+        sectionId="setting_basic_general"
+      >
         <SplitLeaderboard />
         <IsAlwaysKeepStatusbarHeight />
         <IsUseSystemFileSelector />
         <IsStartupAutoPlay />
         <IsStartupPushPlayDetailScreen />
         <IsHomePageScroll />
-        <ShowSidebarFooter />
+      </Section>
+      <Section
+        title={t('setting_basic_group_interface')}
+        titleEn="INTERFACE"
+        index="02"
+        count={6}
+        sectionId="setting_basic_interface"
+      >
         <Language />
         <ShareType />
         <LandscapeMode />
         <DrawerLayoutPosition />
-        <SidebarDisplay />
         <FontSize />
-        <SubSectionHeading title={t('setting_online_platform_visibility')} />
-        <OnlinePlatformVisibility />
+        <ShowSidebarFooter last />
       </Section>
+      <SidebarDisplay />
+      <OnlinePlatformVisibility />
     </>
   )
 })

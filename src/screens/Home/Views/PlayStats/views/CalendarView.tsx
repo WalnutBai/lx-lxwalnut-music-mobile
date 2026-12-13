@@ -1,29 +1,30 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { Pressable, ScrollView, View, type DimensionValue, type ViewStyle } from 'react-native'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
-import Badge from '@/components/common/Badge'
-import { QUALITY_BADGE_TYPE, getQualityBadgeText } from '@/utils/qualityBadge'
-import { Icon } from '@/components/common/Icon'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
-import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
-import { createStyle, toast } from '@/utils/tools'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import { toast } from '@/utils/tools'
 import { playOnlineList } from '@/core/list'
 import { removePlayStatsItem } from '@/core/player/playStatsStore'
 import Card, { EmptyTip } from '../components/Card'
-import { HeatCell } from '../components/Heatmap'
+import { Chip, HAIR, Latin, Mono, pad2 } from '../components/AkBits'
 import {
   buildCalendarMonth,
   buildDayDetail,
+  buildHabits,
+  filterByRange,
   formatClock,
   formatDuration,
+  getMonthRange,
   type HeatmapDay,
 } from '@/utils/playStatsAggregation'
 
 type StatsItem = LX.Player.PlayStatsItem
 
 const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
+const PERIOD_RANGES = ['00-06', '06-12', '12-18', '18-24']
 
 interface Props {
   list: StatsItem[]
@@ -31,7 +32,7 @@ interface Props {
 }
 
 export default memo(({ list, now }: Props) => {
-  const theme = useTheme()
+  const { ak, s } = useAk()
   const t = useI18n()
   const bottomSafePadding = useBottomPlayerSafePadding()
   const confirmRef = useRef<ConfirmAlertType>(null)
@@ -59,6 +60,11 @@ export default memo(({ list, now }: Props) => {
     [list, cursor.year, cursor.month]
   )
 
+  const habits = useMemo(() => {
+    const [start, end] = getMonthRange(cursor.year, cursor.month)
+    return buildHabits(filterByRange(list, start, end), cursor.year, cursor.month, now)
+  }, [list, cursor.year, cursor.month, now])
+
   const selectedDay = useMemo(() => {
     if (selectedDayTs != null && calendar.cells.some((c) => c && c.ts === selectedDayTs))
       return selectedDayTs
@@ -77,10 +83,6 @@ export default memo(({ list, now }: Props) => {
       const d = new Date(c.year, c.month + offset, 1)
       return { year: d.getFullYear(), month: d.getMonth() }
     })
-  }, [])
-
-  const handlePressDay = useCallback((day: HeatmapDay) => {
-    setSelectedDayTs(day.ts)
   }, [])
 
   const playItems = useCallback(
@@ -134,179 +136,297 @@ export default memo(({ list, now }: Props) => {
   }, [])
 
   const monthTitle = t('play_stats_calendar_month', { year: cursor.year, month: cursor.month + 1 })
-
   const dayTitle =
     selectedDay != null
       ? t('play_stats_calendar_day_title', {
           month: new Date(selectedDay).getMonth() + 1,
           day: new Date(selectedDay).getDate(),
         })
-      : ''
+      : t('play_stats_calendar_day_empty')
+
+  const cellWidth = `${100 / 7}%` as DimensionValue
+  const maxBucket = Math.max(...habits.bucketSecs, 1)
 
   return (
-    <View style={styles.container}>
+    <View style={{ flex: 1 }}>
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: s(11), paddingBottom: bottomSafePadding + s(11) }}
       >
         <Card
+          latin="CALENDAR"
           title={t('play_stats_calendar_title')}
           right={
-            <View style={styles.monthNav}>
-              <TouchableOpacity
-                style={styles.navBtn}
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Pressable
+                hitSlop={s(6)}
                 onPress={() => {
                   changeMonth(-1)
                 }}
+                style={{
+                  width: s(20),
+                  height: s(18),
+                  borderWidth: HAIR,
+                  borderColor: ak.borderStrong,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                <Icon name="chevron-left" size={14} color={theme['c-font-label']} />
-              </TouchableOpacity>
-              <Text size={13} style={styles.monthTitle}>
+                <Mono size={9} weight="700" color={ak.fgMuted}>
+                  {'<'}
+                </Mono>
+              </Pressable>
+              <Mono size={10} weight="700" color={ak.fg} style={{ marginHorizontal: s(6) }}>
                 {monthTitle}
-              </Text>
-              <TouchableOpacity
-                style={styles.navBtn}
+              </Mono>
+              <Pressable
+                hitSlop={s(6)}
                 onPress={() => {
                   changeMonth(1)
                 }}
+                style={{
+                  width: s(20),
+                  height: s(18),
+                  borderWidth: HAIR,
+                  borderColor: ak.borderStrong,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                <Icon name="chevron-right" size={14} color={theme['c-font-label']} />
-              </TouchableOpacity>
+                <Mono size={9} weight="700" color={ak.fgMuted}>
+                  {'>'}
+                </Mono>
+              </Pressable>
             </View>
           }
+          style={{ marginBottom: s(9) }}
         >
-          <View style={styles.weekRow}>
-            {WEEK_LABELS.map((w) => (
-              <Text key={w} size={11} color={theme['c-font-label']} style={styles.weekText}>
-                {w}
-              </Text>
-            ))}
-          </View>
-          <View style={styles.grid}>
-            {calendar.cells.map((cell, index) => (
-              <View key={cell ? cell.ts : `empty_${index}`} style={styles.gridCell}>
-                <HeatCell
-                  day={cell}
-                  size={30}
-                  showLabel
-                  selected={!!cell && cell.ts === selectedDay}
-                  onPress={handlePressDay}
-                />
+          <View style={{ flexDirection: 'row' }}>
+            {WEEK_LABELS.map((label) => (
+              <View key={label} style={{ width: cellWidth, alignItems: 'center' }}>
+                <Text size={9} color={ak.fgSubtle} style={{ fontFamily: 'monospace' }}>
+                  {label}
+                </Text>
               </View>
             ))}
           </View>
-          <Text size={12} color={theme['c-font-label']} style={styles.summary}>
-            {t('play_stats_calendar_summary', {
-              days: calendar.activeDays,
-              count: calendar.totalCount,
-              time: formatDuration(calendar.totalSec, units),
+
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              marginTop: s(4),
+              borderWidth: HAIR,
+              borderColor: ak.borderStrong,
+            }}
+          >
+            {calendar.cells.map((cell, index) => {
+              const col = index % 7
+              const row = Math.floor(index / 7)
+              const totalRows = Math.ceil(calendar.cells.length / 7)
+              const selected = !!cell && cell.ts === selectedDay
+              const base: ViewStyle = {
+                width: cellWidth,
+                height: s(34),
+                paddingHorizontal: s(4),
+                paddingTop: s(3),
+                paddingBottom: s(3),
+                justifyContent: 'space-between',
+                borderRightWidth: col === 6 ? 0 : HAIR,
+                borderBottomWidth: row === totalRows - 1 ? 0 : HAIR,
+                borderColor: ak.borderSubtle,
+                backgroundColor: selected ? ak.accentSubtle : 'transparent',
+              }
+              if (!cell) return <View key={`e${index}`} style={base} />
+              const fill = calendar.maxSec > 0 ? (cell.sec / calendar.maxSec) * 100 : 0
+              return (
+                <Pressable
+                  key={cell.ts}
+                  onPress={() => {
+                    setSelectedDayTs(cell.ts)
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={base}
+                >
+                  <Mono
+                    size={9}
+                    weight={selected ? '800' : '600'}
+                    color={selected ? ak.accent : cell.count > 0 ? ak.fgSecondary : ak.fgSubtle}
+                  >
+                    {pad2(new Date(cell.ts).getDate())}
+                  </Mono>
+                  <View style={{ width: '100%', height: s(2), backgroundColor: ak.borderSubtle }}>
+                    <View
+                      style={{
+                        width: `${fill}%`,
+                        height: '100%',
+                        backgroundColor: ak.accent,
+                        opacity: cell.future ? 0.4 : 1,
+                      }}
+                    />
+                  </View>
+                </Pressable>
+              )
             })}
-          </Text>
+          </View>
+
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: s(7) }}>
+            <Text size={9} color={ak.fgSubtle} numberOfLines={1} style={{ flex: 1 }}>
+              {t('play_stats_calendar_summary', {
+                days: calendar.activeDays,
+                count: calendar.totalCount,
+                time: formatDuration(calendar.totalSec, units),
+              })}
+            </Text>
+          </View>
         </Card>
 
         <Card
-          title={dayTitle || t('play_stats_calendar_day_empty')}
+          latin="DAILY LOG"
+          title={dayTitle}
           right={
             dayDetail && dayDetail.count > 0 ? (
-              <View style={styles.actionRow}>
-                <TouchableOpacity
-                  style={{ ...styles.actionBtn, backgroundColor: theme['c-primary-alpha-800'] }}
+              <View style={{ flexDirection: 'row' }}>
+                <Pressable
                   onPress={() => {
                     playItems(dayDetail.items, 0, false)
                   }}
+                  style={{
+                    borderWidth: HAIR,
+                    borderColor: ak.accent,
+                    paddingHorizontal: s(6),
+                    paddingVertical: s(3),
+                    marginRight: s(5),
+                  }}
                 >
-                  <Icon name="play-outline" size={13} color={theme['c-primary-font']} />
-                  <Text size={13} color={theme['c-primary-font']} style={styles.actionText}>
+                  <Mono size={8} weight="700" color={ak.accent}>
                     {t('play_stats_calendar_play_all')}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={{ ...styles.actionBtn, backgroundColor: theme['c-button-background'] }}
+                  </Mono>
+                </Pressable>
+                <Pressable
                   onPress={() => {
                     playItems(dayDetail.items, 0, true)
                   }}
+                  style={{
+                    borderWidth: HAIR,
+                    borderColor: ak.borderStrong,
+                    paddingHorizontal: s(6),
+                    paddingVertical: s(3),
+                  }}
                 >
-                  <Icon name="list-random" size={13} color={theme['c-font']} />
-                  <Text size={13} style={styles.actionText}>
+                  <Mono size={8} weight="700" color={ak.fgMuted}>
                     {t('play_stats_calendar_play_random')}
-                  </Text>
-                </TouchableOpacity>
+                  </Mono>
+                </Pressable>
               </View>
-            ) : (
-              <View style={styles.summaryText}>
-                <Text size={12} color={theme['c-font-label']}>
-                  {dayDetail
-                    ? t('play_stats_calendar_summary', {
-                        days: dayDetail.count > 0 ? 1 : 0,
-                        count: dayDetail.count,
-                        time: formatDuration(dayDetail.totalSec, units),
-                      })
-                    : ''}
-                </Text>
-              </View>
-            )
+            ) : null
           }
+          style={{ marginBottom: s(9) }}
+          bodyStyle={{ paddingTop: 0, paddingBottom: 0 }}
         >
           {dayDetail && dayDetail.items.length ? (
             dayDetail.items.map((item, index) => (
-              <View key={item.id} style={styles.tlRow}>
-                <View style={styles.tlLeft}>
-                  <Text size={12} color={theme['c-font-label']}>
-                    {formatClock(item.playedAt)}
-                  </Text>
-                  <View style={{ ...styles.tlDot, backgroundColor: theme['c-primary'] }} />
-                  <View
-                    style={{
-                      ...styles.tlLine,
-                      backgroundColor:
-                        index === dayDetail.items.length - 1
-                          ? 'transparent'
-                          : theme['c-border-background'],
-                    }}
-                  />
-                </View>
-                <TouchableOpacity
-                  style={styles.tlBody}
-                  activeOpacity={0.6}
+              <View
+                key={item.id}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingVertical: s(6),
+                  borderTopWidth: index === 0 ? 0 : HAIR,
+                  borderTopColor: ak.borderSubtle,
+                }}
+              >
+                <Mono size={9} weight="600" color={ak.fgSubtle} style={{ width: s(34) }}>
+                  {formatClock(item.playedAt)}
+                </Mono>
+                <Pressable
+                  style={{ flex: 1 }}
                   onPress={() => {
                     playItems(dayDetail.items, index, false)
                   }}
                 >
-                  <Text size={14} numberOfLines={1}>
+                  <Text size={12} color={ak.fg} numberOfLines={1} style={{ fontWeight: '600' }}>
                     {item.name || t('play_stats_unknown_song')}
                   </Text>
-                  <View style={styles.tlMeta}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: s(3) }}>
                     <Text
-                      size={11}
-                      color={theme['c-font-label']}
+                      size={9}
+                      color={ak.fgSubtle}
                       numberOfLines={1}
-                      style={styles.tlSinger}
+                      style={{ maxWidth: s(96) }}
                     >
                       {item.singer || t('play_stats_unknown_artist')}
                     </Text>
-                    {item.quality ? (
-                      <Badge type={QUALITY_BADGE_TYPE[item.quality] ?? 'grey'}>
-                        {getQualityBadgeText(item.quality, t)}
-                      </Badge>
-                    ) : null}
-                    <Text size={11} color={theme['c-font-label']}>
-                      {formatDuration(item.playTime, units)}
-                    </Text>
+                    <View style={{ width: s(5) }} />
+                    {item.source ? <Chip>{item.source.toUpperCase()}</Chip> : null}
+                    <View style={{ width: s(4) }} />
+                    {item.quality ? <Chip>{item.quality.toUpperCase()}</Chip> : null}
                   </View>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.tlDelete}
+                </Pressable>
+                <Mono size={10} weight="600" color={ak.fgMuted}>
+                  {formatDuration(item.playTime, units)}
+                </Mono>
+                <Pressable
+                  hitSlop={s(8)}
                   onPress={() => {
                     handleDelete(item.id)
                   }}
+                  style={{ marginLeft: s(8) }}
                 >
-                  <Icon name="trash-outline" size={14} color={theme['c-font-label']} />
-                </TouchableOpacity>
+                  <Mono size={11} weight="600" color={ak.fgSubtle}>
+                    {'×'}
+                  </Mono>
+                </Pressable>
               </View>
             ))
           ) : (
             <EmptyTip text={t('play_stats_calendar_day_empty')} />
           )}
+        </Card>
+
+        <Card latin="HOUR BUCKETS" title={t('play_stats_habit_period')}>
+          <View style={{ flexDirection: 'row', borderWidth: HAIR, borderColor: ak.borderStrong }}>
+            {habits.bucketSecs.map((sec, index) => {
+              const hot = index === habits.topBucket
+              return (
+                <View
+                  key={index}
+                  style={{
+                    flex: 1,
+                    paddingHorizontal: s(6),
+                    paddingTop: s(4),
+                    paddingBottom: s(5),
+                    borderLeftWidth: index === 0 ? 0 : HAIR,
+                    borderLeftColor: ak.borderSubtle,
+                  }}
+                >
+                  <Mono size={9} weight="700" color={hot ? ak.accent : ak.fgSubtle}>
+                    {`${Math.round(
+                      (sec /
+                        Math.max(
+                          habits.bucketSecs.reduce((a, b) => a + b, 0),
+                          1
+                        )) *
+                        100
+                    )}%`}
+                  </Mono>
+                  <View style={{ height: s(26), justifyContent: 'flex-end', marginTop: s(3) }}>
+                    <View
+                      style={{
+                        width: '100%',
+                        height: `${Math.max((sec / maxBucket) * 100, sec > 0 ? 8 : 2)}%`,
+                        backgroundColor: hot ? ak.accent : ak.accentMuted,
+                      }}
+                    />
+                  </View>
+                  <Latin size={7} style={{ marginTop: s(3) }}>
+                    {PERIOD_RANGES[index]}
+                  </Latin>
+                </View>
+              )
+            })}
+          </View>
         </Card>
       </ScrollView>
 
@@ -319,103 +439,4 @@ export default memo(({ list, now }: Props) => {
       />
     </View>
   )
-})
-
-const styles = createStyle({
-  container: {
-    flex: 1,
-  },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {},
-  monthNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  navBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  monthTitle: {
-    minWidth: 92,
-    textAlign: 'center',
-  },
-  weekRow: {
-    flexDirection: 'row',
-    marginTop: 10,
-  },
-  weekText: {
-    flex: 1,
-    textAlign: 'center',
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: 4,
-  },
-  gridCell: {
-    width: `${100 / 7}%`,
-    alignItems: 'center',
-  },
-  summary: {
-    marginTop: 10,
-    textAlign: 'center',
-  },
-  summaryText: {
-    alignItems: 'flex-end',
-  },
-  actionRow: {
-    flexDirection: 'row',
-  },
-  actionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    marginLeft: 6,
-  },
-  actionText: {
-    marginLeft: 4,
-  },
-  tlRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  tlLeft: {
-    width: 52,
-    alignItems: 'center',
-    paddingTop: 8,
-  },
-  tlDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginTop: 4,
-  },
-  tlLine: {
-    width: 1,
-    flex: 1,
-    minHeight: 20,
-    marginTop: 2,
-  },
-  tlBody: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingRight: 6,
-  },
-  tlMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 3,
-  },
-  tlSinger: {
-    maxWidth: 120,
-    marginRight: 6,
-  },
-  tlDelete: {
-    padding: 10,
-  },
 })

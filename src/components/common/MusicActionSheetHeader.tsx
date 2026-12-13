@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { View } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import Image from './Image'
 import Text from './Text'
 
@@ -20,14 +20,8 @@ interface ActionSheetInfo {
 }
 
 export default memo(
-  ({
-    musicInfo,
-    info,
-  }: {
-    musicInfo?: MusicActionSheetMusic | null
-    info?: ActionSheetInfo | null
-  }) => {
-    const theme = useTheme()
+  ({ musicInfo, info }: { musicInfo?: MusicActionSheetMusic | null; info?: ActionSheetInfo | null }) => {
+    const { ak, s } = useAk()
     const title = info?.title ?? musicInfo?.name
     if (!title) return null
     const image = info?.image ?? musicInfo?.meta?.picUrl
@@ -36,18 +30,30 @@ export default memo(
       [musicInfo?.singer || '未知歌手', musicInfo?.meta?.albumName].filter(Boolean).join(' · ')
 
     return (
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
-        <Image url={image} style={{ width: 56, height: 56, borderRadius: 8 }} />
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text numberOfLines={1} size={17} style={{ fontWeight: '600' }}>
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'center' }}>
+        <View
+          style={{
+            width: s(52),
+            height: s(52),
+            borderWidth: 1,
+            borderColor: ak.borderSubtle,
+          }}
+        >
+          <Image
+            url={image}
+            style={{ width: '100%', height: '100%', backgroundColor: ak.borderSubtle }}
+          />
+        </View>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, marginLeft: s(12) }}>
+          <Text numberOfLines={1} size={16} style={{ fontWeight: '700', color: ak.fg }}>
             {title}
           </Text>
           {subtitle ? (
             <Text
               numberOfLines={1}
-              size={13}
-              color={theme['c-font-label']}
-              style={{ marginTop: 5 }}
+              size={12}
+              color={ak.fgMuted}
+              style={{ marginTop: s(2) }}
             >
               {subtitle}
             </Text>

@@ -1,16 +1,15 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { StyleSheet, TouchableOpacity, View } from 'react-native'
-import type { StyleProp, ViewStyle } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
-
-import { createStyle } from '@/utils/tools'
-import { useSurface, useTheme } from '@/store/theme/hook'
+import { createContext, memo, useContext, useEffect, useState, type ReactNode } from 'react'
+import { StyleSheet, Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { useSettingValue } from '@/store/setting/hook'
 import settingAction from '@/store/setting/action'
 import Text from '@/components/common/Text'
-import { SvgIcon } from '@/components/common/SvgIcon'
-import { getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
-import { useWindowSize } from '@/utils/hooks'
+import { useAk } from '../prts/useAk'
 import { useEnterAnimStyle } from './EnterAnim'
 
 export const SectionFlatContext = createContext(false)
@@ -19,146 +18,250 @@ export const SectionDefaultExpandedContext = createContext(false)
 
 interface Props {
   title: string
+  titleEn?: string
+  index?: string
+  count?: number | string
+  right?: ReactNode
   children: ReactNode | ReactNode[]
   sectionId?: keyof LX.AppSetting['common.sectionExpandedStatus']
   showTitle?: boolean
   contentInset?: boolean
+  defaultExpanded?: boolean
 }
 
 interface SectionCardProps {
   children: ReactNode
   contentStyle?: StyleProp<ViewStyle>
   containerStyle?: StyleProp<ViewStyle>
+  accent?: boolean
 }
-export const SectionCard = ({ children, contentStyle, containerStyle }: SectionCardProps) => {
-  const surface = useSurface()
 
+const HEAD_H = 62
+
+const FoldMark = memo(({ expanded, color, accent }: { expanded: boolean; color: string; accent: string }) => {
+  const { s } = useAk()
+  const v = useSharedValue(expanded ? 0 : 1)
+
+  useEffect(() => {
+    v.value = withTiming(expanded ? 0 : 1, { duration: 150 })
+  }, [expanded, v])
+
+  const vertical = useAnimatedStyle(() => ({ transform: [{ scaleY: v.value }] }))
+
+  return (
+    <View
+      style={{
+        width: s(18),
+        height: s(18),
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: expanded ? accent : color,
+        backgroundColor: expanded ? accent : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <View
+        style={{
+          position: 'absolute',
+          width: s(9),
+          height: s(1.5),
+          backgroundColor: expanded ? '#ffffff' : color,
+        }}
+      />
+      <Animated.View
+        style={[
+          { width: s(1.5), height: s(9), backgroundColor: expanded ? '#ffffff' : color },
+          vertical,
+        ]}
+      />
+    </View>
+  )
+})
+
+
+export const SectionCard = ({ children, contentStyle, containerStyle }: SectionCardProps) => {
+  const { ak, s } = useAk()
   const flat = useContext(SectionFlatContext)
   const enterAnim = useEnterAnimStyle()
 
   if (flat) {
     return (
       <Animated.View style={enterAnim}>
-        <View style={[styles.container, containerStyle, styles.contentFlat, contentStyle]}>
-          {children}
-        </View>
+        <View style={[styles.container, containerStyle, contentStyle]}>{children}</View>
       </Animated.View>
     )
   }
 
   return (
-    <Animated.View style={enterAnim}>
-      <View style={[styles.container, containerStyle]}>
+    <Animated.View style={[enterAnim, styles.container, containerStyle]}>
+      <View
+        style={{
+          backgroundColor: ak.tile,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: ak.border,
+          overflow: 'hidden',
+        }}
+      >
         <View
-          style={[
-            styles.contentContainer,
-            {
-              backgroundColor: surface.surface,
-              borderColor: surface.border,
-            },
-            contentStyle,
-          ]}
-        >
-          {children}
-        </View>
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: s(2),
+            backgroundColor: ak.accent,
+          }}
+        />
+        <View style={contentStyle}>{children}</View>
       </View>
     </Animated.View>
   )
 }
 
-export default ({ title, children, showTitle = true, sectionId }: Props) => {
-  const theme = useTheme()
-  const { width } = useWindowSize()
-  const k = getPageScaleSoft(width)
-  const s = (v: number) => Math.round(v * k)
+export default memo(
+  ({
+    title,
+    titleEn,
+    index,
+    count,
+    children,
+    showTitle = true,
+    sectionId,
+    right,
+    defaultExpanded = true,
+  }: Props) => {
+    const { ak, s } = useAk()
+    const expandedStatus = useSettingValue('common.sectionExpandedStatus')
+    const collapsible = sectionId != null
+    const forceExpanded = useContext(SectionDefaultExpandedContext)
+    const [expanded, setExpanded] = useState(() =>
+      forceExpanded ? true : sectionId ? (expandedStatus[sectionId] ?? defaultExpanded) : true
+    )
 
-  const expandedStatus = useSettingValue('common.sectionExpandedStatus')
-  const collapsible = sectionId != null
+    const progress = useSharedValue(expanded ? 1 : 0)
+    const contentH = useSharedValue(0)
 
-  const forceExpanded = useContext(SectionDefaultExpandedContext)
-  const [expanded, setExpanded] = useState(() =>
-    forceExpanded ? true : sectionId ? (expandedStatus[sectionId] ?? true) : true
-  )
-  const rotate = useSharedValue(expanded ? 0 : 1)
+    useEffect(() => {
+      progress.value = withTiming(expanded ? 1 : 0, {
+        duration: expanded ? 260 : 240,
+        easing: Easing.out(Easing.cubic),
+      })
+    }, [expanded, progress])
 
-  useEffect(() => {
-    if (!collapsible) return
-    rotate.value = withSpring(expanded ? 0 : 1, { damping: 14, stiffness: 180 })
-  }, [expanded, collapsible, rotate])
+    const bodyStyle = useAnimatedStyle(() => ({
+      height: progress.value * Math.max(0, contentH.value),
+      overflow: 'hidden',
+    }))
 
-  const arrowStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotate.value * 180}deg` }],
-  }))
+    const toggleExpanded = () => {
+      if (!sectionId) return
+      const next = !expanded
+      setExpanded(next)
+      settingAction.updateSetting({
+        'common.sectionExpandedStatus': { ...expandedStatus, [sectionId]: next },
+      })
+    }
 
-  const toggleExpanded = () => {
-    if (!sectionId) return
-    const next = !expanded
-    setExpanded(next)
-    settingAction.updateSetting({
-      'common.sectionExpandedStatus': { ...expandedStatus, [sectionId]: next },
-    })
-  }
+    if (!showTitle) return <View>{children}</View>
 
-  if (!showTitle) return <View>{children}</View>
-
-  return (
-    <SectionCard>
-      <TouchableOpacity
-        style={[styles.titleContainer, { marginBottom: s(10) }]}
-        onPress={toggleExpanded}
-        disabled={!collapsible}
-        activeOpacity={0.7}
-        accessibilityRole={collapsible ? 'button' : undefined}
-        accessibilityState={collapsible ? { expanded } : undefined}
-      >
-        <Text
+    return (
+      
+      <SectionCard>
+        <Pressable
+          onPress={toggleExpanded}
+          disabled={!collapsible}
           style={{
-            ...styles.title,
-            borderLeftColor: theme['c-primary'],
-            borderLeftWidth: s(5),
-            paddingLeft: s(12),
-            color: theme['c-font'],
+            height: s(HEAD_H),
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingLeft: s(14),
+            paddingRight: s(14),
+            gap: s(12),
           }}
-          size={15}
+          accessibilityRole={collapsible ? 'button' : undefined}
+          accessibilityState={collapsible ? { expanded } : undefined}
         >
-          {title}
-        </Text>
-        {collapsible ? (
-          <Animated.View style={arrowStyle}>
-            <SvgIcon name="collapse" rawSize={s(16)} color={theme['c-font-label']} />
-          </Animated.View>
-        ) : null}
-      </TouchableOpacity>
-      {expanded ? <View>{children}</View> : null}
-    </SectionCard>
-  )
-}
+          {index ? (
+            <Text
+              size={11}
+              color={ak.fgSubtle}
+              style={{
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                fontSize: s(11),
+                letterSpacing: s(11) * 0.12,
+              }}
+            >
+              {index}
+            </Text>
+          ) : null}
+          <View style={{ flexShrink: 1 }}>
+            <Text
+              size={17}
+              color={ak.fg}
+              numberOfLines={1}
+              style={{ fontWeight: '800', letterSpacing: s(17) * 0.01 }}
+            >
+              {title}
+            </Text>
+            {titleEn ? (
+              <Text
+                size={9}
+                color={ak.fgMuted}
+                numberOfLines={1}
+                style={{
+                  marginTop: s(3),
+                  fontFamily: 'monospace',
+                  fontWeight: '700',
+                  letterSpacing: s(9) * 0.16,
+                  textTransform: 'uppercase',
+                }}
+              >
+                {titleEn}
+              </Text>
+            ) : null}
+          </View>
+          <View style={{ flex: 1 }} />
+          {count != null ? (
+            <Text
+              size={10}
+              color={ak.fgSubtle}
+              style={{
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                fontSize: s(10),
+                letterSpacing: s(10) * 0.1,
+              }}
+            >
+              {typeof count === 'number' ? String(count).padStart(2, '0') : count}
+            </Text>
+          ) : null}
+          {right ? <View style={{ marginLeft: s(8), flexShrink: 0 }}>{right}</View> : null}
+          {collapsible ? (
+            <FoldMark expanded={expanded} color={ak.fgMuted} accent={ak.accent} />
+          ) : null}
+        </Pressable>
 
-const styles = createStyle({
+        <Animated.View style={bodyStyle}>
+          <View
+            collapsable={false}
+            style={{ position: 'absolute', left: 0, right: 0, top: 0 }}
+            onLayout={(e) => {
+              const h = e.nativeEvent.layout.height
+              if (h > 0 && Math.abs(h - contentH.value) > 1) contentH.value = h
+            }}
+          >
+            {children}
+          </View>
+        </Animated.View>
+      </SectionCard>
+      
+    )
+  }
+)
+
+const styles = StyleSheet.create({
   container: {
-    marginBottom: getIconSize(12),
-  },
-  contentContainer: {
-    borderRadius: getIconSize(10),
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: getIconSize(12),
-    paddingVertical: getIconSize(14),
-    overflow: 'hidden',
-  },
-
-  contentFlat: {
-    paddingHorizontal: 0,
-    paddingVertical: 0,
-    borderWidth: 0,
-    borderRadius: 0,
-    backgroundColor: 'transparent',
-  },
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  title: {
-    fontWeight: '600',
-    flex: 1,
+    marginBottom: 11,
   },
 })

@@ -1,76 +1,65 @@
 import { useState } from 'react'
-
-import { View } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
-import Text from '../PopupText'
 import { useSettingValue } from '@/store/setting/hook'
-import Slider, { type SliderProps } from '@/components/common/Slider'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import styles from './style'
 import { setVolume } from '@/plugins/player'
 import {
   cancelXiaomiVolumeThrottle,
   setXiaomiVolume,
   setXiaomiVolumeThrottled,
 } from '@/core/xiaomusic/push'
+import SliderRow from '../components/SliderRow'
 
-const Volume = () => {
-  const theme = useTheme()
+export default () => {
   const t = useI18n()
   const castEnabled = useSettingValue('common.xiaoai_cast')
   const playerVolume = Math.trunc(useSettingValue('player.volume') * 100)
   const speakerVolume = Math.trunc(Number(useSettingValue('common.xiaomi_volume')))
   const volume =
     castEnabled && speakerVolume >= 0 ? speakerVolume : castEnabled ? 100 : playerVolume
-  const [sliderSize, setSliderSize] = useState(volume)
+  const [draft, setDraft] = useState(volume)
   const [isSliding, setSliding] = useState(false)
+  const shown = isSliding ? draft : volume
 
-  const handleSlidingStart: SliderProps['onSlidingStart'] = () => {
-    setSliding(true)
-  }
-  const handleValueChange: SliderProps['onValueChange'] = (value) => {
-    value = Math.trunc(value)
-    setSliderSize(value)
+  const handleValueChange = (value: number) => {
+    const next = Math.trunc(value)
+    setDraft(next)
     if (castEnabled) {
-      setXiaomiVolumeThrottled(value)
+      setXiaomiVolumeThrottled(next)
       return
     }
-    void setVolume(value / 100)
+    void setVolume(next / 100)
   }
-  const handleSlidingComplete: SliderProps['onSlidingComplete'] = (value) => {
+
+  const handleSlidingComplete = (value: number) => {
     setSliding(false)
-    value = Math.trunc(value)
+    const next = Math.trunc(value)
     if (castEnabled) {
       cancelXiaomiVolumeThrottle()
-      if (speakerVolume == value) return
-      updateSetting({ 'common.xiaomi_volume': value })
-      void setXiaomiVolume(value)
+      if (speakerVolume == next) return
+      updateSetting({ 'common.xiaomi_volume': next })
+      void setXiaomiVolume(next)
       return
     }
-    if (playerVolume == value) return
-    updateSetting({ 'player.volume': value / 100 })
+    if (playerVolume == next) return
+    updateSetting({ 'player.volume': next / 100 })
   }
 
   return (
-    <View style={styles.container}>
-      <Text>{castEnabled ? t('xiaomusic_speaker_volume') : t('play_detail_setting_volume')}</Text>
-      <View style={styles.content}>
-        <Text style={styles.label} color={theme['c-font-label']}>
-          {isSliding ? sliderSize : volume}
-        </Text>
-        <Slider
-          minimumValue={0}
-          maximumValue={100}
-          onSlidingComplete={handleSlidingComplete}
-          onValueChange={handleValueChange}
-          onSlidingStart={handleSlidingStart}
-          step={1}
-          value={volume}
-        />
-      </View>
-    </View>
+    <SliderRow
+      label={castEnabled ? t('xiaomusic_speaker_volume') : t('play_detail_setting_volume')}
+      en="volume"
+      valueText={String(shown)}
+      value={shown}
+      minimumValue={0}
+      maximumValue={100}
+      step={1}
+      ticks={['0', '50', '100']}
+      onChange={handleValueChange}
+      onSlidingStart={() => {
+        setSliding(true)
+      }}
+      onSlidingComplete={handleSlidingComplete}
+    />
   )
 }
-
-export default Volume

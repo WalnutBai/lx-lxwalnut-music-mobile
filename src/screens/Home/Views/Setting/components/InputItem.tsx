@@ -4,6 +4,7 @@ import { Keyboard, StyleSheet, View } from 'react-native'
 import type { InputType, InputProps } from '@/components/common/Input'
 import Input from '@/components/common/Input'
 import { useTheme } from '@/store/theme/hook'
+import { useAk } from '../prts/useAk'
 import Text from '@/components/common/Text'
 
 export interface InputItemProps extends InputProps {
@@ -21,6 +22,7 @@ export default memo(
     const isMountRef = useRef(false)
     const inputRef = useRef<InputType>(null)
     const theme = useTheme()
+    const { ak } = useAk()
 
     const stableOnChanged = useCallback(
       (nextText: string, callback: (value: string) => void) => {
@@ -83,7 +85,7 @@ export default memo(
             onChangeText={handleSetText}
             {...props}
             style={StyleSheet.compose(
-              { ...styles.input, backgroundColor: theme['c-primary-input-background'] },
+              { ...styles.input, backgroundColor: theme['c-primary-input-background'], borderColor: ak.border },
               props.style
             )}
             onBlur={saveValue}
@@ -120,7 +122,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.2)',
     flexGrow: 1,
     flexShrink: 1,
-    borderRadius: 4,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
     maxWidth: 300,
   },
 })

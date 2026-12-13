@@ -1,9 +1,9 @@
 import { memo, useMemo } from 'react'
 
+import { AkRow, AkSeg } from '../../prts'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
-import SelectItem from '@/screens/Home/Views/Setting/components/SelectItem'
 
 export default memo(() => {
   const t = useI18n()
@@ -18,13 +18,19 @@ export default memo(() => {
   )
 
   return (
-    <SelectItem
+    <AkRow
       label={t('setting_list_add_music_location_type')}
-      options={options}
-      activeId={addMusicLocationType}
-      onSelect={(id) => {
-        updateSetting({ 'list.addMusicLocationType': id as LX.AddMusicLocationType })
-      }}
+      labelEn="new track"
+      active
+      right={
+        <AkSeg
+          options={options}
+          activeId={addMusicLocationType}
+          onSelect={(id) => {
+            updateSetting({ 'list.addMusicLocationType': id as LX.AddMusicLocationType })
+          }}
+        />
+      }
     />
   )
 })

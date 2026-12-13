@@ -1,16 +1,15 @@
 import { memo, useMemo } from 'react'
-
-import SelectRow from '../../components/SelectRow'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { setDesktopLyricTextPosition } from '@/core/desktopLyric'
 import { updateSetting } from '@/core/common'
+import AlignRow from './AlignRow'
 
 type X_TYPE = LX.AppSetting['desktopLyric.textPosition.x']
 
 const X_LIST = ['left', 'center', 'right'] as const
 
-export default memo(() => {
+export default memo(({ last = false }: { last?: boolean }) => {
   const t = useI18n()
   const x = useSettingValue('desktopLyric.textPosition.x')
   const options = useMemo(
@@ -25,12 +24,15 @@ export default memo(() => {
   }
 
   return (
-    <SelectRow
+    <AlignRow
       label={t('setting_lyric_desktop_text_x')}
+      labelEn="Align X"
       options={options}
       activeId={x}
-      onSelect={(id) => setPosition(id as X_TYPE)}
-      minWidth={120}
+      last={last}
+      onSelect={(id) => {
+        setPosition(id as X_TYPE)
+      }}
     />
   )
 })

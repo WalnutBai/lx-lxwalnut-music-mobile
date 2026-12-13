@@ -1,86 +1,54 @@
-import { memo, useMemo, useRef } from 'react'
+import { memo, useMemo, useState } from 'react'
 
-import { TouchableOpacity, View } from 'react-native'
-
-import Text from '@/components/common/Text'
-import MultiSelect, {
-  type MultiSelectOption,
-  type MultiSelectType,
-} from '../../components/MultiSelect'
-import SubSectionHeading from '../../components/SubSectionHeading'
+import { useI18n } from '@/lang'
 import { getSidebarDisplayGroups, sidebarMenuLabel } from '@/screens/Home/sidebarNav'
 import { updateSetting } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
-import { useI18n } from '@/lang'
-import { useWindowSize } from '@/utils/hooks'
-import { createStyle } from '@/utils/tools'
-import { getPageScaleSoft } from '@/utils/pixelRatio'
+import Section from '../../components/Section'
+import DrillRow from './DrillRow'
+import DrillCell from './DrillCell'
 
-const GroupRow = memo(
-  ({
-    title,
-    options,
-    summary,
-    onToggle,
-  }: {
-    title: string
-    options: MultiSelectOption[]
-    summary: string
-    onToggle: (id: string) => void
-  }) => {
-    const { width } = useWindowSize()
-    const k = getPageScaleSoft(width)
-    const s = (v: number) => Math.round(v * k)
-    const selectRef = useRef<MultiSelectType>(null)
+const GROUP_EN: Record<string, string> = {
+  discover: 'DISCOVER',
+  library: 'LIBRARY',
+  tools: 'TOOLS',
+}
 
-    return (
-      <TouchableOpacity
-        activeOpacity={0.7}
-        accessibilityRole="button"
-        accessibilityLabel={title}
-        onPress={() => selectRef.current?.show()}
-        style={[styles.row, { minHeight: s(44), paddingHorizontal: s(16), paddingVertical: s(8) }]}
-      >
-        <Text style={styles.label}>{title}</Text>
-        <View pointerEvents="none">
-          <MultiSelect
-            ref={selectRef}
-            options={options}
-            summary={summary}
-            onToggle={onToggle}
-            minWidth={150}
-          />
-        </View>
-      </TouchableOpacity>
-    )
-  }
-)
-
-GroupRow.displayName = 'SidebarGroupRow'
+const ITEM_EN: Record<string, string> = {
+  nav_love: 'HOME',
+  nav_search: 'SEARCH',
+  nav_top: 'BOARD',
+  nav_plaza_songlist: 'PLAYLIST',
+  nav_local_music: 'LOCAL',
+  nav_onedrive: 'DRIVE',
+  nav_my_playlist: 'MINE',
+  nav_xiaoai: 'XIAOAI',
+  nav_download: 'DOWNLOAD',
+  nav_plugin_manage: 'PLUGIN',
+  nav_theme: 'THEME',
+  visualizer: 'VISUAL',
+}
 
 export default memo(() => {
   const t = useI18n()
   const navStatus = useSettingValue('common.navStatus')
   const splitLeaderboard = useSettingValue('common.splitLeaderboard')
+  const [expanded, setExpanded] = useState<string | null>(null)
 
   const rows = useMemo(
     () =>
       getSidebarDisplayGroups(splitLeaderboard).map((group) => {
-        const options = group.items.map(
-          (item): MultiSelectOption => ({
-            id: item.id,
-            label: t(sidebarMenuLabel(item.id)),
-            checked: navStatus[item.id as LX.SidebarToggleId] ?? true,
-          })
-        )
-        const checked = options.filter((option) => option.checked)
-        const summary =
-          checked.length === options.length
-            ? t('setting_online_modules_all')
-            : checked.length === 0
-              ? t('setting_online_modules_none')
-              : checked.map((option) => option.label).join('、')
-        return { key: group.key, title: t(group.title), options, summary }
+        const options = group.items.map((item) => ({
+          id: item.id,
+          label: t(sidebarMenuLabel(item.id)),
+          checked: navStatus[item.id as LX.SidebarToggleId] ?? true,
+        }))
+        return {
+          key: group.key,
+          title: t(group.title),
+          options,
+          checkedCount: options.filter((o) => o.checked).length,
+        }
       }),
     [navStatus, splitLeaderboard, t]
   )
@@ -91,22 +59,38 @@ export default memo(() => {
   }
 
   return (
-    <View>
-      <SubSectionHeading title={t('setting_basic_sidebar_display')} />
-      {rows.map(({ key, title, options, summary }) => (
-        <GroupRow key={key} title={title} options={options} summary={summary} onToggle={toggle} />
+    <Section
+      title={t('setting_basic_sidebar_display')}
+      titleEn="SIDEBAR"
+      index="03"
+      count={3}
+      sectionId="setting_basic_sidebar"
+    >
+      {rows.map((row, index) => (
+        <DrillRow
+          key={row.key}
+          label={row.title}
+          labelEn={GROUP_EN[row.key]}
+          count={row.checkedCount}
+          total={row.options.length}
+          expanded={expanded === row.key}
+          onToggle={() => setExpanded(expanded === row.key ? null : row.key)}
+          last={index === rows.length - 1}
+        >
+          {row.options.map((opt, i) => (
+            <DrillCell
+              key={opt.id}
+              label={opt.label}
+              labelEn={ITEM_EN[opt.id]}
+              value={opt.checked}
+              odd={i % 2 === 0}
+              onChange={() => {
+                toggle(opt.id)
+              }}
+            />
+          ))}
+        </DrillRow>
       ))}
-    </View>
+    </Section>
   )
-})
-
-const styles = createStyle({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  label: {
-    flexShrink: 1,
-  },
 })

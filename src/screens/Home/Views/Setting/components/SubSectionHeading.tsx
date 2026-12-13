@@ -1,29 +1,59 @@
 import { memo } from 'react'
 
-import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
-import { useWindowSize } from '@/utils/hooks'
-import { getPageScaleSoft } from '@/utils/pixelRatio'
+import { View } from 'react-native'
 
-export default memo(({ title }: { title: string }) => {
-  const theme = useTheme()
-  const { width } = useWindowSize()
-  const k = getPageScaleSoft(width)
-  const s = (v: number) => Math.round(v * k)
+import Text from '@/components/common/Text'
+import { useAk } from '../prts/useAk'
+import { AK_SHAPE } from '../prts/tokens'
+
+interface Props {
+  title: string
+  titleEn?: string
+  right?: React.ReactNode
+}
+
+export default memo(({ title, titleEn, right }: Props) => {
+  const { ak, s } = useAk()
 
   return (
-    <Text
+    <View
       style={{
-        borderLeftWidth: s(5),
-        borderLeftColor: theme['c-primary'],
-        paddingLeft: s(12),
-        marginTop: s(12),
-        marginBottom: s(10),
-        fontWeight: '600',
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderLeftWidth: s(AK_SHAPE.bar),
+        borderLeftColor: ak.accent,
+        paddingLeft: s(10),
+        paddingRight: s(12),
+        marginTop: s(16),
+        marginBottom: s(8),
       }}
-      size={15}
     >
-      {title}
-    </Text>
+      <View style={{ flex: 1 }}>
+        <Text
+          size={15}
+          color={ak.fg}
+          numberOfLines={1}
+          style={{ fontWeight: '800', letterSpacing: s(15) * 0.01 }}
+        >
+          {title}
+        </Text>
+        {titleEn ? (
+          <Text
+            size={10}
+            color={ak.fgMuted}
+            numberOfLines={1}
+            style={{
+              marginTop: s(2),
+              letterSpacing: s(10) * 0.14,
+              textTransform: 'uppercase',
+              fontWeight: '700',
+            }}
+          >
+            {titleEn}
+          </Text>
+        ) : null}
+      </View>
+      {right}
+    </View>
   )
 })

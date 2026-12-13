@@ -1,7 +1,16 @@
 import { memo } from 'react'
 
-import ToggleSettingItem from '@/components/setting/ToggleSettingItem'
+import { useI18n } from '@/lang'
+import ToggleRow from './ToggleRow'
 
-export default memo(() => (
-  <ToggleSettingItem settingKey="player.startupAutoPlay" label="setting_basic_startup_auto_play" />
-))
+export default memo(({ last = false }: { last?: boolean }) => {
+  const t = useI18n()
+
+  return (
+    <ToggleRow
+      settingKey="player.startupAutoPlay"
+      label={t('setting_basic_startup_auto_play')}
+      last={last}
+    />
+  )
+})

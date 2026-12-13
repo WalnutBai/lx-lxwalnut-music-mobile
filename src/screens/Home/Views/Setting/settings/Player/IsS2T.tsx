@@ -1,18 +1,7 @@
 import { memo } from 'react'
-import { View } from 'react-native'
 
-import ToggleSettingItem from '@/components/setting/ToggleSettingItem'
-import { createStyle } from '@/utils/tools'
+import PlayerSwitch from './PlayerSwitch'
 
-export default memo(() => (
-  <View style={styles.content}>
-    <ToggleSettingItem settingKey="player.isS2t" label="setting_play_s2t" />
-  </View>
+export default memo(({ last = false }: { last?: boolean }) => (
+  <PlayerSwitch settingKey="player.isS2t" labelKey="setting_play_s2t" last={last} />
 ))
-
-const styles = createStyle({
-  content: {
-    marginTop: 5,
-    marginBottom: 10,
-  },
-})

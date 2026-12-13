@@ -1,10 +1,9 @@
 import { memo, useMemo } from 'react'
-import { View } from 'react-native'
-import Button from '@/components/common/Button'
+import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import ListControlPanel from '@/components/ListControlPanel'
 
 import { createStyle, toast } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import Text from '@/components/common/Text'
 import { findCollectedList, handleCollect, handlePlay, playLocalList } from './listAction'
 import songlistState from '@/store/songlist/state'
@@ -56,7 +55,7 @@ export default memo(
     useLocalData = false,
     ...overrides
   }: ActionBarProps) => {
-    const theme = useTheme()
+    const { ak } = useAk()
     const t = useI18n()
     const info = useListInfo()
     const myList = useMyList()
@@ -121,25 +120,52 @@ export default memo(
       )
     }
 
+    const cells = [
+      {
+        key: 'collect',
+        label: overrides.leftLabel ?? t(isCollected ? 'update_songlist' : 'collect_songlist'),
+        onPress: overrides.onLeftPress ?? handleCollection,
+      },
+      {
+        key: 'play',
+        label: overrides.middleLabel ?? t('play_all'),
+        onPress: overrides.onMiddlePress ?? handlePlayAll,
+      },
+      ...(hideBack
+        ? []
+        : [
+            {
+              key: 'back',
+              label: overrides.rightLabel ?? t('back'),
+              onPress: overrides.onRightPress ?? onBack,
+            },
+          ]),
+    ]
+
     return (
-      <View style={styles.container}>
-        <Button onPress={overrides.onLeftPress ?? handleCollection} style={styles.controlBtn}>
-          <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>
-            {overrides.leftLabel ?? t(isCollected ? 'update_songlist' : 'collect_songlist')}
-          </Text>
-        </Button>
-        <Button onPress={overrides.onMiddlePress ?? handlePlayAll} style={styles.controlBtn}>
-          <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>
-            {overrides.middleLabel ?? t('play_all')}
-          </Text>
-        </Button>
-        {hideBack ? null : (
-          <Button onPress={overrides.onRightPress ?? onBack} style={styles.controlBtn}>
-            <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>
-              {overrides.rightLabel ?? t('back')}
+      <View
+        style={[styles.container, { borderTopColor: ak.borderSubtle, backgroundColor: ak.surface }]}
+      >
+        {cells.map((cell, index) => (
+          <TouchableOpacity
+            key={cell.key}
+            accessibilityRole="button"
+            accessibilityLabel={cell.label}
+            activeOpacity={0.7}
+            onPress={cell.onPress}
+            style={[
+              styles.cell,
+              index < cells.length - 1 && {
+                borderRightWidth: StyleSheet.hairlineWidth,
+                borderRightColor: ak.borderSubtle,
+              },
+            ]}
+          >
+            <Text size={13} style={{ color: ak.fg, fontWeight: '500' }} numberOfLines={1}>
+              {cell.label}
             </Text>
-          </Button>
-        )}
+          </TouchableOpacity>
+        ))}
       </View>
     )
   }
@@ -151,18 +177,15 @@ const styles = createStyle({
     width: '100%',
     flexGrow: 0,
     flexShrink: 0,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  controlBtn: {
+  cell: {
     flexGrow: 1,
     flexShrink: 1,
-    width: '25%',
-    paddingTop: 12,
-    paddingBottom: 12,
-    paddingLeft: 10,
-    paddingRight: 10,
-  },
-  controlBtnText: {
-    fontSize: 13,
-    textAlign: 'center',
+    flexBasis: 0,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
   },
 })

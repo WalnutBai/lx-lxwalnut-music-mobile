@@ -1,6 +1,7 @@
 import { forwardRef, memo, useImperativeHandle, useRef, useState } from 'react'
 
 import { Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import Button, { type BtnType } from '@/components/common/Button'
 import Modal, { type ModalType } from '@/components/common/Modal'
@@ -50,13 +51,21 @@ const MultiSelect = forwardRef<MultiSelectType, MultiSelectProps>((props, ref) =
   const modalRef = useRef<ModalType>(null)
   const [frame, setFrame] = useState<Frame>({ x: 0, y: 0, w: 0, h: 0 })
 
+  const enter = useSharedValue(0)
+  const cardAnim = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [{ translateY: (1 - enter.value) * 8 }],
+  }))
+
   const hide = () => modalRef.current?.setVisible(false)
 
   const show = () => {
     if (disabled) return
     btnRef.current?.measure((fx, fy, w, h, px, py) => {
       setFrame({ x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(w), h: Math.ceil(h) })
-      requestAnimationFrame(() => modalRef.current?.setVisible(true))
+      enter.value = 0
+    requestAnimationFrame(() => modalRef.current?.setVisible(true))
+    enter.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) })
     })
   }
 
@@ -93,8 +102,9 @@ const MultiSelect = forwardRef<MultiSelectType, MultiSelectProps>((props, ref) =
       </Button>
       <Modal ref={modalRef}>
         <Pressable style={StyleSheet.absoluteFill} onPress={hide} />
-        <View
+        <Animated.View
           style={[
+            cardAnim,
             styles.card,
             {
               left: cardLeft,
@@ -102,6 +112,8 @@ const MultiSelect = forwardRef<MultiSelectType, MultiSelectProps>((props, ref) =
               width: cardWidth,
               maxHeight: Math.floor(windowSize.height * 0.6),
               backgroundColor: theme['c-popup-background'],
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: theme['c-border-background'],
             },
           ]}
           onStartShouldSetResponder={() => true}
@@ -150,7 +162,7 @@ const MultiSelect = forwardRef<MultiSelectType, MultiSelectProps>((props, ref) =
               {t('close')}
             </Text>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
       </Modal>
     </>
   )
@@ -181,7 +193,7 @@ const styles = createStyle({
 
   card: {
     position: 'absolute',
-    borderRadius: 12,
+    borderRadius: 8,
     paddingVertical: 6,
     overflow: 'hidden',
   },

@@ -1,85 +1,70 @@
 import { memo, type ReactNode } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
-import { createStyle } from '@/utils/tools'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import { HAIR, Latin } from './AkBits'
 
 interface CardProps {
+  latin: string
   title: string
-  desc?: string
   right?: ReactNode
   children: ReactNode
   style?: StyleProp<ViewStyle>
+  bodyStyle?: StyleProp<ViewStyle>
 }
 
-export default memo(({ title, desc, right, children, style }: CardProps) => {
-  const theme = useTheme()
+export default memo(({ latin, title, right, children, style, bodyStyle }: CardProps) => {
+  const { ak, s } = useAk()
+
   return (
-    <View style={[styles.card, style, { backgroundColor: theme['c-content-background'] }]}>
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <View style={{ ...styles.bar, backgroundColor: theme['c-primary'] }} />
-          <Text size={15} style={styles.title}>
-            {title}
-          </Text>
-        </View>
+    <View
+      style={[
+        {
+          borderWidth: HAIR,
+          borderColor: ak.borderStrong,
+          backgroundColor: ak.surface,
+          overflow: 'hidden',
+        },
+        style,
+      ]}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: s(9),
+          paddingVertical: s(6),
+          borderBottomWidth: HAIR,
+          borderBottomColor: ak.borderSubtle,
+        }}
+      >
+        <View style={{ width: s(2), height: s(10), backgroundColor: ak.accent }} />
+        <Latin size={8} color={ak.accent} style={{ marginLeft: s(7) }}>
+          {latin}
+        </Latin>
+        <Text
+          size={11}
+          color={ak.fg}
+          numberOfLines={1}
+          style={{ marginLeft: s(7), fontWeight: '600', letterSpacing: s(11) * 0.05 }}
+        >
+          {title}
+        </Text>
+        <View style={{ flex: 1 }} />
         {right ?? null}
       </View>
-      {desc ? (
-        <Text size={12} color={theme['c-font-label']} style={styles.desc}>
-          {desc}
-        </Text>
-      ) : null}
-      {children}
+      <View style={[{ padding: s(8) }, bodyStyle]}>{children}</View>
     </View>
   )
 })
 
 export const EmptyTip = memo(({ text }: { text: string }) => {
-  const theme = useTheme()
+  const { ak, s } = useAk()
   return (
-    <View style={styles.empty}>
-      <Text size={13} color={theme['c-font-label']}>
+    <View style={{ paddingVertical: s(22), alignItems: 'center' }}>
+      <Text size={12} color={ak.fgMuted}>
         {text}
       </Text>
     </View>
   )
-})
-
-const styles = createStyle({
-  card: {
-    marginHorizontal: 12,
-    marginTop: 12,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 14,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  bar: {
-    width: 3,
-    height: 14,
-    borderRadius: 2,
-    marginRight: 7,
-  },
-  title: {
-    fontWeight: '600',
-  },
-  desc: {
-    marginTop: 4,
-    marginLeft: 10,
-  },
-  empty: {
-    paddingVertical: 22,
-    alignItems: 'center',
-  },
 })

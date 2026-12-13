@@ -85,13 +85,19 @@ export default async () => {
   void initPlatformAccounts()
   bootLog('Platform account status check started.')
 
+  await initUiMode()
+  const {
+    shouldLockLandscape,
+    applyLandscapeOrientation,
+  } = require('@/utils/landscape') as {
+    shouldLockLandscape: () => boolean
+    applyLandscapeOrientation: () => boolean
+  }
+  applyLandscapeOrientation()
   const { Navigation } = require('react-native-navigation')
-  const lockLandscape = setting['common.lockLandscape']
-  const { setScreenOrientation } = require('@/utils/nativeModules/utils')
-  setScreenOrientation(lockLandscape ? 'landscape' : 'auto')
   Navigation.setDefaultOptions({
     layout: {
-      orientation: ['portrait', 'landscape'],
+      orientation: shouldLockLandscape() ? ['landscape'] : [],
     },
   })
 
@@ -102,7 +108,7 @@ export default async () => {
   }
   bootLog('Statusbar height restored.')
 
-  await Promise.all([initTheme(setting), initI18n(setting), initUserApi(setting), initUiMode()])
+  await Promise.all([initTheme(setting), initI18n(setting), initUserApi(setting)])
   bootLog('Theme, I18n, UserApi inited.')
 
   setApiSource(setting['common.apiSource'])

@@ -1,6 +1,7 @@
 import { forwardRef, memo, useImperativeHandle, useMemo, useRef, useState } from 'react'
 
 import { Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import Button, { type BtnType } from '@/components/common/Button'
 import Modal, { type ModalType } from '@/components/common/Modal'
@@ -11,6 +12,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
+import { useAk } from '../prts/useAk'
 
 export interface SelectOption {
   id: string
@@ -39,6 +41,7 @@ interface Frame {
 const Select = forwardRef<SelectType, SelectProps>((props, ref) => {
   const { options, activeId, onSelect, disabled = false, minWidth = 170 } = props
   const theme = useTheme()
+  const { ak } = useAk()
   const windowSize = useWindowSize()
   const k = getPageScaleSoft(windowSize.width)
   const s = (v: number) => Math.round(v * k)
@@ -46,6 +49,11 @@ const Select = forwardRef<SelectType, SelectProps>((props, ref) => {
   const btnRef = useRef<BtnType>(null)
   const modalRef = useRef<ModalType>(null)
   const [frame, setFrame] = useState<Frame>({ x: 0, y: 0, w: 0, h: 0 })
+  const enter = useSharedValue(0)
+  const cardAnim = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [{ translateY: (1 - enter.value) * 8 }],
+  }))
 
   const current = useMemo(() => options.find((o) => o.id === activeId), [options, activeId])
 
@@ -55,7 +63,9 @@ const Select = forwardRef<SelectType, SelectProps>((props, ref) => {
     if (disabled) return
     btnRef.current?.measure((fx, fy, w, h, px, py) => {
       setFrame({ x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(w), h: Math.ceil(h) })
+      enter.value = 0
       requestAnimationFrame(() => modalRef.current?.setVisible(true))
+      enter.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) })
     })
   }
 
@@ -89,8 +99,9 @@ const Select = forwardRef<SelectType, SelectProps>((props, ref) => {
       </Button>
       <Modal ref={modalRef}>
         <Pressable style={StyleSheet.absoluteFill} onPress={hide} />
-        <View
+        <Animated.View
           style={[
+            cardAnim,
             styles.card,
             {
               left: cardLeft,
@@ -98,6 +109,7 @@ const Select = forwardRef<SelectType, SelectProps>((props, ref) => {
               width: cardWidth,
               maxHeight: Math.floor(windowSize.height * 0.6),
               backgroundColor: theme['c-popup-background'],
+              borderColor: ak.border,
             },
           ]}
           onStartShouldSetResponder={() => true}
@@ -130,7 +142,7 @@ const Select = forwardRef<SelectType, SelectProps>((props, ref) => {
               )
             })}
           </ScrollView>
-        </View>
+        </Animated.View>
       </Modal>
     </>
   )
@@ -160,7 +172,7 @@ const styles = createStyle({
   },
   card: {
     position: 'absolute',
-    borderRadius: 12,
+    borderRadius: 8,
     paddingVertical: 6,
     overflow: 'hidden',
   },

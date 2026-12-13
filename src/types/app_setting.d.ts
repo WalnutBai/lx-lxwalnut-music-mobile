@@ -111,6 +111,8 @@ declare global {
 
       'common.lockLandscape': boolean
 
+      'common.autoLandscapeOnCar': boolean
+
       'common.hideNavigationBar': boolean
       'common.hideStatusBar': boolean
 
@@ -243,8 +245,7 @@ declare global {
       'player.debugInjectFakeUrl': boolean
 
       'player.debugLyricOverlay': boolean
-      'debug.showRelaySetting': boolean
-      'debug.showPlaybackIdentity': boolean
+      'debug.showRelaySetting': boolean
       'debug.showCkRefresh': boolean
 
       'debug.showLiquidGlass': boolean

@@ -1,26 +1,17 @@
 import { memo } from 'react'
-import { View } from 'react-native'
 
-import ToggleSettingItem from '@/components/setting/ToggleSettingItem'
 import { updateSetting } from '@/core/common'
 import { toggleTranslation } from '@/core/lyric'
-import { createStyle } from '@/utils/tools'
+import PlayerSwitch from './PlayerSwitch'
 
-export default memo(() => (
-  <View style={styles.content}>
-    <ToggleSettingItem
-      settingKey="player.isShowLyricTranslation"
-      label="setting_play_show_translation"
-      onChange={(next) => {
-        updateSetting({ 'player.isShowLyricTranslation': next })
-        void toggleTranslation(next)
-      }}
-    />
-  </View>
+export default memo(({ last = false }: { last?: boolean }) => (
+  <PlayerSwitch
+    settingKey="player.isShowLyricTranslation"
+    labelKey="setting_play_show_translation"
+    last={last}
+    onChange={(next) => {
+      updateSetting({ 'player.isShowLyricTranslation': next })
+      void toggleTranslation(next)
+    }}
+  />
 ))
-
-const styles = createStyle({
-  content: {
-    marginTop: 5,
-  },
-})

@@ -13,7 +13,7 @@ import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
 import StatusBar from '@/components/common/StatusBar'
 import { useSettingValue } from '@/store/setting/hook'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { scaleSizeH, setSpText } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT } from '@/config/constant'
 import { type InitState as CommonState } from '@/store/common/state'
 import SearchTypeSelector from '@/screens/Home/Views/Search/SearchTypeSelector'
@@ -22,6 +22,7 @@ import React from 'react'
 import { requestSettingDetailBack } from '@/core/common'
 import { backToEntityNav, TOOL_NAV_IDS } from './v3BackNav'
 import { useHeaderActions, useHeaderCenter } from './headerActions'
+import { useAk } from '../Views/Setting/prts/useAk'
 
 const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {
   nav_search: <SearchTypeSelector />,
@@ -77,6 +78,74 @@ const LeftHeader = ({
   }
   const pageActions = useHeaderActions(id)
   const pageCenter = useHeaderCenter(id)
+  const { ak } = useAk()
+  const isSetting = id === 'nav_setting'
+  const isSettingHome = isSetting && !isSettingDetail && !isSourceTestPage && !titleOverride && !global.lx.settingDetailActive
+
+  if (isSettingHome) {
+    return (
+      <View style={{ paddingTop: statusBarHeight, zIndex: 10 }}>
+        <View style={styles.settingHead}>
+          <TouchableOpacity
+            style={[
+              styles.btn,
+              { backgroundColor: surface.surface, borderColor: surface.border },
+              styles.btnSetting,
+            ]}
+            onPress={openMenu}
+            accessibilityRole="button"
+            accessibilityLabel="打开菜单"
+          >
+            <Icon color={theme['c-app-bar-font']} name="chevron-left" size={18} />
+          </TouchableOpacity>
+          <View
+              style={styles.settingTitle}
+            >
+            <Text
+              size={21}
+              color={theme['c-app-bar-font']}
+              numberOfLines={1}
+              style={{ fontSize: setSpText(21), fontWeight: '800', letterSpacing: 0.2 }}
+            >
+              {title}
+            </Text>
+          </View>
+          <View style={{ flex: 1 }} />
+          <View style={styles.settingCount}>
+            <Text
+              size={12}
+              color={ak.accent}
+              style={{
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                fontSize: setSpText(12),
+                letterSpacing: 0.6,
+              }}
+            >
+              06
+            </Text>
+            <Text
+              size={10}
+              color={theme['c-app-bar-font']}
+              style={{
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                fontSize: setSpText(10),
+                letterSpacing: 1.4,
+                opacity: 0.55,
+              }}
+            >
+              GROUPS
+            </Text>
+          </View>
+        </View>
+        <View style={styles.settingSearchRow}>
+          <GlobalSearch full />
+        </View>
+      </View>
+    )
+  }
+
   return (
     <View
       style={{
@@ -85,10 +154,20 @@ const LeftHeader = ({
         paddingTop: statusBarHeight,
       }}
     >
-      <View style={[styles.left, pageCenter ? styles.leftHug : null]}>
+      <View
+        style={[
+          styles.left,
+          pageCenter ? styles.leftHug : null,
+          isSetting ? styles.headerRowSetting : null,
+        ]}
+      >
         {canOpenMenu ? (
           <TouchableOpacity
-            style={[styles.btn, { backgroundColor: surface.surface, borderColor: surface.border }]}
+            style={[
+              styles.btn,
+              { backgroundColor: surface.surface, borderColor: surface.border },
+              isSetting ? styles.btnSetting : null,
+            ]}
             onPress={openMenu}
             accessibilityRole="button"
             accessibilityLabel={showBackButton ? '返回' : '打开菜单'}
@@ -104,9 +183,22 @@ const LeftHeader = ({
           style={[styles.titleBtn, pageCenter ? styles.titleBtnHug : null]}
           onPress={canOpenMenu ? openMenu : undefined}
         >
-          <Text style={styles.leftTitle} size={22} color={theme['c-app-bar-font']}>
-            {title}
-          </Text>
+          {isSetting ? (
+            <View style={[styles.settingTitle, { borderLeftColor: ak.accent }]}>
+              <Text
+                size={21}
+                color={theme['c-app-bar-font']}
+                numberOfLines={1}
+                style={{ fontSize: setSpText(21), fontWeight: '800', letterSpacing: 0.2 }}
+              >
+                {title}
+              </Text>
+            </View>
+          ) : (
+            <Text style={styles.leftTitle} size={22} color={theme['c-app-bar-font']}>
+              {title}
+            </Text>
+          )}
         </TouchableOpacity>
       </View>
       {pageCenter ? <View style={styles.centerSlot}>{pageCenter}</View> : null}
@@ -271,5 +363,23 @@ const styles = createStyle({
   titleBtnHug: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   titleBtn: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center' },
   leftTitle: { paddingLeft: 7, paddingRight: 16, fontWeight: '500' },
+  btnSetting: { borderRadius: 0, width: 32, height: 32 },
+  headerRowSetting: { paddingLeft: 16, gap: 7 },
+  settingHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 7,
+    height: scaleSizeH(HEADER_HEIGHT),
+  },
+  settingSearchRow: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 },
+  settingTitle: { flexShrink: 0, marginLeft: 0 },
+  settingCount: {
+    flexShrink: 0,
+    marginRight: 8,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 5,
+  },
   rightTitle: { paddingLeft: 16, paddingRight: 16, fontWeight: '500' },
 })

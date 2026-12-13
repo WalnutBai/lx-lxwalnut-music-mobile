@@ -1,3 +1,4 @@
+import RNFetchBlob from 'rn-fetch-blob'
 import { getLogFilter } from '@/utils/debugLog'
 import { sourceTestLog } from '@/utils/log'
 import { probeGetRangeToFile, BROWSER_USER_AGENT } from '@/utils/urlProbe'
@@ -9,9 +10,55 @@ interface ProbeResponse {
 
 const HEAD_TIMEOUT_MS = 10 * 1000
 
+// content-type 探测失败时的兜底：按本地文件扩展名推断（音源测试只需区分音频/非音频）。
+const contentTypeFromLocalExt = (path: string): string => {
+  const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
+  if (ext === 'flac') return 'audio/flac'
+  if (ext === 'm4a' || ext === 'mp4' || ext === 'aac') return 'audio/mp4'
+  if (ext === 'mp3') return 'audio/mpeg'
+  if (ext === 'wav') return 'audio/wav'
+  return 'application/octet-stream'
+}
+
 export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<ProbeResponse> => {
   const detail = getLogFilter('source_test_detail')
   const tag = sourceTag ? `[${sourceTag}]` : '[TEST][probe]'
+
+  // 加密档（如汽水 hires/atmos）getMusicUrl 返回的是本地解密后的 file:// 文件。
+  // RN 的 fetch 对 file:// 走 HTTP HEAD 语义拿不到 content-length，会被误判为
+  // 「无法获取文件大小，验证跳过」。本地文件直接用文件系统 stat 读取真实大小。
+  if (url.startsWith('file://')) {
+    const localPath = url.slice('file://'.length)
+    try {
+      const stat = await RNFetchBlob.fs.stat(localPath)
+      const size = String(stat.size)
+      const headers = new Headers()
+      headers.set('content-length', size)
+      headers.set('content-type', contentTypeFromLocalExt(localPath))
+      if (detail) {
+        sourceTestLog.info(
+          `[TEST][probe] local file stat -> size=${size} ct=${headers.get('content-type')} path=${localPath}`
+        )
+      }
+      return {
+        response: {
+          status: 200,
+          statusText: 'OK',
+          ok: true,
+          headers,
+        } as Response,
+        contentLength: size,
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      sourceTestLog.event(
+        `${tag} local_file_stat_failed (${message})`,
+        `${tag} local_file_stat_failed`
+      )
+      throw new Error(`audio_probe_failed: ${message}`)
+    }
+  }
+
   const headController = new AbortController()
   const headTimer = setTimeout(() => headController.abort(), HEAD_TIMEOUT_MS)
   let headResponse: Response

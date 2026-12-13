@@ -2,15 +2,18 @@ import { memo } from 'react'
 import { View } from 'react-native'
 import Svg, { Circle, G } from 'react-native-svg'
 import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
-import { createStyle } from '@/utils/tools'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import { adjustColorOpacity } from '@/screens/PlayDetail/components/SettingPopup/cardColor'
+import { Latin, Mono } from './AkBits'
 
 export interface DonutSegment {
   key: string
   label: string
   value: number
-  color: string
+  color?: string
 }
+
+const LEVELS = [100, 82, 64, 46, 30, 18, 12]
 
 interface Props {
   segments: DonutSegment[]
@@ -22,21 +25,25 @@ interface Props {
 }
 
 export default memo(
-  ({ segments, size = 132, strokeWidth = 20, centerTitle, centerSubtitle, formatValue }: Props) => {
-    const theme = useTheme()
+  ({ segments, size = 108, strokeWidth = 14, centerTitle, centerSubtitle, formatValue }: Props) => {
+    const { ak, s } = useAk()
     const radius = (size - strokeWidth) / 2
     const circumference = 2 * Math.PI * radius
-    const total = segments.reduce((s, i) => s + i.value, 0)
+    const total = segments.reduce((sum, item) => sum + item.value, 0)
+
+    const tint = (index: number): string =>
+      segments[index].color ?? adjustColorOpacity(ak.accent, LEVELS[index % LEVELS.length])
 
     let offset = 0
     const arcs = segments
-      .filter((s) => s.value > 0)
+      .filter((seg) => seg.value > 0)
       .map((seg) => {
         const ratio = total > 0 ? seg.value / total : 0
-        const length = Math.max(circumference * ratio - 1.5, 0)
+        const gap = circumference * 0.006
+        const length = Math.max(circumference * ratio - gap, 0)
         const arc = {
           key: seg.key,
-          color: seg.color,
+          color: tint(segments.indexOf(seg)),
           dasharray: `${length} ${circumference - length}`,
           dashoffset: -offset,
         }
@@ -45,15 +52,15 @@ export default memo(
       })
 
     return (
-      <View style={styles.container}>
-        <View style={{ width: size, height: size }}>
-          <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ width: s(size), height: s(size) }}>
+          <Svg width={s(size)} height={s(size)} viewBox={`0 0 ${size} ${size}`}>
             <G rotation={-90} origin={`${size / 2}, ${size / 2}`}>
               <Circle
                 cx={size / 2}
                 cy={size / 2}
                 r={radius}
-                stroke={theme['c-border-background']}
+                stroke={ak.borderSubtle}
                 strokeWidth={strokeWidth}
                 fill="none"
               />
@@ -72,28 +79,53 @@ export default memo(
               ))}
             </G>
           </Svg>
-          <View style={styles.center} pointerEvents="none">
-            <Text size={17} style={styles.centerTitle}>
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Mono size={18} weight="800" color={ak.accent} style={{ letterSpacing: s(18) * -0.02 }}>
               {centerTitle}
-            </Text>
+            </Mono>
             {centerSubtitle ? (
-              <Text size={11} color={theme['c-font-label']}>
+              <Latin size={8} style={{ marginTop: s(2) }}>
                 {centerSubtitle}
-              </Text>
+              </Latin>
             ) : null}
           </View>
         </View>
 
-        <View style={styles.legend}>
-          {segments.map((seg) => (
-            <View key={seg.key} style={styles.legendRow}>
-              <View style={{ ...styles.dot, backgroundColor: seg.color }} />
-              <Text size={12} numberOfLines={1} style={styles.legendLabel}>
+        <View style={{ flex: 1, marginLeft: s(11) }}>
+          {segments.map((seg, index) => (
+            <View
+              key={seg.key}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingVertical: s(2.5),
+                borderBottomWidth: index === segments.length - 1 ? 0 : 0,
+              }}
+            >
+              <View style={{ width: s(7), height: s(7), backgroundColor: tint(index) }} />
+              <Text
+                size={10}
+                color={ak.fgMuted}
+                numberOfLines={1}
+                style={{ flexShrink: 1, marginLeft: s(6) }}
+              >
                 {seg.label}
               </Text>
-              <Text size={12} color={theme['c-font-label']}>
+              <View style={{ flex: 1 }} />
+              <Mono size={10} weight="600" color={ak.fg}>
                 {formatValue ? formatValue(seg) : String(seg.value)}
-              </Text>
+              </Mono>
             </View>
           ))}
         </View>
@@ -101,54 +133,3 @@ export default memo(
     )
   }
 )
-
-export const CHART_COLORS = [
-  '#4C8DFF',
-  '#43C6AC',
-  '#F7B267',
-  '#F4845F',
-  '#B07BE0',
-  '#6EC1E4',
-  '#E4677E',
-  '#8FD14F',
-  '#9AA5B1',
-]
-
-const styles = createStyle({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 12,
-  },
-  center: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  centerTitle: {
-    fontWeight: '600',
-  },
-  legend: {
-    flex: 1,
-    paddingLeft: 14,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 3,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 6,
-  },
-  legendLabel: {
-    flex: 1,
-    marginRight: 6,
-  },
-})

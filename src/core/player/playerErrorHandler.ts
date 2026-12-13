@@ -283,7 +283,7 @@ const tryToggleSource = async (
 
   try {
     setStatusText('尝试切换音源...')
-    const maxRetry = settingState.setting['player.toggleSourceMaxRetry'] ?? 5
+    const maxRetry = Math.min(settingState.setting['player.toggleSourceMaxRetry'] || 5, 5)
     console.log('PLAY_STRATEGY SWITCH_SOURCE event=start max_attempts=', maxRetry)
     const result = await tryUserDefinedSourceToggle({
       musicInfo: currentMusicInfo as LX.Music.MusicInfoOnline,

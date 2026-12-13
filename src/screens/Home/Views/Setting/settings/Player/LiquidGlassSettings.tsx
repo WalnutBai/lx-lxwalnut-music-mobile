@@ -1,18 +1,20 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { Platform, View } from 'react-native'
-import SubTitle from '../../components/SubTitle'
-import CheckBoxItem from '../../components/CheckBoxItem'
+import { Platform, StyleSheet, View } from 'react-native'
+
+import { GLASS_STYLE_ORDER, type GlassStyle } from '@/components/player/PlayerBar/LiquidGlass'
+import Text from '@/components/common/Text'
+import defaultSetting from '@/config/defaultSetting'
+import { updateSetting } from '@/core/common'
+import { useI18n, type Message } from '@/lang'
+import { useSettingValue } from '@/store/setting/hook'
 import SelectRow from '../../components/SelectRow'
 import Slider, { type SliderProps } from '../../components/Slider'
-import Button from '../../components/Button'
-import Text from '@/components/common/Text'
-import { useI18n } from '@/lang'
-import { useSettingValue } from '@/store/setting/hook'
-import { useTheme } from '@/store/theme/hook'
-import { createStyle } from '@/utils/tools'
-import { updateSetting } from '@/core/common'
-import { GLASS_STYLE_ORDER, type GlassStyle } from '@/components/player/PlayerBar/LiquidGlass'
-import defaultSetting from '@/config/defaultSetting'
+import AkButton from '../../prts/AkButton'
+import AkPanel from '../../prts/AkPanel'
+import { useAk } from '../../prts/useAk'
+import PlayerSwitch from './PlayerSwitch'
+import { AK_MONO } from './mono'
+import { useExpanded } from './useExpanded'
 
 const DEFAULT_OPACITY = defaultSetting['player.liquidGlassOpacity']
 const DEFAULT_SHADOW = defaultSetting['player.liquidGlassShadow']
@@ -43,7 +45,7 @@ const SliderRow = ({
   format,
   onSlidingComplete,
 }: SliderRowProps) => {
-  const theme = useTheme()
+  const { ak, s } = useAk()
   const [sliderValue, setSliderValue] = useState(value)
   const [isSliding, setSliding] = useState(false)
 
@@ -55,8 +57,8 @@ const SliderRow = ({
     setSliderValue(v)
   }, [])
 
-  const handleSlidingComplete = useCallback<NonNullable<SliderProps['onSlidingComplete']>>(
-    (v) => {
+  const handleSlidingComplete = useCallback(
+    (v: number) => {
       setSliding(false)
       onSlidingComplete(v)
     },
@@ -64,20 +66,44 @@ const SliderRow = ({
   )
 
   return (
-    <View style={styles.sliderRow}>
-      <Text style={styles.label}>{label}</Text>
-      <Text style={[styles.value, { color: theme['c-primary-font'] }]}>
+    <View
+      style={{
+        minHeight: s(44),
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingLeft: s(12),
+        paddingRight: s(12),
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: ak.borderSubtle,
+      }}
+    >
+      <Text size={14} color={ak.fg} numberOfLines={1} style={{ flexShrink: 1, marginRight: s(8) }}>
+        {label}
+      </Text>
+      <Text
+        size={11}
+        color={ak.accent}
+        style={{
+          width: s(38),
+          textAlign: 'right',
+          marginRight: s(4),
+          fontFamily: AK_MONO,
+          letterSpacing: s(11) * 0.04,
+        }}
+      >
         {isSliding ? format(sliderValue) : format(value)}
       </Text>
-      <Slider
-        minimumValue={minimumValue}
-        maximumValue={maximumValue}
-        step={step}
-        value={value}
-        onSlidingStart={handleSlidingStart}
-        onValueChange={handleValueChange}
-        onSlidingComplete={handleSlidingComplete}
-      />
+      <View style={{ flex: 1 }}>
+        <Slider
+          minimumValue={minimumValue}
+          maximumValue={maximumValue}
+          step={step}
+          value={value}
+          onSlidingStart={handleSlidingStart}
+          onValueChange={handleValueChange}
+          onSlidingComplete={handleSlidingComplete}
+        />
+      </View>
     </View>
   )
 }
@@ -88,17 +114,14 @@ interface Props {
 
 export default memo(({ bare = false }: Props) => {
   const t = useI18n()
+  const { ak, s } = useAk()
+  const [expanded, setExpanded] = useExpanded('setting_player_liquid_glass', false)
   const supported = isLiquidGlassSupported()
-  const enabled = useSettingValue('player.liquidGlassEnabled') === true
   const opacity = useSettingValue('player.liquidGlassOpacity') ?? DEFAULT_OPACITY
   const shadow = useSettingValue('player.liquidGlassShadow') ?? DEFAULT_SHADOW
   const glassStyle = useSettingValue('player.liquidGlassStyle') ?? DEFAULT_STYLE
   const effect = useSettingValue('player.liquidGlassEffect') ?? DEFAULT_EFFECT
   const tintOpacity = useSettingValue('player.liquidGlassTintOpacity') ?? DEFAULT_TINT_OPACITY
-
-  const setEnabled = useCallback((val: boolean) => {
-    updateSetting({ 'player.liquidGlassEnabled': val })
-  }, [])
 
   const handleOpacityComplete = useCallback(
     (value: number) => {
@@ -140,7 +163,7 @@ export default memo(({ bare = false }: Props) => {
     () =>
       GLASS_STYLE_ORDER.map((style) => ({
         id: style as string,
-        label: t(`setting_play_liquid_glass_style_${style}`),
+        label: t(`setting_play_liquid_glass_style_${style}` as keyof Message),
       })),
     [t]
   )
@@ -157,10 +180,9 @@ export default memo(({ bare = false }: Props) => {
 
   const body = supported ? (
     <>
-      <CheckBoxItem
-        check={enabled}
-        label={t('setting_play_liquid_glass_enable')}
-        onChange={setEnabled}
+      <PlayerSwitch
+        settingKey="player.liquidGlassEnabled"
+        labelKey="setting_play_liquid_glass_enable"
       />
       <SliderRow
         label={t('setting_play_liquid_glass_opacity')}
@@ -205,38 +227,32 @@ export default memo(({ bare = false }: Props) => {
         onSelect={(id) => setGlassStyle(id as GlassStyle)}
         minWidth={150}
       />
-      <View style={styles.btnRow}>
-        <Button onPress={handleReset}>{t('setting_play_liquid_glass_reset')}</Button>
+      <View style={{ paddingHorizontal: s(12), paddingTop: s(8), paddingBottom: s(4) }}>
+        <AkButton onPress={handleReset} stretch>
+          {t('setting_play_liquid_glass_reset')}
+        </AkButton>
       </View>
     </>
   ) : (
-    <Text style={styles.tip}>{t('setting_play_liquid_glass_tip_unsupported')}</Text>
+    <View style={{ paddingHorizontal: s(12), paddingVertical: s(12) }}>
+      <Text size={12} color={ak.fgMuted} style={{ lineHeight: s(12) * 1.7 }}>
+        {t('setting_play_liquid_glass_tip_unsupported')}
+      </Text>
+    </View>
   )
 
   if (bare) return body
-  return <SubTitle title={t('setting_play_liquid_glass')}>{body}</SubTitle>
-})
 
-const styles = createStyle({
-  sliderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 5,
-  },
-  label: {
-    flexShrink: 0,
-    marginRight: 10,
-  },
-  value: {
-    width: 44,
-    textAlign: 'right',
-    marginRight: 4,
-  },
-  btnRow: {
-    flexDirection: 'row',
-    marginTop: 10,
-  },
-  tip: {
-    marginBottom: 5,
-  },
+  return (
+    <AkPanel
+      title={t('setting_play_liquid_glass')}
+      titleEn="Liquid Glass"
+      collapsible
+      initialExpanded={expanded}
+      onToggle={setExpanded}
+      style={{ marginHorizontal: s(10), marginTop: s(8) }}
+    >
+      {body}
+    </AkPanel>
+  )
 })

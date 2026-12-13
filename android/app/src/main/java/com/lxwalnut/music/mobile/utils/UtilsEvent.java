@@ -14,6 +14,7 @@ public class UtilsEvent {
   final String SCREEN_SIZE_CHANGED = "screen-size-changed";
   final String XIAOAI_SEEK_LOG = "xiaoai-seek-log";
   final String BOTTOM_INSET_CHANGED = "bottom-inset-changed";
+  final String DISPLAY_ENVIRONMENT_CHANGED = "display-environment-changed";
 
   private final ReactApplicationContext reactContext;
   UtilsEvent(ReactApplicationContext reactContext) { this.reactContext = reactContext; }
@@ -28,5 +29,13 @@ public class UtilsEvent {
     WritableMap params = Arguments.createMap();
     params.putInt("px", px);
     sendEvent(BOTTOM_INSET_CHANGED, params);
+  }
+
+  /** Notifies JS that the display environment (UiMode / external display / cast) may have changed. */
+  public void sendDisplayEnvironmentChanged(String reason) {
+    WritableMap params = Arguments.createMap();
+    params.putString("reason", reason == null ? "unknown" : reason);
+    params.putDouble("timestamp", System.currentTimeMillis());
+    sendEvent(DISPLAY_ENVIRONMENT_CHANGED, params);
   }
 }

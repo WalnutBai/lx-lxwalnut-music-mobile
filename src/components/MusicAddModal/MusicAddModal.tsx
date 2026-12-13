@@ -1,9 +1,12 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import Dialog, { type DialogType } from '@/components/common/Dialog'
+import AnimatedSlideUpPanel, { type AnimatedSlideUpPanelType } from '@/components/common/AnimatedSlideUpPanel'
 import { toast } from '@/utils/tools'
-import Title from './Title'
 import List from './List'
-import Button from '@/components/common/Button'
+import AddMusicPanel from './AddMusicPanel'
+import AkSeg from '@/screens/Home/Views/Setting/prts/AkSeg'
+import Text from '@/components/common/Text'
+import settingAction from '@/store/setting/action'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txApi from '@/utils/musicSdk/tx/user'
 import {
@@ -13,9 +16,8 @@ import {
 import { useI18n } from '@/lang'
 import { addListMusics, moveListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
-import { useTheme } from '@/store/theme/hook'
 import { getPlaylistType, savePlaylistType } from '@/utils/data'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
 import {
   addWyLikedSong,
   removeWyLikedSong,
@@ -26,6 +28,18 @@ import { clearListDetailCache } from '@/core/songlist.ts'
 import { useWySubscribedPlaylists, useWyUid } from '@/store/user/hook.ts'
 import { log } from '@/utils/log'
 import { useSettingValue } from '@/store/setting/hook'
+
+const PLATFORM_OPTIONS = [
+  { id: 'local', label: '本地歌单' },
+  { id: 'wy', label: '网易歌单' },
+  { id: 'tx', label: 'QQ歌单' },
+  { id: 'kg', label: '酷狗歌单' },
+] as const
+
+const POSITION_OPTIONS = [
+  { id: 'top', label: '顶部' },
+  { id: 'bottom', label: '底部' },
+] as const
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo | null
@@ -45,10 +59,12 @@ export interface MusicAddModalType {
 
 export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, ref) => {
   const t = useI18n()
-  const dialogRef = useRef<DialogType>(null)
+  const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
+  const [targetList, setTargetList] = useState<LX.List.MyListInfo | null>(null)
+  const addMusicLocationType = useSettingValue('list.addMusicLocationType')
   const [selectInfo, setSelectInfo] = useState<SelectInfo>(initSelectInfo as SelectInfo)
   const [playlistType, setPlaylistType] = useState<'local' | 'wy' | 'tx' | 'kg'>('local')
-  const theme = useTheme()
+  const { ak, s } = useAk()
   const subscribedPlaylists = useWySubscribedPlaylists()
   const wyUid = useWyUid()
   const kgCookie = useSettingValue('common.kg_cookie')
@@ -65,21 +81,23 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   useImperativeHandle(ref, () => ({
     show(selectInfo) {
       setSelectInfo(selectInfo)
+      setTargetList(null)
       requestAnimationFrame(() => {
-        dialogRef.current?.setVisible(true)
+        sheetRef.current?.setVisible(true)
       })
     },
   }))
 
   const handleHide = () => {
     requestAnimationFrame(() => {
+      setTargetList(null)
       setSelectInfo({ ...selectInfo, musicInfo: null })
     })
   }
 
   const handleSelect = (listInfo: LX.List.MyListInfo) => {
     const { musicInfo, listId: fromListId, isMove } = selectInfo
-    dialogRef.current?.setVisible(false)
+    sheetRef.current?.setVisible(false)
 
     if (playlistType === 'wy') {
       if (!musicInfo) {
@@ -374,84 +392,71 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
     }
   }
 
+  const handleClose = () => {
+    sheetRef.current?.setVisible(false)
+  }
+
   return (
-    <Dialog ref={dialogRef} onHide={handleHide}>
+    <AnimatedSlideUpPanel ref={sheetRef} onHide={handleHide}>
       {selectInfo.musicInfo ? (
-        <>
-          <Title musicInfo={selectInfo.musicInfo} isMove={selectInfo.isMove} />
+        <AddMusicPanel
+          mode="single"
+          count={1}
+          cover={selectInfo.musicInfo?.meta?.picUrl ?? undefined}
+          songTitle={selectInfo.musicInfo?.name}
+          artist={selectInfo.musicInfo?.singer}
+          tabs={
+            <AkSeg
+              options={PLATFORM_OPTIONS}
+              activeId={playlistType}
+              onSelect={(id) => {
+                handlePlaylistTypeChange(id as 'local' | 'wy' | 'tx' | 'kg')
+              }}
+              size="lg"
+              stretch
+            />
+          }
+          onClose={handleClose}
+          onConfirm={() => {
+            if (targetList) handleSelect(targetList)
+          }}
+          confirmDisabled={targetList == null}
+        >
+          <List
+            musicInfo={selectInfo.musicInfo}
+            playlistType={playlistType}
+            selectedId={targetList ? String(targetList.id) : undefined}
+            onPress={(info) => {
+              setTargetList(info)
+            }}
+          />
           <View
             style={{
               flexDirection: 'row',
-              justifyContent: 'center',
-              paddingVertical: 10,
-              flexWrap: 'wrap',
-              gap: 8,
+              alignItems: 'center',
+              paddingHorizontal: s(12),
+              paddingTop: s(10),
             }}
           >
-            <Button
-              onPress={() => handlePlaylistTypeChange('local')}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 4,
-                backgroundColor:
-                  playlistType === 'local'
-                    ? theme['c-button-background-active']
-                    : theme['c-button-background'],
-              }}
-            >
-              <Text color={theme['c-button-font']}>本地歌单</Text>
-            </Button>
-            <Button
-              onPress={() => handlePlaylistTypeChange('wy')}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 4,
-                backgroundColor:
-                  playlistType === 'wy'
-                    ? theme['c-button-background-active']
-                    : theme['c-button-background'],
-              }}
-            >
-              <Text color={theme['c-button-font']}>网易歌单</Text>
-            </Button>
-            <Button
-              onPress={() => handlePlaylistTypeChange('tx')}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 4,
-                backgroundColor:
-                  playlistType === 'tx'
-                    ? theme['c-button-background-active']
-                    : theme['c-button-background'],
-              }}
-            >
-              <Text color={theme['c-button-font']}>QQ歌单</Text>
-            </Button>
-            <Button
-              onPress={() => handlePlaylistTypeChange('kg')}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 4,
-                backgroundColor:
-                  playlistType === 'kg'
-                    ? theme['c-button-background-active']
-                    : theme['c-button-background'],
-              }}
-            >
-              <Text color={theme['c-button-font']}>酷狗歌单</Text>
-            </Button>
+            <Text size={11} style={{ fontWeight: '700', color: ak.fgMuted }}>
+              添加位置
+            </Text>
+            <View style={{ flexGrow: 1, flexShrink: 1, marginLeft: s(10) }}>
+              <AkSeg
+                options={POSITION_OPTIONS}
+                activeId={addMusicLocationType}
+                onSelect={(id) => {
+                  settingAction.updateSetting({
+                    'list.addMusicLocationType': id as LX.AddMusicLocationType,
+                  })
+                }}
+                size="lg"
+                stretch
+              />
+            </View>
           </View>
-          <List
-            musicInfo={selectInfo.musicInfo}
-            onPress={handleSelect}
-            playlistType={playlistType}
-          />
-        </>
+        </AddMusicPanel>
       ) : null}
-    </Dialog>
+    </AnimatedSlideUpPanel>
   )
 })

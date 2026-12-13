@@ -1,11 +1,21 @@
-import { forwardRef, useImperativeHandle, useRef, useState, useCallback } from 'react'
-import { Text, TouchableOpacity, StyleSheet } from 'react-native'
-import Modal, { type ModalType } from '@/components/common/Modal'
-import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react'
+import { ScrollView, StyleSheet, View } from 'react-native'
+
+import AnimatedSlideUpPanel, {
+  type AnimatedSlideUpPanelType,
+} from '@/components/common/AnimatedSlideUpPanel'
+import PanelHandle from '@/components/common/PanelHandle'
+import PanelSheetBackground from '@/components/common/PanelSheetBackground'
+import { SvgIcon } from '@/components/common/SvgIcon'
+import Text from '@/components/common/Text'
 import { QUALITY_RANK } from '@/core/music/utils'
-import playerState from '@/store/player/state'
-import playerAction from '@/store/player/action'
 import { setStatusText } from '@/core/player/playStatus'
+import { useI18n } from '@/lang'
+import AkRow from '@/screens/Home/Views/Setting/prts/AkRow'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import playerAction from '@/store/player/action'
+import playerState from '@/store/player/state'
+import PanelHeader from './SettingPopup/components/PanelHeader'
 
 export interface QualitySelectPopupType {
   show: () => void
@@ -15,61 +25,45 @@ interface QualityItem {
   quality: LX.Quality
   label: string
   name: string
-  size: string
 }
 
-const QUALITY_LABELS: Record<LX.Quality, { prefix: string; name: string }> = {
-  master: { prefix: '臻品母带 ', name: 'Master' },
-  atmos_plus: { prefix: '臻品全景声 ', name: 'Atmos+' },
-  atmos: { prefix: '臻品全景声 ', name: 'Atmos' },
-  hires: { prefix: '臻品音质 ', name: 'Hi-Res' },
-  flac: { prefix: '无损音质 ', name: 'FLAC' },
-  '320k': { prefix: '高品音质 ', name: '320K' },
-  '192k': { prefix: '高品音质 ', name: '192K' },
-  '128k': { prefix: '普通音质 ', name: '128K' },
+const QUALITY_LABELS: Record<string, { prefix: string; name: string }> = {
+  master: { prefix: '臻品母带', name: 'MASTER' },
+  atmos_plus: { prefix: '臻品全景声', name: 'ATMOS+' },
+  atmos: { prefix: '臻品全景声', name: 'ATMOS' },
+  hires: { prefix: '臻品音质', name: 'HI-RES' },
+  flac: { prefix: '无损音质', name: 'FLAC' },
+  '320k': { prefix: '高品音质', name: '320K' },
+  '192k': { prefix: '高品音质', name: '192K' },
+  '128k': { prefix: '普通音质', name: '128K' },
 }
 
-const QUALITY_COLORS: Record<LX.Quality, string> = {
-  master: '#d32f2f',
-  atmos_plus: '#9c27b0',
-  atmos: '#ff9800',
-  hires: '#e91e63',
-  flac: '#ffc107',
-  '320k': '#007aff',
-  '192k': '#888888',
-  '128k': '#888888',
-}
+const labelOf = (quality: LX.Quality) =>
+  QUALITY_LABELS[quality] ?? { prefix: '', name: quality.toUpperCase() }
 
-const formatSize = (size: number | string | null | undefined): string => {
-  if (!size) return ''
-  if (typeof size === 'string') return ` (${size})`
-  if (size >= 1024 * 1024 * 1024) {
-    return ` (${(size / (1024 * 1024 * 1024)).toFixed(1)}GB)`
-  }
-  if (size >= 1024 * 1024) {
-    return ` (${(size / (1024 * 1024)).toFixed(0)}MB)`
-  }
-  if (size >= 1024) {
-    return ` (${(size / 1024).toFixed(0)}KB)`
-  }
-  return ''
-}
+const BOX = 18
+const FOOT_H = 30
 
 export default forwardRef<QualitySelectPopupType, { compact?: boolean }>(
   ({ compact = false }, ref) => {
-    const [visible, setVisible] = useState(false)
+    const t = useI18n()
+    const { ak, s } = useAk()
     const [selectedQuality, setSelectedQuality] = useState<LX.Quality>(playerState.playQuality)
-    const modalRef = useRef<ModalType>(null)
+    const panelRef = useRef<AnimatedSlideUpPanelType>(null)
 
     useImperativeHandle(ref, () => ({
       show() {
         setSelectedQuality(playerState.playQuality)
-        modalRef.current?.setVisible(true)
+        panelRef.current?.setVisible(true)
       },
     }))
 
+    const handleClose = useCallback(() => {
+      panelRef.current?.setVisible(false)
+    }, [])
+
     const handleSelect = useCallback(async (quality: LX.Quality) => {
-      const musicInfo = playerState.playMusicInfo.musicInfo
+      const musicInfo = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline | null
       if (!musicInfo) return
 
       console.log(`USER_SELECT_QUALITY event=begin`)
@@ -77,12 +71,11 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>(
         `USER_SELECT_QUALITY event=context song=${musicInfo.name} singer=${musicInfo.singer}`
       )
       console.log(`USER_SELECT_QUALITY event=context source=${musicInfo.source}`)
-      console.log(
-        `[PLAYER][quality_user] available_qualities: ${Object.keys(musicInfo.meta._qualitys ?? {}).join(', ')}`
-      )
+      const availableKeys = Object.keys(musicInfo.meta._qualitys ?? {}).join(', ')
+      console.log(`[PLAYER][quality_user] available_qualities: ${availableKeys}`)
       console.log(`USER_SELECT_QUALITY event=context_end`)
 
-      modalRef.current?.setVisible(false)
+      panelRef.current?.setVisible(false)
       setSelectedQuality(quality)
       playerAction.setPlayQuality(quality)
 
@@ -94,102 +87,124 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>(
       console.log(`USER_SELECT_QUALITY event=end`)
     }, [])
 
-    const musicInfo = playerState.playMusicInfo.musicInfo
-    const availableQualities: QualityItem[] = musicInfo?.meta?._qualitys
-      ? [...QUALITY_RANK]
-          .reverse()
-          .filter((q) => (musicInfo.meta._qualitys as Record<string, unknown>)[q])
-          .map((q) => {
-            const qInfo = (
-              musicInfo.meta._qualitys as Record<string, { size?: number | string | null }>
-            )[q]
-            const labelInfo = QUALITY_LABELS[q] || { prefix: '', name: q.toUpperCase() }
-            return {
-              quality: q,
-              label: labelInfo.prefix,
-              name: labelInfo.name,
-              size: formatSize(qInfo?.size),
-            }
-          })
-      : []
+    const musicInfo = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline | null
+    const qualitys = musicInfo?.meta?._qualitys as
+      | Record<string, { size?: number | string | null }>
+      | undefined
 
-    const handleClose = useCallback(() => {
-      modalRef.current?.setVisible(false)
-    }, [])
+    const items: QualityItem[] = [...QUALITY_RANK]
+      .reverse()
+      .filter((q) => Boolean(qualitys?.[q]))
+      .map((q) => {
+        const labelInfo = labelOf(q)
+        return { quality: q, label: labelInfo.prefix, name: labelInfo.name }
+      })
+
+    const tiers = String(items.length).padStart(2, '0')
+    const currentInfo = labelOf(selectedQuality)
+    const currentText = `${currentInfo.prefix} ${currentInfo.name}`.trim()
+    const hairline = StyleSheet.hairlineWidth
 
     return (
-      <Modal ref={modalRef} bgHide={false} statusBarPadding={false}>
-        <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={handleClose}>
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={() => {}}
-            style={[styles.container, compact && styles.containerCompact]}
+      <AnimatedSlideUpPanel ref={panelRef} inline>
+        <View
+          style={{
+            flex: 1,
+            overflow: 'hidden',
+            borderTopLeftRadius: 14,
+            borderTopRightRadius: 14,
+            backgroundColor: ak.surface,
+          }}
+        >
+          <PanelSheetBackground />
+          <PanelHandle onDragClose={handleClose} />
+          <PanelHeader
+            title={t('quality_popup_title')}
+            subtitle="quality"
+            meta={currentText}
+            onClose={handleClose}
+          />
+
+          <ScrollView
+            style={{ flexGrow: 0, flexShrink: 1 }}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: s(8) }}
           >
-            {availableQualities.map((item, index) => (
-              <TouchableOpacity
-                key={item.quality}
-                style={[
-                  styles.qualityItem,
-                  selectedQuality === item.quality && styles.qualityItemSelected,
-                ]}
-                onPress={() => handleSelect(item.quality)}
-              >
-                <Text>
-                  <Text style={styles.qualityLabel}>{item.label}</Text>
-                  <Text
-                    style={[
-                      styles.qualityName,
-                      { color: QUALITY_COLORS[item.quality] || '#ffffff' },
-                    ]}
-                  >
-                    {item.name}
-                  </Text>
-                  <Text style={styles.qualityLabel}>{item.size}</Text>
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
+            {items.map((item, index) => {
+              const active = item.quality === selectedQuality
+              return (
+                <AkRow
+                  key={item.quality}
+                  label={item.label}
+                  labelEn={item.name}
+                  active={active}
+                  last={index === items.length - 1}
+                  onPress={() => {
+                    void handleSelect(item.quality)
+                  }}
+                  right={
+                    <View
+                      style={{
+                        width: s(BOX),
+                        height: s(BOX),
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderWidth: hairline,
+                        borderColor: active ? ak.accent : ak.borderStrong,
+                        backgroundColor: active ? ak.accent : 'transparent',
+                      }}
+                    >
+                      {active ? (
+                        <SvgIcon name="check" rawSize={s(11)} color={ak.accentFg} />
+                      ) : null}
+                    </View>
+                  }
+                />
+              )
+            })}
+          </ScrollView>
+
+          <View
+            style={{
+              height: s(FOOT_H),
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: s(16),
+              borderTopWidth: hairline,
+              borderTopColor: ak.border,
+            }}
+          >
+            <Text
+              size={8.5}
+              color={ak.fgSubtle}
+              style={{
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                letterSpacing: s(8.5) * 0.14,
+                textTransform: 'uppercase',
+              }}
+            >
+              {`${tiers} tiers`}
+            </Text>
+            <Text
+              size={8.5}
+              color={ak.fgSubtle}
+              style={{
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                letterSpacing: s(8.5) * 0.14,
+                textTransform: 'uppercase',
+              }}
+            >
+              <Text size={8.5} color={ak.accent} style={{ fontWeight: '700' }}>
+                {tiers}
+              </Text>
+              {` available`}
+            </Text>
+          </View>
+        </View>
+      </AnimatedSlideUpPanel>
     )
   }
 )
-
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-  },
-  container: {
-    width: '80%',
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
-    borderRadius: scaleSizeW(12),
-    padding: scaleSizeW(8),
-  },
-  containerCompact: {
-    width: '52%',
-  },
-  qualityItem: {
-    paddingVertical: scaleSizeH(14),
-    paddingHorizontal: scaleSizeW(20),
-    opacity: 1,
-  },
-  qualityItemSelected: {
-    opacity: 0.4,
-  },
-  qualityLabel: {
-    color: '#000000',
-    fontSize: scaleSizeW(16),
-    lineHeight: scaleSizeW(22),
-  },
-  qualityName: {
-    fontSize: scaleSizeW(16),
-    lineHeight: scaleSizeW(22),
-    fontWeight: 'bold',
-  },
-  qualityLabelSelected: {
-    color: '#666666',
-  },
-})

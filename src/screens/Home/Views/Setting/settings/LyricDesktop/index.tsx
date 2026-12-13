@@ -1,43 +1,73 @@
 import { memo } from 'react'
-
+import { View } from 'react-native'
+import { useI18n } from '@/lang'
 import Section from '../../components/Section'
 import IsShowLyric from './IsShowLyric'
 import IsLockLyric from './IsLockLyric'
-import IsShowToggleAnima from './IsShowToggleAnima'
 import IsSingleLine from './IsSingleLine'
+import IsShowToggleAnima from './IsShowToggleAnima'
+import TextPositionX from './TextPositionX'
+import TextPositionY from './TextPositionY'
 import TextSize from './TextSize'
 import ViewWidth from './ViewWidth'
 import MaxLineNum from './MaxLineNum'
 import TextOpacity from './TextOpacity'
-import TextPositionX from './TextPositionX'
-import TextPositionY from './TextPositionY'
-import { useI18n } from '@/lang'
 import Theme from './Theme'
+import LyricPreview from './LyricPreview'
 
-export default memo(({ embedded = false }: { embedded?: boolean }) => {
+export default memo(() => {
   const t = useI18n()
 
-  const content = (
-    <>
-      <IsShowLyric />
-      <IsLockLyric />
-      <IsSingleLine />
-      <IsShowToggleAnima />
-      <TextPositionX />
-      <TextPositionY />
-      <Theme />
-      <TextSize />
-      <ViewWidth />
-      <MaxLineNum />
-      <TextOpacity />
-    </>
-  )
-
-  if (embedded) return content
-
   return (
-    <Section title={t('setting_lyric_desktop')} sectionId="setting_lyricDesktop">
-      {content}
-    </Section>
+    <View>
+      <LyricPreview />
+
+      <Section
+        title={t('setting_lyric_desktop_theme')}
+        titleEn="theme"
+        index="01"
+        count={1}
+        sectionId="lyric_theme"
+      >
+        <Theme last />
+      </Section>
+
+      <Section
+        title={t('setting_lyric_desktop_group_display')}
+        titleEn="display"
+        index="02"
+        count={4}
+        sectionId="lyric_display"
+      >
+        <IsShowLyric />
+        <IsLockLyric />
+        <IsSingleLine />
+        <IsShowToggleAnima last />
+      </Section>
+
+      <Section
+        title={t('setting_lyric_desktop_group_align')}
+        titleEn="align"
+        index="03"
+        count={2}
+        sectionId="lyric_align"
+      >
+        <TextPositionX />
+        <TextPositionY last />
+      </Section>
+
+      <Section
+        title={t('setting_lyric_desktop_group_metrics')}
+        titleEn="metrics"
+        index="04"
+        count={4}
+        sectionId="lyric_metrics"
+      >
+        <TextSize />
+        <ViewWidth />
+        <MaxLineNum />
+        <TextOpacity last />
+      </Section>
+    </View>
   )
 })

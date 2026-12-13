@@ -7,17 +7,22 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
+import com.facebook.react.bridge.ReadableMap;
+import com.facebook.react.bridge.ReadableMapKeySetIterator;
 import com.facebook.react.bridge.WritableMap;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 public class QmcModule extends ReactContextBaseJavaModule {
     private static final int PROBE_BYTES = 64;
 
     private QmcRelayServer server;
+    private QsCencRelayServer cencServer;
 
     public QmcModule(ReactApplicationContext context) {
         super(context);
@@ -27,6 +32,36 @@ public class QmcModule extends ReactContextBaseJavaModule {
     @Override
     public String getName() {
         return "QmcRelay";
+    }
+
+    /**
+     * 注册汽水 CENC 流式解密会话。
+     * @param url   密文 VOD 直链
+     * @param cekHex 16 字节 AES key 的 32 位十六进制表示（由 JS resolveKey(spade_a) 得出）
+     * @param headers 可选请求头（User-Agent / Referer 等）
+     * @return 本地代理播放 URL http://127.0.0.1:<port>/qscenc/<token>.m4a
+     */
+    @ReactMethod
+    public void registerCencStream(String url, String cekHex, ReadableMap headers, Promise promise) {
+        try {
+            if (cencServer == null) cencServer = new QsCencRelayServer();
+            Map<String, String> map = new HashMap<>();
+            if (headers != null) {
+                ReadableMapKeySetIterator it = headers.keySetIterator();
+                while (it.hasNextKey()) {
+                    String key = it.nextKey();
+                    try {
+                        String value = headers.getString(key);
+                        if (value != null) map.put(key, value);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            String localUrl = cencServer.register(url, cekHex, map);
+            promise.resolve(localUrl);
+        } catch (Exception e) {
+            promise.reject("CENC_REGISTER_FAILED", e.getMessage(), e);
+        }
     }
 
     @ReactMethod

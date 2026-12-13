@@ -2,9 +2,8 @@ import { memo, useEffect, useMemo } from 'react'
 import { ActivityIndicator, ScrollView, View } from 'react-native'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import {
   loadLibraryFromCache,
   useLocalLibrary,
@@ -17,37 +16,42 @@ import {
   type LibraryAnalysis as Analysis,
 } from '@/utils/playStatsAggregation'
 import Card, { EmptyTip } from '../components/Card'
-import DonutChart, { CHART_COLORS, type DonutSegment } from '../components/DonutChart'
-import { QUALITY_COLORS } from '@/utils/qualityBadge'
+import DonutChart, { type DonutSegment } from '../components/DonutChart'
+import { Bar, HAIR, KpiGrid, Latin, Mono, fmtInt, type KpiItem } from '../components/AkBits'
 
 const QUALITY_LABEL: Record<string, string> = {
-  master: 'Master',
-  atmos_plus: 'Atmos+',
-  atmos: 'Atmos',
-  hires: 'Hi-Res',
-  flac: 'Flac',
+  master: 'MASTER',
+  atmos_plus: 'ATMOS+',
+  atmos: 'ATMOS',
+  hires: 'HI-RES',
+  flac: 'FLAC',
   '320k': '320K',
+  '192k': '192K',
   '128k': '128K',
+  low: 'LOW',
+  lossless: 'LOSSLESS',
+  unknown: 'UNKNOWN',
 }
 
-const QUALITY_ORDER = ['master', 'atmos_plus', 'atmos', 'hires', 'flac', '320k', '128k']
+const QUALITY_ORDER = ['master', 'atmos_plus', 'atmos', 'hires', 'flac', '320k', '192k', '128k']
 
-const StatCell = memo(({ value, label }: { value: string; label: string }) => {
-  const theme = useTheme()
+const DistRow = memo(({ label, value, pct }: { label: string; value: string; pct: number }) => {
+  const { ak, s } = useAk()
   return (
-    <View style={styles.cell}>
-      <Text size={17} color={theme['c-primary-font']} style={styles.cellValue} numberOfLines={1}>
-        {value}
-      </Text>
-      <Text size={12} color={theme['c-font-label']} numberOfLines={1}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: s(3.5) }}>
+      <Latin size={8} style={{ width: s(46) }}>
         {label}
-      </Text>
+      </Latin>
+      <Bar pct={pct} height={3} style={{ flex: 1, marginHorizontal: s(7) }} />
+      <Mono size={10} weight="700" color={ak.fg} style={{ width: s(38), textAlign: 'right' }}>
+        {value}
+      </Mono>
     </View>
   )
 })
 
 export default memo(() => {
-  const theme = useTheme()
+  const { ak, s } = useAk()
   const bottomSafePadding = useBottomPlayerSafePadding()
   const t = useI18n()
   const library = useLocalLibrary()
@@ -74,10 +78,37 @@ export default memo(() => {
     [t]
   )
 
+  const qualitySegments = useMemo<DonutSegment[]>(() => {
+    const map = new Map<string, number>()
+    for (const song of library?.songs ?? []) {
+      const q = song.quality
+      if (!q) continue
+      map.set(q, (map.get(q) ?? 0) + 1)
+    }
+    return [...map.entries()]
+      .sort((a, b) => {
+        const ia = a[0] === 'unknown' ? QUALITY_ORDER.length : QUALITY_ORDER.indexOf(a[0])
+        const ib = b[0] === 'unknown' ? QUALITY_ORDER.length : QUALITY_ORDER.indexOf(b[0])
+        if (ia === -1 || ib === -1) return String(a[0]).localeCompare(String(b[0]))
+        return ia - ib
+      })
+      .map(([q, count]) => ({
+        key: q,
+        label: QUALITY_LABEL[q] ?? (q === 'unknown' ? 'UNKNOWN' : q.toUpperCase()),
+        value: count,
+      }))
+  }, [library])
+
+  const artists = useMemo(() => {
+    const list = library?.artists ? library.artists.slice() : []
+    list.sort((a, b) => b.songCount - a.songCount)
+    return list.slice(0, 5)
+  }, [library])
+
   if (library === null) {
     return (
-      <View style={styles.loading}>
-        <ActivityIndicator color={theme['c-primary-font']} />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={ak.accent} />
       </View>
     )
   }
@@ -85,104 +116,162 @@ export default memo(() => {
   if (!analysis) {
     return (
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: s(11), paddingBottom: bottomSafePadding + s(11) }}
       >
-        <Card title={t('play_stats_library_title')}>
+        <Card latin="LIBRARY" title={t('play_stats_library_title')}>
           <EmptyTip text={t('play_stats_library_empty')} />
         </Card>
       </ScrollView>
     )
   }
 
-  const formatSegments: DonutSegment[] = analysis.formats.map((f, i) => ({
-    key: f.key,
-    label: f.label,
-    value: f.count,
-    color: CHART_COLORS[i % CHART_COLORS.length],
-  }))
-  const qualityMap = new Map<string, number>()
-  for (const s of library?.songs ?? []) {
-    const q = s.quality
-    if (!q) continue
-    qualityMap.set(q, (qualityMap.get(q) ?? 0) + 1)
-  }
-  const qualitySegments: DonutSegment[] = [...qualityMap.entries()]
-    .sort((a, b) => {
-      const ia = a[0] === 'unknown' ? QUALITY_ORDER.length : QUALITY_ORDER.indexOf(a[0])
-      const ib = b[0] === 'unknown' ? QUALITY_ORDER.length : QUALITY_ORDER.indexOf(b[0])
-      if (ia === -1 || ib === -1) return String(a[0]).localeCompare(String(b[0]))
-      return ia - ib
-    })
-    .map(([q, count]) => ({
-      key: q,
-      label: QUALITY_LABEL[q] ?? (q === 'unknown' ? '未知' : q),
-      value: count,
-      color: QUALITY_COLORS[q] ?? '#94A3B8',
-    }))
+  const sizeParts = formatSize(analysis.totalSize).split(' ')
+  const sizeValue = sizeParts[0] ?? '0'
+  const sizeUnit = sizeParts[1] ?? 'B'
+  const kpis: KpiItem[] = [
+    { label: 'TRACKS', value: fmtInt(analysis.songCount), unit: 'TRK' },
+    { label: 'SIZE', value: sizeValue, unit: sizeUnit },
+    {
+      label: 'DURATION',
+      value: String(Math.round((analysis.totalDuration / 3600) * 10) / 10),
+      unit: 'H',
+    },
+  ]
 
-  const formatCount = (seg: DonutSegment) => t('play_stats_songs', { count: seg.value })
+  const formatTotal = Math.max(analysis.songCount, 1)
+  const artistsMax = artists.length ? Math.max(artists[0].songCount, 1) : 1
 
   return (
     <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}
+      style={{ flex: 1 }}
+      contentContainerStyle={{ padding: s(11), paddingBottom: bottomSafePadding + s(11) }}
     >
-      <Card title={t('play_stats_library_title')}>
-        <View style={styles.statRow}>
-          <StatCell value={String(analysis.songCount)} label={t('play_stats_library_song_count')} />
-          <StatCell
-            value={formatSize(analysis.totalSize)}
-            label={t('play_stats_library_total_size')}
+      <Card
+        latin="LIBRARY"
+        title={t('play_stats_library_title')}
+        right={
+          <Mono
+            size={8}
+            weight="600"
+            color={ak.fgSubtle}
+          >{`${fmtInt(analysis.songCount)} TRK`}</Mono>
+        }
+        style={{ marginBottom: s(9) }}
+      >
+        <KpiGrid items={kpis} cols={3} />
+      </Card>
+
+      <Card
+        latin="QUALITY"
+        title={t('play_stats_library_quality')}
+        right={<Latin size={8}>{'BY COUNT'}</Latin>}
+        style={{ marginBottom: s(9) }}
+      >
+        {qualitySegments.length ? (
+          <DonutChart
+            segments={qualitySegments}
+            centerTitle={fmtInt(analysis.songCount)}
+            centerSubtitle="TRACKS"
+            formatValue={(seg) => t('play_stats_songs', { count: seg.value })}
           />
-          <StatCell
-            value={formatDuration(analysis.totalDuration, units)}
-            label={t('play_stats_library_total_duration')}
-          />
+        ) : (
+          <EmptyTip text={t('play_stats_no_data')} />
+        )}
+
+        <View style={{ marginTop: s(8) }}>
+          {analysis.qualities.slice(0, 7).map((item) => (
+            <DistRow
+              key={item.key}
+              label={QUALITY_LABEL[item.key] ?? item.key.toUpperCase()}
+              value={fmtInt(item.count)}
+              pct={item.ratio * 100}
+            />
+          ))}
         </View>
       </Card>
 
-      <Card title={t('play_stats_library_format')}>
-        <DonutChart
-          segments={formatSegments}
-          centerTitle={String(analysis.songCount)}
-          centerSubtitle={t('play_stats_library_song_count')}
-          formatValue={formatCount}
-        />
+      <Card
+        latin="FORMAT"
+        title={t('play_stats_library_format')}
+        right={<Latin size={8}>{'BY TRACKS'}</Latin>}
+        style={{ marginBottom: s(9) }}
+      >
+        <View style={{ flexDirection: 'row', borderWidth: HAIR, borderColor: ak.borderStrong }}>
+          {analysis.formats.slice(0, 6).map((item, index) => (
+            <View
+              key={item.key}
+              style={{
+                flex: 1,
+                paddingHorizontal: s(5),
+                paddingTop: s(5),
+                paddingBottom: s(6),
+                borderLeftWidth: index === 0 ? 0 : HAIR,
+                borderLeftColor: ak.borderSubtle,
+              }}
+            >
+              <Latin size={8}>{item.label}</Latin>
+              <Mono size={12} weight="800" color={ak.accent} style={{ marginTop: s(1) }}>
+                {fmtInt(item.count)}
+              </Mono>
+              <Bar pct={(item.count / formatTotal) * 100} height={2} style={{ marginTop: s(3) }} />
+            </View>
+          ))}
+        </View>
       </Card>
 
-      <Card title={t('play_stats_library_quality')}>
-        <DonutChart
-          segments={qualitySegments}
-          centerTitle={String(analysis.songCount)}
-          centerSubtitle={t('play_stats_library_song_count')}
-          formatValue={formatCount}
-        />
+      <Card
+        latin="ARTISTS"
+        title={t('play_stats_preference_artist')}
+        right={<Latin size={8}>{'TOP 5'}</Latin>}
+      >
+        {artists.length ? (
+          artists.map((item, index) => (
+            <View
+              key={item.name}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'flex-start',
+                paddingVertical: s(6),
+                borderBottomWidth: index === artists.length - 1 ? 0 : HAIR,
+                borderBottomColor: ak.borderSubtle,
+              }}
+            >
+              <Mono
+                size={11}
+                weight="800"
+                color={index < 3 ? ak.accent : ak.fgSubtle}
+                style={{ width: s(22) }}
+              >
+                {index < 9 ? `0${index + 1}` : String(index + 1)}
+              </Mono>
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                  <Text
+                    size={12}
+                    color={ak.fg}
+                    numberOfLines={1}
+                    style={{ flexShrink: 1, fontWeight: '600' }}
+                  >
+                    {item.name}
+                  </Text>
+                  <View style={{ flex: 1 }} />
+                  <Mono size={10} weight="600" color={ak.fgMuted}>
+                    {t('play_stats_songs', { count: item.songCount })}
+                  </Mono>
+                </View>
+                <Bar
+                  pct={(item.songCount / artistsMax) * 100}
+                  height={2}
+                  style={{ marginTop: s(5) }}
+                />
+              </View>
+            </View>
+          ))
+        ) : (
+          <EmptyTip text={t('play_stats_no_data')} />
+        )}
       </Card>
     </ScrollView>
   )
-})
-
-const styles = createStyle({
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {},
-  loading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statRow: {
-    flexDirection: 'row',
-    marginTop: 10,
-  },
-  cell: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  cellValue: {
-    fontWeight: '600',
-    marginBottom: 4,
-  },
 })

@@ -1,52 +1,39 @@
 import { useState } from 'react'
-
-import { View } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
-import Text from '../PopupText'
 import { useSettingValue } from '@/store/setting/hook'
-import Slider, { type SliderProps } from '@/components/common/Slider'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import styles from './style'
+import SliderRow from '../components/SliderRow'
 
-const MiniLyricFontSize = () => {
-  const theme = useTheme()
+const MIN = 80
+const MAX = 250
+const STEP = 10
+
+export default () => {
   const fontSize = useSettingValue('playDetail.style.miniLyricFontSize')
-  const [sliderSize, setSliderSize] = useState(fontSize)
+  const [draft, setDraft] = useState(fontSize)
   const [isSliding, setSliding] = useState(false)
   const t = useI18n()
-
-  const handleSlidingStart: SliderProps['onSlidingStart'] = (value) => {
-    setSliding(true)
-  }
-  const handleValueChange: SliderProps['onValueChange'] = (value) => {
-    setSliderSize(value)
-  }
-  const handleSlidingComplete: SliderProps['onSlidingComplete'] = (value) => {
-    setSliding(false)
-    if (fontSize == value) return
-    updateSetting({ 'playDetail.style.miniLyricFontSize': value })
-  }
+  const shown = isSliding ? draft : fontSize
 
   return (
-    <View style={styles.container}>
-      <Text>{t('play_detail_setting_mini_lyric_font_size')}</Text>
-      <View style={styles.content}>
-        <Text style={styles.label} color={theme['c-font-label']}>
-          {(isSliding ? sliderSize : fontSize) / 10}
-        </Text>
-        <Slider
-          minimumValue={80}
-          maximumValue={250}
-          onSlidingComplete={handleSlidingComplete}
-          onValueChange={handleValueChange}
-          onSlidingStart={handleSlidingStart}
-          step={10}
-          value={fontSize}
-        />
-      </View>
-    </View>
+    <SliderRow
+      label={t('play_detail_setting_mini_lyric_font_size')}
+      en="mini lyrics"
+      valueText={(shown / 10).toFixed(1)}
+      value={shown}
+      minimumValue={MIN}
+      maximumValue={MAX}
+      step={STEP}
+      ticks={['8.0', '16.5', '25.0']}
+      onChange={setDraft}
+      onSlidingStart={() => {
+        setSliding(true)
+      }}
+      onSlidingComplete={(value) => {
+        setSliding(false)
+        if (fontSize === value) return
+        updateSetting({ 'playDetail.style.miniLyricFontSize': value })
+      }}
+    />
   )
 }
-
-export default MiniLyricFontSize

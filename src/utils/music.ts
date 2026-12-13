@@ -34,7 +34,7 @@ const SOURCE_LABELS: Record<string, string> = {
   local: '本地',
 }
 
-const getUniqueIdLabel = (source: string): string => {
+export const getUniqueIdLabel = (source: string): string => {
   switch (source) {
     case 'tx':
       return 'mid'
@@ -55,7 +55,7 @@ const getUniqueIdLabel = (source: string): string => {
   }
 }
 
-const getUniqueIdValue = (musicInfo: LX.Music.MusicInfo): string => {
+export const getUniqueIdValue = (musicInfo: LX.Music.MusicInfo): string => {
   const m = musicInfo as any
   const src = String(m.source || 'local')
   switch (src) {
@@ -92,17 +92,3 @@ const getIdentityMessage = (musicInfo: LX.Music.MusicInfo): string => {
   )
 }
 
-export const showPlaybackIdentity = (musicInfo: LX.Music.MusicInfo) => {
-  if (!musicInfo) return
-  const message = getIdentityMessage(musicInfo)
-
-  Alert.alert('播放标识', message, [
-    {
-      text: '复制',
-      onPress: () => {
-        Clipboard.setString(message)
-      },
-    },
-    { text: '好的' },
-  ])
-}

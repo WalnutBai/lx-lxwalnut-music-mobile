@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { useMyList } from '@/store/list/hook'
-import ListItem, { styles as listStyles } from './ListItem'
+import { AddListRow, NewListRow } from './AddListRow'
 import CreateUserList from './CreateUserList'
-import { useWindowSize } from '@/utils/hooks'
-import { useTheme } from '@/store/theme/hook'
-import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
-import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import {
   useWySubscribedPlaylists,
   useWyUid,
@@ -27,61 +23,38 @@ import { getUserPlaylists as getKgUserPlaylists } from '@/utils/musicSdk/kg/util
 import settingState from '@/store/setting/state'
 import { log } from '@/utils/log'
 
-const styles = createStyle({
-  list: {
-    paddingLeft: 15,
-    paddingRight: 2,
-    paddingBottom: 5,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    // backgroundColor: 'rgba(0,0,0,0.2)'
-    // justifyContent: 'center',
-  },
-})
-const MIN_WIDTH = scaleSizeW(150)
-const PADDING = styles.list.paddingLeft + styles.list.paddingRight
-
-const EditListItem = ({
-  itemWidth,
-  playlistType,
-}: {
-  itemWidth: number
-  playlistType: 'local' | 'online'
-}) => {
-  const [isEdit, setEdit] = useState(false)
-  const theme = useTheme()
-  const t = useI18n()
-
+export const ListHead = ({ count }: { count: number }) => {
+  const { ak, s } = useAk()
   return (
-    <View style={{ ...listStyles.listItem, width: itemWidth }}>
-      <TouchableOpacity
+    <View style={{ height: s(30), flexDirection: 'row', alignItems: 'center' }}>
+      <Text size={11} style={{ fontWeight: '700', color: ak.fgMuted }}>
+        目标列表
+      </Text>
+      <Text
+        size={9}
         style={{
-          ...listStyles.button,
-          borderColor: theme['c-primary-light-200-alpha-700'],
-          borderStyle: 'dashed',
-        }}
-        onPress={() => {
-          setEdit(true)
+          marginLeft: s(8),
+          fontFamily: 'monospace',
+          letterSpacing: s(1),
+          color: ak.fgSubtle,
         }}
       >
-        <Text
-          style={{ opacity: isEdit ? 0 : 1 }}
-          numberOfLines={1}
-          size={14}
-          color={theme['c-button-font']}
-        >
-          {t('list_create')}
-        </Text>
-      </TouchableOpacity>
-      {isEdit ? (
-        <CreateUserList
-          isEdit={isEdit}
-          onHide={() => {
-            setEdit(false)
-          }}
-          playlistType={playlistType}
-        />
-      ) : null}
+        LISTS
+      </Text>
+      <View
+        style={{
+          flexGrow: 1,
+          height: StyleSheet.hairlineWidth,
+          marginHorizontal: s(8),
+          backgroundColor: ak.border,
+        }}
+      />
+      <Text
+        size={9}
+        style={{ fontFamily: 'monospace', fontWeight: '700', color: ak.accent }}
+      >
+        {String(count).padStart(2, '0')}
+      </Text>
     </View>
   )
 }
@@ -90,19 +63,21 @@ export default ({
   musicInfo,
   onPress,
   playlistType,
+  selectedId,
 }: {
   musicInfo: LX.Music.MusicInfo
   onPress: (listInfo: LX.List.MyListInfo) => void
   playlistType: 'local' | 'wy' | 'tx' | 'kg'
+  selectedId?: string
 }) => {
-  const windowSize = useWindowSize()
-
+  const { ak, s } = useAk()
   const localLists = useMyList()
   const onlinePlaylists = useWySubscribedPlaylists()
   const txPlaylists = useTxSubscribedPlaylists()
   const kgPlaylists = useKgSubscribedPlaylists()
   const uid = useWyUid()
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [creating, setCreating] = useState(false)
 
   const refreshOnlinePlaylists = useCallback(
     async (type: 'wy' | 'tx' | 'kg') => {
@@ -201,26 +176,51 @@ export default ({
     return localLists
   }, [playlistType, localLists, onlinePlaylists, uid, txPlaylists, kgPlaylists])
 
-  const itemWidth = useMemo(() => {
-    let w = Math.floor(windowSize.width * 0.9 - PADDING)
-    let n = Math.floor(w / MIN_WIDTH)
-    if (n > 10) n = 10
-    return Math.floor((w - 1) / n)
-  }, [windowSize])
-
   return (
-    <ScrollView style={{ flexGrow: 0, minHeight: scaleSizeH(200) }}>
-      <View style={styles.list} onStartShouldSetResponder={() => true}>
-        {allList.map((info) => (
-          <ListItem
-            key={info.id}
-            listInfo={info}
-            musicInfo={musicInfo}
-            onPress={onPress}
-            width={itemWidth}
+    <ScrollView
+      style={{ flexGrow: 0, flexShrink: 1, maxHeight: 360 }}
+      nestedScrollEnabled
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={{ paddingHorizontal: s(12) }}>
+        <ListHead count={allList.length} />
+        {creating ? (
+          <CreateUserList
+            inline
+            isEdit
+            playlistType={playlistType}
+            onHide={() => {
+              setCreating(false)
+            }}
           />
-        ))}
-        <EditListItem itemWidth={itemWidth} playlistType={playlistType} />
+        ) : (
+          <NewListRow
+            onPress={() => {
+              setCreating(true)
+            }}
+          />
+        )}
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: ak.border,
+            marginBottom: s(4),
+          }}
+        >
+          {allList.map((info, index) => (
+            <AddListRow
+              key={info.id}
+              info={info as LX.List.MyListInfo}
+              index={index}
+              musicInfo={musicInfo}
+              selected={selectedId != null && String(info.id) === selectedId}
+              onPress={onPress}
+            />
+          ))}
+          {allList.length % 2 === 1 ? <View style={{ width: '50%' }} /> : null}
+        </View>
       </View>
     </ScrollView>
   )

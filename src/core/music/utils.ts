@@ -852,7 +852,12 @@ export const tryUserDefinedSourceToggle = async ({
 }
 
 const MAIN_PROCESS_TIMEOUT_DEFAULT_SEC = 8
-const getMainProcessTimeoutMs = (): number => {
+// 汽水 hi_res/spatial 是 CENC 加密档：取流 Promise 内部要下载密文（20s 超时）+ 本地解密，
+// 真机上可能远超默认的 8s。若仍套 8s 外层超时，会在解密完成前抛错并触发自动降级播放。
+// 下载层已有独立超时，故这里对 qs 放宽到足够长，避免误伤加密档。
+const QS_MAIN_PROCESS_TIMEOUT_SEC = 120
+const getMainProcessTimeoutMs = (source?: string): number => {
+  if (source === 'qs') return QS_MAIN_PROCESS_TIMEOUT_SEC * 1000
   const sec = parseInt(String(settingState.setting['player.mainProcessTimeout'] ?? ''), 10)
   return Number.isFinite(sec) && sec > 0 ? sec * 1000 : MAIN_PROCESS_TIMEOUT_DEFAULT_SEC * 1000
 }
@@ -1051,7 +1056,7 @@ const handleGetOnlineMusicUrlInner = async ({
       isQualityFallback?: boolean
       ekey?: string
       format?: string
-    }>(reqPromise, getMainProcessTimeoutMs()).then(async (result) => {
+    }>(reqPromise, getMainProcessTimeoutMs(musicInfo.source)).then(async (result) => {
       if (!result.url || result.url.length < 10) {
         return result
       }
@@ -1155,6 +1160,7 @@ export const handleGetOnlinePicUrl = async ({
   musicInfo: LX.Music.MusicInfoOnline
   isFromCache: boolean
 }> => {
+  // console.log(musicInfo.source)
   let reqPromise
   try {
     const sdk = musicSdk[musicInfo.source]
@@ -1173,6 +1179,7 @@ export const handleGetOnlinePicUrl = async ({
       onToggleSource()
 
       return getOtherSource(musicInfo).then((otherSource) => {
+        // console.log('find otherSource', otherSource.length)
         if (otherSource.length) {
           return getOnlineOtherSourcePicUrl({
             musicInfos: [...otherSource],

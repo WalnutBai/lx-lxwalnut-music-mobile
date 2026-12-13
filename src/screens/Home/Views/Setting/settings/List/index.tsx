@@ -1,26 +1,26 @@
 import { memo } from 'react'
 
-import Section from '../../components/Section'
+import Panel from '../Content/Panel'
 import AddMusicLocationType from './AddMusicLocationType'
 import ClickJoinPlayList from './ClickJoinPlayList'
+import MenuSettings from './MenuSettings'
 
 import { useI18n } from '@/lang'
-import MenuSettings from '@/screens/Home/Views/Setting/settings/List/MenuSettings.tsx'
 
-export const ListContent = memo(() => (
-  <>
-    <AddMusicLocationType />
-    <ClickJoinPlayList />
-    <MenuSettings />
-  </>
-))
-
-export default memo(() => {
+export const ListContent = memo(() => {
   const t = useI18n()
 
   return (
-    <Section title={t('setting_list')} sectionId="setting_list">
-      <ListContent />
-    </Section>
+    <>
+      <Panel title={t('setting_list')} titleEn="LIST LAYOUT" sectionId="setting_list" index="02" count={4}>
+        <ClickJoinPlayList />
+        <AddMusicLocationType />
+      </Panel>
+      <Panel title="菜单设置" titleEn="CONTEXT MENU" sectionId="setting_menu" index="03" count={8}>
+        <MenuSettings />
+      </Panel>
+    </>
   )
 })
+
+export default memo(() => <ListContent />)

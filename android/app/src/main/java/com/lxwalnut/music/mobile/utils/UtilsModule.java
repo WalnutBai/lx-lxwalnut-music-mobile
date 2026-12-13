@@ -5,12 +5,15 @@ import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Rect;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
@@ -20,6 +23,7 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.util.Log;
+import android.view.Display;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.Window;
@@ -77,6 +81,11 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   private static final String INSET_PREF_NAME = "lx_bottom_inset_cache";
   private static final String INSET_PREF_KEY = "last_inset_px";
   private static volatile int cachedBottomInsetPx = -1;
+
+  private static final String TAG_CAR_MODE = "CarModeCast";
+  private BroadcastReceiver displayConfigReceiver;
+  private DisplayManager.DisplayListener displayListener;
+  private DisplayManager displayManager;
 
   private static int readCachedBottomInsetPx(Context context) {
     if (cachedBottomInsetPx >= 0) return cachedBottomInsetPx;
@@ -313,6 +322,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     utilsEvent = new UtilsEvent(reactContext);
     instance = this;
     registerScreenBroadcastReceiver();
+    registerDisplayEnvironmentListeners();
   }
 
   @Override
@@ -365,6 +375,91 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     };
 
     reactContext.registerReceiver(screenOnOffReceiver, theFilter);
+  }
+
+  /**
+   * Registers display-environment listeners so the JS side can re-render car mode while the app is
+   * in the foreground: UiMode CAR/NORMAL switches, external or cast displays being added/removed,
+   * and USB detach (the most reliable "projection disconnected" signal on vendor cast stacks).
+   * Every registration is guarded so a broken system service cannot break module init.
+   */
+  private void registerDisplayEnvironmentListeners() {
+    try {
+      IntentFilter configFilter = new IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED);
+      configFilter.addAction("android.app.action.ENTER_CAR_MODE");
+      configFilter.addAction("android.app.action.EXIT_CAR_MODE");
+      configFilter.addAction("android.hardware.usb.action.USB_DEVICE_DETACHED");
+      configFilter.addAction("android.hardware.usb.action.USB_ACCESSORY_DETACHED");
+      displayConfigReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+          String action = intent == null ? null : intent.getAction();
+          String reason = "configuration_changed";
+          if ("android.app.action.ENTER_CAR_MODE".equals(action)) reason = "enter_car_mode";
+          else if ("android.app.action.EXIT_CAR_MODE".equals(action)) reason = "exit_car_mode";
+          else if ("android.hardware.usb.action.USB_DEVICE_DETACHED".equals(action)
+              || "android.hardware.usb.action.USB_ACCESSORY_DETACHED".equals(action)) {
+            reason = "usb_detached";
+          }
+          Log.i(TAG_CAR_MODE, "[CarModeCast] signal action=" + action + " reason=" + reason);
+          utilsEvent.sendDisplayEnvironmentChanged(reason);
+        }
+      };
+      reactContext.registerReceiver(displayConfigReceiver, configFilter);
+      Log.i(TAG_CAR_MODE, "[CarModeCast] registered ACTION_CONFIGURATION_CHANGED receiver");
+    } catch (Throwable t) {
+      Log.w(TAG_CAR_MODE, "[CarModeCast] register config receiver failed", t);
+    }
+
+    try {
+      displayManager = (DisplayManager) reactContext.getSystemService(Context.DISPLAY_SERVICE);
+      if (displayManager != null) {
+        displayListener = new DisplayManager.DisplayListener() {
+          @Override
+          public void onDisplayAdded(int displayId) {
+            Log.i(TAG_CAR_MODE, "[CarModeCast] signal display added id=" + displayId);
+            utilsEvent.sendDisplayEnvironmentChanged("display_added");
+          }
+
+          @Override
+          public void onDisplayRemoved(int displayId) {
+            Log.i(TAG_CAR_MODE, "[CarModeCast] signal display removed id=" + displayId);
+            utilsEvent.sendDisplayEnvironmentChanged("display_removed");
+          }
+
+          @Override
+          public void onDisplayChanged(int displayId) {
+            Log.i(TAG_CAR_MODE, "[CarModeCast] signal display changed id=" + displayId);
+            utilsEvent.sendDisplayEnvironmentChanged("display_changed");
+          }
+        };
+        displayManager.registerDisplayListener(displayListener, null);
+        Log.i(TAG_CAR_MODE, "[CarModeCast] registered DisplayListener");
+      }
+    } catch (Throwable t) {
+      Log.w(TAG_CAR_MODE, "[CarModeCast] register DisplayListener failed", t);
+    }
+  }
+
+  /** Unregisters the display listeners when the instance is invalidated to avoid context leaks. */
+  @Override
+  public void invalidate() {
+    try {
+      if (displayConfigReceiver != null) {
+        reactContext.unregisterReceiver(displayConfigReceiver);
+        displayConfigReceiver = null;
+      }
+    } catch (Throwable ignored) {
+    }
+    try {
+      if (displayManager != null && displayListener != null) {
+        displayManager.unregisterDisplayListener(displayListener);
+        displayListener = null;
+        displayManager = null;
+      }
+    } catch (Throwable ignored) {
+    }
+    super.invalidate();
   }
 
   @ReactMethod
@@ -1661,6 +1756,104 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     } else {
       promise.resolve(1); // Configuration.UI_MODE_TYPE_NORMAL
     }
+  }
+
+  /**
+   * Reads the current display environment so JS can decide whether to enter car/landscape mode.
+   *
+   * <p>A normal phone matches none of the conditions. Car projection usually creates a display with
+   * FLAG_PRESENTATION (Miracast / desktop mode / vendor cast) or switches UiMode to CAR/DESK, while
+   * Android Automotive devices carry FEATURE_AUTOMOTIVE.
+   */
+  @ReactMethod
+  public void getDisplayEnvironment(Promise promise) {
+    int uiMode = Configuration.UI_MODE_TYPE_NORMAL;
+    boolean carMode = false;
+    boolean deskMode = false;
+    boolean automotive = false;
+    boolean externalDisplay = false;
+    boolean extraDisplay = false;
+    boolean systemLandscape = false;
+    boolean largeScreen = false;
+    int smallestScreenWidthDp = 0;
+    int widthDp = 0;
+    int heightDp = 0;
+    int displayCount = 0;
+
+    try {
+      UiModeManager uiModeManager =
+          (UiModeManager) reactContext.getSystemService(Context.UI_MODE_SERVICE);
+      if (uiModeManager != null) uiMode = uiModeManager.getCurrentModeType();
+      carMode = uiMode == Configuration.UI_MODE_TYPE_CAR;
+      deskMode = uiMode == Configuration.UI_MODE_TYPE_DESK;
+
+      Configuration configuration = reactContext.getResources().getConfiguration();
+      int configUiModeType = configuration.uiMode & Configuration.UI_MODE_TYPE_MASK;
+      if (configUiModeType == Configuration.UI_MODE_TYPE_CAR) carMode = true;
+      if (configUiModeType == Configuration.UI_MODE_TYPE_DESK) deskMode = true;
+      systemLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE;
+      smallestScreenWidthDp = configuration.smallestScreenWidthDp;
+      widthDp = configuration.screenWidthDp;
+      heightDp = configuration.screenHeightDp;
+      largeScreen = smallestScreenWidthDp >= 600;
+
+      try {
+        automotive = reactContext.getPackageManager()
+            .hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE);
+      } catch (Throwable ignored) {
+        automotive = false;
+      }
+
+      DisplayManager dm =
+          (DisplayManager) reactContext.getSystemService(Context.DISPLAY_SERVICE);
+      if (dm != null) {
+        Display[] displays = dm.getDisplays();
+        displayCount = displays.length;
+        for (Display display : displays) {
+          if (display == null || display.getDisplayId() == Display.DEFAULT_DISPLAY) continue;
+          if (!display.isValid()) continue;
+          extraDisplay = true;
+          boolean presentation = (display.getFlags() & Display.FLAG_PRESENTATION) != 0;
+          boolean typeHit = false;
+          try {
+            Object typeValue = Display.class.getMethod("getType").invoke(display);
+            Object externalConst = Display.class.getField("TYPE_EXTERNAL").get(null);
+            Object wifiConst = Display.class.getField("TYPE_WIFI").get(null);
+            if (typeValue instanceof Number && externalConst instanceof Number && wifiConst instanceof Number) {
+              int type = ((Number) typeValue).intValue();
+              typeHit = type == ((Number) externalConst).intValue()
+                  || type == ((Number) wifiConst).intValue();
+            }
+          } catch (Throwable ignore) {
+            typeHit = false;
+          }
+          if (presentation || typeHit) externalDisplay = true;
+        }
+      }
+    } catch (Throwable t) {
+      Log.w("UtilsModule", "getDisplayEnvironment failed", t);
+    }
+
+    WritableMap environment = Arguments.createMap();
+    environment.putInt("uiMode", uiMode);
+    environment.putBoolean("carMode", carMode);
+    environment.putBoolean("deskMode", deskMode);
+    environment.putBoolean("automotive", automotive);
+    environment.putBoolean("externalDisplay", externalDisplay);
+    environment.putBoolean("extraDisplay", extraDisplay);
+    environment.putBoolean("systemLandscape", systemLandscape);
+    environment.putBoolean("largeScreen", largeScreen);
+    environment.putInt("displayCount", displayCount);
+    environment.putInt("smallestScreenWidthDp", smallestScreenWidthDp);
+    environment.putInt("widthDp", widthDp);
+    environment.putInt("heightDp", heightDp);
+    Log.i(TAG_CAR_MODE, "[CarModeCast] env uiMode=" + uiMode
+        + " car=" + carMode + " desk=" + deskMode + " automotive=" + automotive
+        + " externalDisplay=" + externalDisplay + " extraDisplay=" + extraDisplay
+        + " systemLandscape=" + systemLandscape + " largeScreen=" + largeScreen
+        + " displayCount=" + displayCount
+        + " swDp=" + smallestScreenWidthDp + " wDp=" + widthDp + " hDp=" + heightDp);
+    promise.resolve(environment);
   }
 
   @ReactMethod

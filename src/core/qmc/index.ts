@@ -43,6 +43,11 @@ interface RelayModule {
   start(): Promise<number>
   stop(): Promise<boolean>
   getPort(): Promise<number>
+  registerCencStream?(
+    url: string,
+    cekHex: string,
+    headers?: Record<string, string> | null
+  ): Promise<string>
   probe?(
     url: string,
     ekey: string
@@ -317,4 +322,24 @@ export const toQmcRefIfNeeded = (result: {
   const format = isQmcFormat(urlExt) ? urlExt : trimFormat(result.format) || urlExt
   if (!isQmcFormat(format)) return result.url
   return buildQmcRef(result.url, ekey, format)
+}
+
+/**
+ * 注册汽水 CENC 加密档的原生流式解密会话，返回本地代理播放 URL。
+ * cekHex = 16 字节 AES key 的 32 位十六进制。
+ * 若原生模块不可用（如 iOS），返回 null，调用方应回退到本地全量解密。
+ */
+export const registerCencStreamUrl = async (
+  url: string,
+  cekHex: string,
+  headers?: Record<string, string> | null
+): Promise<string | null> => {
+  const module = getRelayModule()
+  if (!module?.registerCencStream) return null
+  try {
+    const localUrl = await module.registerCencStream(url, cekHex, headers ?? null)
+    return typeof localUrl === 'string' && localUrl.length > 0 ? localUrl : null
+  } catch {
+    return null
+  }
 }

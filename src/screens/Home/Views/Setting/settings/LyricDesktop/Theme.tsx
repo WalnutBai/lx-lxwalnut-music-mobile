@@ -1,12 +1,12 @@
+import { memo } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
+import Text from '@/components/common/Text'
 import { updateSetting } from '@/core/common'
 import { setDesktopLyricColor } from '@/core/desktopLyric'
-import { useI18n } from '@/lang'
-import { memo } from 'react'
-import { StyleSheet, View, TouchableOpacity } from 'react-native'
+import { useSettingValue } from '@/store/setting/hook'
+import { useAk } from '@/screens/Home/Views/Setting/prts'
 
-import SubTitle from '../../components/SubTitle'
-
-const themes = [
+const THEMES = [
   ['#08e664', 'rgba(0,0,0,0.6)'],
   ['#fffa12', 'rgba(0,0,0,0.6)'],
   ['#019ce4', 'rgba(0,0,0,0.6)'],
@@ -17,28 +17,13 @@ const themes = [
   ['#000000', '#ffffff'],
   ['#ffffff', 'rgba(0,0,0,0.6)'],
 ] as const
-type Theme = (typeof themes)[number]
 
-const ThemeItem = ({ color, change }: { color: Theme; change: (color: Theme) => void }) => {
-  return (
-    <TouchableOpacity
-      style={styles.item}
-      activeOpacity={0.5}
-      onPress={() => {
-        change(color)
-      }}
-    >
-      <View style={styles.colorContent}>
-        <View style={{ ...styles.image, backgroundColor: color[0] }}></View>
-      </View>
-    </TouchableOpacity>
-  )
-}
+export default memo(({ last = false }: { last?: boolean }) => {
+  const { ak, s } = useAk()
+  const playedColor = useSettingValue('desktopLyric.style.lyricPlayedColor')
+  const current = playedColor.toLowerCase()
 
-export default memo(() => {
-  const t = useI18n()
-
-  const setThemeDesktopLyric = (color: Theme) => {
+  const apply = (color: readonly [string, string]) => {
     void setDesktopLyricColor(null, color[0], color[1]).then(() => {
       updateSetting({
         'desktopLyric.style.lyricPlayedColor': color[0],
@@ -48,40 +33,86 @@ export default memo(() => {
   }
 
   return (
-    <SubTitle title={t('setting_lyric_desktop_theme')}>
-      <View style={styles.list}>
-        {themes.map((c, i) => (
-          <ThemeItem key={i.toString()} color={c} change={setThemeDesktopLyric} />
-        ))}
-      </View>
-    </SubTitle>
-  )
-})
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingLeft: s(12),
+        paddingRight: s(12),
+        paddingVertical: s(10),
+        borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
+        borderBottomColor: ak.borderSubtle,
+      }}
+    >
+      <View
+        style={{
+          width: s(2),
+          height: s(26),
+          marginRight: s(9),
+          backgroundColor: ak.accent,
+        }}
+      />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', marginBottom: s(7) }}>
+          <Text
+            size={9}
+            color={ak.fgSubtle}
+            numberOfLines={1}
+            style={{
+              fontFamily: 'monospace',
+              fontWeight: '700',
+              letterSpacing: s(9) * 0.12,
+            }}
+          >
+            COLOR
+          </Text>
+          <View style={{ flex: 1 }} />
+          <Text
+            size={10}
+            color={ak.fgMuted}
+            style={{ fontFamily: 'monospace', fontWeight: '700', letterSpacing: s(10) * 0.06 }}
+          >
+            {current.toUpperCase()}
+          </Text>
+        </View>
 
-const styles = StyleSheet.create({
-  list: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  item: {
-    marginRight: 15,
-    marginTop: 5,
-    alignItems: 'center',
-    width: 26,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-  },
-  colorContent: {
-    width: 26,
-    height: 26,
-    borderRadius: 4,
-    // borderWidth: 1.6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  image: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    elevation: 1,
-  },
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {THEMES.map((color) => {
+            const active = current === color[0]
+            return (
+              <Pressable
+                key={color[0]}
+                onPress={() => {
+                  apply(color)
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={color[0]}
+                style={{
+                  width: s(28),
+                  height: s(28),
+                  marginRight: s(7),
+                  marginBottom: s(4),
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderWidth: active ? s(2) : StyleSheet.hairlineWidth,
+                  borderColor: active ? ak.accent : ak.border,
+                }}
+              >
+                <View
+                  style={{
+                    width: s(20),
+                    height: s(20),
+                    backgroundColor: color[0],
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: color[0] === '#ffffff' ? ak.borderStrong : 'rgba(0,0,0,0.40)',
+                  }}
+                />
+              </Pressable>
+            )
+          })}
+        </View>
+      </View>
+    </View>
+  )
 })

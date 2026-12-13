@@ -225,7 +225,10 @@ const List = forwardRef<ListType, ListProps>(
       }
     }, [])
 
-    const handlePress = (item: LX.Music.MusicInfoOnline, index: number) => {
+    // 真实实现存 ref，传给 memo'd ListItem 的 wrapper 引用恒定：
+    // 否则这两个函数每次渲染新建，浅比较失效 → 滚动时所有可见项全量重渲染。
+    const pressImplRef = useRef<(item: LX.Music.MusicInfoOnline, index: number) => void>(() => {})
+    pressImplRef.current = (item, index) => {
       requestAnimationFrame(() => {
         if (checkHomePagerIdle && !global.lx.homePagerIdle) return
         if (selectionMode) {
@@ -239,14 +242,22 @@ const List = forwardRef<ListType, ListProps>(
         }
       })
     }
-
-    const handleLongPress = (item: LX.Music.MusicInfoOnline, index: number) => {
+    const longPressImplRef = useRef<(item: LX.Music.MusicInfoOnline, index: number) => void>(() => {})
+    longPressImplRef.current = (item, index) => {
       if (selectionMode) {
         onToggleSelection?.(item, index)
         return
       }
       onEnterSelection?.(item, index)
     }
+    const handlePress = useCallback(
+      (item: LX.Music.MusicInfoOnline, index: number) => pressImplRef.current(item, index),
+      []
+    )
+    const handleLongPress = useCallback(
+      (item: LX.Music.MusicInfoOnline, index: number) => longPressImplRef.current(item, index),
+      []
+    )
 
     const handleLoadMore = () => {
       if (status != 'idle') return

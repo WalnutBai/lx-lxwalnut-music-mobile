@@ -274,6 +274,22 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
                 }
                 const ekey =
                   pickEkey(musicUrl, payload, musicUrl.extra, payload && payload.extra) || null
+                // 汽水 CENC 加密档（hi_res/spatial）：插件返回 { url, spade_a, kid, format }。
+                // spade_a 是解密密钥，必须原样透传给客户端做 CENC 解密，否则播放器拿到
+                // 密文 VOD 直链会 Error decoding 并自动换源。字段可能在顶层 / data / extra。
+                const pickStr = (key, ...sources) => {
+                  for (const source of sources) {
+                    if (!source || typeof source != 'object') continue
+                    const value = source[key]
+                    if (typeof value == 'string' && value.trim()) return value.trim()
+                  }
+                  return null
+                }
+                const pickSpadeA = (...sources) =>
+                  pickStr('spade_a', ...sources) || pickStr('spadeA', ...sources)
+                const candidates = [musicUrl, payload, musicUrl.extra, payload && payload.extra]
+                const spadeA = pickSpadeA(...candidates)
+                const kid = pickStr('kid', ...candidates)
                 const formatSource = [musicUrl, payload].find(
                   (item) => item && typeof item.format == 'string' && item.format
                 )
@@ -284,6 +300,8 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
                     type: data.info.type,
                     url: musicUrl.url,
                     ...(ekey ? { ekey } : {}),
+                    ...(spadeA ? { spade_a: spadeA } : {}),
+                    ...(kid ? { kid } : {}),
                     ...(formatSource ? { format: formatSource.format } : {}),
                     ...(quality ? { extra: { quality } } : {}),
                   },

@@ -12,6 +12,9 @@ import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
 import Image from '@/components/common/Image'
+import PanelHandle from '@/components/common/PanelHandle'
+import PanelSheetBackground from '@/components/common/PanelSheetBackground'
+import PanelHeader from '@/screens/PlayDetail/components/SettingPopup/components/PanelHeader'
 import Text from '@/components/common/Text'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { useTheme } from '@/store/theme/hook'
@@ -79,21 +82,14 @@ const ArtistSelectorOverlay = memo(({ componentId, artists, onSelect, onCancel }
         onHide={() => close()}
       >
         <View style={[styles.panel, { backgroundColor: theme['c-popup-background'] }]}>
-          <View style={[styles.header, { borderBottomColor: theme['c-border-background'] }]}>
-            <Text size={20} color={theme['c-font']}>
-              选择艺人
-            </Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="关闭艺人选择"
-              hitSlop={8}
-              onPress={() => close()}
-            >
-              <Text size={24} color={theme['c-font-label']}>
-                ×
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <PanelSheetBackground />
+          <PanelHandle onDragClose={() => close()} />
+          <PanelHeader
+            title="选择艺人"
+            subtitle="artist · select"
+            meta={`${artists.length} 位`}
+            onClose={() => close()}
+          />
           <ScrollView keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
             {artists.map((artist) => {
               const imageUrl = getArtistImage(artist)
@@ -133,17 +129,9 @@ const styles = StyleSheet.create({
   panel: {
     flex: 1,
     paddingBottom: 16,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
     overflow: 'hidden',
-  },
-  header: {
-    minHeight: 64,
-    paddingHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   item: {
     minHeight: 68,

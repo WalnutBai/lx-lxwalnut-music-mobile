@@ -1,16 +1,16 @@
 import { memo, useCallback } from 'react'
-import { useSettingValue } from '@/store/setting/hook'
+
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
+import { useSettingValue } from '@/store/setting/hook'
 import { toast } from '@/utils/tools'
-import CheckBoxItem from '../../components/CheckBoxItem'
+import PlayerSwitch from './PlayerSwitch'
 
-export default memo(() => {
+export default memo(({ last = false }: { last?: boolean }) => {
   const t = useI18n()
-  const isEnableCacheValidation = useSettingValue('player.enableCacheValidation')
   const isEnableAudioPreload = useSettingValue('player.isEnableAudioPreload')
 
-  const setEnableCacheValidation = useCallback(
+  const handleChange = useCallback(
     (val: boolean) => {
       updateSetting({ 'player.enableCacheValidation': val })
       if (val && isEnableAudioPreload) {
@@ -21,10 +21,11 @@ export default memo(() => {
   )
 
   return (
-    <CheckBoxItem
-      check={isEnableCacheValidation}
-      label={t('setting_play_cache_validation')}
-      onChange={setEnableCacheValidation}
+    <PlayerSwitch
+      settingKey="player.enableCacheValidation"
+      labelKey="setting_play_cache_validation"
+      last={last}
+      onChange={handleChange}
     />
   )
 })

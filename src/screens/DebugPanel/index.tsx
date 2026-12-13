@@ -120,7 +120,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const debugLyricOverlay = useSettingValue('player.debugLyricOverlay') as boolean
   const isEnableSoundSetting = useSettingValue('player.isEnableSoundSetting') as boolean
   const showRelaySetting = useSettingValue('debug.showRelaySetting') as boolean
-  const showPlaybackIdentity = useSettingValue('debug.showPlaybackIdentity') as boolean
   const showLiquidGlass = useSettingValue('debug.showLiquidGlass') === true
   const showCkRefresh = useSettingValue('debug.showCkRefresh') as boolean
   const debugCacheMode = (useSettingValue('player.debugCacheMode') ?? 'none') as DebugCacheMode
@@ -469,12 +468,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                   desc="在播放设置中显示转播配置项"
                   value={showRelaySetting !== false}
                   onChange={(value) => updateSetting({ 'debug.showRelaySetting': value })}
-                />
-                <SwitchItem
-                  label="歌曲标识"
-                  desc="在歌曲更多菜单中提供各平台原生歌曲 ID 的查看与复制入口"
-                  value={showPlaybackIdentity !== false}
-                  onChange={(value) => updateSetting({ 'debug.showPlaybackIdentity': value })}
                 />
                 <SwitchItem
                   label="均衡器"

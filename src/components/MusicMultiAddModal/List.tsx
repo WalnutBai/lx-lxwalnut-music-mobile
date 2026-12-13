@@ -1,14 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
-import Text from '@/components/common/Text'
+import { ScrollView, StyleSheet, View } from 'react-native'
+
 import { useMyList } from '@/store/list/hook'
-import ListItem, { styles as listStyles } from './ListItem'
+import { MultiAddListRow, NewListRow } from '../MusicAddModal/AddListRow'
 import CreateUserList from '../MusicAddModal/CreateUserList'
-import { useWindowSize } from '@/utils/hooks'
-import { useTheme } from '@/store/theme/hook'
-import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
-import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
+import { ListHead } from '../MusicAddModal/List'
+import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import {
   useWySubscribedPlaylists,
   useWyUid,
@@ -16,80 +13,24 @@ import {
   useKgSubscribedPlaylists,
 } from '@/store/user/hook'
 
-const styles = createStyle({
-  list: {
-    paddingLeft: 15,
-    paddingRight: 2,
-    paddingBottom: 5,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-})
-
-const MIN_WIDTH = scaleSizeW(140)
-const PADDING = styles.list.paddingLeft + styles.list.paddingRight
-
-const EditListItem = ({
-  itemWidth,
-  playlistType,
-}: {
-  itemWidth: number
-  playlistType: 'local' | 'wy' | 'tx' | 'kg'
-}) => {
-  const [isEdit, setEdit] = useState(false)
-  const theme = useTheme()
-  const t = useI18n()
-
-  return (
-    <View style={{ ...listStyles.listItem, width: itemWidth }}>
-      <TouchableOpacity
-        style={{
-          ...listStyles.button,
-          borderColor: theme['c-primary-light-200-alpha-700'],
-          borderStyle: 'dashed',
-        }}
-        onPress={() => {
-          setEdit(true)
-        }}
-      >
-        <Text
-          style={{ opacity: isEdit ? 0 : 1 }}
-          numberOfLines={1}
-          size={14}
-          color={theme['c-button-font']}
-        >
-          {t('list_create')}
-        </Text>
-      </TouchableOpacity>
-      {isEdit ? (
-        <CreateUserList
-          isEdit={isEdit}
-          onHide={() => {
-            setEdit(false)
-          }}
-          playlistType={playlistType}
-        />
-      ) : null}
-    </View>
-  )
-}
-
 export default ({
   listId,
   onPress,
   playlistType,
+  selectedId,
 }: {
   listId: string
   onPress: (listInfo: LX.List.MyListInfo) => void
   playlistType: 'local' | 'wy' | 'tx' | 'kg'
+  selectedId?: string
 }) => {
-  const windowSize = useWindowSize()
-
+  const { ak, s } = useAk()
   const localLists = useMyList()
   const onlinePlaylists = useWySubscribedPlaylists()
   const txPlaylists = useTxSubscribedPlaylists()
   const kgPlaylists = useKgSubscribedPlaylists()
   const uid = useWyUid()
+  const [creating, setCreating] = useState(false)
 
   const allList = useMemo(() => {
     let sourceList
@@ -105,20 +46,50 @@ export default ({
     return sourceList.filter((l) => l.id != listId)
   }, [playlistType, localLists, onlinePlaylists, uid, listId, txPlaylists, kgPlaylists])
 
-  const itemWidth = useMemo(() => {
-    let w = Math.floor(windowSize.width * 0.9 - PADDING)
-    let n = Math.floor(w / MIN_WIDTH)
-    if (n > 10) n = 10
-    return Math.floor((w - 1) / n)
-  }, [windowSize])
-
   return (
-    <ScrollView style={{ flexGrow: 0, minHeight: scaleSizeH(200) }}>
-      <View style={{ ...styles.list }} onStartShouldSetResponder={() => true}>
-        {allList.map((info) => (
-          <ListItem key={info.id} listInfo={info} onPress={onPress} width={itemWidth} />
-        ))}
-        <EditListItem itemWidth={itemWidth} playlistType={playlistType} />
+    <ScrollView
+      style={{ flexGrow: 0, flexShrink: 1, maxHeight: 360 }}
+      nestedScrollEnabled
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={{ paddingHorizontal: s(12) }} onStartShouldSetResponder={() => true}>
+        <ListHead count={allList.length} />
+        {creating ? (
+          <CreateUserList
+            inline
+            isEdit
+            playlistType={playlistType}
+            onHide={() => {
+              setCreating(false)
+            }}
+          />
+        ) : (
+          <NewListRow
+            onPress={() => {
+              setCreating(true)
+            }}
+          />
+        )}
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: ak.border,
+            marginBottom: s(4),
+          }}
+        >
+          {allList.map((info, index) => (
+            <MultiAddListRow
+              key={info.id}
+              info={info as LX.List.MyListInfo}
+              index={index}
+              selected={selectedId != null && String(info.id) === selectedId}
+              onPress={onPress}
+            />
+          ))}
+          {allList.length % 2 === 1 ? <View style={{ width: '50%' }} /> : null}
+        </View>
       </View>
     </ScrollView>
   )

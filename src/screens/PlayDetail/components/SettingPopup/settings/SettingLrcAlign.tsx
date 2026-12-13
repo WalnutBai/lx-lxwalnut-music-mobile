@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
@@ -20,6 +19,7 @@ export default () => {
   return (
     <AlignRow
       label={t('play_detail_setting_lrc_align')}
+      en="lyric align"
       options={options}
       activeId={align}
       onSelect={(id) => {

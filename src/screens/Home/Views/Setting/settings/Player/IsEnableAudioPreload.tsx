@@ -1,30 +1,22 @@
 import { memo } from 'react'
-import { View } from 'react-native'
 
-import ToggleSettingItem from '@/components/setting/ToggleSettingItem'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { createStyle, toast } from '@/utils/tools'
+import { toast } from '@/utils/tools'
+import PlayerSwitch from './PlayerSwitch'
 
-export default memo(() => {
+export default memo(({ last = false }: { last?: boolean }) => {
   const t = useI18n()
 
   return (
-    <View style={styles.content}>
-      <ToggleSettingItem
-        settingKey="player.isEnableAudioPreload"
-        label="setting_play_audio_preload"
-        onChange={(next) => {
-          updateSetting({ 'player.isEnableAudioPreload': next })
-          toast(t('setting_play_audio_preload_tip'))
-        }}
-      />
-    </View>
+    <PlayerSwitch
+      settingKey="player.isEnableAudioPreload"
+      labelKey="setting_play_audio_preload"
+      last={last}
+      onChange={(next) => {
+        updateSetting({ 'player.isEnableAudioPreload': next })
+        toast(t('setting_play_audio_preload_tip'))
+      }}
+    />
   )
-})
-
-const styles = createStyle({
-  content: {
-    marginTop: 5,
-  },
 })

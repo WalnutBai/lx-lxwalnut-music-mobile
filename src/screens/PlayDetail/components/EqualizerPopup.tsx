@@ -3,11 +3,12 @@ import { ScrollView, StyleSheet, View } from 'react-native'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
-import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
-import Equalizer from '@/screens/Home/Views/Setting/settings/Equalizer'
-import AudioFx from '@/screens/Home/Views/Setting/settings/AudioFx'
+import PanelHeader from './SettingPopup/components/PanelHeader'
+import PanelHandle from '@/components/common/PanelHandle'
+import PanelSheetBackground from '@/components/common/PanelSheetBackground'
+import AudioFxEqualizer from '@/screens/Home/Views/Setting/settings/AudioFxEqualizer'
 
 type EqualizerPopupType = {
   show: () => void
@@ -46,15 +47,16 @@ const EqualizerPopup = forwardRef<EqualizerPopupType>((_props, ref) => {
   return (
     <AnimatedSlideUpPanel ref={panelRef} height={panelHeight} inline>
       <View style={styles.panelContent}>
-        <View style={styles.bgRoot} pointerEvents="none" />
-        <View style={styles.bgContent} pointerEvents="none" />
-        <View style={styles.handle} />
-        <Text style={styles.title} size={16} bold>
-          音效与均衡器
-        </Text>
+        <PanelSheetBackground />
+        <PanelHandle onDragClose={() => panelRef.current?.setVisible(false)} />
+        <PanelHeader
+          title="音效与均衡器"
+          subtitle="audio chain"
+          meta="06 项"
+          onClose={() => panelRef.current?.setVisible(false)}
+        />
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-          <Equalizer showTitle={false} />
-          <AudioFx showTitle={false} />
+          <AudioFxEqualizer />
         </ScrollView>
       </View>
     </AnimatedSlideUpPanel>
@@ -86,10 +88,6 @@ const createStyles = (theme: ReturnType<typeof useTheme>) =>
       marginTop: 10,
       marginBottom: 8,
       backgroundColor: '#a8a8a8',
-    },
-    title: {
-      textAlign: 'center',
-      marginBottom: 8,
     },
     scroll: {
       flex: 1,

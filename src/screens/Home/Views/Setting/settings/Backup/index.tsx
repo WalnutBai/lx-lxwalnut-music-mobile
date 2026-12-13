@@ -8,9 +8,14 @@ export default memo(() => {
   const t = useI18n()
 
   return (
-    <Section title={t('setting_backup')} sectionId="setting_backup">
+    <Section
+      title={t('setting_backup')}
+      titleEn="backup"
+      index="01"
+      count={12}
+      sectionId="data_backup"
+    >
       <Part />
-      {/* <MaxCache /> */}
     </Section>
   )
 })

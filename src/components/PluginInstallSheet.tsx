@@ -5,6 +5,9 @@ import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
 import Input, { type InputType } from '@/components/common/Input'
+import PanelHandle from '@/components/common/PanelHandle'
+import PanelSheetBackground from '@/components/common/PanelSheetBackground'
+import PanelHeader from '@/screens/PlayDetail/components/SettingPopup/components/PanelHeader'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import useBottomInset from '@/hooks/useBottomInset'
@@ -16,7 +19,6 @@ import ScriptImportExport, {
 } from '@/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/ScriptImportExport'
 import { handleImportScript } from '@/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/action'
 
-const HEADER_HEIGHT = 52
 const ROW_HEIGHT = 54
 const URL_ROW_HEIGHT = 58
 const INPUT_BOX_HEIGHT = 40
@@ -128,13 +130,11 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
               },
             ]}
           >
+            <PanelSheetBackground />
+            <PanelHandle onDragClose={close} />
+            <PanelHeader title="安装插件" subtitle="plugin · install" onClose={close} />
             {mode === 'select' ? (
               <>
-                <View style={styles.header}>
-                  <Text size={16} color={theme['c-font']}>
-                    安装插件
-                  </Text>
-                </View>
                 <TouchableOpacity style={styles.row} activeOpacity={0.55} onPress={handlePickLocal}>
                   <Text size={15} color={theme['c-font']}>
                     从本地安装插件
@@ -202,11 +202,6 @@ const styles = createStyle({
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
     overflow: 'hidden',
-  },
-  header: {
-    height: HEADER_HEIGHT,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   row: {
     height: ROW_HEIGHT,
