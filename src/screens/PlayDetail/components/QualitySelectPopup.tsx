@@ -33,6 +33,17 @@ const QUALITY_LABELS: Record<string, QualityMeta> = {
   '128k': { label: '标准', name: '128K' },
 }
 
+const QUALITY_COLORS: Record<string, string> = {
+  master: '#d32f2f',
+  atmos_plus: '#9c27b0',
+  atmos: '#ff9800',
+  hires: '#e91e63',
+  flac: '#ffc107',
+  '320k': '#007aff',
+  '192k': '#888888',
+  '128k': '#888888',
+}
+
 const labelOf = (quality: LX.Quality): QualityMeta =>
   QUALITY_LABELS[quality] ?? { label: quality.toUpperCase(), name: quality.toUpperCase() }
 
@@ -138,18 +149,13 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>((_props
                 >
                   <Text
                     size={15}
-                    color={active ? palette.accent : palette.fg}
+                    color={QUALITY_COLORS[item.quality] ?? palette.fg}
                     numberOfLines={1}
-                    style={{ fontWeight: active ? '600' : '400' }}
+                    style={{ fontWeight: active ? '700' : '400' }}
                   >
                     {item.name}
                   </Text>
-                  <Text
-                    size={12.5}
-                    color={active ? palette.accent : palette.fg2}
-                    numberOfLines={1}
-                    style={{ opacity: active ? 0.8 : 1 }}
-                  >
+                  <Text size={12.5} color={palette.fg2} numberOfLines={1}>
                     {item.size}
                   </Text>
                 </Pressable>
