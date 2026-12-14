@@ -1,8 +1,8 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
-import { useWindowSize } from '@/utils/hooks'
+import { useKeyboard, useWindowSize } from '@/utils/hooks'
 import { toast } from '@/utils/tools'
 import List from './List'
 import AddMusicPanel from './AddMusicPanelV2'
@@ -71,7 +71,19 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   const [playlistType, setPlaylistType] = useState<'local' | 'wy' | 'tx' | 'kg'>('local')
   const { ak, s } = useAk()
   const { height: windowHeight } = useWindowSize()
-  const sheetHeight = Math.floor(windowHeight * 0.86)
+  const { keyboardShown, keyboardHeight } = useKeyboard()
+  const [listHeight, setListHeight] = useState(0)
+  const sheetHeight = useMemo(() => {
+    const chrome = s(304)
+    const body = listHeight > 0 ? listHeight : s(232)
+    return Math.min(Math.floor(windowHeight * 0.86), chrome + body)
+  }, [listHeight, s, windowHeight])
+
+  const panelHeight = useMemo(() => {
+    if (!keyboardShown) return sheetHeight
+    const limit = Math.max(s(320), windowHeight - keyboardHeight)
+    return Math.min(sheetHeight, limit)
+  }, [keyboardShown, keyboardHeight, s, sheetHeight, windowHeight])
   // The list fills whatever the fixed sheet leaves after grip / title / search / chips / footer.
   const listMaxHeight = Math.max(s(160), sheetHeight - s(280))
   const subscribedPlaylists = useWySubscribedPlaylists()
@@ -427,7 +439,13 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   }
 
   return (
-    <AnimatedSlideUpPanel inline ref={sheetRef} onHide={handleHide} height={sheetHeight}>
+    <AnimatedSlideUpPanel
+      inline
+      ref={sheetRef}
+      onHide={handleHide}
+      height={panelHeight}
+      keyboardAware
+    >
       {selectInfo.musicInfo ? (
         <AddMusicPanel
           mode="single"
@@ -486,6 +504,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
           {(keyword: string) => (
             <List
               keyword={keyword}
+              onContentHeight={setListHeight}
               musicInfo={selectInfo.musicInfo as LX.Music.MusicInfo}
               playlistType={playlistType}
               multi={multi}

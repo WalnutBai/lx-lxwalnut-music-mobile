@@ -1,5 +1,15 @@
-import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { Dimensions, PanResponder, Pressable, ScrollView, View } from 'react-native'
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { PanResponder, Pressable, ScrollView, View } from 'react-native'
+import { useWindowSize } from '@/utils/hooks'
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg'
 
 import AnimatedSlideUpPanel, {
@@ -7,14 +17,14 @@ import AnimatedSlideUpPanel, {
 } from '@/components/common/AnimatedSlideUpPanel'
 import Text from '@/components/common/Text'
 import { SheetFrame, useSheetPalette } from '@/components/common/menu/sheetKit'
-import AkSwitch from '@/screens/Home/Views/Setting/prts/AkSwitch'
-import { useWindowSize } from '@/utils/hooks'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import {
   cancelTimeoutExit,
+  pauseTimeoutExit,
+  resumeTimeoutExit,
   startTimeoutExit,
   stopTimeoutExit,
   useTimeoutExitTimeInfo,
@@ -36,7 +46,7 @@ const MAX_MINUTES = 1440
 const PRESETS = [15, 30, 45, 60, 90, 120]
 const TICK_VALUES = [15, 30, 45, 60, 120, 240, 480, 720, 1440]
 const TICK_POS = [2, 10, 17, 25, 38, 53, 68, 80, 95]
-const TICK_LABELS = ['15m', '30m', '45m', '1h', '2h', '4h', '8h', '12h', '24h']
+const TICK_LABELS = ['15M', '30M', '45M', '1H', '2H', '4H', '8H', '12H', '24H']
 const RING_SIZE = 162
 const RING_R = 74
 const RING_C = 2 * Math.PI * RING_R
@@ -69,11 +79,88 @@ const minuteOf = (percent: number) => {
 }
 
 const labelOf = (minute: number) => {
-  if (minute < 60) return `${minute} 分钟`
+  if (minute < 60) return `${minute}M`
   const hour = Math.floor(minute / 60)
   const rest = minute % 60
-  return rest ? `${hour} 小时 ${rest} 分` : `${hour} 小时`
+  return rest ? `${hour}H${rest}M` : `${hour}H`
 }
+
+const useTimerArmed = (extraActive: boolean) => {
+  const info = useTimeoutExitTimeInfo()
+  const playedRef = useRef(info.isPlayedStop)
+  playedRef.current = info.isPlayedStop
+  const [armed, setArmed] = useState(() => info.time >= 0 || info.isPlayedStop || extraActive)
+  useEffect(() => {
+    const next = info.time >= 0 || info.isPlayedStop || extraActive
+    setArmed((prev) => (prev === next ? prev : next))
+  }, [info.time, info.isPlayedStop, extraActive])
+  return { armed, playedRef }
+}
+
+const TimerRing = memo(({ totalSeconds }: { totalSeconds: number }) => {
+  const { s, palette } = useSheetPalette()
+  const timer = useTimeoutExitTimeInfo()
+  const armed = timer.time >= 0 || timer.isPlayedStop
+  const displayClock = armed ? formatClock(timer.time) : formatClock(totalSeconds)
+  const remaining = armed ? timer.time : totalSeconds
+  const ringProgress = Math.max(0, Math.min(1, totalSeconds > 0 ? remaining / totalSeconds : 0))
+
+  return (
+    <View style={{ width: s(RING_SIZE), height: s(RING_SIZE) }}>
+      <Svg width={s(RING_SIZE)} height={s(RING_SIZE)} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}>
+        <Defs>
+          <LinearGradient id="timerRing" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={palette.accent} stopOpacity="1" />
+            <Stop offset="1" stopColor={palette.accent} stopOpacity="0.45" />
+          </LinearGradient>
+        </Defs>
+        <Circle
+          cx={RING_SIZE / 2}
+          cy={RING_SIZE / 2}
+          r={RING_R}
+          stroke={palette.chip}
+          strokeWidth={13}
+          fill="none"
+        />
+        <Circle
+          cx={RING_SIZE / 2}
+          cy={RING_SIZE / 2}
+          r={RING_R}
+          stroke="url(#timerRing)"
+          strokeWidth={13}
+          strokeLinecap="round"
+          fill="none"
+          strokeDasharray={RING_C}
+          strokeDashoffset={RING_C * (1 - ringProgress)}
+          transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
+        />
+      </Svg>
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Text
+          size={displayClock.length > 5 ? s(22) : s(30)}
+          color={armed ? palette.fg : palette.fg2}
+          numberOfLines={1}
+          style={{ fontWeight: '600' }}
+        >
+          {displayClock}
+        </Text>
+        <Text size={11} color={palette.fg2} style={{ marginTop: s(5) }}>
+          后停止播放
+        </Text>
+      </View>
+    </View>
+  )
+})
 
 const Timeline = ({
   minutes,
@@ -114,36 +201,8 @@ const Timeline = ({
   )
 
   return (
-    <View style={{ marginTop: s(12) }}>
-      <View style={{ height: s(30), justifyContent: 'flex-end' }}>
-        <View
-          style={{
-            position: 'absolute',
-            left: `${percent}%`,
-            marginLeft: -s(28),
-            width: s(56),
-            alignItems: 'center',
-          }}
-        >
-          <View
-            style={{
-              paddingHorizontal: s(8),
-              paddingVertical: s(3),
-              borderRadius: s(9),
-              backgroundColor: palette.accent,
-            }}
-          >
-            <Text size={11} color={palette.accentFg} numberOfLines={1}>
-              {labelOf(minutes)}
-            </Text>
-          </View>
-          <View
-            style={{ width: s(2), height: s(9), marginTop: s(2), backgroundColor: palette.accent }}
-          />
-        </View>
-      </View>
-
-      <View style={{ height: s(14), marginTop: s(2) }} pointerEvents="none">
+    <View style={{ marginTop: s(14) }}>
+      <View style={{ height: s(14) }} pointerEvents="none">
         {TICK_LABELS.map((label, index) => (
           <Text
             key={label}
@@ -214,8 +273,8 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
     const panelRef = useRef<AnimatedSlideUpPanelType>(null)
     const { s, palette } = useSheetPalette()
     const t = useI18n()
-    const timer = useTimeoutExitTimeInfo()
     const { height: windowHeight } = useWindowSize()
+    const sheetHeight = Math.floor((windowHeight || 844) * 0.75)
     const savedMinutes = useSettingValue('player.timeoutExit')
     const afterTrackSetting = useSettingValue('player.timeoutExitPlayed')
 
@@ -224,12 +283,13 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
       return Number.isFinite(parsed) && parsed > 0 ? clampMinutes(parsed) : 30
     })
 
-    const armed = timer.time >= 0 || timer.isPlayedStop || timeInfo.active
-    const panelHeight = useMemo(
-      () => Math.floor((windowHeight || Dimensions.get('window').height) * 0.8),
-      [windowHeight]
-    )
+    const { armed, playedRef } = useTimerArmed(timeInfo.active)
 
+    const [paused, setPaused] = useState(false)
+
+    useEffect(() => {
+      if (!armed) setPaused(false)
+    }, [armed])
     const startTimer = useCallback(
       (value: number) => {
         const target = clampMinutes(value)
@@ -242,16 +302,22 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
     )
 
     const stopTimer = useCallback(() => {
-      if (timer.isPlayedStop) cancelTimeoutExit()
+      if (playedRef.current) cancelTimeoutExit()
       else stopTimeoutExit()
       toast(t('timeout_exit_tip_cancel'))
-    }, [t, timer.isPlayedStop])
+    }, [t])
 
     useImperativeHandle(ref, () => ({
       show() {
         panelRef.current?.setVisible(true)
       },
     }))
+
+    const totalSeconds = useMemo(() => {
+      const base = Math.trunc(Number(savedMinutes))
+      const target = armed && Number.isFinite(base) && base > 0 ? base : minutes
+      return Math.max(60, target * 60)
+    }, [armed, savedMinutes, minutes])
 
     const pickPreset = useCallback(
       (value: number) => {
@@ -269,97 +335,36 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
       [armed, startTimer]
     )
 
-    const displayClock = armed ? formatClock(timer.time) : formatClock(minutes * 60)
-    const ringProgress = Math.min(minutes, 120) / 120
-
     return (
-      <AnimatedSlideUpPanel ref={panelRef} height={panelHeight} inline keepMounted>
+      <AnimatedSlideUpPanel ref={panelRef} height={sheetHeight} inline keepMounted>
         <SheetFrame
           title={t('timeout_exit_title')}
           onDragClose={() => panelRef.current?.setVisible(false)}
           fill
-          right={
-            <AkSwitch
-              value={armed}
-              onChange={(next) => {
-                if (next) startTimer(minutes)
-                else stopTimer()
-              }}
-            />
-          }
         >
           <ScrollView
             keyboardShouldPersistTaps="always"
             showsVerticalScrollIndicator={false}
             style={{ flex: 1 }}
-            contentContainerStyle={{ paddingBottom: s(16) }}
+            contentContainerStyle={{
+              flexGrow: 1,
+              justifyContent: 'space-between',
+              paddingBottom: s(11),
+            }}
           >
             <View
               style={{
+                flexGrow: 1,
+                minHeight: s(180),
+                maxHeight: s(224),
                 marginHorizontal: s(14),
                 borderRadius: s(16),
                 backgroundColor: palette.card,
                 alignItems: 'center',
-                paddingVertical: s(10),
+                justifyContent: 'center',
               }}
             >
-              <View style={{ width: s(RING_SIZE), height: s(RING_SIZE) }}>
-                <Svg
-                  width={s(RING_SIZE)}
-                  height={s(RING_SIZE)}
-                  viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-                >
-                  <Defs>
-                    <LinearGradient id="timerRing" x1="0" y1="0" x2="1" y2="1">
-                      <Stop offset="0" stopColor={palette.accent} stopOpacity="1" />
-                      <Stop offset="1" stopColor={palette.accent} stopOpacity="0.45" />
-                    </LinearGradient>
-                  </Defs>
-                  <Circle
-                    cx={RING_SIZE / 2}
-                    cy={RING_SIZE / 2}
-                    r={RING_R}
-                    stroke={palette.chip}
-                    strokeWidth={13}
-                    fill="none"
-                  />
-                  <Circle
-                    cx={RING_SIZE / 2}
-                    cy={RING_SIZE / 2}
-                    r={RING_R}
-                    stroke="url(#timerRing)"
-                    strokeWidth={13}
-                    strokeLinecap="round"
-                    fill="none"
-                    strokeDasharray={RING_C}
-                    strokeDashoffset={RING_C * (1 - ringProgress)}
-                    transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
-                  />
-                </Svg>
-                <View
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text
-                    size={displayClock.length > 5 ? s(22) : s(30)}
-                    color={armed ? palette.fg : palette.fg2}
-                    numberOfLines={1}
-                    style={{ fontWeight: '600' }}
-                  >
-                    {displayClock}
-                  </Text>
-                  <Text size={11} color={palette.fg2} style={{ marginTop: s(5) }}>
-                    后停止播放
-                  </Text>
-                </View>
-              </View>
+              <TimerRing totalSeconds={totalSeconds} />
             </View>
 
             <View
@@ -452,15 +457,33 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
                 })}
               </View>
             </View>
-
+          </ScrollView>
+          <View
+            style={{
+              flexDirection: 'row',
+              gap: s(10),
+              marginHorizontal: s(14),
+              marginTop: s(10),
+              marginBottom: s(12),
+            }}
+          >
             <Pressable
               onPress={() => {
-                startTimer(minutes)
+                if (!armed) {
+                  startTimer(minutes)
+                  return
+                }
+                if (paused) {
+                  resumeTimeoutExit()
+                  setPaused(false)
+                  return
+                }
+                pauseTimeoutExit()
+                setPaused(true)
               }}
               accessibilityRole="button"
               style={({ pressed }) => ({
-                marginHorizontal: s(14),
-                marginTop: s(12),
+                flex: 1.7,
                 height: s(48),
                 borderRadius: s(14),
                 alignItems: 'center',
@@ -470,10 +493,31 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
               })}
             >
               <Text size={16} color={palette.accentFg} style={{ fontWeight: '600' }}>
-                {armed ? '重新计时' : '开始计时'}
+                {!armed ? '开始计时' : paused ? '继续计时' : '暂停计时'}
               </Text>
             </Pressable>
-          </ScrollView>
+            <Pressable
+              onPress={() => {
+                stopTimeoutExit()
+                setPaused(false)
+                toast(t('timeout_exit_tip_cancel'))
+              }}
+              accessibilityRole="button"
+              style={({ pressed }) => ({
+                flex: 1,
+                height: s(48),
+                borderRadius: s(14),
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: palette.chip,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Text size={15} color={palette.fg2} style={{ fontWeight: '500' }}>
+                重置
+              </Text>
+            </Pressable>
+          </View>
         </SheetFrame>
       </AnimatedSlideUpPanel>
     )

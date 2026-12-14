@@ -38,10 +38,6 @@ body.light .s2{stop-color:#5ac8fa}
 .preset{height:44px;border:0;border-radius:12px;background:var(--tile);color:var(--text);font-family:inherit;font-size:13px;cursor:pointer;transition:background .2s,color .2s}
 .preset.on{background:var(--accent);color:#fff;font-weight:600}
 .tl{padding:12px 0 2px;margin-top:10px}
-.pinrow{position:relative;height:32px;margin:0 9px}
-.pin{position:absolute;top:0;left:14%;display:flex;flex-direction:column;align-items:center;transform:translateX(-50%);transition:left .12s linear}
-.bubble{padding:3px 8px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;font-weight:500;white-space:nowrap;box-shadow:0 3px 10px rgba(10,132,255,.35)}
-.pin i{width:2px;height:9px;margin-top:2px;border-radius:1px;background:var(--accent)}
 .ticks{position:relative;height:14px;margin:0 9px}
 .ticks span{position:absolute;transform:translateX(-50%);font-size:10px;color:var(--sub);letter-spacing:.2px}
 .sld{padding:0 9px;margin-top:6px}
@@ -93,9 +89,6 @@ body.light .s2{stop-color:#5ac8fa}
         <button class="preset" data-min="120">2 小时</button>
       </div>
       <div class="tl">
-      <div class="pinrow">
-        <div class="pin" id="pin"><span class="bubble" id="bubble">30 分钟</span><i></i></div>
-      </div>
       <div class="ticks">
         <span style="left:2%">15m</span>
         <span style="left:10%">30m</span>
@@ -127,8 +120,6 @@ const V=[15,30,45,60,120,240,480,720,1440];
 const P=[2,10,17,25,38,53,68,80,95];
 const grid=document.getElementById('grid');
 const rng=document.getElementById('rng');
-const pin=document.getElementById('pin');
-const bubble=document.getElementById('bubble');
 const clock=document.getElementById('clock');
 const bar=document.getElementById('bar');
 let minutes=30;
@@ -146,10 +137,8 @@ const fmt=m=>{
 };
 const render=()=>{
   const p=posOf(minutes);
-  pin.style.left=p+'%';
   rng.value=minutes;
   rng.style.setProperty('--fill',p+'%');
-  bubble.textContent=label(minutes);
   const t=fmt(minutes);
   clock.textContent=t;
   clock.style.fontSize=t.length>5?'24px':'34px';

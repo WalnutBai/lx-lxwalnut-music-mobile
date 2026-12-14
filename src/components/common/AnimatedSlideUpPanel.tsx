@@ -54,6 +54,7 @@ interface Props {
   height?: number
   inline?: boolean
   showBackdrop?: boolean
+  backdropColor?: string
   keyboardAware?: boolean
   keepMounted?: boolean
 }
@@ -73,6 +74,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
       height,
       inline = false,
       showBackdrop = true,
+      backdropColor = 'transparent',
       keyboardAware = false,
       keepMounted = false,
     },
@@ -336,6 +338,9 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
                 style={[
                   StyleSheet.absoluteFill,
                   showBackdrop && styles.backdrop,
+                  showBackdrop && backdropColor !== 'transparent'
+                    ? { backgroundColor: backdropColor }
+                    : null,
                   showBackdrop && backdropAnimatedStyle,
                 ]}
               />

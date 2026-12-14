@@ -1,0 +1,2180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>听歌统计 · 方案 B 数据看板</title>
+<!--
+  听歌统计 · 方案 B「数据看板」手机端高保真原型
+  基准视口 390×844，单文件、零网络请求、原生 HTML/CSS/JS，无 React、无构建。
+  深色主题取 sheetKit 的 palette：sheet #161618 / card #2a2a2d / fg #fff /
+  fg2 rgba(255,255,255,.6) / fg3 rgba(255,255,255,.38) + accent + danger。
+
+  ── 源码核对表（逐条：统计项 / 配置项 / 交互 → 本文件实现位置）──
+  1.  四页签 统计 / 日历 / 曲库 / 配置（PlayStats/index.tsx TABS）
+      → <nav class="tabs"> + switchTab()
+  2.  概览·本月听歌报告：听歌时长、播放次数、活跃天数、不同歌曲（Overview ①）
+      → #heroCard / renderHero()
+  3.  概览·这个月最常听：最爱歌手、最爱歌曲、最爱专辑 + 播放次数（Overview ②）
+      → #favList / renderFavorites()
+  4.  概览·听歌习惯：常听时段、最长连续、活跃日均、本月活跃 + 4 时段柱状图（Overview ③）
+      → #habitBars / #habitStats / renderHabits()
+  5.  概览·长期偏好画像：常听歌手 / 专辑 / 音源，按累计时长取 6 个标签（Overview ④）
+      → #prefBox / renderPreference()
+  6.  概览·听歌热力图：近 8 周、周一→周日、5 级图例 少/多（Overview ⑤）
+      → #heatBox / renderHeatmap()，格子可点
+  7.  概览·最近播放：20 条 / 查看全部 100、连续同曲合并、点击播放、已精简提示（Overview ⑥）
+      → #recentList / renderRecent() / getRecentPlays()
+  8.  概览·听歌时长排行 / 播放次数排行：Top10、点击播放（Overview ⑦⑧）
+      → #rankList + #rankToggle / renderRank()（B 方案合并为单卡切换口径）
+  9.  常听音源环形图（B 方案主视觉，数据 buildTopSources）
+      → #srcDonut，点分段或图例高亮，中心联动百分比
+  10. 时间范围：本月 / 近 8 周 / 全部（= 源码月报 / 热力图 8 周 / 长期全部三个口径）
+      → .rangebar / rangeItems()
+  11. 日历·月份翻页、周一起始 7 列、日期热度、今日点、当月摘要（CalendarView）
+      → #calGrid / renderCalendar() / buildCalendarMonth()
+  12. 日历·点击日期打开当日明细（底部弹层）：时间轴、时刻、音质徽标、时长、
+      播放全部 / 随机播放、删除单条（确认弹窗 + toast）、空状态
+      → #sheetRoot / openSheet() / sheetHTML() / askDelete()
+  13. 曲库·歌曲总数 / 占用空间 / 总时长（LibraryAnalysis）
+      → 曲库 KPI 卡 / renderLibrary()
+  14. 曲库·音频格式分布 / 音质分布，数字 + 占比（DonutChart）
+      → #donutFormat / #donutQuality，图例「数量 首 · 百分比」
+  15. 曲库·加载态 / 空库态（library===null / !analysis）
+      → 曲库首开 loading（spinner）、「空库演示」切换空状态
+  16. 曲库·范围（全部曲库 / 仅无损）与口径（按数量 / 按占用）切换
+      → .lib-filters（无损定义照抄 LOSSLESS_EXTS）
+  17. 配置·阈值输入（1–120 秒、默认 5、过滤非数字、失焦夹取）
+      → #thrInput / #thrLive / bindConfig()
+  18. 配置·四个播放模式开关：在线 / 本地 / Web / 小爱协同
+      → .mode-row[data-mode]，ON/OFF 即时反馈 + toast
+  19. 配置·清空统计数据（二次确认 + toast「已清空听歌统计」）
+      → #clearBtn / askClear()
+  20. 配置·统计说明三段全文（照抄 zh-cn.json）
+      → 配置第 4 张卡
+  21. 数据结构字段：id / musicId / source / mode / playedAt / playTime / maxTime /
+      quality / name / singer / album / fingerprint / musicInfo
+      → 顶部 mock 生成器 generateStats()
+  22. 配色令牌 sheet / card / chip / fg / fg2 / fg3 / accent / danger（sheetKit）
+      → :root CSS 变量
+  备注：为便于反复演示，清空后额外提供「恢复演示数据」（源码无此入口）；
+        播放动作以 toast 模拟（原型无播放器）；tab 文案「统计」照抄源码；
+        曲库的「空库演示 / 范围 / 口径」为原型演示开关，其余开关均对应源码设置项。
+-->
+<style>
+  :root{
+    --sheet:#161618;
+    --card:#2a2a2d;
+    --chip:#2a2a2d;
+    --fg:#ffffff;
+    --fg2:rgba(255,255,255,.6);
+    --fg3:rgba(255,255,255,.38);
+    --accent:#4C8DFF;
+    --accent-fg:#9CC0FF;
+    --accent-soft:rgba(76,141,255,.14);
+    --danger:#ff5c5c;
+    --hair:rgba(255,255,255,.06);
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:#0b0c10;
+    display:flex;align-items:center;justify-content:center;
+    font-family:system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    color:var(--fg);
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  button:active{opacity:.75}
+  h1,h2,h3,p{margin:0}
+  .app{
+    position:relative;
+    display:flex;flex-direction:column;
+    width:390px;height:844px;
+    max-width:100vw;max-height:100vh;
+    background:var(--sheet);
+    overflow:hidden;
+  }
+  /* ── 状态栏 / 标题栏 / 页签 ── */
+  .statusbar{
+    height:40px;flex:none;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 22px 0 28px;
+    font-size:12.5px;font-weight:600;
+    color:#fff;
+  }
+  .sb-icons{display:flex;align-items:center;gap:5px;opacity:.92}
+  .titlebar{height:44px;flex:none;display:flex;align-items:center;padding:0 6px;position:relative}
+  .titlebar h1{
+    position:absolute;left:50%;transform:translateX(-50%);
+    font-size:16px;font-weight:700;letter-spacing:.01em;white-space:nowrap;
+  }
+  .icon-btn{
+    width:40px;height:40px;border-radius:10px;
+    display:flex;align-items:center;justify-content:center;
+    color:var(--fg2);
+  }
+  .icon-btn:active{background:rgba(255,255,255,.06)}
+  .titlebar .spacer{margin-left:auto;width:40px}
+  .tabs{display:flex;flex:none;height:42px;padding:0 12px;border-bottom:1px solid var(--hair)}
+  .tab{
+    flex:1;position:relative;
+    display:flex;align-items:flex-end;justify-content:center;
+    padding-bottom:9px;
+    font-size:13px;color:var(--fg3);
+    transition:color .15s;
+  }
+  .tab.on{color:#fff;font-weight:600}
+  .tab.on::after{
+    content:"";position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);
+    width:22px;height:2px;border-radius:2px;background:var(--accent);
+  }
+  /* ── 视图容器 ── */
+  .views{position:relative;flex:1;min-height:0}
+  .view{
+    position:absolute;inset:0;display:none;
+    overflow-y:auto;overflow-x:hidden;
+    padding:12px 0 54px;
+    scrollbar-width:none;
+    overscroll-behavior:contain;
+  }
+  .view::-webkit-scrollbar{display:none}
+  .view.on{display:block}
+  /* ── 通用卡片 ── */
+  .card{
+    background:var(--card);
+    border-radius:14px;
+    margin:0 12px 10px;
+    padding:14px;
+  }
+  .card-head{display:flex;align-items:center;gap:8px;min-height:18px}
+  .bar{width:3px;height:14px;border-radius:2px;background:var(--accent);flex:none}
+  .card-title{font-size:16px;font-weight:700;line-height:1.2;letter-spacing:.01em}
+  .head-note{margin-left:auto;font-size:11px;color:var(--fg3);white-space:nowrap}
+  .card-desc{font-size:11.5px;color:var(--fg3);margin-top:5px;line-height:1.45}
+  .card-head + .card-desc{margin-left:11px}
+  .empty-tip{padding:24px 0 20px;text-align:center;font-size:12.5px;color:var(--fg3)}
+  /* ── 概览：范围切换 & KPI ── */
+  .rangebar{display:flex;gap:6px;padding:0 12px 10px}
+  .chip{
+    height:30px;padding:0 13px;border-radius:9px;
+    background:var(--chip);
+    font-size:12.5px;color:var(--fg3);
+    transition:background .15s,color .15s;
+  }
+  .chip.on{background:var(--accent-soft);color:var(--accent-fg);font-weight:600}
+  .hero{margin-top:14px}
+  .hero-big{display:flex;align-items:baseline;gap:7px}
+  .hero-big b{
+    font-size:52px;font-weight:700;line-height:1;letter-spacing:-.035em;
+    font-variant-numeric:tabular-nums;
+  }
+  .hero-big span{font-size:13px;color:var(--fg2)}
+  .hero-sub{margin-top:7px;font-size:11.5px;color:var(--fg3)}
+  .hero-stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:18px}
+  .hs{display:flex;flex-direction:column;gap:3px;min-width:0;padding-right:8px}
+  .hs b{font-size:17px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .hs span{font-size:11px;color:var(--fg3);white-space:nowrap}
+  /* ── 环形图 ── */
+  .donut-wrap{margin-top:12px}
+  .donut{display:flex;align-items:center;gap:14px}
+  .ringbox{position:relative;flex:none}
+  .ring-svg{display:block;overflow:visible}
+  .arc{cursor:pointer;transition:opacity .15s,stroke-width .15s}
+  .arc.dim{opacity:.35}
+  .ring-center{
+    position:absolute;inset:0;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    pointer-events:none;text-align:center;
+  }
+  .ring-center b{font-size:17px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+  .ring-center span{
+    font-size:10.5px;color:var(--fg3);
+    max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .legend{flex:1;min-width:0}
+  .lg-row{
+    display:flex;align-items:center;gap:7px;
+    width:100%;height:24px;padding:0 5px;border-radius:7px;
+    text-align:left;
+    transition:background .12s,opacity .12s;
+  }
+  .lg-row.on{background:rgba(255,255,255,.06)}
+  .lg-row.dim{opacity:.45}
+  .lg-dot{width:8px;height:8px;border-radius:4px;flex:none}
+  .lg-name{
+    flex:1;min-width:0;font-size:12px;color:var(--fg2);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .lg-row.on .lg-name{color:#fff}
+  .lg-nums{
+    flex:none;display:flex;align-items:center;gap:6px;
+    font-size:11.5px;color:var(--fg2);font-variant-numeric:tabular-nums;
+  }
+  .lg-nums b{font-weight:500}
+  .lg-nums i{font-style:normal;color:var(--fg3);font-size:10.5px;min-width:30px;text-align:right}
+  /* ── 热力图 ── */
+  .heat-grid{display:flex;gap:7px;justify-content:center;margin-top:14px}
+  .heat-wls{display:flex;flex-direction:column;gap:5px;padding-top:0;flex:none}
+  .heat-wl{height:30px;line-height:30px;width:10px;font-size:9.5px;color:var(--fg3);text-align:left}
+  .heat-cols{display:flex;gap:5px}
+  .heat-col{display:flex;flex-direction:column;gap:5px}
+  .heat-cell{
+    width:30px;height:30px;border-radius:7px;padding:0;
+    background:rgba(255,255,255,.055);
+    transition:box-shadow .15s;
+  }
+  .heat-cell.lv1{background:rgba(76,141,255,.25)}
+  .heat-cell.lv2{background:rgba(76,141,255,.45)}
+  .heat-cell.lv3{background:rgba(76,141,255,.7)}
+  .heat-cell.lv4{background:var(--accent)}
+  .heat-cell.future{opacity:.3}
+  .heat-cell.pick{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.9)}
+  .heat-legend{
+    display:flex;align-items:center;justify-content:flex-end;gap:3px;
+    margin-top:10px;font-size:10.5px;color:var(--fg3);
+  }
+  .heat-legend i{width:11px;height:11px;border-radius:3px;display:block;margin:0 1px}
+  .heat-legend span{margin:0 2px}
+  /* ── 听歌习惯 ── */
+  .bars{display:flex;gap:6px;height:64px;margin-top:16px;align-items:stretch}
+  .bar-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+  .bar-track{height:46px;width:100%;display:flex;align-items:flex-end;justify-content:center}
+  .bar-fill{
+    display:block;width:18px;border-radius:4px;min-height:2px;
+    background:rgba(76,141,255,.38);
+    transition:height .3s ease;
+  }
+  .bar-fill.on{background:var(--accent)}
+  .bar-col span{margin-top:5px;font-size:9.5px;color:var(--fg3);letter-spacing:.02em}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px 0;margin-top:16px}
+  .gs{min-width:0}
+  .gs b{display:block;font-size:16px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums}
+  .gs span{display:block;margin-top:2px;font-size:11px;color:var(--fg3)}
+  /* ── 最常听 ── */
+  .fav-row{
+    display:flex;align-items:center;gap:8px;
+    width:100%;height:52px;text-align:left;
+  }
+  .fav-label{width:62px;flex:none;font-size:13px;color:var(--fg3)}
+  .fav-body{flex:1;min-width:0}
+  .fav-body b{display:block;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fav-body em{display:block;font-style:normal;font-size:11px;color:var(--fg3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fav-count{flex:none;font-size:12px;color:var(--accent-fg);font-variant-numeric:tabular-nums}
+  /* ── 榜单 / 最近播放 ── */
+  .list{margin-top:4px}
+  .rank-row{
+    display:flex;align-items:center;gap:8px;
+    width:calc(100% + 12px);height:52px;margin:0 -6px;padding:0 6px;
+    border-radius:8px;text-align:left;
+  }
+  .rank-row:active{background:rgba(255,255,255,.06)}
+  .rk{width:24px;flex:none;font-size:12.5px;color:var(--fg3);font-variant-numeric:tabular-nums}
+  .rk.top{color:var(--accent-fg);font-weight:700}
+  .rk-body{flex:1;min-width:0}
+  .rk-body b{display:block;font-size:14px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rk-body em{display:block;font-style:normal;font-size:11px;color:var(--fg3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rk-val{flex:none;font-size:11.5px;color:var(--fg2);font-variant-numeric:tabular-nums}
+  .seg-mini{
+    margin-left:auto;display:flex;gap:2px;padding:2px;
+    background:rgba(255,255,255,.05);border-radius:8px;
+  }
+  .seg-mini button{height:24px;padding:0 9px;border-radius:6px;font-size:11px;color:var(--fg3)}
+  .seg-mini button.on{background:rgba(255,255,255,.1);color:#fff;font-weight:600}
+  .link{font-size:11.5px;color:var(--accent-fg);padding:8px 0 8px 8px;margin-left:auto;white-space:nowrap}
+  /* ── 偏好画像 ── */
+  .pref{margin-top:14px}
+  .pref-label{font-size:11.5px;color:var(--fg3);margin-bottom:7px}
+  .tags{display:flex;flex-wrap:wrap;gap:6px}
+  .tag{
+    display:inline-flex;align-items:center;gap:6px;
+    max-width:100%;height:27px;padding:0 10px;border-radius:13px;
+    background:rgba(255,255,255,.065);
+    font-size:12px;color:var(--fg2);
+  }
+  .tag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tag em{font-style:normal;font-size:10px;color:var(--fg3);flex:none}
+  .tag.first{background:var(--accent-soft);color:#bcd4ff}
+  .tag.first em{color:rgba(188,212,255,.65)}
+  .tag-empty{font-size:12px;color:var(--fg3)}
+  /* ── 日历 ── */
+  .cal-head{display:flex;align-items:center;gap:8px}
+  .month-nav{margin-left:auto;display:flex;align-items:center;gap:2px}
+  .nav-btn{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--fg2)}
+  .nav-btn:active{background:rgba(255,255,255,.06)}
+  .month-title{min-width:96px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+  .cal-week{display:grid;grid-template-columns:repeat(7,1fr);margin-top:12px}
+  .cal-week span{text-align:center;font-size:10.5px;color:var(--fg3)}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px 0;margin-top:6px}
+  .cal-cell{
+    position:relative;width:38px;height:38px;margin:0 auto;
+    border-radius:9px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:11.5px;color:var(--fg3);
+    font-variant-numeric:tabular-nums;
+    background:transparent;
+    transition:background .12s;
+  }
+  .cal-cell.blank{visibility:hidden}
+  .cal-cell.lv1{background:rgba(76,141,255,.22);color:#fff}
+  .cal-cell.lv2{background:rgba(76,141,255,.42);color:#fff}
+  .cal-cell.lv3{background:rgba(76,141,255,.68);color:#fff}
+  .cal-cell.lv4{background:var(--accent);color:#fff}
+  .cal-cell.future{color:rgba(255,255,255,.2)}
+  .cal-cell.future.lv1,.cal-cell.future.lv2,.cal-cell.future.lv3,.cal-cell.future.lv4{background:rgba(255,255,255,.04);color:rgba(255,255,255,.2)}
+  .cal-cell.today::after{
+    content:"";position:absolute;left:50%;bottom:4px;transform:translateX(-50%);
+    width:3px;height:3px;border-radius:50%;background:#fff;opacity:.55;
+  }
+  .cal-cell.sel{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.92)}
+  .cal-summary{margin-top:12px;text-align:center;font-size:11.5px;color:var(--fg3)}
+  /* ── 曲库 ── */
+  .lib-toolbar{display:flex;align-items:center;gap:8px;padding:0 14px 10px}
+  .lib-meta{flex:1;display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--fg3);min-width:0}
+  .lib-meta b{font-size:12.5px;font-weight:500;color:var(--fg2)}
+  .mini-chip{
+    flex:none;height:24px;padding:0 9px;border-radius:7px;
+    background:rgba(255,255,255,.055);
+    font-size:11px;color:var(--fg3);
+  }
+  .mini-chip.on{background:var(--accent-soft);color:var(--accent-fg)}
+  .lib-filters{display:flex;flex-direction:column;gap:7px;margin:0 12px 10px}
+  .f-row{display:flex;align-items:center;gap:6px}
+  .f-label{width:26px;flex:none;font-size:11px;color:var(--fg3)}
+  .f-chip{height:27px;padding:0 11px;border-radius:8px;background:var(--card);font-size:11.5px;color:var(--fg3)}
+  .f-chip.on{background:var(--accent-soft);color:var(--accent-fg);font-weight:600}
+  .lib-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;text-align:center}
+  .ls{min-width:0}
+  .ls b{
+    display:block;font-size:15px;font-weight:600;line-height:1.35;
+    font-variant-numeric:tabular-nums;
+    overflow-wrap:anywhere;
+  }
+  .ls span{display:block;margin-top:4px;font-size:11px;color:var(--fg3)}
+  .lib-loading{display:flex;flex-direction:column;align-items:center;gap:12px;padding:120px 0;font-size:12.5px;color:var(--fg3)}
+  .spinner{
+    width:26px;height:26px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.14);
+    border-top-color:var(--accent);
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  /* ── 配置 ── */
+  .thr{display:flex;align-items:flex-start;gap:10px;margin-top:12px}
+  .thr-label{flex:1;min-width:0}
+  .thr-name{font-size:13px;line-height:1.4}
+  .thr-desc{font-size:11px;color:var(--fg3);margin-top:4px;line-height:1.5}
+  .thr-input{display:flex;align-items:center;gap:4px;flex:none;padding-top:1px}
+  .thr-input input{
+    width:64px;height:36px;border-radius:8px;
+    border:1px solid rgba(255,255,255,.14);
+    background:rgba(0,0,0,.18);
+    color:var(--accent-fg);
+    font-size:14px;font-weight:600;text-align:center;
+    font-variant-numeric:tabular-nums;
+    outline:none;
+  }
+  .thr-input input:focus{border-color:rgba(76,141,255,.6)}
+  .thr-input span{font-size:12px;color:var(--fg3)}
+  .thr-hint{margin-top:10px;font-size:11px;color:var(--fg3)}
+  .thr-hint b{color:var(--accent-fg);font-weight:600}
+  .mode-row{display:flex;align-items:center;gap:10px;width:100%;height:52px;text-align:left}
+  .mode-name{flex:1;min-width:0;font-size:13.5px}
+  .mode-state{width:26px;text-align:right;font-size:11px;color:var(--fg3);font-variant-numeric:tabular-nums}
+  .mode-row.on .mode-state{color:var(--accent-fg)}
+  .switch{
+    flex:none;position:relative;width:44px;height:26px;border-radius:13px;
+    background:rgba(255,255,255,.13);
+    transition:background .18s;
+  }
+  .switch i{
+    position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
+    background:#d8d8dc;
+    transition:transform .18s ease;
+  }
+  .mode-row.on .switch{background:var(--accent)}
+  .mode-row.on .switch i{transform:translateX(18px);background:#fff}
+  .clear-btn{
+    width:100%;height:44px;margin-top:12px;border-radius:10px;
+    background:rgba(255,92,92,.12);
+    color:var(--danger);font-size:13px;font-weight:600;
+  }
+  .clear-btn:active{background:rgba(255,92,92,.2)}
+  .restore-row{margin-top:10px;text-align:center}
+  .restore-row button{font-size:11.5px;color:var(--fg3);padding:6px 10px}
+  .desc-lines{margin-top:10px;font-size:11.5px;line-height:1.75;color:var(--fg2)}
+  .desc-lines p + p{margin-top:2px}
+  /* ── 底部安全区 ── */
+  .safe-bottom{
+    position:absolute;left:0;right:0;bottom:0;height:24px;
+    display:flex;align-items:center;justify-content:center;
+    background:var(--sheet);
+    z-index:55;pointer-events:none;
+  }
+  .safe-bottom i{
+    width:134px;height:5px;border-radius:3px;
+    background:rgba(255,255,255,.26);
+  }
+  /* ── 弹层：当日明细 ── */
+  .sheet-root{position:absolute;inset:0;z-index:50;pointer-events:none}
+  .sheet-root.on{pointer-events:auto}
+  .sheet-backdrop{
+    position:absolute;inset:0;background:rgba(0,0,0,.5);
+    opacity:0;transition:opacity .2s;
+  }
+  .sheet-root.on .sheet-backdrop{opacity:1}
+  .sheet{
+    position:absolute;left:0;right:0;bottom:0;
+    display:flex;flex-direction:column;
+    max-height:78%;
+    padding-bottom:24px;
+    background:var(--sheet);
+    border-radius:14px 14px 0 0;
+    transform:translateY(100%);
+    transition:transform .26s cubic-bezier(.22,.8,.24,1);
+  }
+  .sheet-root.on .sheet{transform:translateY(0)}
+  .sheet-grip{height:18px;flex:none;display:flex;align-items:center;justify-content:center}
+  .sheet-grip i{width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.18)}
+  .sheet-head{height:44px;flex:none;display:flex;align-items:center;padding:0 12px}
+  .sheet-head .ph{width:40px;flex:none}
+  .sheet-close{
+    width:40px;height:40px;flex:none;
+    display:flex;align-items:center;justify-content:center;
+    border-radius:10px;color:var(--fg3);
+  }
+  .sheet-close:active{background:rgba(255,255,255,.06)}
+  .sheet-title{flex:1;text-align:center;font-size:16px;font-weight:700}
+  .sheet-sub{flex:none;text-align:center;font-size:11.5px;color:var(--fg3);margin-top:-4px;padding-bottom:10px}
+  .sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 14px 8px;scrollbar-width:none}
+  .sheet-body::-webkit-scrollbar{display:none}
+  .sheet-actions{display:flex;gap:8px;margin:4px 0 12px}
+  .sheet-btn{
+    display:flex;align-items:center;gap:6px;
+    height:32px;padding:0 12px;border-radius:8px;
+    font-size:12.5px;
+  }
+  .sheet-btn.primary{background:var(--accent-soft);color:var(--accent-fg)}
+  .sheet-btn.ghost{background:rgba(255,255,255,.07);color:var(--fg2)}
+  .tl-row{display:flex;align-items:flex-start}
+  .tl-left{width:52px;flex:none;display:flex;flex-direction:column;align-items:center;padding-top:9px}
+  .tl-time{font-size:11.5px;color:var(--fg3);font-variant-numeric:tabular-nums}
+  .tl-dot{width:6px;height:6px;border-radius:3px;background:var(--accent);margin-top:5px}
+  .tl-line{width:1px;flex:1;min-height:22px;background:rgba(255,255,255,.08);margin-top:3px}
+  .tl-row:last-child .tl-line{background:transparent}
+  .tl-body{flex:1;min-width:0;text-align:left;padding:8px 6px 8px 0}
+  .tl-body b{display:block;font-size:14px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tl-meta{display:flex;align-items:center;gap:6px;margin-top:3px;min-width:0}
+  .tl-meta em{
+    font-style:normal;font-size:11px;color:var(--fg3);
+    max-width:118px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;
+  }
+  .tl-meta .dur{font-size:11px;color:var(--fg3);flex:none}
+  .qbadge{
+    font-style:normal;font-size:9px;font-weight:600;line-height:1;
+    padding:3px 4px;border-radius:3px;flex:none;
+  }
+  .tl-del{
+    width:36px;height:36px;flex:none;margin-top:6px;
+    display:flex;align-items:center;justify-content:center;
+    border-radius:8px;color:var(--fg3);
+  }
+  .tl-del:active{background:rgba(255,255,255,.07)}
+  .sheet-empty{padding:26px 0 36px;text-align:center;font-size:12.5px;color:var(--fg3)}
+  /* ── 弹层：确认框 ── */
+  .dialog-root{
+    position:absolute;inset:0;z-index:70;
+    display:flex;align-items:center;justify-content:center;
+    pointer-events:none;
+  }
+  .dialog-root.on{pointer-events:auto}
+  .dialog-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55);opacity:0;transition:opacity .18s}
+  .dialog-root.on .dialog-backdrop{opacity:1}
+  .dialog{
+    position:relative;width:300px;
+    background:var(--card);border-radius:14px;overflow:hidden;
+    opacity:0;transform:scale(.96);
+    transition:opacity .18s,transform .18s;
+  }
+  .dialog-root.on .dialog{opacity:1;transform:scale(1)}
+  .dialog-body{padding:20px 18px 18px;text-align:center}
+  .dialog-body h3{font-size:15px;font-weight:600}
+  .dialog-body p{margin-top:8px;font-size:12.5px;line-height:1.6;color:var(--fg2)}
+  .dialog-actions{display:flex;border-top:1px solid rgba(255,255,255,.07)}
+  .dialog-actions button{
+    flex:1;height:46px;font-size:13.5px;color:var(--fg2);
+  }
+  .dialog-actions button + button{border-left:1px solid rgba(255,255,255,.07)}
+  .dialog-actions .ok{color:var(--accent-fg);font-weight:600}
+  .dialog-actions .ok.danger{color:var(--danger)}
+  /* ── toast ── */
+  .toast{
+    position:absolute;left:50%;bottom:96px;z-index:80;
+    max-width:330px;
+    padding:9px 14px;border-radius:10px;
+    background:#34343a;color:#fff;
+    font-size:12px;line-height:1.45;text-align:center;
+    opacity:0;transform:translate(-50%,8px);
+    transition:opacity .18s,transform .18s;
+    pointer-events:none;
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  @media (hover:hover){
+    .chip:hover,.f-chip:hover,.mini-chip:hover{filter:brightness(1.12)}
+    .rank-row:hover{background:rgba(255,255,255,.05)}
+    .lg-row:hover{background:rgba(255,255,255,.05)}
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- 状态栏 -->
+  <div class="statusbar">
+    <span>9:41</span>
+    <div class="sb-icons">
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="none" aria-hidden="true"><path d="M1 11V7M4.6 11V5M8.2 11V3M11.8 11V1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <svg width="15" height="11" viewBox="0 0 15 11" fill="none" aria-hidden="true"><path d="M1.5 4.2a9 9 0 0 1 12 0M3.8 6.6a5.8 5.8 0 0 1 7.4 0M6.2 9a2.4 2.4 0 0 1 2.6 0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <svg width="24" height="11" viewBox="0 0 24 11" fill="none" aria-hidden="true"><rect x="1" y="1" width="19" height="9" rx="2.5" stroke="currentColor" stroke-opacity=".5"/><rect x="2.6" y="2.6" width="14" height="5.8" rx="1.4" fill="currentColor"/><path d="M21.5 4v3a2 2 0 0 0 0-3Z" fill="currentColor" fill-opacity=".5"/></svg>
+    </div>
+  </div>
+
+  <!-- 标题栏 -->
+  <header class="titlebar">
+    <button class="icon-btn" id="backBtn" aria-label="返回">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.5 5 8 12l6.5 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <h1>听歌统计</h1>
+    <span class="spacer"></span>
+  </header>
+
+  <!-- 四页签 -->
+  <nav class="tabs" id="tabs" role="tablist" aria-label="听歌统计页签">
+    <button class="tab on" data-view="overview" role="tab" aria-selected="true">统计</button>
+    <button class="tab" data-view="calendar" role="tab" aria-selected="false">日历</button>
+    <button class="tab" data-view="library" role="tab" aria-selected="false">曲库</button>
+    <button class="tab" data-view="config" role="tab" aria-selected="false">配置</button>
+  </nav>
+
+  <main class="views">
+    <!-- ═══════════ 概览 ═══════════ -->
+    <section class="view on" id="view-overview" role="tabpanel" aria-label="统计">
+      <div class="rangebar" id="rangeBar" role="group" aria-label="统计范围">
+        <button class="chip on" data-range="month">本月</button>
+        <button class="chip" data-range="weeks">近 8 周</button>
+        <button class="chip" data-range="all">全部</button>
+      </div>
+
+      <!-- ① 本月听歌报告（KPI 主视觉） -->
+      <section class="card" id="heroCard">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title" id="heroTitle">本月听歌报告</h2>
+        </div>
+        <div class="hero">
+          <div class="hero-big"><b id="heroNum">0</b><span id="heroUnit">小时</span></div>
+          <div class="hero-sub" id="heroSub">听歌时长</div>
+          <div class="hero-stats" id="heroStats"></div>
+        </div>
+      </section>
+
+      <!-- 音源分布环形图（B 方案主视觉） -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title">常听音源</h2>
+          <span class="head-note" id="srcNote">本月</span>
+        </div>
+        <div class="card-desc">按累计收听时长</div>
+        <div id="srcDonut"></div>
+      </section>
+
+      <!-- ⑤ 听歌热力图 -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title">听歌热力图</h2>
+        </div>
+        <div class="card-desc">近 8 周每日听歌时长</div>
+        <div id="heatBox"></div>
+      </section>
+
+      <!-- ③ 听歌习惯 -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title">听歌习惯</h2>
+          <span class="head-note">本月口径</span>
+        </div>
+        <div class="bars" id="habitBars"></div>
+        <div class="grid2" id="habitStats"></div>
+      </section>
+
+      <!-- ② 这个月最常听 -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title">这个月最常听</h2>
+        </div>
+        <div class="list" id="favList"></div>
+      </section>
+
+      <!-- ⑦⑧ 排行榜（次数 / 时长切换） -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title" id="rankTitle">听歌时长排行</h2>
+          <div class="seg-mini" id="rankToggle" role="group" aria-label="排行口径">
+            <button data-by="count">次数</button>
+            <button class="on" data-by="time">时长</button>
+          </div>
+        </div>
+        <div class="list" id="rankList"></div>
+      </section>
+
+      <!-- ⑥ 最近播放 -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title">最近播放</h2>
+          <button class="link" id="recentMore">查看全部</button>
+        </div>
+        <div class="list" id="recentList"></div>
+      </section>
+
+      <!-- ④ 长期偏好画像 -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title">长期偏好画像</h2>
+        </div>
+        <div class="card-desc">按累计收听时长排序</div>
+        <div id="prefBox"></div>
+      </section>
+    </section>
+
+    <!-- ═══════════ 日历 ═══════════ -->
+    <section class="view" id="view-calendar" role="tabpanel" aria-label="日历">
+      <section class="card">
+        <div class="card-head cal-head">
+          <i class="bar"></i>
+          <h2 class="card-title">听歌日历</h2>
+          <div class="month-nav">
+            <button class="nav-btn" id="prevMonth" aria-label="上个月">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.5 5 8 12l6.5 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <span class="month-title" id="monthTitle">2026 年 12 月</span>
+            <button class="nav-btn" id="nextMonth" aria-label="下个月">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.5 5 16 12l-6.5 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="cal-week" id="calWeek"></div>
+        <div class="cal-grid" id="calGrid"></div>
+        <div class="cal-summary" id="calSummary"></div>
+      </section>
+    </section>
+
+    <!-- ═══════════ 曲库 ═══════════ -->
+    <section class="view" id="view-library" role="tabpanel" aria-label="曲库">
+      <div class="lib-toolbar">
+        <div class="lib-meta"><b>本地曲库</b><span id="libCount">读取中…</span></div>
+        <button class="mini-chip" id="emptyToggle">空库演示</button>
+      </div>
+      <div id="libContent"></div>
+    </section>
+
+    <!-- ═══════════ 配置 ═══════════ -->
+    <section class="view" id="view-config" role="tabpanel" aria-label="配置">
+      <!-- 阈值 -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title">统计配置</h2>
+        </div>
+        <div class="thr">
+          <div class="thr-label">
+            <div class="thr-name">统计 / 播放历史阈值（秒）</div>
+            <div class="thr-desc">单曲连续播放低于该秒数不计入统计，也不加入播放历史（默认 5 秒）</div>
+          </div>
+          <div class="thr-input">
+            <input id="thrInput" type="text" inputmode="numeric" maxlength="3" value="5" aria-label="统计阈值秒数">
+            <span>s</span>
+          </div>
+        </div>
+        <div class="thr-hint">当前生效 <b id="thrLive">5</b> 秒 · 可设 1–120</div>
+      </section>
+
+      <!-- 模式开关 -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title">不统计的播放模式</h2>
+        </div>
+        <div class="card-desc">勾选后，该模式的播放将不计入统计</div>
+        <div id="modeList">
+          <button class="mode-row" data-mode="online" data-label="在线播放" aria-pressed="false">
+            <span class="mode-name">在线播放</span>
+            <span class="mode-state">OFF</span>
+            <span class="switch"><i></i></span>
+          </button>
+          <button class="mode-row" data-mode="local" data-label="本地播放" aria-pressed="false">
+            <span class="mode-name">本地播放（含导入的本地歌曲）</span>
+            <span class="mode-state">OFF</span>
+            <span class="switch"><i></i></span>
+          </button>
+          <button class="mode-row" data-mode="web" data-label="Web 播放" aria-pressed="false">
+            <span class="mode-name">Web 播放</span>
+            <span class="mode-state">OFF</span>
+            <span class="switch"><i></i></span>
+          </button>
+          <button class="mode-row" data-mode="xiaoai" data-label="小爱协同" aria-pressed="false">
+            <span class="mode-name">小爱协同</span>
+            <span class="mode-state">OFF</span>
+            <span class="switch"><i></i></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 清空 -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title">清空统计数据</h2>
+        </div>
+        <button class="clear-btn" id="clearBtn">清空统计数据</button>
+        <div class="restore-row" id="restoreRow" hidden>
+          <button id="restoreBtn">恢复演示数据</button>
+        </div>
+      </section>
+
+      <!-- 统计说明 -->
+      <section class="card">
+        <div class="card-head">
+          <i class="bar"></i>
+          <h2 class="card-title">统计说明</h2>
+        </div>
+        <div class="desc-lines">
+          <p>· 在线 / 本地播放走播放器进度循环，可精确统计有效收听时长（单曲累计播放达到阈值才计一次）。</p>
+          <p>· Web 播放与小爱协同只传递播放链接，无法获知实际收听时长，因此在播放启动时计一次，时长按歌曲时长估算。</p>
+          <p>· 收听记录会按日期展示在「听歌统计」（即进入本界面的入口），并入听歌统计。</p>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="safe-bottom" aria-hidden="true"><i></i></div>
+  <div class="sheet-root" id="sheetRoot" aria-hidden="true"></div>
+  <div class="dialog-root" id="dialogRoot" aria-hidden="true"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<script>
+(function () {
+  'use strict'
+
+  /* ══════════════════ 常量 ══════════════════ */
+  var DAY = 86400000
+  var NOW = Date.now()
+  var WEEK = ['一', '二', '三', '四', '五', '六', '日']
+  var PERIOD_KEYS = ['凌晨党', '上午党', '下午党', '夜猫子']
+  var PERIOD_RANGES = ['00-06', '06-12', '12-18', '18-24']
+  var SOURCE_NAME = {
+    kw: '酷我音乐', kg: '酷狗音乐', tx: 'QQ 音乐', wy: '网易云音乐',
+    mg: '咪咕音乐', qs: '汽水音乐', local: '本地音乐'
+  }
+  var SOURCE_COLOR = {
+    kw: '#4C8DFF', kg: '#43C6AC', tx: '#F7B267', wy: '#F4845F',
+    mg: '#B07BE0', qs: '#6EC1E4', local: '#8FD14F'
+  }
+  var CHART_COLORS = ['#4C8DFF', '#43C6AC', '#F7B267', '#F4845F', '#B07BE0', '#6EC1E4', '#E4677E', '#8FD14F', '#9AA5B1']
+  var QUALITY_COLORS = {
+    master: '#d32f2f', atmos_plus: '#9c27b0', atmos: '#ff9800', hires: '#e91e63',
+    flac: '#ffc107', '320k': '#007aff', '192k': '#888888', '128k': '#888888'
+  }
+  var QUALITY_TEXT = {
+    master: 'Master', atmos_plus: 'Atmos2.0', atmos: 'Atmos', hires: '24bit',
+    flac: 'SQ', '320k': 'HQ', '192k': '192k', '128k': '128k', unknown: '未知'
+  }
+  var LIB_QUALITY_LABEL = {
+    master: 'Master', atmos_plus: 'Atmos+', atmos: 'Atmos', hires: 'Hi-Res',
+    flac: 'Flac', '320k': '320K', '192k': '192K', '128k': '128K', unknown: '未知'
+  }
+  var QUALITY_ORDER = ['master', 'atmos_plus', 'atmos', 'hires', 'flac', '320k', '192k', '128k', 'unknown']
+  var LOSSLESS_EXTS = { flac: 1, ape: 1, wav: 1, alac: 1, aiff: 1, aif: 1, dsf: 1, dff: 1, wv: 1, tta: 1 }
+  var RANGES = {
+    month: { short: '本月', title: '本月听歌报告' },
+    weeks: { short: '近 8 周', title: '近 8 周听歌报告' },
+    all: { short: '全部', title: '累计听歌报告' }
+  }
+
+  /* ══════════════════ 基础工具 ══════════════════ */
+  function $(sel, root) { return (root || document).querySelector(sel) }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)) }
+  function pad2(n) { return n < 10 ? '0' + n : String(n) }
+  function fmtNum(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',') }
+
+  function startOfDay(ts) {
+    var d = new Date(ts)
+    d.setHours(0, 0, 0, 0)
+    return d.getTime()
+  }
+  function dateKey(ts) {
+    var d = new Date(ts)
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate())
+  }
+  function weekStart(ts) {
+    var d = new Date(startOfDay(ts))
+    var off = (d.getDay() + 6) % 7
+    return d.getTime() - off * DAY
+  }
+  function monthRange(year, month) {
+    return [
+      new Date(year, month, 1, 0, 0, 0, 0).getTime(),
+      new Date(year, month + 1, 1, 0, 0, 0, 0).getTime()
+    ]
+  }
+  function filterRange(list, start, end) {
+    return list.filter(function (i) { return i.playedAt >= start && i.playedAt < end })
+  }
+  function fmtDuration(sec) {
+    if (!sec || sec < 0) return '0 分'
+    var h = Math.floor(sec / 3600)
+    var m = Math.floor((sec % 3600) / 60)
+    if (h > 0) return m > 0 ? h + ' 小时 ' + m + ' 分' : h + ' 小时'
+    if (m > 0) return m + ' 分'
+    return Math.floor(sec) + ' 秒'
+  }
+  function fmtShort(sec) {
+    if (!sec || sec < 0) return '0m'
+    var h = Math.floor(sec / 3600)
+    var m = Math.floor((sec % 3600) / 60)
+    if (h > 0) return h + 'h' + (m > 0 ? m + 'm' : '')
+    if (sec < 60) return Math.floor(sec) + 's'
+    return m + 'm'
+  }
+  function fmtHours(sec) {
+    if (!sec) return '0m'
+    var h = sec / 3600
+    if (h >= 10) return Math.round(h) + 'h'
+    if (h >= 1) return h.toFixed(1) + 'h'
+    return Math.max(1, Math.round(sec / 60)) + 'm'
+  }
+  function fmtSize(bytes) {
+    if (!bytes || bytes <= 0) return '0 B'
+    var units = ['B', 'KB', 'MB', 'GB', 'TB']
+    var v = bytes
+    var i = 0
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++ }
+    return v.toFixed(v >= 100 || i === 0 ? 0 : 1) + ' ' + units[i]
+  }
+  function fmtClock(ts) {
+    var d = new Date(ts)
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes())
+  }
+  function hexA(hex, a) {
+    var h = String(hex || '').replace('#', '')
+    if (h.length === 3) h = h.split('').map(function (c) { return c + c }).join('')
+    var n = parseInt(h, 16)
+    if (isNaN(n)) return 'rgba(148,163,184,' + a + ')'
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'
+  }
+  function qualityBadge(q) {
+    if (!q) return ''
+    var color = QUALITY_COLORS[q] || '#94A3B8'
+    var text = QUALITY_TEXT[q] || q
+    return '<i class="qbadge" style="color:' + color + ';background:' + hexA(color, 0.16) + '">' + text + '</i>'
+  }
+
+  /* ══════════════════ Mock 数据（字段与 PlayStatsItem 一致） ══════════════════ */
+  var SONG_POOL = [
+    ['夜航西飞', '林间雾', '夜航', 'wy', 'flac'],
+    ['晚风收集者', '陈默', '潮汐', 'tx', '320k'],
+    ['海边的信号塔', '许昼', '城市切片', 'kw', 'flac'],
+    ['十二月信笺', '苏晚', '十二月', 'wy', 'hires'],
+    ['淹没的钟楼', '白屿', '低空', 'kg', '320k'],
+    ['潮汐之间', '何遇', '潮汐', 'wy', 'flac'],
+    ['无人便利店', '沈迟', '城市切片', 'tx', '128k'],
+    ['北纬三十度', '蒋川', '低空', 'mg', 'flac'],
+    ['午后雷阵雨', '温言', '回声', 'wy', '320k'],
+    ['纸飞机航线', '夏野', '夜航', 'kw', 'flac'],
+    ['环形公路', '周叙', '城市切片', 'tx', 'hires'],
+    ['微光电台', '叶青', '回声', 'wy', '320k'],
+    ['旧城胶片', '顾南', '十二月', 'kg', 'flac'],
+    ['雨停之前', '唐棠', '潮汐', 'wy', '128k'],
+    ['星轨偏移', '洛川', '低空', 'mg', 'flac'],
+    ['轻轻合上', '程一', '回声', 'tx', '320k'],
+    ['山谷回声', '余声', '回声', 'wy', 'hires'],
+    ['凌晨四点的海', '林深', '夜航', 'kw', 'flac'],
+    ['半糖气泡', '沈星', '潮汐', 'wy', '128k'],
+    ['城市候鸟', '江屿', '城市切片', 'tx', '320k'],
+    ['玻璃温室', '宋栖', '十二月', 'wy', 'flac'],
+    ['空白磁带', '陈年', '夜航', 'kg', '320k'],
+    ['红色耳机', '阿岚', '低空', 'wy', '128k'],
+    ['逆光行走', '顾青', '城市切片', 'tx', 'flac'],
+    ['慢速列车', '程野', '夜航', 'wy', '320k'],
+    ['雨夜巴士', '苏木', '潮汐', 'kw', 'flac'],
+    ['跨年烟火', '许愿', '十二月', 'wy', 'hires'],
+    ['失重花园', '白露', '低空', 'kg', '320k'],
+    ['风经过的地方', '周野', '回声', 'wy', '128k'],
+    ['黎明的回声', '林一', '回声', 'local', 'flac'],
+    ['低空飞行', '迟野', '低空', 'wy', '320k'],
+    ['午夜便利店', '温屿', '城市切片', 'tx', 'flac'],
+    ['钢筋混凝土', '蒋声', '城市切片', 'kg', '128k'],
+    ['海风信件', '唐屿', '潮汐', 'wy', '320k'],
+    ['日落之前', '沈野', '十二月', 'kw', 'flac'],
+    ['无声电台', '叶声', '回声', 'local', 'hires']
+  ]
+
+  function generateStats() {
+    var seed = 20261214
+    function rnd() {
+      seed = (seed * 1664525 + 1013904223) >>> 0
+      return seed / 4294967296
+    }
+    function ri(a, b) { return a + Math.floor(rnd() * (b - a + 1)) }
+    function pick(arr) { return arr[Math.floor(rnd() * arr.length)] }
+    var HOURS = [0, 1, 7, 8, 9, 9, 10, 12, 13, 14, 15, 16, 17, 18, 18, 19, 19, 20, 20, 21, 21, 21, 22, 22, 22, 23, 23]
+    var out = []
+    var baseDate = new Date(NOW)
+    var todayStart = startOfDay(NOW)
+
+    for (var d = 73; d >= 0; d--) {
+      var dayTs = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() - d, 0, 0, 0, 0).getTime()
+      if (rnd() < 0.14) continue
+      var plays = ri(3, 14)
+      for (var k = 0; k < plays; k++) {
+        var song = pick(SONG_POOL)
+        var mid = 'm' + (SONG_POOL.indexOf(song) + 1)
+        var hour = pick(HOURS)
+        var playedAt = dayTs + hour * 3600000 + ri(0, 59) * 60000 + ri(0, 59) * 1000
+        if (playedAt > NOW - 60000) continue
+        var playTime = ri(90, 330)
+        out.push({
+          id: song[3] + '_' + mid + '_' + playedAt + '_' + k,
+          musicId: mid,
+          source: song[3],
+          mode: song[3] === 'local' ? 'local' : 'online',
+          playedAt: playedAt,
+          playTime: playTime,
+          maxTime: playTime + ri(0, 60),
+          quality: song[4],
+          name: song[0],
+          singer: song[1],
+          album: song[2],
+          fingerprint: song[0] + '|' + song[1] + '|' + song[2],
+          musicInfo: d > 60 ? null : { id: mid, name: song[0], singer: song[1], source: song[3] }
+        })
+      }
+    }
+    out.sort(function (a, b) { return b.playedAt - a.playedAt })
+
+    // 今天至少留 3 条，保证打开即有当日明细
+    var hasToday = out.some(function (i) { return i.playedAt >= todayStart })
+    if (!hasToday) {
+      for (var j = 0; j < 3; j++) {
+        var s2 = SONG_POOL[j + 3]
+        var ts2 = Math.max(todayStart + 60000, NOW - (j + 1) * 45000)
+        out.unshift({
+          id: 'today_' + j + '_' + ts2,
+          musicId: 'm' + (j + 4),
+          source: s2[3],
+          mode: s2[3] === 'local' ? 'local' : 'online',
+          playedAt: ts2,
+          playTime: 180 + j * 35,
+          maxTime: 260,
+          quality: s2[4],
+          name: s2[0],
+          singer: s2[1],
+          album: s2[2],
+          fingerprint: s2[0] + '|' + s2[1] + '|' + s2[2],
+          musicInfo: { id: 'm' + (j + 4), name: s2[0], singer: s2[1], source: s2[3] }
+        })
+      }
+    }
+    return out
+  }
+
+  var stats = generateStats()
+  var statsBackup = stats.map(function (i) {
+    var copy = {}
+    for (var k in i) if (Object.prototype.hasOwnProperty.call(i, k)) copy[k] = i[k]
+    return copy
+  })
+
+  /* 本地曲库 mock：path / size / duration / quality */
+  var LIB_SONGS = (function () {
+    var seed = 99887766
+    function rnd() {
+      seed = (seed * 1664525 + 1013904223) >>> 0
+      return seed / 4294967296
+    }
+    function ri(a, b) { return a + Math.floor(rnd() * (b - a + 1)) }
+    var exts = [
+      ['mp3', 52], ['flac', 24], ['m4a', 10], ['ape', 5],
+      ['wav', 4], ['ogg', 3], ['aiff', 2]
+    ]
+    function pickExt() {
+      var total = 0
+      exts.forEach(function (e) { total += e[1] })
+      var r = rnd() * total
+      for (var i = 0; i < exts.length; i++) {
+        r -= exts[i][1]
+        if (r <= 0) return exts[i][0]
+      }
+      return 'mp3'
+    }
+    var list = []
+    for (var i = 0; i < 1240; i++) {
+      var ext = pickExt()
+      var duration = ri(150, 330)
+      var kbps = 0
+      var quality = 'unknown'
+      if (ext === 'flac' || ext === 'ape' || ext === 'wav' || ext === 'aiff') {
+        var r = rnd()
+        if (r < 0.08) { quality = 'master'; kbps = 4600 }
+        else if (r < 0.34) { quality = 'hires'; kbps = 2300 }
+        else { quality = 'flac'; kbps = 900 }
+      } else if (ext === 'm4a') {
+        kbps = 256
+        quality = rnd() < 0.75 ? '320k' : '128k'
+      } else if (ext === 'ogg') {
+        kbps = 160
+        quality = rnd() < 0.5 ? '192k' : '128k'
+      } else {
+        var m = rnd()
+        if (m < 0.5) { quality = '320k'; kbps = 320 }
+        else if (m < 0.85) { quality = '128k'; kbps = 128 }
+        else if (m < 0.95) { quality = '192k'; kbps = 192 }
+        else { quality = 'unknown'; kbps = 128 }
+      }
+      list.push({
+        path: '/storage/emulated/0/Music/track_' + (i + 1) + '.' + ext,
+        size: Math.round(kbps * 1000 / 8 * duration),
+        duration: duration,
+        quality: quality
+      })
+    }
+    return list
+  })()
+
+  /* ══════════════════ 聚合（对齐 playStatsAggregation） ══════════════════ */
+  function songKey(i) { return i.fingerprint || (i.source + '_' + i.musicId) }
+  function normalizeName(s) { return String(s || '').trim().replace(/\s+/g, ' ') }
+
+  function buildSummary(items) {
+    var totalSec = 0
+    var days = new Set()
+    var songs = new Set()
+    items.forEach(function (i) {
+      totalSec += i.playTime || 0
+      days.add(dateKey(i.playedAt))
+      songs.add(songKey(i))
+    })
+    return { totalSec: totalSec, playCount: items.length, activeDays: days.size, distinctSongs: songs.size }
+  }
+
+  function toTopItems(buckets, by, limit) {
+    var sorted = buckets.sort(function (a, b) {
+      return by === 'count'
+        ? (b.count - a.count || b.totalSec - a.totalSec)
+        : (b.totalSec - a.totalSec || b.count - a.count)
+    })
+    return sorted.slice(0, limit).map(function (b) {
+      return { key: b.key, name: b.name, extra: b.extra, count: b.count, totalSec: b.totalSec, sample: b.sample }
+    })
+  }
+
+  function groupBy(items, keyFn, nameFn, extraFn) {
+    var map = new Map()
+    items.forEach(function (i) {
+      var k = keyFn(i)
+      if (!k) return
+      var b = map.get(k)
+      if (!b) {
+        b = { key: k, name: nameFn(i), extra: extraFn(i), count: 0, totalSec: 0, sample: i, lastAt: 0 }
+        map.set(k, b)
+      }
+      b.count++
+      b.totalSec += i.playTime || 0
+      if (i.playedAt > b.lastAt) {
+        b.lastAt = i.playedAt
+        if (i.musicInfo || !b.sample.musicInfo) b.sample = i
+      }
+    })
+    return Array.from(map.values())
+  }
+
+  function splitSingers(singer) {
+    if (!singer) return []
+    return String(singer)
+      .split(/[、,，/&＆;；]|\sfeat\.?\s|\sft\.?\s/i)
+      .map(normalizeName)
+      .filter(Boolean)
+  }
+
+  function buildTopSongs(items, by, limit) {
+    return toTopItems(groupBy(
+      items,
+      songKey,
+      function (i) { return i.name || '未知歌曲' },
+      function (i) { return i.singer || '未知歌手' }
+    ), by, limit)
+  }
+
+  function buildTopArtists(items, by, limit) {
+    var map = new Map()
+    items.forEach(function (i) {
+      var names = splitSingers(i.singer)
+      if (!names.length) return
+      names.forEach(function (n) {
+        var k = n.toLowerCase()
+        var b = map.get(k)
+        if (!b) {
+          b = { key: k, name: n, extra: '', count: 0, totalSec: 0, sample: i, lastAt: 0 }
+          map.set(k, b)
+        }
+        b.count++
+        b.totalSec += i.playTime || 0
+        if (i.playedAt > b.lastAt) {
+          b.lastAt = i.playedAt
+          if (i.musicInfo || !b.sample.musicInfo) b.sample = i
+        }
+      })
+    })
+    return toTopItems(Array.from(map.values()), by, limit)
+  }
+
+  function buildTopAlbums(items, by, limit) {
+    return toTopItems(groupBy(
+      items,
+      function (i) { return i.album ? normalizeName(i.album).toLowerCase() : null },
+      function (i) { return normalizeName(i.album) },
+      function (i) { return i.singer || '' }
+    ), by, limit)
+  }
+
+  function buildTopSources(items, by, limit) {
+    return toTopItems(groupBy(
+      items,
+      function (i) { return i.source || null },
+      function (i) { return i.source },
+      function () { return '' }
+    ), by, limit)
+  }
+
+  function buildHabits(monthItems, year, month, now) {
+    var bucketSecs = [0, 0, 0, 0]
+    var bucketCounts = [0, 0, 0, 0]
+    var dayMap = new Map()
+    monthItems.forEach(function (i) {
+      var d = new Date(i.playedAt)
+      var b = d.getHours() < 6 ? 0 : d.getHours() < 12 ? 1 : d.getHours() < 18 ? 2 : 3
+      bucketSecs[b] += i.playTime || 0
+      bucketCounts[b]++
+      var ds = startOfDay(i.playedAt)
+      dayMap.set(ds, (dayMap.get(ds) || 0) + (i.playTime || 0))
+    })
+    var topBucket = -1
+    var topSec = 0
+    for (var b = 0; b < 4; b++) {
+      if (bucketSecs[b] > topSec) { topSec = bucketSecs[b]; topBucket = b }
+    }
+    var range = monthRange(year, month)
+    var limitTs = Math.min(range[1], startOfDay(now) + DAY)
+    var longestStreak = 0
+    var streak = 0
+    var daysElapsed = 0
+    for (var ts = range[0]; ts < limitTs; ts += DAY) {
+      daysElapsed++
+      if (dayMap.has(startOfDay(ts))) {
+        streak++
+        if (streak > longestStreak) longestStreak = streak
+      } else streak = 0
+    }
+    var activeDays = dayMap.size
+    var totalSec = 0
+    dayMap.forEach(function (v) { totalSec += v })
+    return {
+      bucketSecs: bucketSecs,
+      bucketCounts: bucketCounts,
+      topBucket: topBucket,
+      longestStreak: longestStreak,
+      activeDays: activeDays,
+      daysElapsed: Math.max(daysElapsed, 1),
+      activeAvgSec: activeDays ? Math.round(totalSec / activeDays) : 0,
+      activeRatio: daysElapsed ? activeDays / Math.max(daysElapsed, 1) : 0
+    }
+  }
+
+  function levelOf(sec, max) {
+    if (sec <= 0 || max <= 0) return 0
+    var r = sec / max
+    if (r <= 0.25) return 1
+    if (r <= 0.5) return 2
+    if (r <= 0.75) return 3
+    return 4
+  }
+
+  function buildDayMap(list) {
+    var map = new Map()
+    list.forEach(function (i) {
+      var ds = startOfDay(i.playedAt)
+      var v = map.get(ds)
+      if (!v) { v = { sec: 0, count: 0 }; map.set(ds, v) }
+      v.sec += i.playTime || 0
+      v.count++
+    })
+    return map
+  }
+
+  function buildHeatmap(list, weekCount, now) {
+    var dayMap = buildDayMap(list)
+    var todayStart = startOfDay(now)
+    var thisWeekStart = weekStart(now)
+    var firstWeekStart = thisWeekStart - (weekCount - 1) * 7 * DAY
+    var weeks = []
+    var maxSec = 0
+    var totalSec = 0
+    for (var w = 0; w < weekCount; w++) {
+      var week = []
+      for (var d = 0; d < 7; d++) {
+        var ts = firstWeekStart + (w * 7 + d) * DAY
+        var v = dayMap.get(ts)
+        var sec = v ? v.sec : 0
+        if (sec > maxSec) maxSec = sec
+        totalSec += sec
+        week.push({ ts: ts, dateKey: dateKey(ts), sec: sec, count: v ? v.count : 0, level: 0, future: ts > todayStart })
+      }
+      weeks.push(week)
+    }
+    weeks.forEach(function (week) {
+      week.forEach(function (day) { day.level = levelOf(day.sec, maxSec) })
+    })
+    return { weeks: weeks, maxSec: maxSec, totalSec: totalSec }
+  }
+
+  function buildCalendarMonth(list, year, month) {
+    var range = monthRange(year, month)
+    var dayMap = buildDayMap(filterRange(list, range[0], range[1]))
+    var daysInMonth = new Date(year, month + 1, 0).getDate()
+    var leading = (new Date(year, month, 1).getDay() + 6) % 7
+    var maxSec = 0
+    var totalSec = 0
+    var totalCount = 0
+    var todayStart = startOfDay(NOW)
+    var days = []
+    for (var d = 1; d <= daysInMonth; d++) {
+      var ts = new Date(year, month, d, 0, 0, 0, 0).getTime()
+      var v = dayMap.get(ts)
+      var sec = v ? v.sec : 0
+      if (sec > maxSec) maxSec = sec
+      totalSec += sec
+      totalCount += v ? v.count : 0
+      days.push({ ts: ts, dateKey: dateKey(ts), sec: sec, count: v ? v.count : 0, level: 0, future: ts > todayStart })
+    }
+    days.forEach(function (day) { day.level = levelOf(day.sec, maxSec) })
+    var cells = []
+    for (var i = 0; i < leading; i++) cells.push(null)
+    cells = cells.concat(days)
+    while (cells.length % 7 !== 0) cells.push(null)
+    return { year: year, month: month, days: days, cells: cells, maxSec: maxSec, totalSec: totalSec, totalCount: totalCount, activeDays: dayMap.size }
+  }
+
+  function buildDayDetail(list, dayStartTs) {
+    var end = dayStartTs + DAY
+    var items = list
+      .filter(function (i) { return i.playedAt >= dayStartTs && i.playedAt < end })
+      .sort(function (a, b) { return b.playedAt - a.playedAt })
+    var totalSec = 0
+    items.forEach(function (i) { totalSec += i.playTime || 0 })
+    return { dateKey: dateKey(dayStartTs), totalSec: totalSec, count: items.length, items: items }
+  }
+
+  function getRecentPlays(list, limit) {
+    var sorted = list.slice().sort(function (a, b) { return b.playedAt - a.playedAt })
+    var merged = []
+    sorted.forEach(function (raw) {
+      var key = raw.source + '_' + raw.musicId
+      var prev = merged[merged.length - 1]
+      var prevKey = prev ? prev.source + '_' + prev.musicId : ''
+      if (prev && key && prevKey === key) {
+        prev.playTime += raw.playTime || 0
+        prev.maxTime = Math.max(prev.maxTime || 0, raw.maxTime || 0)
+        prev.playedAt = Math.max(prev.playedAt, raw.playedAt)
+        return
+      }
+      var copy = {}
+      for (var k in raw) if (Object.prototype.hasOwnProperty.call(raw, k)) copy[k] = raw[k]
+      merged.push(copy)
+    })
+    return merged.slice(0, limit)
+  }
+
+  function extOf(path) {
+    var idx = path.lastIndexOf('.')
+    if (idx < 0 || idx === path.length - 1) return '未知'
+    return path.slice(idx + 1).toLowerCase()
+  }
+
+  function libAnalysis(songs) {
+    var totalSize = 0
+    var totalDuration = 0
+    var fmtMap = new Map()
+    var qMap = new Map()
+    songs.forEach(function (s) {
+      var size = s.size || 0
+      totalSize += size
+      totalDuration += s.duration || 0
+      var ext = extOf(s.path)
+      var f = fmtMap.get(ext)
+      if (!f) { f = { count: 0, size: 0 }; fmtMap.set(ext, f) }
+      f.count++
+      f.size += size
+      var q = s.quality || 'unknown'
+      var qv = qMap.get(q)
+      if (!qv) { qv = { count: 0, size: 0 }; qMap.set(q, qv) }
+      qv.count++
+      qv.size += size
+    })
+    var total = songs.length || 1
+    var formats = Array.from(fmtMap.entries()).map(function (entry) {
+      return { key: entry[0], label: entry[0].toUpperCase(), count: entry[1].count, size: entry[1].size, ratio: entry[1].count / total }
+    }).sort(function (a, b) { return b.count - a.count })
+    var qualities = Array.from(qMap.entries()).map(function (entry) {
+      return { key: entry[0], label: LIB_QUALITY_LABEL[entry[0]] || entry[0], count: entry[1].count, size: entry[1].size, ratio: entry[1].count / total }
+    }).sort(function (a, b) {
+      return QUALITY_ORDER.indexOf(a.key) - QUALITY_ORDER.indexOf(b.key)
+    })
+    return { songCount: songs.length, totalSize: totalSize, totalDuration: totalDuration, formats: formats, qualities: qualities }
+  }
+
+  /* ══════════════════ 应用状态 ══════════════════ */
+  var appState = {
+    tab: 'overview',
+    range: 'month',
+    rankBy: 'time',
+    recentAll: false,
+    cal: { year: new Date(NOW).getFullYear(), month: new Date(NOW).getMonth(), selected: null },
+    lib: { initialized: false, loaded: false, loading: false, empty: false, range: 'all', metric: 'count' },
+    config: { threshold: 5, online: false, local: false, web: false, xiaoai: false }
+  }
+  var currentRank = []
+  var currentRecent = []
+  var currentFavs = []
+  var libTimer = null
+  var sheetOpenTs = null
+  var toastTimer = null
+
+  function monthItems() {
+    var r = monthRange(new Date(NOW).getFullYear(), new Date(NOW).getMonth())
+    return filterRange(stats, r[0], r[1])
+  }
+  function rangeItems() {
+    if (appState.range === 'month') return monthItems()
+    if (appState.range === 'weeks') {
+      var ws = weekStart(NOW) - 7 * 7 * DAY
+      return filterRange(stats, ws, startOfDay(NOW) + DAY)
+    }
+    return stats.slice()
+  }
+
+  /* ══════════════════ 通用 UI ══════════════════ */
+  function toast(msg) {
+    var el = $('#toast')
+    el.textContent = msg
+    el.classList.add('on')
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(function () { el.classList.remove('on') }, 1900)
+  }
+
+  function playRecord(rec) {
+    if (!rec) return
+    if (!rec.musicInfo) {
+      toast('该记录已精简，无法直接播放')
+      return
+    }
+    toast('正在播放 · ' + rec.name)
+  }
+
+  function emptyTip(text) { return '<div class="empty-tip">' + text + '</div>' }
+
+  /* 环形图：挂载 + 点分段/图例高亮 */
+  function mountDonut(host, cfg) {
+    if (!host) return
+    host._donutCfg = {
+      segments: cfg.segments || [],
+      size: cfg.size || 132,
+      strokeWidth: cfg.strokeWidth || 18,
+      centerTitle: cfg.centerTitle || '',
+      centerSubtitle: cfg.centerSubtitle || '',
+      legendValue: cfg.legendValue || function (seg) { return fmtNum(seg.value) }
+    }
+    host._donutCfg.selected = null
+    if (!host._donutBound) {
+      host._donutBound = true
+      host.addEventListener('click', function (e) {
+        var hit = e.target.closest('[data-key]')
+        if (!hit || !host.contains(hit)) return
+        var key = hit.getAttribute('data-key')
+        host._donutCfg.selected = host._donutCfg.selected === key ? null : key
+        drawDonut(host)
+      })
+    }
+    host.classList.add('donut-wrap')
+    drawDonut(host)
+  }
+
+  function drawDonut(host) {
+    var cfg = host._donutCfg
+    var segs = cfg.segments
+    var total = segs.reduce(function (s, i) { return s + i.value }, 0)
+    if (!total) {
+      host.innerHTML = emptyTip('暂无数据')
+      return
+    }
+    var size = cfg.size
+    var sw = cfg.strokeWidth
+    var r = (size - sw) / 2
+    var C = 2 * Math.PI * r
+    var off = 0
+    var arcs = []
+    segs.forEach(function (seg) {
+      if (seg.value <= 0) return
+      var ratio = seg.value / total
+      var len = Math.max(C * ratio - 2, 0.5)
+      var arc = {}
+      for (var k in seg) {
+        if (Object.prototype.hasOwnProperty.call(seg, k)) arc[k] = seg[k]
+      }
+      arc.pct = Math.round(ratio * 100)
+      arc.dash = len.toFixed(2) + ' ' + (C - len).toFixed(2)
+      arc.offset = (-off).toFixed(2)
+      arcs.push(arc)
+      off += C * ratio
+    })
+    var sel = cfg.selected ? arcs.filter(function (a) { return a.key === cfg.selected })[0] : null
+    var c1 = sel ? sel.pct + '%' : cfg.centerTitle
+    var c2 = sel ? sel.label : cfg.centerSubtitle
+    var arcHtml = arcs.map(function (a) {
+      var on = sel && sel.key === a.key
+      return '<circle class="arc' + (sel && !on ? ' dim' : '') + '"'
+        + ' data-key="' + a.key + '"'
+        + ' cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '"'
+        + ' fill="none" stroke="' + a.color + '"'
+        + ' stroke-width="' + (on ? sw + 4 : sw) + '"'
+        + ' stroke-dasharray="' + a.dash + '" stroke-dashoffset="' + a.offset + '"'
+        + '></circle>'
+    }).join('')
+    var legendHtml = arcs.map(function (a) {
+      var on = sel && sel.key === a.key
+      return '<button class="lg-row' + (on ? ' on' : '') + (sel && !on ? ' dim' : '') + '" data-key="' + a.key + '">'
+        + '<i class="lg-dot" style="background:' + a.color + '"></i>'
+        + '<span class="lg-name">' + a.label + '</span>'
+        + '<span class="lg-nums">' + cfg.legendValue(a, a.pct) + '</span>'
+        + '</button>'
+    }).join('')
+
+    host.innerHTML =
+      '<div class="donut">'
+      + '<div class="ringbox" style="width:' + size + 'px;height:' + size + 'px">'
+      + '<svg class="ring-svg" width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" aria-hidden="true">'
+      + '<g transform="rotate(-90 ' + (size / 2) + ' ' + (size / 2) + ')">'
+      + '<circle cx="' + (size / 2) + '" cy="' + (size / 2) + '" r="' + r + '" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="' + sw + '"></circle>'
+      + arcHtml
+      + '</g></svg>'
+      + '<div class="ring-center"><b>' + c1 + '</b><span>' + c2 + '</span></div>'
+      + '</div>'
+      + '<div class="legend">' + legendHtml + '</div>'
+      + '</div>'
+  }
+
+  /* ══════════════════ 概览：渲染 ══════════════════ */
+  function renderHero() {
+    var sum = buildSummary(rangeItems())
+    var cfg = RANGES[appState.range]
+    $('#heroTitle').textContent = cfg.title
+    var num = '0'
+    var unit = '分钟'
+    if (sum.totalSec >= 3600) {
+      var hours = sum.totalSec / 3600
+      num = hours >= 100 ? String(Math.round(hours)) : hours.toFixed(1)
+      unit = '小时'
+    } else if (sum.totalSec > 0) {
+      num = String(Math.round(sum.totalSec / 60))
+      unit = '分钟'
+    }
+    $('#heroNum').textContent = num
+    $('#heroUnit').textContent = unit
+    $('#heroSub').textContent = '听歌时长'
+    var cells = [
+      ['播放次数', fmtNum(sum.playCount) + ' 次'],
+      ['活跃天数', sum.activeDays + ' 天'],
+      ['不同歌曲', sum.distinctSongs + ' 首']
+    ]
+    $('#heroStats').innerHTML = cells.map(function (c) {
+      return '<div class="hs"><b>' + c[1] + '</b><span>' + c[0] + '</span></div>'
+    }).join('')
+  }
+
+  function renderSourceChart() {
+    var items = rangeItems()
+    var total = items.reduce(function (s, i) { return s + (i.playTime || 0) }, 0)
+    var tops = buildTopSources(items, 'time', 7)
+    var segs = tops.map(function (t, idx) {
+      return {
+        key: t.name,
+        label: SOURCE_NAME[t.name] || t.name,
+        value: t.totalSec,
+        color: SOURCE_COLOR[t.name] || CHART_COLORS[idx % CHART_COLORS.length]
+      }
+    })
+    $('#srcNote').textContent = RANGES[appState.range].short
+    mountDonut($('#srcDonut'), {
+      segments: segs,
+      size: 132,
+      strokeWidth: 18,
+      centerTitle: fmtHours(total),
+      centerSubtitle: '总收听',
+      legendValue: function (seg, pct) {
+        return '<b>' + fmtShort(seg.value) + '</b><i>' + pct + '%</i>'
+      }
+    })
+  }
+
+  function renderHeatmap() {
+    var heat = buildHeatmap(stats, 8, NOW)
+    var labels = WEEK.map(function (label, i) {
+      return '<span class="heat-wl">' + (i % 2 === 0 ? label : '') + '</span>'
+    }).join('')
+    var cols = heat.weeks.map(function (week) {
+      return '<div class="heat-col">' + week.map(function (day) {
+        return '<button class="heat-cell lv' + day.level + (day.future ? ' future' : '') + '"'
+          + ' data-ts="' + day.ts + '" data-sec="' + day.sec + '" data-count="' + day.count + '"'
+          + ' aria-label="' + day.dateKey + '，' + day.count + ' 次，' + fmtDuration(day.sec) + '"></button>'
+      }).join('') + '</div>'
+    }).join('')
+    var swatches = [0, 1, 2, 3, 4].map(function (lv) {
+      var color = lv === 0 ? 'rgba(255,255,255,.055)' : 'rgba(76,141,255,' + [0, 0.25, 0.45, 0.7, 1][lv] + ')'
+      return '<i style="background:' + color + '"></i>'
+    }).join('')
+    $('#heatBox').innerHTML =
+      '<div class="heat-grid"><div class="heat-wls">' + labels + '</div><div class="heat-cols">' + cols + '</div></div>'
+      + '<div class="heat-legend"><span>少</span>' + swatches + '<span>多</span></div>'
+  }
+
+  function renderHabits() {
+    var m = monthItems()
+    var h = buildHabits(m, new Date(NOW).getFullYear(), new Date(NOW).getMonth(), NOW)
+    var maxBucket = Math.max.apply(null, h.bucketSecs.concat([1]))
+    $('#habitBars').innerHTML = h.bucketSecs.map(function (sec, i) {
+      var pct = Math.max(sec / maxBucket * 100, sec > 0 ? 6 : 2)
+      return '<div class="bar-col">'
+        + '<div class="bar-track"><i class="bar-fill' + (i === h.topBucket ? ' on' : '') + '" style="height:' + pct + '%"></i></div>'
+        + '<span>' + PERIOD_RANGES[i] + '</span>'
+        + '</div>'
+    }).join('')
+    var cells = [
+      ['常听时段', h.topBucket >= 0 ? PERIOD_KEYS[h.topBucket] : '暂无数据'],
+      ['最长连续', h.longestStreak + ' 天'],
+      ['活跃日均', fmtDuration(h.activeAvgSec)],
+      ['本月活跃', Math.round(h.activeRatio * 100) + '%']
+    ]
+    $('#habitStats').innerHTML = cells.map(function (c) {
+      return '<div class="gs"><b>' + c[1] + '</b><span>' + c[0] + '</span></div>'
+    }).join('')
+  }
+
+  function renderFavorites() {
+    var m = monthItems()
+    var rows = [
+      ['最爱歌手', buildTopArtists(m, 'count', 1)[0]],
+      ['最爱歌曲', buildTopSongs(m, 'count', 1)[0]],
+      ['最爱专辑', buildTopAlbums(m, 'count', 1)[0]]
+    ]
+    currentFavs = rows.map(function (r) { return r[1] ? r[1].sample : null })
+    $('#favList').innerHTML = rows.map(function (r, i) {
+      var item = r[1]
+      var body = item
+        ? '<b>' + item.name + '</b>' + (item.extra ? '<em>' + item.extra + '</em>' : '')
+        : '<b>暂无数据</b>'
+      var count = item ? '<span class="fav-count">' + item.count + ' 次</span>' : ''
+      return '<button class="fav-row" data-fav="' + i + '">'
+        + '<span class="fav-label">' + r[0] + '</span>'
+        + '<span class="fav-body">' + body + '</span>'
+        + count
+        + '</button>'
+    }).join('')
+  }
+
+  function renderRank() {
+    currentRank = buildTopSongs(rangeItems(), appState.rankBy, 10)
+    $('#rankTitle').textContent = appState.rankBy === 'time' ? '听歌时长排行' : '播放次数排行'
+    if (!currentRank.length) {
+      $('#rankList').innerHTML = emptyTip('暂无数据')
+      return
+    }
+    $('#rankList').innerHTML = currentRank.map(function (it, i) {
+      var value = appState.rankBy === 'time' ? fmtDuration(it.totalSec) : it.count + ' 次'
+      return '<button class="rank-row" data-rank="' + i + '">'
+        + '<span class="rk' + (i < 3 ? ' top' : '') + '">' + (i + 1) + '</span>'
+        + '<span class="rk-body"><b>' + it.name + '</b><em>' + (it.extra || '') + '</em></span>'
+        + '<span class="rk-val">' + value + '</span>'
+        + '</button>'
+    }).join('')
+  }
+
+  function renderRecent() {
+    currentRecent = getRecentPlays(stats, appState.recentAll ? 100 : 20)
+    var more = $('#recentMore')
+    if (stats.length > 20) {
+      more.hidden = false
+      more.textContent = appState.recentAll ? '收起' : '查看全部'
+    } else {
+      more.hidden = true
+    }
+    if (!currentRecent.length) {
+      $('#recentList').innerHTML = emptyTip('暂无数据')
+      return
+    }
+    $('#recentList').innerHTML = currentRecent.map(function (item, i) {
+      return '<button class="rank-row" data-recent="' + i + '">'
+        + '<span class="rk' + (i < 3 ? ' top' : '') + '">' + (i + 1) + '</span>'
+        + '<span class="rk-body"><b>' + (item.name || '未知歌曲') + '</b><em>' + (item.singer || '未知歌手') + '</em></span>'
+        + '<span class="rk-val">' + fmtShort(item.playTime) + '</span>'
+        + '</button>'
+    }).join('')
+  }
+
+  function renderPreference() {
+    var groups = [
+      ['常听歌手', buildTopArtists(stats, 'time', 6)],
+      ['常听专辑', buildTopAlbums(stats, 'time', 6)],
+      ['常听音源', buildTopSources(stats, 'time', 6).map(function (i) {
+        return { name: SOURCE_NAME[i.name] || i.name, totalSec: i.totalSec, key: i.key }
+      })]
+    ]
+    $('#prefBox').innerHTML = groups.map(function (g) {
+      var tags = g[1].length ? g[1].map(function (i, idx) {
+        return '<span class="tag' + (idx === 0 ? ' first' : '') + '"><span>' + i.name + '</span><em>' + fmtShort(i.totalSec) + '</em></span>'
+      }).join('') : '<span class="tag-empty">暂无数据</span>'
+      return '<div class="pref"><div class="pref-label">' + g[0] + '</div><div class="tags">' + tags + '</div></div>'
+    }).join('')
+  }
+
+  function renderOverviewAll() {
+    renderHero()
+    renderSourceChart()
+    renderHeatmap()
+    renderHabits()
+    renderFavorites()
+    renderRank()
+    renderRecent()
+    renderPreference()
+  }
+
+  /* ══════════════════ 日历 ══════════════════ */
+  function defaultSelected(cal) {
+    for (var i = cal.days.length - 1; i >= 0; i--) {
+      if (cal.days[i].count > 0) return cal.days[i].ts
+    }
+    return null
+  }
+
+  function renderCalendar() {
+    var y = appState.cal.year
+    var m = appState.cal.month
+    var cal = buildCalendarMonth(stats, y, m)
+    $('#monthTitle').textContent = y + ' 年 ' + (m + 1) + ' 月'
+    $('#calWeek').innerHTML = WEEK.map(function (w) { return '<span>' + w + '</span>' }).join('')
+
+    var keep = cal.days.some(function (d) { return d.ts === appState.cal.selected })
+    if (!keep) appState.cal.selected = defaultSelected(cal)
+
+    var todayStart = startOfDay(NOW)
+    $('#calGrid').innerHTML = cal.cells.map(function (cell) {
+      if (!cell) return '<span class="cal-cell blank"></span>'
+      var classes = 'cal-cell'
+      if (cell.level > 0) classes += ' lv' + cell.level
+      if (cell.future) classes += ' future'
+      if (cell.ts === todayStart) classes += ' today'
+      if (cell.ts === appState.cal.selected) classes += ' sel'
+      return '<button class="' + classes + '" data-ts="' + cell.ts + '"'
+        + ' aria-label="' + (m + 1) + ' 月 ' + new Date(cell.ts).getDate() + ' 日，' + cell.count + ' 次，' + fmtDuration(cell.sec) + '">'
+        + new Date(cell.ts).getDate() + '</button>'
+    }).join('')
+
+    $('#calSummary').textContent = cal.activeDays + ' 天有记录 · ' + cal.totalCount + ' 次 · ' + fmtDuration(cal.totalSec)
+  }
+
+  function sheetHTML(ts) {
+    var dayStart = startOfDay(ts)
+    var detail = buildDayDetail(stats, dayStart)
+    var d = new Date(ts)
+    var title = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日'
+    var has = detail.items.length > 0
+    var playable = detail.items.filter(function (i) { return i.musicInfo }).length
+
+    var actions = has
+      ? '<div class="sheet-actions">'
+        + '<button class="sheet-btn primary" data-action="all">'
+        + '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.53.85l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg>'
+        + '播放全部</button>'
+        + '<button class="sheet-btn ghost" data-action="random">'
+        + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h3.2c1.2 0 2.4.6 3.1 1.6l3.4 4.8c.7 1 1.9 1.6 3.1 1.6H20M20 15l-2.2-2.2M20 15l-2.2 2.2M4 17h3.2c1.2 0 2.4-.6 3.1-1.6l.9-1.3M14.2 8.9l.5-.7C15.4 7.2 16.6 6.6 17.8 6.6H20M20 6.6l-2.2-2.2M20 6.6 17.8 8.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        + '随机播放</button>'
+        + '</div>'
+      : ''
+
+    var rows = has ? detail.items.map(function (item) {
+      return '<div class="tl-row">'
+        + '<div class="tl-left"><span class="tl-time">' + fmtClock(item.playedAt) + '</span><i class="tl-dot"></i><i class="tl-line"></i></div>'
+        + '<button class="tl-body" data-record="' + item.id + '">'
+        + '<b>' + (item.name || '未知歌曲') + '</b>'
+        + '<span class="tl-meta">'
+        + '<em>' + (item.singer || '未知歌手') + '</em>'
+        + qualityBadge(item.quality)
+        + '<span class="dur">' + fmtDuration(item.playTime) + '</span>'
+        + '</span></button>'
+        + '<button class="tl-del" data-del="' + item.id + '" aria-label="删除这条记录">'
+        + '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
+        + '</button></div>'
+    }).join('') : '<div class="sheet-empty">这天没有听歌记录</div>'
+
+    var sub = has
+      ? detail.count + ' 次 · ' + fmtDuration(detail.totalSec) + (playable < detail.count ? ' · ' + (detail.count - playable) + ' 条已精简' : '')
+      : '0 次 · 0 分'
+
+    return '<div class="sheet-backdrop" data-close></div>'
+      + '<div class="sheet" role="dialog" aria-label="' + title + '明细">'
+      + '<div class="sheet-grip"><i></i></div>'
+      + '<div class="sheet-head"><span class="ph"></span><span class="sheet-title">' + title + '</span>'
+      + '<button class="sheet-close" data-close aria-label="关闭">'
+      + '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+      + '</button></div>'
+      + '<div class="sheet-sub">' + sub + '</div>'
+      + '<div class="sheet-body">' + actions + rows + '</div>'
+      + '</div>'
+  }
+
+  function openSheet(ts) {
+    sheetOpenTs = startOfDay(ts)
+    var root = $('#sheetRoot')
+    root.innerHTML = sheetHTML(sheetOpenTs)
+    root.setAttribute('aria-hidden', 'false')
+    void root.offsetHeight
+    root.classList.add('on')
+  }
+
+  function closeSheet() {
+    var root = $('#sheetRoot')
+    root.classList.remove('on')
+    root.setAttribute('aria-hidden', 'true')
+    sheetOpenTs = null
+    setTimeout(function () {
+      if (!root.classList.contains('on')) root.innerHTML = ''
+    }, 280)
+  }
+
+  function refreshSheet() {
+    if (sheetOpenTs == null) return
+    $('#sheetRoot').innerHTML = sheetHTML(sheetOpenTs)
+  }
+
+  /* ══════════════════ 确认弹窗 ══════════════════ */
+  function openDialog(opt) {
+    var root = $('#dialogRoot')
+    root.innerHTML = '<div class="dialog-backdrop" data-dialog-close></div>'
+      + '<div class="dialog" role="dialog" aria-modal="true">'
+      + '<div class="dialog-body"><h3>' + opt.title + '</h3><p>' + opt.text + '</p></div>'
+      + '<div class="dialog-actions">'
+      + '<button class="cancel" data-dialog-close>' + (opt.cancelText || '取消') + '</button>'
+      + '<button class="ok' + (opt.danger ? ' danger' : '') + '">' + (opt.okText || '确定') + '</button>'
+      + '</div></div>'
+    root.setAttribute('aria-hidden', 'false')
+    void root.offsetHeight
+    root.classList.add('on')
+
+    function close() {
+      root.classList.remove('on')
+      root.setAttribute('aria-hidden', 'true')
+      setTimeout(function () {
+        if (!root.classList.contains('on')) root.innerHTML = ''
+      }, 200)
+    }
+    $$('[data-dialog-close]', root).forEach(function (el) {
+      el.addEventListener('click', close)
+    })
+    $('.dialog .ok', root).addEventListener('click', function () {
+      close()
+      if (opt.onOk) setTimeout(opt.onOk, 40)
+    })
+  }
+
+  function askDelete(id) {
+    openDialog({
+      title: '删除这条记录',
+      text: '确定删除这条收听记录吗？删除后统计数据会同步更新。',
+      okText: '删除',
+      danger: true,
+      onOk: function () {
+        stats = stats.filter(function (i) { return i.id !== id })
+        toast('已删除该记录')
+        renderOverviewAll()
+        renderCalendar()
+        updateRestoreRow()
+        refreshSheet()
+      }
+    })
+  }
+
+  /* ══════════════════ 曲库 ══════════════════ */
+  function isLossless(song) { return !!LOSSLESS_EXTS[extOf(song.path)] }
+
+  function renderLibrary() {
+    var host = $('#libContent')
+    var meta = $('#libCount')
+
+    if (appState.lib.loading) {
+      meta.textContent = '读取中…'
+      host.innerHTML = '<div class="lib-loading"><i class="spinner"></i><span>正在读取本地曲库…</span></div>'
+      return
+    }
+
+    var base = appState.lib.range === 'lossless' ? LIB_SONGS.filter(isLossless) : LIB_SONGS
+    if (appState.lib.empty) {
+      meta.textContent = '0 首'
+      host.innerHTML = '<section class="card"><div class="card-head"><i class="bar"></i><h2 class="card-title">曲库分析</h2></div>'
+        + '<div class="empty-tip">尚未建立本地曲库，请先在「本地音乐」中扫描</div></section>'
+      return
+    }
+    meta.textContent = fmtNum(base.length) + ' 首'
+    if (!base.length) {
+      host.innerHTML = '<section class="card"><div class="card-head"><i class="bar"></i><h2 class="card-title">曲库分析</h2></div>'
+        + emptyTip('暂无数据') + '</section>'
+      return
+    }
+
+    var a = libAnalysis(base)
+    var useSize = appState.lib.metric === 'size'
+    var metricParam = useSize ? '按占用空间' : '按数量'
+
+    host.innerHTML =
+      '<section class="card">'
+      + '<div class="card-head"><i class="bar"></i><h2 class="card-title">曲库分析</h2></div>'
+      + '<div class="lib-stats">'
+      + '<div class="ls"><b>' + fmtNum(a.songCount) + '</b><span>歌曲总数</span></div>'
+      + '<div class="ls"><b>' + fmtSize(a.totalSize) + '</b><span>占用空间</span></div>'
+      + '<div class="ls"><b>' + fmtDuration(a.totalDuration) + '</b><span>总时长</span></div>'
+      + '</div></section>'
+
+      + '<div class="lib-filters">'
+      + '<div class="f-row"><span class="f-label">范围</span>'
+      + '<button class="f-chip' + (appState.lib.range === 'all' ? ' on' : '') + '" data-range="all">全部曲库</button>'
+      + '<button class="f-chip' + (appState.lib.range === 'lossless' ? ' on' : '') + '" data-range="lossless">仅无损</button>'
+      + '</div>'
+      + '<div class="f-row"><span class="f-label">口径</span>'
+      + '<button class="f-chip' + (!useSize ? ' on' : '') + '" data-metric="count">按数量</button>'
+      + '<button class="f-chip' + (useSize ? ' on' : '') + '" data-metric="size">按占用</button>'
+      + '</div></div>'
+
+      + '<section class="card">'
+      + '<div class="card-head"><i class="bar"></i><h2 class="card-title">音频格式分布</h2><span class="head-note">' + metricParam + '</span></div>'
+      + '<div id="donutFormat"></div>'
+      + '</section>'
+
+      + '<section class="card">'
+      + '<div class="card-head"><i class="bar"></i><h2 class="card-title">音质分布</h2><span class="head-note">' + metricParam + '</span></div>'
+      + '<div id="donutQuality"></div>'
+      + '</section>'
+
+    var legendValue = function (seg, pct) {
+      return '<b>' + (useSize ? fmtSize(seg.meta.size) : fmtNum(seg.meta.count) + ' 首') + '</b><i>' + pct + '%</i>'
+    }
+
+    var fmtSegs = a.formats.map(function (f, i) {
+      return {
+        key: f.key,
+        label: f.label,
+        value: useSize ? f.size : f.count,
+        color: CHART_COLORS[i % CHART_COLORS.length],
+        meta: f
+      }
+    })
+    mountDonut($('#donutFormat'), {
+      segments: fmtSegs,
+      size: 116,
+      strokeWidth: 16,
+      centerTitle: useSize ? fmtSize(a.totalSize) : fmtNum(a.songCount),
+      centerSubtitle: useSize ? '占用空间' : '歌曲总数',
+      legendValue: legendValue
+    })
+
+    var qSegs = a.qualities.map(function (q) {
+      return {
+        key: q.key,
+        label: q.label,
+        value: useSize ? q.size : q.count,
+        color: QUALITY_COLORS[q.key] || '#94A3B8',
+        meta: q
+      }
+    })
+    mountDonut($('#donutQuality'), {
+      segments: qSegs,
+      size: 116,
+      strokeWidth: 16,
+      centerTitle: useSize ? fmtSize(a.totalSize) : fmtNum(a.songCount),
+      centerSubtitle: useSize ? '占用空间' : '歌曲总数',
+      legendValue: legendValue
+    })
+
+    $$('.f-chip', host).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (btn.dataset.range) appState.lib.range = btn.dataset.range
+        if (btn.dataset.metric) appState.lib.metric = btn.dataset.metric
+        renderLibrary()
+      })
+    })
+  }
+
+  function openLibrary() {
+    if (appState.lib.loading) return
+    if (appState.lib.loaded) {
+      renderLibrary()
+      return
+    }
+    appState.lib.initialized = true
+    appState.lib.loading = true
+    renderLibrary()
+    clearTimeout(libTimer)
+    libTimer = setTimeout(function () {
+      appState.lib.loading = false
+      appState.lib.loaded = true
+      renderLibrary()
+    }, 620)
+  }
+
+  /* ══════════════════ 配置 ══════════════════ */
+  function updateRestoreRow() {
+    $('#restoreRow').hidden = stats.length > 0
+  }
+
+  function bindConfig() {
+    var input = $('#thrInput')
+    input.addEventListener('input', function () {
+      var digits = input.value.replace(/\D/g, '')
+      input.value = digits
+      if (digits === '') return
+      var n = Math.max(1, Math.min(120, parseInt(digits, 10)))
+      appState.config.threshold = n
+      $('#thrLive').textContent = n
+    })
+    input.addEventListener('blur', function () {
+      var digits = input.value.replace(/\D/g, '')
+      var n = digits === '' ? 5 : Math.max(1, Math.min(120, parseInt(digits, 10)))
+      input.value = String(n)
+      appState.config.threshold = n
+      $('#thrLive').textContent = n
+      toast('阈值已设为 ' + n + ' 秒')
+    })
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') input.blur()
+    })
+
+    $('#modeList').addEventListener('click', function (e) {
+      var row = e.target.closest('.mode-row')
+      if (!row) return
+      var key = row.dataset.mode
+      var next = !appState.config[key]
+      appState.config[key] = next
+      row.classList.toggle('on', next)
+      row.setAttribute('aria-pressed', String(next))
+      $('.mode-state', row).textContent = next ? 'ON' : 'OFF'
+      toast(row.dataset.label + '：' + (next ? '不计入统计' : '已纳入统计'))
+    })
+
+    $('#clearBtn').addEventListener('click', function () {
+      openDialog({
+        title: '清空统计数据',
+        text: '将删除全部听歌统计记录，且无法恢复，确定继续吗？',
+        okText: '清空',
+        danger: true,
+        onOk: function () {
+          stats = []
+          renderOverviewAll()
+          renderCalendar()
+          updateRestoreRow()
+          toast('已清空听歌统计')
+        }
+      })
+    })
+
+    $('#restoreBtn').addEventListener('click', function () {
+      stats = statsBackup.map(function (i) {
+        var copy = {}
+        for (var k in i) if (Object.prototype.hasOwnProperty.call(i, k)) copy[k] = i[k]
+        return copy
+      })
+      appState.cal.selected = null
+      renderOverviewAll()
+      renderCalendar()
+      updateRestoreRow()
+      toast('已恢复演示数据')
+    })
+  }
+
+  /* ══════════════════ 页签 / 全局交互 ══════════════════ */
+  function switchTab(tab) {
+    appState.tab = tab
+    $$('#tabs .tab').forEach(function (btn) {
+      var on = btn.dataset.view === tab
+      btn.classList.toggle('on', on)
+      btn.setAttribute('aria-selected', String(on))
+    })
+    $$('.view').forEach(function (view) {
+      view.classList.toggle('on', view.id === 'view-' + tab)
+    })
+    if (tab === 'calendar') renderCalendar()
+    if (tab === 'library') openLibrary()
+  }
+
+  function bindGlobal() {
+    $('#tabs').addEventListener('click', function (e) {
+      var tab = e.target.closest('.tab')
+      if (tab) switchTab(tab.dataset.view)
+    })
+    $('#backBtn').addEventListener('click', function () { toast('返回上一页') })
+
+    $('#rangeBar').addEventListener('click', function (e) {
+      var chip = e.target.closest('.chip[data-range]')
+      if (!chip) return
+      appState.range = chip.dataset.range
+      $$('.chip[data-range]').forEach(function (b) { b.classList.toggle('on', b === chip) })
+      renderHero()
+      renderSourceChart()
+      renderRank()
+    })
+
+    $('#rankToggle').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-by]')
+      if (!btn) return
+      appState.rankBy = btn.dataset.by
+      $$('#rankToggle button').forEach(function (b) { b.classList.toggle('on', b === btn) })
+      renderRank()
+    })
+
+    $('#recentMore').addEventListener('click', function () {
+      appState.recentAll = !appState.recentAll
+      renderRecent()
+    })
+
+    $('#favList').addEventListener('click', function (e) {
+      var row = e.target.closest('[data-fav]')
+      if (!row) return
+      var rec = currentFavs[Number(row.dataset.fav)]
+      if (!rec) { toast('暂无数据'); return }
+      playRecord(rec)
+    })
+
+    $('#rankList').addEventListener('click', function (e) {
+      var row = e.target.closest('[data-rank]')
+      if (!row) return
+      var item = currentRank[Number(row.dataset.rank)]
+      if (item) playRecord(item.sample)
+    })
+
+    $('#recentList').addEventListener('click', function (e) {
+      var row = e.target.closest('[data-recent]')
+      if (!row) return
+      playRecord(currentRecent[Number(row.dataset.recent)])
+    })
+
+    $('#heatBox').addEventListener('click', function (e) {
+      var cell = e.target.closest('.heat-cell')
+      if (!cell) return
+      $$('.heat-cell.pick').forEach(function (c) { c.classList.remove('pick') })
+      cell.classList.add('pick')
+      var d = new Date(Number(cell.dataset.ts))
+      toast((d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 · ' + cell.dataset.count + ' 次 · ' + fmtDuration(Number(cell.dataset.sec)))
+    })
+
+    $('#prevMonth').addEventListener('click', function () {
+      var d = new Date(appState.cal.year, appState.cal.month - 1, 1)
+      appState.cal.year = d.getFullYear()
+      appState.cal.month = d.getMonth()
+      appState.cal.selected = null
+      renderCalendar()
+    })
+    $('#nextMonth').addEventListener('click', function () {
+      var d = new Date(appState.cal.year, appState.cal.month + 1, 1)
+      appState.cal.year = d.getFullYear()
+      appState.cal.month = d.getMonth()
+      appState.cal.selected = null
+      renderCalendar()
+    })
+
+    $('#calGrid').addEventListener('click', function (e) {
+      var cell = e.target.closest('.cal-cell[data-ts]')
+      if (!cell) return
+      var ts = Number(cell.dataset.ts)
+      appState.cal.selected = ts
+      renderCalendar()
+      openSheet(ts)
+    })
+
+    $('#sheetRoot').addEventListener('click', function (e) {
+      if (e.target.closest('[data-close]')) { closeSheet(); return }
+      var del = e.target.closest('[data-del]')
+      if (del) { askDelete(del.dataset.del); return }
+      var row = e.target.closest('[data-record]')
+      if (row) {
+        var rec = stats.filter(function (i) { return i.id === row.dataset.record })[0]
+        playRecord(rec)
+        return
+      }
+      var action = e.target.closest('[data-action]')
+      if (action && sheetOpenTs != null) {
+        var detail = buildDayDetail(stats, sheetOpenTs)
+        var playable = detail.items.filter(function (i) { return i.musicInfo })
+        if (!playable.length) { toast('该记录已精简，无法直接播放'); return }
+        toast((action.dataset.action === 'random' ? '随机播放 ' : '播放全部 ') + playable.length + ' 首')
+      }
+    })
+
+    $('#emptyToggle').addEventListener('click', function () {
+      appState.lib.empty = !appState.lib.empty
+      appState.lib.loading = false
+      appState.lib.loaded = true
+      var btn = $('#emptyToggle')
+      btn.textContent = appState.lib.empty ? '恢复曲库' : '空库演示'
+      btn.classList.toggle('on', appState.lib.empty)
+      renderLibrary()
+    })
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return
+      if ($('#dialogRoot').classList.contains('on')) {
+        var cancel = $('#dialogRoot [data-dialog-close]')
+        if (cancel) cancel.click()
+      } else if ($('#sheetRoot').classList.contains('on')) {
+        closeSheet()
+      }
+    })
+  }
+
+  /* ══════════════════ 启动 ══════════════════ */
+  function init() {
+    bindGlobal()
+    bindConfig()
+    renderOverviewAll()
+    renderCalendar()
+    updateRestoreRow()
+    $('#libCount').textContent = fmtNum(LIB_SONGS.length) + ' 首'
+  }
+
+  init()
+})()
+</script>
+</body>
+</html>

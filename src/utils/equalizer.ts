@@ -22,6 +22,20 @@ export interface CustomPreset {
 const EQ_CONFIG_KEY = 'equalizerConfig'
 
 let cache: EqConfig | null = null
+const configListeners = new Set<() => void>()
+
+const notifyConfig = () => {
+  for (const listener of configListeners) listener()
+}
+
+export const subscribeEqConfig = (listener: () => void) => {
+  configListeners.add(listener)
+  return () => {
+    configListeners.delete(listener)
+  }
+}
+
+export const getEqEnabled = (): boolean => cache?.enabled === true
 
 export function isSupported(): boolean {
   return !!EqualizerModule
@@ -31,11 +45,13 @@ export async function loadEqConfig(): Promise<EqConfig | null> {
   if (cache) return cache
   const cfg = await getData<EqConfig>(EQ_CONFIG_KEY)
   cache = cfg
+  notifyConfig()
   return cfg
 }
 
 export async function saveEqConfig(cfg: EqConfig): Promise<void> {
   cache = cfg
+  notifyConfig()
   await saveData(EQ_CONFIG_KEY, cfg)
 }
 

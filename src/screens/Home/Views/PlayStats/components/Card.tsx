@@ -1,70 +1,91 @@
 import { memo, type ReactNode } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
-import Text from '@/components/common/Text'
-import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
-import { HAIR, Latin } from './AkBits'
 
-interface CardProps {
-  latin: string
+import Text from '@/components/common/Text'
+import { STATS, useStatsTokens } from './tokens'
+
+interface Props {
   title: string
+  note?: string
+  desc?: string
   right?: ReactNode
-  children: ReactNode
+  children?: ReactNode
   style?: StyleProp<ViewStyle>
-  bodyStyle?: StyleProp<ViewStyle>
 }
 
-export default memo(({ latin, title, right, children, style, bodyStyle }: CardProps) => {
-  const { ak, s } = useAk()
+export const SectionCard = memo(({ title, note, desc, right, children, style }: Props) => {
+  const { s, c } = useStatsTokens()
 
   return (
     <View
       style={[
         {
-          borderWidth: HAIR,
-          borderColor: ak.borderStrong,
-          backgroundColor: ak.surface,
-          overflow: 'hidden',
+          backgroundColor: c.card,
+          borderRadius: s(STATS.radius),
+          marginHorizontal: s(STATS.screenPad),
+          marginBottom: s(STATS.gap),
+          padding: s(STATS.cardPad),
         },
         style,
       ]}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: s(9),
-          paddingVertical: s(6),
-          borderBottomWidth: HAIR,
-          borderBottomColor: ak.borderSubtle,
-        }}
-      >
-        <View style={{ width: s(2), height: s(10), backgroundColor: ak.accent }} />
-        <Latin size={8} color={ak.accent} style={{ marginLeft: s(7) }}>
-          {latin}
-        </Latin>
+      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: s(STATS.icon) }}>
+        <View
+          style={{
+            width: s(3),
+            height: s(14),
+            borderRadius: s(2),
+            backgroundColor: c.accent,
+            marginRight: s(8),
+          }}
+        />
         <Text
-          size={11}
-          color={ak.fg}
+          size={STATS.title}
+          color={c.fg}
           numberOfLines={1}
-          style={{ marginLeft: s(7), fontWeight: '600', letterSpacing: s(11) * 0.05 }}
+          style={{ fontWeight: '700', flexShrink: 1 }}
         >
           {title}
         </Text>
-        <View style={{ flex: 1 }} />
-        {right ?? null}
+        {note ? (
+          <Text
+            size={11}
+            color={c.fg3}
+            numberOfLines={1}
+            style={{ marginLeft: 'auto', paddingLeft: s(8) }}
+          >
+            {note}
+          </Text>
+        ) : null}
+        {right ? (
+          <View style={{ marginLeft: note ? s(8) : 'auto', paddingLeft: note ? 0 : s(8) }}>
+            {right}
+          </View>
+        ) : null}
       </View>
-      <View style={[{ padding: s(8) }, bodyStyle]}>{children}</View>
+      {desc ? (
+        <Text
+          size={11.5}
+          color={c.fg3}
+          style={{ marginTop: s(5), marginLeft: s(11), lineHeight: s(16) }}
+        >
+          {desc}
+        </Text>
+      ) : null}
+      {children}
     </View>
   )
 })
 
 export const EmptyTip = memo(({ text }: { text: string }) => {
-  const { ak, s } = useAk()
+  const { s, c } = useStatsTokens()
   return (
     <View style={{ paddingVertical: s(22), alignItems: 'center' }}>
-      <Text size={12} color={ak.fgMuted}>
+      <Text size={12.5} color={c.fg3}>
         {text}
       </Text>
     </View>
   )
 })
+
+export default SectionCard

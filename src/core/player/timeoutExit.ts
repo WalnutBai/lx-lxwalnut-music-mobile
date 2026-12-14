@@ -11,6 +11,7 @@ const timeoutTools = {
   timeout: null as NodeJS.Timer | null,
   startTime: 0,
   time: -1,
+  pausedTime: -1,
   timeHooks: [] as Hook[],
   exit() {
     if (settingState.setting['player.timeoutExitPlayed'] && playerState.isPlay) {
@@ -36,6 +37,25 @@ const timeoutTools = {
     this.bgTimeout = null
     this.timeout = null
     this.time = -1
+    this.pausedTime = -1
+    this.callHooks()
+  },
+  pause() {
+    if (this.bgTimeout == null) return
+    this.pausedTime = Math.max(0, this.getTime())
+    BackgroundTimer.clearTimeout(this.bgTimeout)
+    clearInterval(this.timeout!)
+    this.bgTimeout = null
+    this.timeout = null
+    this.time = this.pausedTime
+    this.startTime = performance.now()
+    this.callHooks()
+  },
+  resume() {
+    if (this.pausedTime < 0) return
+    const rest = this.pausedTime
+    this.pausedTime = -1
+    this.start(rest)
     this.callHooks()
   },
   start(time: number) {
@@ -69,6 +89,16 @@ export const stopTimeoutExit = () => {
 export const getTimeoutExitTime = () => {
   return timeoutTools.time
 }
+
+export const pauseTimeoutExit = () => {
+  timeoutTools.pause()
+}
+
+export const resumeTimeoutExit = () => {
+  timeoutTools.resume()
+}
+
+export const isTimeoutExitPaused = () => timeoutTools.pausedTime >= 0
 
 export const useTimeoutExitTimeInfo = () => {
   const [info, setInfo] = useState({ time: 0, isPlayedStop: false })

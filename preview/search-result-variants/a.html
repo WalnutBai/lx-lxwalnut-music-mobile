@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>搜索结果 · 方案 A</title>
+<style>
+:root{--bg:#07080b;--app-a:#1b1233;--app-b:#0b0f17;--sheet:#15171d;--line:rgba(255,255,255,.07);--text:#f3f4f7;--sub:#8b909c;--muted:#666b77;--card:#1d2029;--tap:rgba(255,255,255,.05);--pill:rgba(255,255,255,.08);--acc:#0a84ff;--acc-soft:rgba(10,132,255,.17);--handle:#3a3f4b;--glow:rgba(10,132,255,.26);--shadow:0 -22px 60px rgba(0,0,0,.5);--frame:0 34px 90px rgba(0,0,0,.6)}
+body[data-theme="light"]{--bg:#e8ebf1;--app-a:#e6efff;--app-b:#f7f9fd;--sheet:#fff;--line:rgba(17,19,24,.08);--text:#14161b;--sub:#7c818d;--muted:#9ba1ad;--card:#f3f6fb;--tap:rgba(17,19,24,.05);--pill:rgba(17,19,24,.06);--acc:#007aff;--acc-soft:rgba(0,122,255,.12);--handle:#d5d9e2;--glow:rgba(0,122,255,.2);--shadow:0 -20px 55px rgba(31,45,70,.15);--frame:0 26px 70px rgba(31,45,70,.2)}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;display:grid;place-items:center;padding:24px 0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"PingFang SC",sans-serif;transition:background .35s}
+.phone{position:relative;width:390px;height:844px;border-radius:46px;overflow:hidden;background:var(--app-b);box-shadow:var(--frame),0 0 0 1px var(--line)}
+.app{position:absolute;inset:0;padding:0 20px;background:radial-gradient(120% 70% at 6% -8%,var(--glow),transparent 58%),linear-gradient(168deg,var(--app-a),var(--app-b) 62%)}
+.bar{padding-top:20px;font-size:13px;font-weight:600}
+.app h1{margin-top:26px;font-size:28px;font-weight:700}
+.search{display:flex;align-items:center;gap:9px;height:42px;margin-top:16px;padding:0 14px;border-radius:14px;background:var(--pill);color:var(--sub);font-size:14px}
+.cap{margin-top:26px;font-size:12px;color:var(--muted)}
+.tags{display:flex;gap:8px;margin-top:10px}
+.tags span{padding:7px 12px;border-radius:999px;background:var(--pill);font-size:12.5px;color:var(--sub)}
+.theme{position:absolute;top:14px;right:14px;z-index:8;padding:7px 13px;border:1px solid var(--line);border-radius:999px;background:var(--pill);color:var(--sub);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;backdrop-filter:blur(14px)}
+.scrim{position:absolute;inset:0;z-index:2;background:rgba(4,6,12,.5);opacity:0;transition:opacity .4s;pointer-events:none}
+.scrim.on{opacity:1}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;height:560px;display:flex;flex-direction:column;padding:10px 18px 0;background:var(--sheet);border-top:1px solid var(--line);border-radius:22px 22px 0 0;box-shadow:var(--shadow);transition:transform .5s cubic-bezier(.32,.72,.12,1);will-change:transform;touch-action:none}
+.sheet.down{transform:translateY(104%)}
+.grab{width:36px;height:5px;margin:6px auto 20px;border-radius:3px;background:var(--handle)}
+.head{position:relative;display:flex;align-items:center;justify-content:center;height:32px}
+.head h2{font-size:17px;font-weight:600}
+.chip{position:absolute;left:0;top:50%;transform:translateY(-50%);height:26px;padding:0 11px;border:0;border-radius:999px;background:var(--pill);color:var(--sub);font-family:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--acc-soft);color:var(--acc)}
+.x{position:absolute;right:0;top:50%;transform:translateY(-50%);width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--pill);color:var(--sub);font-family:inherit;font-size:18px;line-height:1;cursor:pointer}
+.meta{display:flex;align-items:center;justify-content:space-between;margin-top:22px}
+.kw{padding:7px 13px;border-radius:999px;background:var(--pill);font-size:13px;font-weight:500}
+.cnt{font-size:12.5px;color:var(--sub);font-variant-numeric:tabular-nums}
+.card{margin-top:20px;padding:8px 0;border-radius:16px;background:var(--card)}
+.card[hidden]{display:none}
+.row{display:flex;align-items:center;gap:12px;height:62px;padding:0 16px;cursor:pointer;transition:background .2s}
+.row:active{background:var(--tap)}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tx b{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx span{font-size:12.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chev{flex:none;color:var(--muted);opacity:.75}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding-bottom:40px}
+.empty[hidden]{display:none}
+.ring{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:var(--acc-soft);color:var(--acc)}
+.empty p{font-size:13.5px;color:var(--sub)}
+.hint{margin-top:auto;padding-bottom:26px;text-align:center;font-size:12px;color:var(--muted)}
+.reopen{position:absolute;left:50%;bottom:34px;z-index:6;transform:translate(-50%,16px);padding:11px 22px;border:0;border-radius:999px;background:var(--acc);color:#fff;font-family:inherit;font-size:13.5px;font-weight:600;box-shadow:0 12px 28px rgba(10,132,255,.4);opacity:0;pointer-events:none;cursor:pointer;transition:.4s cubic-bezier(.3,.7,.2,1)}
+.reopen.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="app">
+    <div class="bar">9:41</div>
+    <h1>搜索</h1>
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.6"/><path d="M16.2 16.2 21 21"/></svg>
+      <span>设置</span>
+    </div>
+    <p class="cap">最近搜索</p>
+    <div class="tags"><span>设置</span><span>音源</span><span>播放详情</span></div>
+  </div>
+  <div class="scrim" id="scrim"></div>
+  <section class="sheet" id="sheet">
+    <div class="grab"></div>
+    <div class="head">
+      <button class="chip" id="emptyToggle">空状态</button>
+      <h2>搜索结果</h2>
+      <button class="x" id="closeBtn" aria-label="收起">×</button>
+    </div>
+    <div class="meta"><span class="kw">“设置”</span><span class="cnt" id="count">4 条</span></div>
+    <div class="card" id="card">
+      <div class="row">
+        <span class="tx"><b>播放详情页设置</b><span>位于 播放设置</span></span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+      </div>
+      <div class="row">
+        <span class="tx"><b>音效模块需打包后生效，当前可预览</b><span>位于 播放设置</span></span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+      </div>
+      <div class="row">
+        <span class="tx"><b>解决方式：进入软件设置 - 数据管理</b><span>位于 播放设置</span></span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+      </div>
+      <div class="row">
+        <span class="tx"><b>设置与自定义音源</b><span>位于 数据管理</span></span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+      </div>
+    </div>
+    <div class="empty" id="empty" hidden>
+      <div class="ring"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.6"/><path d="M16.2 16.2 21 21"/></svg></div>
+      <p>没有找到匹配内容</p>
+    </div>
+    <p class="hint" id="hint">仅显示前 20 条结果</p>
+  </section>
+  <button class="reopen" id="reopen">重新打开</button>
+  <button class="theme" id="themeBtn">浅色</button>
+</div>
+<script>
+const sheet = document.getElementById('sheet');
+const scrim = document.getElementById('scrim');
+const reopen = document.getElementById('reopen');
+const themeBtn = document.getElementById('themeBtn');
+const chip = document.getElementById('emptyToggle');
+const card = document.getElementById('card');
+const empty = document.getElementById('empty');
+const count = document.getElementById('count');
+
+function closeSheet(){sheet.classList.add('down');reopen.classList.add('show');scrim.classList.remove('on')}
+function openSheet(){sheet.classList.remove('down');reopen.classList.remove('show');scrim.classList.add('on')}
+document.getElementById('closeBtn').onclick = closeSheet;
+reopen.onclick = openSheet;
+scrim.classList.add('on');
+let startY = 0, dy = 0, drag = false;
+sheet.addEventListener('pointerdown', e => {
+  if (e.target.closest('button') || sheet.classList.contains('down')) return;
+  drag = true; startY = e.clientY; dy = 0;
+  sheet.style.transition = 'none';
+  sheet.setPointerCapture(e.pointerId);
+});
+sheet.addEventListener('pointermove', e => {
+  if (!drag) return;
+  dy = Math.max(0, e.clientY - startY);
+  sheet.style.transform = 'translateY(' + dy + 'px)';
+});
+function endDrag(){
+  if (!drag) return;
+  drag = false;
+  sheet.style.transition = '';
+  sheet.style.transform = '';
+  if (dy > 80) closeSheet();
+  dy = 0;
+}
+sheet.addEventListener('pointerup', endDrag);
+sheet.addEventListener('pointercancel', endDrag);
+themeBtn.onclick = () => {
+  const light = document.body.dataset.theme === 'light';
+  document.body.dataset.theme = light ? 'dark' : 'light';
+  themeBtn.textContent = light ? '浅色' : '深色';
+};
+chip.onclick = () => {
+  const on = empty.hidden;
+  empty.hidden = !on;
+  card.hidden = on;
+  chip.classList.toggle('on', on);
+  count.textContent = on ? '0 条' : '4 条';
+};
+</script>
+</body>
+</html>

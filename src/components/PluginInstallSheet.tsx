@@ -9,6 +9,7 @@ import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import useBottomInset from '@/hooks/useBottomInset'
 import { createStyle, toast } from '@/utils/tools'
+import { drawerShadow } from '@/components/common/menu/panelShadow'
 
 import { httpFetch } from '@/utils/request'
 import ScriptImportExport, {
@@ -121,78 +122,90 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
         >
           <View
             style={[
-              styles.panelContent,
-              {
-                backgroundColor: theme['c-popup-background'],
-                paddingBottom: 16 + bottomInset,
-              },
+              styles.panelShadow,
+              { backgroundColor: theme['c-popup-background'] },
+              drawerShadow(theme.isDark),
             ]}
           >
-            {mode === 'select' ? (
-              <>
-                <View style={styles.header}>
-                  <Text size={16} color={theme['c-font']}>
-                    安装插件
-                  </Text>
-                </View>
-                <TouchableOpacity style={styles.row} activeOpacity={0.55} onPress={handlePickLocal}>
-                  <Text size={15} color={theme['c-font']}>
-                    从本地安装插件
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.row} activeOpacity={0.55} onPress={handlePickUrl}>
-                  <Text size={15} color={theme['c-font']}>
-                    从网络安装插件
-                  </Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                <View style={styles.urlHeader}>
+            <View
+              style={[
+                styles.panelContent,
+                {
+                  backgroundColor: theme['c-popup-background'],
+                  paddingBottom: 16 + bottomInset,
+                },
+              ]}
+            >
+              {mode === 'select' ? (
+                <>
+                  <View style={styles.header}>
+                    <Text size={16} color={theme['c-font']}>
+                      安装插件
+                    </Text>
+                  </View>
                   <TouchableOpacity
-                    style={styles.headerBtn}
+                    style={styles.row}
                     activeOpacity={0.55}
-                    onPress={handleBackToSelect}
+                    onPress={handlePickLocal}
                   >
-                    <Text size={15} color={theme['c-font-label']}>
-                      取消
+                    <Text size={15} color={theme['c-font']}>
+                      从本地安装插件
                     </Text>
                   </TouchableOpacity>
-                  <Text size={16} color={theme['c-font']} style={styles.urlTitle}>
-                    安装插件
-                  </Text>
-                  <TouchableOpacity
-                    style={[styles.headerBtn, styles.headerBtnRight]}
-                    activeOpacity={0.55}
-                    disabled={busy}
-                    onPress={handleConfirm}
-                  >
-                    <Text
-                      size={15}
-                      color={busy ? theme['c-font-label'] : theme['c-primary-font-active']}
+                  <TouchableOpacity style={styles.row} activeOpacity={0.55} onPress={handlePickUrl}>
+                    <Text size={15} color={theme['c-font']}>
+                      从网络安装插件
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <View style={styles.urlHeader}>
+                    <TouchableOpacity
+                      style={styles.headerBtn}
+                      activeOpacity={0.55}
+                      onPress={handleBackToSelect}
                     >
-                      {busy ? '安装中…' : '确认'}
+                      <Text size={15} color={theme['c-font-label']}>
+                        取消
+                      </Text>
+                    </TouchableOpacity>
+                    <Text size={16} color={theme['c-font']} style={styles.urlTitle}>
+                      安装插件
                     </Text>
-                  </TouchableOpacity>
-                </View>
-                <View
-                  style={[
-                    styles.inputBox,
-                    { backgroundColor: theme['c-primary-input-background'] },
-                  ]}
-                >
-                  <Input
-                    ref={urlInputRef}
-                    value={url}
-                    onChangeText={setUrl}
-                    placeholder="输入插件URL"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="url"
-                  />
-                </View>
-              </>
-            )}
+                    <TouchableOpacity
+                      style={[styles.headerBtn, styles.headerBtnRight]}
+                      activeOpacity={0.55}
+                      disabled={busy}
+                      onPress={handleConfirm}
+                    >
+                      <Text
+                        size={15}
+                        color={busy ? theme['c-font-label'] : theme['c-primary-font-active']}
+                      >
+                        {busy ? '安装中…' : '确认'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View
+                    style={[
+                      styles.inputBox,
+                      { backgroundColor: theme['c-primary-input-background'] },
+                    ]}
+                  >
+                    <Input
+                      ref={urlInputRef}
+                      value={url}
+                      onChangeText={setUrl}
+                      placeholder="输入插件URL"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="url"
+                    />
+                  </View>
+                </>
+              )}
+            </View>
           </View>
         </AnimatedSlideUpPanel>
 
@@ -203,6 +216,10 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 )
 
 const styles = createStyle({
+  panelShadow: {
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
+  },
   panelContent: {
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,

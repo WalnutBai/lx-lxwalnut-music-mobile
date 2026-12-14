@@ -10,7 +10,6 @@ import { useSurface, useTheme } from '@/store/theme/hook'
 import { useNavActiveId } from '@/store/common/hook'
 import { getSearchPlaceholder, getSearchScope } from '@/core/contextSearch'
 import { useToolPage } from '@/core/toolOverlay'
-import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 
 interface Props {
   full?: boolean
@@ -25,13 +24,12 @@ const GlobalSearch = ({ full = false }: Props) => {
   const [text, setText] = useState('')
   const inputRef = useRef<InputType>(null)
   const { width } = useWindowSize()
-  const { ak } = useAk()
   const k = getPageScaleSoft(width)
   const s = (v: number) => Math.round(v * k)
 
   const isSetting = full || scope === 'setting'
   const boxH = s(isSetting ? 36 : 32)
-  const radius = s(isSetting ? 10 : 999)
+  const radius = s(isSetting ? 11 : 999)
 
   const handleSearch = () => {
     const searchText = text.trim()
@@ -61,8 +59,8 @@ const GlobalSearch = ({ full = false }: Props) => {
         size={Math.round(14 * k)}
         style={{
           ...styles.input,
-          backgroundColor: isSetting ? ak.tile : surface.surface,
-          borderColor: isSetting ? ak.border : surface.border,
+          backgroundColor: surface.surface,
+          borderColor: surface.border,
           borderWidth: StyleSheet.hairlineWidth,
           height: boxH,
           borderRadius: radius,
@@ -74,7 +72,7 @@ const GlobalSearch = ({ full = false }: Props) => {
       {isSetting ? (
         <>
           <View style={[styles.leftIcon, { left: s(11) }]} pointerEvents="none">
-            <Icon name="search-2" color={ak.fgMuted} rawSize={s(14)} />
+            <Icon name="search-2" color={theme['c-font-label']} rawSize={s(15)} />
           </View>
         </>
       ) : (

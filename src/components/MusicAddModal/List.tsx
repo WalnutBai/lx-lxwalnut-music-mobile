@@ -69,6 +69,7 @@ export default ({
   multi = false,
   maxHeight,
   keyword = '',
+  onContentHeight,
 }: {
   musicInfo: LX.Music.MusicInfo
   onPress: (listInfo: LX.List.MyListInfo) => void
@@ -78,6 +79,7 @@ export default ({
   multi?: boolean
   maxHeight?: number
   keyword?: string
+  onContentHeight?: (height: number) => void
 }) => {
   const { ak, s } = useAk()
   const { palette } = useSheetPalette()
@@ -300,6 +302,9 @@ export default ({
         style={{ flexGrow: 0, flexShrink: 1, maxHeight: maxHeight ?? s(360) }}
         nestedScrollEnabled
         showsVerticalScrollIndicator={false}
+        onContentSizeChange={(_, height) => {
+          onContentHeight?.(height)
+        }}
       >
         <View style={{ paddingHorizontal: s(12), gap: s(6) }}>
           {visibleList.map((info: any) => {

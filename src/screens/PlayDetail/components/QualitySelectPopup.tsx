@@ -6,6 +6,7 @@ import AnimatedSlideUpPanel, {
 } from '@/components/common/AnimatedSlideUpPanel'
 import PanelHandle from '@/components/common/PanelHandle'
 import PanelSheetBackground from '@/components/common/PanelSheetBackground'
+import { drawerShadow } from '@/components/common/menu/panelShadow'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { QUALITY_RANK } from '@/core/music/utils'
@@ -108,100 +109,111 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>(
     return (
       <AnimatedSlideUpPanel ref={panelRef} inline>
         <View
-          style={{
-            flex: 1,
-            overflow: 'hidden',
-            borderTopLeftRadius: 14,
-            borderTopRightRadius: 14,
-            backgroundColor: ak.surface,
-          }}
+          style={[
+            {
+              flex: 1,
+              borderTopLeftRadius: 14,
+              borderTopRightRadius: 14,
+              backgroundColor: ak.surface,
+            },
+            drawerShadow(ak.isDark),
+          ]}
         >
-          <PanelSheetBackground />
-          <PanelHandle onDragClose={handleClose} />
-          <PanelHeader
-            title={t('quality_popup_title')}
-            subtitle="quality"
-            meta={currentText}
-            onClose={handleClose}
-          />
-
-          <ScrollView
-            style={{ flexGrow: 0, flexShrink: 1 }}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: s(8) }}
-          >
-            {items.map((item, index) => {
-              const active = item.quality === selectedQuality
-              return (
-                <AkRow
-                  key={item.quality}
-                  label={item.label}
-                  labelEn={item.name}
-                  active={active}
-                  last={index === items.length - 1}
-                  onPress={() => {
-                    void handleSelect(item.quality)
-                  }}
-                  right={
-                    <View
-                      style={{
-                        width: s(BOX),
-                        height: s(BOX),
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        borderWidth: hairline,
-                        borderColor: active ? ak.accent : ak.borderStrong,
-                        backgroundColor: active ? ak.accent : 'transparent',
-                      }}
-                    >
-                      {active ? (
-                        <SvgIcon name="check" rawSize={s(11)} color={ak.accentFg} />
-                      ) : null}
-                    </View>
-                  }
-                />
-              )
-            })}
-          </ScrollView>
-
           <View
             style={{
-              height: s(FOOT_H),
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingHorizontal: s(16),
-              borderTopWidth: hairline,
-              borderTopColor: ak.border,
+              flex: 1,
+              overflow: 'hidden',
+              borderTopLeftRadius: 14,
+              borderTopRightRadius: 14,
             }}
           >
-            <Text
-              size={8.5}
-              color={ak.fgSubtle}
+            <PanelSheetBackground />
+            <PanelHandle onDragClose={handleClose} />
+            <PanelHeader
+              title={t('quality_popup_title')}
+              subtitle="quality"
+              meta={currentText}
+              onClose={handleClose}
+            />
+
+            <ScrollView
+              style={{ flexGrow: 0, flexShrink: 1 }}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: s(8) }}
+            >
+              {items.map((item, index) => {
+                const active = item.quality === selectedQuality
+                return (
+                  <AkRow
+                    key={item.quality}
+                    label={item.label}
+                    labelEn={item.name}
+                    active={active}
+                    last={index === items.length - 1}
+                    onPress={() => {
+                      void handleSelect(item.quality)
+                    }}
+                    right={
+                      <View
+                        style={{
+                          width: s(BOX),
+                          height: s(BOX),
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          borderWidth: hairline,
+                          borderColor: active ? ak.accent : ak.borderStrong,
+                          backgroundColor: active ? ak.accent : 'transparent',
+                        }}
+                      >
+                        {active ? (
+                          <SvgIcon name="check" rawSize={s(11)} color={ak.accentFg} />
+                        ) : null}
+                      </View>
+                    }
+                  />
+                )
+              })}
+            </ScrollView>
+
+            <View
               style={{
-                fontFamily: 'monospace',
-                fontWeight: '700',
-                letterSpacing: s(8.5) * 0.14,
-                textTransform: 'uppercase',
+                height: s(FOOT_H),
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingHorizontal: s(16),
+                borderTopWidth: hairline,
+                borderTopColor: ak.border,
               }}
             >
-              {`${tiers} tiers`}
-            </Text>
-            <Text
-              size={8.5}
-              color={ak.fgSubtle}
-              style={{
-                fontFamily: 'monospace',
-                fontWeight: '700',
-                letterSpacing: s(8.5) * 0.14,
-                textTransform: 'uppercase',
-              }}
-            >
-              <Text size={8.5} color={ak.accent} style={{ fontWeight: '700' }}>
-                {tiers}
+              <Text
+                size={8.5}
+                color={ak.fgSubtle}
+                style={{
+                  fontFamily: 'monospace',
+                  fontWeight: '700',
+                  letterSpacing: s(8.5) * 0.14,
+                  textTransform: 'uppercase',
+                }}
+              >
+                {`${tiers} tiers`}
               </Text>
-              {` available`}
-            </Text>
+              <Text
+                size={8.5}
+                color={ak.fgSubtle}
+                style={{
+                  fontFamily: 'monospace',
+                  fontWeight: '700',
+                  letterSpacing: s(8.5) * 0.14,
+                  textTransform: 'uppercase',
+                }}
+              >
+                <Text size={8.5} color={ak.accent} style={{ fontWeight: '700' }}>
+                  {tiers}
+                </Text>
+                {` available`}
+              </Text>
+            </View>
           </View>
         </View>
       </AnimatedSlideUpPanel>

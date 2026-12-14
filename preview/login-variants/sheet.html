@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>账号与登录</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#ececf1;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#16181B}
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;outline:none;cursor:pointer;appearance:none}
+  .stage{position:relative;width:393px;height:852px;flex:none}
+  .phone{position:relative;width:393px;height:852px;border-radius:36px;overflow:hidden;background:#f2f1f6;
+    transform-origin:top left;box-shadow:0 20px 50px rgba(30,30,40,.12)}
+  .bg{position:absolute;inset:0;padding:62px 18px 0;filter:blur(6px);
+    background:linear-gradient(165deg,#f7f5ff,#eef2f8 58%,#faf3f5)}
+  .bg h1{margin:0 0 16px;font-size:28px;font-weight:700}
+  .bg .bc{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px}
+  .bg .br{height:50px;display:flex;align-items:center;gap:12px;font-size:14px}
+  .bg .ba{width:34px;height:34px;border-radius:50%;background:#e6e2f5}
+  .scrim{position:absolute;inset:0;background:rgba(0,0,0,.34);transition:opacity .2s}
+
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;
+    padding:8px 12px 16px;max-height:88%;display:flex;flex-direction:column;
+    transition:transform .24s ease;border:0;outline:0}
+  .sheet.closed{transform:translateY(102%)}
+  .grab{width:30px;height:3px;border-radius:2px;background:#ddd;margin:0 auto 2px;flex:none}
+  .head{height:44px;flex:none;display:flex;align-items:center;padding:0 4px}
+  .head h2{flex:1;margin:0;font-size:16px;font-weight:700;text-align:center}
+  .hbtn{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:#6b6b78;font-size:20px;line-height:1}
+  .hbtn:active{background:#f4f4f6}
+  .hbtn.hidden{visibility:hidden}
+  .body{overflow-y:auto;padding-bottom:2px}
+
+  .item{display:flex;align-items:center;gap:10px;width:100%;height:52px;padding:0 14px;text-align:left;
+    background:#F4F4F6;border-radius:14px;margin-bottom:8px;border:0;outline:0;box-shadow:none}
+  .item:last-child{margin-bottom:0}
+  .item:active{background:#ededf3}
+  .av{width:26px;height:26px;border-radius:8px;flex:none;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+  .meta{flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item.sel .meta{font-weight:600;color:#6C5CE7}
+  .status{font-size:12.5px;color:#8a8a96;flex:none}
+  .login{height:30px;padding:0 14px;border-radius:15px;background:#6C5CE7;color:#fff;font-size:12.5px;font-weight:600;flex:none}
+
+  .mrow{display:flex;align-items:center;gap:10px;width:100%;height:52px;padding:0 14px;text-align:left;
+    font-size:15px;background:#F4F4F6;border-radius:14px;margin-bottom:8px;border:0;outline:0}
+  .mrow:last-child{margin-bottom:0}
+  .mrow:active{background:#ededf3}
+  .mico{width:26px;height:26px;flex:none;display:grid;place-items:center;color:#6C5CE7}
+  .mico svg{width:19px;height:19px}
+  .mtxt{flex:1;min-width:0}
+  .chev{margin-left:auto;color:#b9b9c4;font-size:16px}
+
+  .field{height:48px;display:flex;align-items:center;padding:0 14px;background:#F4F4F6;border-radius:14px;margin-bottom:8px}
+  .field input{flex:1;min-width:0;border:0;outline:none;background:transparent;font-size:15px;color:#16181B}
+  .field input::placeholder{color:#a6a6b2}
+  .codebtn{font-size:12.5px;font-weight:600;color:#6C5CE7;white-space:nowrap;padding:6px 2px}
+  .codebtn:disabled{color:#b6b6c0}
+  .primary{width:100%;height:52px;border-radius:14px;background:#6C5CE7;color:#fff;font-size:15px;font-weight:600;margin-top:12px;border:0;outline:0}
+  .primary:disabled{background:#d9d5f5}
+
+  .ckpanel{margin-top:8px;background:#F4F4F6;border-radius:14px;padding:12px}
+  .ckpanel textarea{width:100%;height:132px;resize:none;border:0;border-radius:10px;background:#fff;padding:10px;
+    font:11.5px/1.6 ui-monospace,Menlo,monospace;color:#3a3a46;outline:none}
+  .btns{display:flex;gap:10px;margin-top:12px}
+  .btns button{flex:1;height:48px;border-radius:14px;font-size:15px;font-weight:600;border:0}
+  .btns .cancel{background:#fff;color:#5a5a66}
+  .btns .save{background:#6C5CE7;color:#fff}
+
+  .web{position:absolute;inset:0;z-index:9;background:#fff;display:flex;flex-direction:column;
+    transform:translateY(100%);transition:transform .26s ease}
+  .web.open{transform:none}
+  .wbar{height:52px;display:flex;align-items:center;gap:8px;padding:10px 10px 0;border-bottom:1px solid #eee;background:#fafafc;flex:none}
+  .wbtn{width:30px;height:30px;display:grid;place-items:center;color:#3a3a46;font-size:18px;flex:none;border:0}
+  .url{flex:1;height:28px;display:flex;align-items:center;justify-content:center;background:#f1f1f5;border-radius:8px;
+    font-size:11px;color:#666;white-space:nowrap;overflow:hidden;padding:0 8px}
+  .wmain{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+  .wmain .brand{font-size:17px;font-weight:600;margin-bottom:20px}
+  .qr{width:176px;height:176px;border-radius:12px;background:#fff;border:1px solid #eee;padding:10px;margin-bottom:24px}
+  .qr svg{width:100%;height:100%}
+  .wmain .primary{margin-top:0;max-width:300px}
+
+  .reopen{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);z-index:6;height:36px;padding:0 16px;
+    border-radius:18px;background:#6C5CE7;color:#fff;font-size:12.5px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;border:0}
+  .sheet.closed ~ .reopen{opacity:1;pointer-events:auto}
+  .toast{position:absolute;left:50%;bottom:40px;transform:translate(-50%,10px);background:rgba(20,20,26,.9);color:#fff;
+    font-size:12.5px;padding:8px 14px;border-radius:16px;opacity:0;pointer-events:none;transition:.2s;z-index:20;white-space:nowrap}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+<div class="phone" id="phone">
+  <div class="bg">
+    <h1>我的</h1>
+    <div class="bc"><div class="br"><span class="ba"></span>本地用户</div></div>
+    <div class="bc">
+      <div class="br"><span class="ba"></span>我的收藏</div>
+      <div class="br"><span class="ba"></span>最近播放</div>
+      <div class="br"><span class="ba"></span>本地下载</div>
+    </div>
+  </div>
+  <div class="scrim" id="scrim"></div>
+
+  <div class="sheet closed" id="sheet">
+    <div class="grab"></div>
+    <div class="head">
+      <button class="hbtn hidden" id="backBtn" aria-label="返回">‹</button>
+      <h2 id="title">账号与登录</h2>
+      <button class="hbtn" id="closeBtn" aria-label="关闭">×</button>
+    </div>
+    <div class="body" id="body"></div>
+  </div>
+  <button class="reopen" id="reopen">打开</button>
+
+  <div class="web" id="web"></div>
+  <div class="toast" id="toast"></div>
+</div>
+</div>
+
+<script>
+(function(){
+  var ICON={
+    phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.6" width="11" height="18.8" rx="3"/><path d="M10.5 18.3h3"/></svg>',
+    globe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.3 2.4 3.5 5.4 3.5 8.6s-1.2 6.2-3.5 8.6c-2.3-2.4-3.5-5.4-3.5-8.6S9.7 5.8 12 3.4z"/></svg>',
+    key:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4"/><path d="M11 11l8.4 8.4M16.6 16.6l2-2M13.8 13.8l2-2"/></svg>'
+  };
+  var ORDER=['local','qq','netease','kugou'];
+  var accounts={
+    local:{id:'local',name:'本地用户',color:'#6C5CE7',logged:true,cookie:''},
+    qq:{id:'qq',name:'QQ音乐',color:'#1BA35C',logged:false,cookie:''},
+    netease:{id:'netease',name:'网易云音乐',color:'#D8403A',logged:false,cookie:''},
+    kugou:{id:'kugou',name:'酷狗音乐',color:'#0A84FF',logged:false,cookie:''}
+  };
+  var current='local', view='list', toastTimer=null, cdTimer=null;
+  var sheet=document.getElementById('sheet'), body=document.getElementById('body'), title=document.getElementById('title');
+  var back=document.getElementById('backBtn'), web=document.getElementById('web'), toastEl=document.getElementById('toast');
+
+  function toast(msg){ toastEl.textContent=msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(function(){ toastEl.classList.remove('show'); },1400); }
+  function setHead(t,showBack){ title.textContent=t; back.classList.toggle('hidden',!showBack); }
+  function open(){ sheet.classList.remove('closed'); }
+  function close(){ sheet.classList.add('closed'); closeWeb(); goList(); }
+
+  function goList(){
+    view='list'; setHead('账号与登录', false);
+    var html='';
+    ORDER.forEach(function(k){
+      var a=accounts[k], sel=k===current;
+      html+='<button class="item'+(sel?' sel':'')+'" data-id="'+k+'">'
+        +'<span class="av" style="background:'+a.color+'">'+(k==='local'?'本':a.name.charAt(0))+'</span>'
+        +'<span class="meta">'+a.name+'</span>';
+      if(k==='local'||a.logged) html+='<span class="status">已登录</span>';
+      else html+='<span class="login" data-act="login" data-id="'+k+'">登录</span>';
+      html+='</button>';
+    });
+    body.innerHTML=html;
+  }
+
+  function goMethods(id){
+    view='methods'; setHead(accounts[id].name, true);
+    body.innerHTML=''
+      +'<button class="mrow" data-act="phone" data-id="'+id+'"><span class="mico">'+ICON.phone+'</span><span class="mtxt">手机号登录</span><span class="chev">›</span></button>'
+      +'<button class="mrow" data-act="web" data-id="'+id+'"><span class="mico">'+ICON.globe+'</span><span class="mtxt">网页登录</span><span class="chev">›</span></button>'
+      +'<button class="mrow" data-act="ck" data-id="'+id+'"><span class="mico">'+ICON.key+'</span><span class="mtxt">Cookie</span><span class="chev">›</span></button>';
+  }
+
+  function goPhone(id){
+    view='phone'; setHead('手机号登录', true);
+    body.innerHTML='<div class="field"><input class="ph" inputmode="numeric" maxlength="11" placeholder="手机号"></div>'
+      +'<div class="field"><input class="cd" inputmode="numeric" maxlength="6" placeholder="验证码"><button class="codebtn">获取验证码</button></div>'
+      +'<button class="primary do-login" disabled>登录</button>';
+    var ph=body.querySelector('.ph'), cd=body.querySelector('.cd'), cb=body.querySelector('.codebtn'), btn=body.querySelector('.do-login');
+    function sync(){ btn.disabled=!(ph.value.length===11&&cd.value.length===6); }
+    ph.addEventListener('input',function(){ ph.value=ph.value.replace(/\D/g,'').slice(0,11); sync(); });
+    cd.addEventListener('input',function(){ cd.value=cd.value.replace(/\D/g,'').slice(0,6); sync(); });
+    cb.addEventListener('click',function(){
+      if(ph.value.length!==11){ toast('请输入手机号'); return; }
+      var t=60; cb.disabled=true; cb.textContent='60s';
+      clearInterval(cdTimer);
+      cdTimer=setInterval(function(){ t--; if(t<=0){ clearInterval(cdTimer); cb.disabled=false; cb.textContent='获取验证码'; } else cb.textContent=t+'s'; },1000);
+    });
+    btn.addEventListener('click',function(){
+      accounts[id].logged=true; accounts[id].cookie='TOKEN='+Math.random().toString(16).slice(2);
+      toast('登录成功'); goMethods(id);
+    });
+  }
+
+  function goCk(id){
+    view='ck'; setHead('Cookie', true);
+    body.innerHTML='<div class="ckpanel"><textarea spellcheck="false">'+accounts[id].cookie+'</textarea>'
+      +'<div class="btns"><button class="cancel" data-act="methods" data-id="'+id+'">取消</button><button class="save" data-act="ckSave" data-id="'+id+'">保存</button></div></div>';
+  }
+
+  function qrSvg(){
+    var s='<svg viewBox="0 0 29 29" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/>';
+    function f(x,y){ return '<rect x="'+x+'" y="'+y+'" width="7" height="7" fill="#1b1b22"/><rect x="'+(x+1)+'" y="'+(y+1)+'" width="5" height="5" fill="#fff"/><rect x="'+(x+2)+'" y="'+(y+2)+'" width="3" height="3" fill="#1b1b22"/>'; }
+    s+=f(0,0)+f(22,0)+f(0,22);
+    var seed=7;
+    for(var y=0;y<29;y++){ for(var x=0;x<29;x++){
+      if((x<8&&y<8)||(x>20&&y<8)||(x<8&&y>20)) continue;
+      seed=(seed*1103515245+12345)&0x7fffffff;
+      if(seed/0x7fffffff>0.55) s+='<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="#1b1b22"/>';
+    }}
+    return s+'</svg>';
+  }
+  function openWeb(id){
+    var a=accounts[id], host=id==='kugou'?'kugou.com/login':id==='qq'?'y.qq.com/login':'music.163.com/login';
+    web.innerHTML='<div class="wbar"><button class="wbtn" data-act="closeWeb">‹</button><div class="url">'+host+'</div><button class="wbtn" data-act="closeWeb">×</button></div>'
+      +'<div class="wmain"><div class="brand">'+a.name+'</div><div class="qr">'+qrSvg()+'</div><button class="primary" data-act="webDone" data-id="'+id+'">完成登录</button></div>';
+    web.classList.add('open');
+  }
+  function closeWeb(){ web.classList.remove('open'); }
+
+  document.addEventListener('click',function(e){
+    var t=e.target.closest('[data-act]');
+    if(!t){
+      var row=e.target.closest('.item');
+      if(row){
+        current=row.dataset.id; goList();
+        if(current!=='local') goMethods(current);
+        open();
+      }
+      return;
+    }
+    var act=t.dataset.act, id=t.dataset.id;
+    if(act==='login') goMethods(id);
+    else if(act==='phone') goPhone(id);
+    else if(act==='web') openWeb(id);
+    else if(act==='ck') goCk(id);
+    else if(act==='methods') goMethods(id);
+    else if(act==='ckSave'){ accounts[id].cookie=body.querySelector('textarea').value.trim(); toast('已保存'); goMethods(id); }
+    else if(act==='closeWeb') closeWeb();
+    else if(act==='webDone'){
+      accounts[id].logged=true; accounts[id].cookie='TOKEN='+Math.random().toString(16).slice(2);
+      closeWeb(); toast('登录成功'); goMethods(id);
+    }
+  });
+  document.getElementById('closeBtn').addEventListener('click',close);
+  document.getElementById('scrim').addEventListener('click',close);
+  document.getElementById('reopen').addEventListener('click',open);
+  back.addEventListener('click',function(){ if(view==='methods') goList(); else if(view==='phone'||view==='ck') goMethods(current); });
+
+  goList(); open();
+
+  function fit(){
+    var s=Math.min(1,(window.innerHeight-32)/852,(window.innerWidth-32)/393);
+    s=Math.max(.45,s);
+    var stage=document.getElementById('stage');
+    stage.style.width=(393*s)+'px'; stage.style.height=(852*s)+'px';
+    document.getElementById('phone').style.transform='scale('+s+')';
+  }
+  window.addEventListener('resize',fit); fit();
+})();
+</script>
+</body>
+</html>

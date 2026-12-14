@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Text from '@/components/common/Text'
+import { useSurface } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useNavActiveId } from '@/store/common/hook'
 import commonState from '@/store/common/state'
@@ -98,6 +99,7 @@ const SOLO_SECTIONS = {
 const GroupRow = memo(
   ({ group, index, onPress }: { group: SettingGroup; index: number; onPress: () => void }) => {
     const { ak, s } = useAk()
+    const surface = useSurface()
 
     return (
       <Pressable
@@ -107,9 +109,9 @@ const GroupRow = memo(
         style={({ pressed }) => ({
           height: s(GROUP_ROW_HEIGHT),
           borderRadius: s(CARD_RADIUS),
-          backgroundColor: ak.tile,
+          backgroundColor: surface.surface,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: ak.border,
+          borderColor: surface.border,
           flexDirection: 'row',
           alignItems: 'center',
           overflow: 'hidden',
@@ -308,7 +310,9 @@ export default memo(() => {
           >
             GROUPS
           </Text>
-          <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: ak.borderSubtle }} />
+          <View
+            style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: ak.borderSubtle }}
+          />
           <Text
             size={9}
             color={ak.fgSubtle}
@@ -324,12 +328,7 @@ export default memo(() => {
         </View>
         <EnterAnimProvider>
           {groups.map((item, index) => (
-            <GroupRow
-              key={item.id}
-              group={item}
-              index={index}
-              onPress={() => openGroup(item.id)}
-            />
+            <GroupRow key={item.id} group={item} index={index} onPress={() => openGroup(item.id)} />
           ))}
         </EnterAnimProvider>
       </ScrollView>

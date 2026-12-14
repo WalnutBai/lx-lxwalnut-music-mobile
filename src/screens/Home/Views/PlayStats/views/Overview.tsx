@@ -1,24 +1,9 @@
 import { memo, useCallback, useMemo, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
-import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
+
 import Text from '@/components/common/Text'
-import { useI18n } from '@/lang'
-import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
-import { toast } from '@/utils/tools'
-import { playOnlineList } from '@/core/list'
-import Card, { EmptyTip } from '../components/Card'
-import Heatmap from '../components/Heatmap'
-import DonutChart, { type DonutSegment } from '../components/DonutChart'
-import {
-  Bar,
-  HAIR,
-  KpiGrid,
-  Latin,
-  Mono,
-  RankRow,
-  fmtInt,
-  type KpiItem,
-} from '../components/AkBits'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
+import { useI18n, type Message } from '@/lang'
 import {
   buildHabits,
   buildHeatmap,
@@ -32,77 +17,58 @@ import {
   formatShortDuration,
   getMonthRange,
   getRecentPlays,
+  type HeatmapDay,
   type TopItem,
 } from '@/utils/playStatsAggregation'
 
-type StatsItem = LX.Player.PlayStatsItem
+import { EmptyTip, SectionCard } from '../components/Card'
+import { DataRow } from '../components/DataRow'
+import DonutChart, { type DonutSegment } from '../components/DonutChart'
+import { splitBigDuration } from '../components/format'
+import Heatmap from '../components/Heatmap'
+import { Kpi, KpiRow } from '../components/Kpi'
+import MiniBars from '../components/MiniBars'
+import { playStatsRecords } from '../components/playRecords'
+import Segmented from '../components/Segmented'
+import { showToast } from '../components/toast'
+import {
+  CHART_COLORS,
+  SOURCE_COLORS,
+  SOURCE_LABEL_KEY,
+  WEEK_LABELS,
+  useStatsTokens,
+} from '../components/tokens'
 
-const SOURCE_KEY_MAP: Record<string, string> = {
-  kw: 'play_stats_source_kw',
-  kg: 'play_stats_source_kg',
-  tx: 'play_stats_source_tx',
-  wy: 'play_stats_source_wy',
-  mg: 'play_stats_source_mg',
-  local: 'play_stats_source_local',
-}
+type StatsItem = LX.Player.PlayStatsItem
+type RankBy = 'time' | 'count'
+
+const LIST_ID = 'play_stats'
+
+const PERIOD_KEYS: (keyof Message)[] = [
+  'play_stats_period_dawn',
+  'play_stats_period_morning',
+  'play_stats_period_afternoon',
+  'play_stats_period_night',
+]
+
+const PERIOD_RANGES = ['00-06', '06-12', '12-18', '18-24']
+
+const UNIT_KEYS = {
+  hour: 'play_stats_unit_hour',
+  minute: 'play_stats_unit_minute',
+} as const
 
 interface Props {
   list: StatsItem[]
   now: number
 }
 
-const FavoriteRow = memo(
-  ({
-    label,
-    item,
-    emptyText,
-    countText,
-    last,
-  }: {
-    label: string
-    item?: TopItem
-    emptyText: string
-    countText: string
-    last?: boolean
-  }) => {
-    const { ak, s } = useAk()
-    return (
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingVertical: s(6),
-          borderBottomWidth: last ? 0 : HAIR,
-          borderBottomColor: ak.borderSubtle,
-        }}
-      >
-        <Latin size={8} style={{ width: s(58) }}>
-          {label}
-        </Latin>
-        <View style={{ flex: 1 }}>
-          <Text size={12} color={ak.fg} numberOfLines={1} style={{ fontWeight: '600' }}>
-            {item ? item.name : emptyText}
-          </Text>
-          {item?.extra ? (
-            <Text size={9} color={ak.fgSubtle} numberOfLines={1} style={{ marginTop: s(2) }}>
-              {item.extra}
-            </Text>
-          ) : null}
-        </View>
-        {item ? (
-          <Mono size={10} weight="600" color={ak.accent}>
-            {countText}
-          </Mono>
-        ) : null}
-      </View>
-    )
-  }
-)
-
 export default memo(({ list, now }: Props) => {
-  const { ak, s } = useAk()
+  const { s, c } = useStatsTokens()
   const t = useI18n()
   const bottomSafePadding = useBottomPlayerSafePadding()
+
+  const [rankBy, setRankBy] = useState<RankBy>('time')
   const [showAllRecent, setShowAllRecent] = useState(false)
 
   const units = useMemo(
@@ -114,10 +80,17 @@ export default memo(({ list, now }: Props) => {
     [t]
   )
 
+  const sourceLabel = useCallback(
+    (key: string) => {
+      const labelKey = SOURCE_LABEL_KEY[key]
+      return labelKey ? t(labelKey as keyof Message) : key
+    },
+    [t]
+  )
+
   const nowDate = useMemo(() => new Date(now), [now])
   const year = nowDate.getFullYear()
   const month = nowDate.getMonth()
-  const daysInMonth = new Date(year, month + 1, 0).getDate()
 
   const monthItems = useMemo(() => {
     const [start, end] = getMonthRange(year, month)
@@ -125,324 +98,305 @@ export default memo(({ list, now }: Props) => {
   }, [list, year, month])
 
   const summary = useMemo(() => buildSummary(monthItems), [monthItems])
-  const habits = useMemo(
-    () => buildHabits(monthItems, year, month, now),
-    [monthItems, year, month, now]
-  )
-  const favorites = useMemo(
-    () => ({
-      artist: buildTopArtists(monthItems, 'count', 1)[0],
-      song: buildTopSongs(monthItems, 'count', 1)[0],
-      album: buildTopAlbums(monthItems, 'count', 1)[0],
-    }),
+  const favoriteItems = useMemo<TopItem[]>(
+    () => [
+      buildTopArtists(monthItems, 'count', 1)[0],
+      buildTopSongs(monthItems, 'count', 1)[0],
+      buildTopAlbums(monthItems, 'count', 1)[0],
+    ],
     [monthItems]
   )
+  const habits = useMemo(() => buildHabits(monthItems, year, month, now), [monthItems, year, month, now])
 
-  const topArtists = useMemo(() => buildTopArtists(monthItems, 'count', 5), [monthItems])
-  const sources = useMemo(() => buildTopSources(list, 'time', 6), [list])
-  const heatmap = useMemo(() => buildHeatmap(list, 52, now), [list, now])
-  const recent = useMemo(
-    () => getRecentPlays(list, showAllRecent ? 100 : 12),
-    [list, showAllRecent]
+  const topSources = useMemo(() => buildTopSources(monthItems, 'time', 7), [monthItems])
+  const prefArtists = useMemo(() => buildTopArtists(list, 'time', 6), [list])
+  const prefAlbums = useMemo(() => buildTopAlbums(list, 'time', 6), [list])
+  const prefSources = useMemo(() => buildTopSources(list, 'time', 6), [list])
+
+  const heatmap = useMemo(() => buildHeatmap(list, 8, now), [list, now])
+  const recent = useMemo(() => getRecentPlays(list, showAllRecent ? 100 : 20), [list, showAllRecent])
+  const rankList = useMemo(() => buildTopSongs(list, rankBy, 10), [list, rankBy])
+
+  const big = useMemo(() => splitBigDuration(summary.totalSec), [summary.totalSec])
+
+  const sourceSegments = useMemo<DonutSegment[]>(
+    () =>
+      topSources.map((item, index) => ({
+        key: item.key,
+        label: sourceLabel(item.name),
+        value: item.totalSec,
+        color: SOURCE_COLORS[item.name] ?? CHART_COLORS[index % CHART_COLORS.length],
+      })),
+    [topSources, sourceLabel]
   )
-  const rankByTime = useMemo(() => buildTopSongs(list, 'time', 5), [list])
-  const rankByCount = useMemo(() => buildTopSongs(list, 'count', 5), [list])
+
+  const habitBars = useMemo(
+    () => PERIOD_RANGES.map((label, index) => ({ label, value: habits.bucketSecs[index] ?? 0 })),
+    [habits]
+  )
+
+  const rankToggle = useMemo<{ key: RankBy; label: string }[]>(
+    () => [
+      { key: 'time', label: t('list_sort_modal_by_time') },
+      { key: 'count', label: t('play_stats_monthly_play_count') },
+    ],
+    [t]
+  )
+
+  const favoriteRows = useMemo(
+    () => [
+      { key: 'artist', label: t('play_stats_favorite_artist'), item: favoriteItems[0] },
+      { key: 'song', label: t('play_stats_favorite_song'), item: favoriteItems[1] },
+      { key: 'album', label: t('play_stats_favorite_album'), item: favoriteItems[2] },
+    ],
+    [favoriteItems, t]
+  )
+
+  const prefGroups = useMemo(
+    () => [
+      { key: 'artist', label: t('play_stats_preference_artist'), items: prefArtists },
+      { key: 'album', label: t('play_stats_preference_album'), items: prefAlbums },
+      {
+        key: 'source',
+        label: t('play_stats_preference_source'),
+        items: prefSources.map((item) => ({ ...item, name: sourceLabel(item.name) })),
+      },
+    ],
+    [prefArtists, prefAlbums, prefSources, sourceLabel, t]
+  )
 
   const noData = t('play_stats_no_data')
-  const weekLabels = useMemo(() => ['一', '二', '三', '四', '五', '六', '日'], [])
 
   const handlePlay = useCallback(
-    (items: StatsItem[], index: number) => {
-      const playable = items.filter((i) => i.musicInfo)
-      if (!playable.length) {
-        toast(t('play_stats_calendar_unplayable'))
-        return
+    (items: StatsItem[], index: number, random = false) => {
+      if (!playStatsRecords(items, index, LIST_ID, random)) {
+        showToast(t('play_stats_calendar_unplayable'))
       }
-      const seen = new Set<string>()
-      const deduped: StatsItem[] = []
-      for (const item of playable) {
-        const mid = (item.musicInfo as LX.Music.MusicInfo | null)?.id
-        if (!mid || seen.has(mid)) continue
-        seen.add(mid)
-        deduped.push(item)
-      }
-      const target = items[index]
-      const targetMid = (target?.musicInfo as LX.Music.MusicInfo | null)?.id
-      const targetIndex = Math.max(
-        deduped.findIndex((i) => (i.musicInfo as LX.Music.MusicInfo | null)?.id === targetMid),
-        0
-      )
-      void playOnlineList(
-        'play_stats',
-        deduped.map((i) => i.musicInfo) as LX.Music.MusicInfoOnline[],
-        targetIndex
-      )
     },
     [t]
   )
 
-  const totalSourceSec = sources.reduce((sum, item) => sum + item.totalSec, 0)
-  const kpis: KpiItem[] = [
-    {
-      label: 'TOTAL TIME',
-      value: fmtInt(Math.floor(summary.totalSec / 3600)),
-      unit: 'H',
-      sub: `${Math.floor((summary.totalSec % 3600) / 60)} ${units.m}`,
+  const handleDayPress = useCallback(
+    (day: HeatmapDay) => {
+      const date = new Date(day.ts)
+      showToast(
+        `${t('play_stats_calendar_day_title', { month: date.getMonth() + 1, day: date.getDate() })} · ${t('play_stats_play_times', { count: day.count })} · ${formatDuration(day.sec, units)}`
+      )
     },
-    {
-      label: 'PLAYS',
-      value: fmtInt(summary.playCount),
-      unit: '×',
-      sub: `${Math.round(summary.playCount / Math.max(summary.activeDays, 1))} / ${t('play_stats_monthly_active_days')}`,
-    },
-    {
-      label: 'ACTIVE DAYS',
-      value: String(summary.activeDays),
-      unit: `/${daysInMonth}`,
-      sub: `${Math.round(habits.activeRatio * 100)}%`,
-    },
-    {
-      label: 'DISTINCT',
-      value: fmtInt(summary.distinctSongs),
-      unit: 'TRK',
-      sub: t('play_stats_monthly_distinct'),
-    },
-  ]
-
-  const artistTopSum = topArtists.reduce((sum, item) => sum + item.count, 0)
-  const otherCount = Math.max(summary.playCount - artistTopSum, 0)
-  const segments: DonutSegment[] = [
-    ...topArtists.map((item) => ({ key: item.key, label: item.name, value: item.count })),
-    ...(otherCount > 0 ? [{ key: '__other', label: 'OTHER', value: otherCount }] : []),
-  ]
-
-  const maxBucket = Math.max(...habits.bucketSecs, 1)
+    [t, units]
+  )
 
   return (
     <ScrollView
       style={{ flex: 1 }}
-      contentContainerStyle={{ padding: s(11), paddingBottom: bottomSafePadding + s(11) }}
+      contentContainerStyle={{
+        paddingTop: s(12),
+        paddingBottom: Math.max(bottomSafePadding, s(24)),
+      }}
+      showsVerticalScrollIndicator={false}
     >
-      <Card
-        latin="MONTHLY SNAPSHOT"
-        title={t('play_stats_monthly_title')}
-        right={
-          <Mono
-            size={8}
-            weight="600"
-            color={ak.fgSubtle}
-          >{`${year}.${String(month + 1).padStart(2, '0')}`}</Mono>
-        }
-        style={{ marginBottom: s(9) }}
-        bodyStyle={{ padding: 0 }}
-      >
-        <View style={{ padding: s(8) }}>
-          <KpiGrid items={kpis} cols={2} />
-          <View
-            style={{
-              flexDirection: 'row',
-              borderWidth: HAIR,
-              borderTopWidth: 0,
-              borderColor: ak.borderStrong,
-            }}
-          >
-            <View
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'baseline',
-                paddingHorizontal: s(8),
-                paddingVertical: s(5),
-                borderRightWidth: HAIR,
-                borderRightColor: ak.borderSubtle,
-              }}
-            >
-              <Latin size={8}>{'STREAK'}</Latin>
-              <Mono size={14} weight="800" color={ak.accent} style={{ marginLeft: s(6) }}>
-                {habits.longestStreak}
-              </Mono>
-              <Mono size={9} weight="600" color={ak.fgMuted} style={{ marginLeft: s(3) }}>
-                {'D'}
-              </Mono>
-            </View>
-            <View
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'baseline',
-                paddingHorizontal: s(8),
-                paddingVertical: s(5),
-              }}
-            >
-              <Latin size={8}>{'DAILY AVG'}</Latin>
-              <Mono size={14} weight="800" color={ak.accent} style={{ marginLeft: s(6) }}>
-                {formatShortDuration(habits.activeAvgSec)}
-              </Mono>
-            </View>
+      <SectionCard title={t('play_stats_monthly_title')}>
+        <View style={{ marginTop: s(14) }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: s(6) }}>
+            <Text size={52} color={c.fg} style={{ fontWeight: '700' }}>
+              {big.num}
+            </Text>
+            <Text size={13} color={c.fg2} style={{ marginBottom: s(9) }}>
+              {t(UNIT_KEYS[big.unit])}
+            </Text>
           </View>
-          <View style={{ flexDirection: 'row', marginTop: s(8) }}>
-            {habits.bucketSecs.map((sec, index) => (
-              <View key={index} style={{ flex: 1, alignItems: 'center' }}>
-                <View style={{ height: s(30), width: s(14), justifyContent: 'flex-end' }}>
-                  <View
-                    style={{
-                      width: '100%',
-                      height: `${Math.max((sec / maxBucket) * 100, sec > 0 ? 8 : 2)}%`,
-                      backgroundColor: index === habits.topBucket ? ak.accent : ak.accentMuted,
-                    }}
-                  />
-                </View>
-                <Mono size={7} weight="600" color={ak.fgSubtle} style={{ marginTop: s(3) }}>
-                  {['00-06', '06-12', '12-18', '18-24'][index]}
-                </Mono>
-              </View>
-            ))}
-          </View>
+          <Text size={11.5} color={c.fg3} style={{ marginTop: s(7) }}>
+            {t('play_stats_monthly_total_time')}
+          </Text>
+          <KpiRow>
+            <Kpi
+              value={t('play_stats_play_times', { count: summary.playCount })}
+              label={t('play_stats_monthly_play_count')}
+            />
+            <Kpi
+              value={t('play_stats_days', { count: summary.activeDays })}
+              label={t('play_stats_monthly_active_days')}
+            />
+            <Kpi
+              value={t('play_stats_songs', { count: summary.distinctSongs })}
+              label={t('play_stats_monthly_distinct')}
+            />
+          </KpiRow>
         </View>
-      </Card>
+      </SectionCard>
 
-      <Card
-        latin="ARTIST SHARE"
-        title={t('play_stats_preference_title')}
-        right={<Latin size={8}>{'BY PLAYS'}</Latin>}
-        style={{ marginBottom: s(9) }}
-      >
-        {segments.length ? (
-          <DonutChart
-            segments={segments}
-            centerTitle={fmtInt(summary.playCount)}
-            centerSubtitle="PLAYS"
-            formatValue={(seg) =>
-              `${Math.round((seg.value / Math.max(summary.playCount, 1)) * 100)}%`
-            }
-          />
-        ) : (
-          <EmptyTip text={noData} />
-        )}
-
-        <View
-          style={{
-            flexDirection: 'row',
-            marginTop: s(9),
-            borderWidth: HAIR,
-            borderColor: ak.borderStrong,
-          }}
-        >
-          {sources.map((item, index) => {
-            const pct = totalSourceSec > 0 ? (item.totalSec / totalSourceSec) * 100 : 0
-            return (
-              <View
-                key={item.key}
-                style={{
-                  flex: 1,
-                  paddingHorizontal: s(5),
-                  paddingTop: s(5),
-                  paddingBottom: s(6),
-                  borderLeftWidth: index === 0 ? 0 : HAIR,
-                  borderLeftColor: ak.borderSubtle,
-                }}
+      <SectionCard title={t('play_stats_preference_source')} desc={t('play_stats_preference_desc')}>
+        <DonutChart
+          segments={sourceSegments}
+          centerTitle={formatShortDuration(summary.totalSec)}
+          centerSubtitle={t('play_stats_monthly_total_time')}
+          emptyText={noData}
+          formatValue={(seg, pct) => (
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: s(6) }}>
+              <Text
+                size={11.5}
+                color={c.fg2}
+                numberOfLines={1}
+                style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}
               >
-                <Latin size={8}>{item.name.toUpperCase()}</Latin>
-                <Mono size={12} weight="800" color={ak.accent} style={{ marginTop: s(1) }}>
-                  {String(Math.round(pct))}
-                </Mono>
-                <Bar pct={pct} height={2} style={{ marginTop: s(3), width: '100%' }} />
-              </View>
-            )
-          })}
-        </View>
-      </Card>
+                {formatShortDuration(seg.value)}
+              </Text>
+              <Text
+                size={10.5}
+                color={c.fg3}
+                numberOfLines={1}
+                style={{ minWidth: s(30), textAlign: 'right', fontVariant: ['tabular-nums'] }}
+              >
+                {pct}%
+              </Text>
+            </View>
+          )}
+        />
+      </SectionCard>
 
-      <Card
-        latin="HEATMAP"
-        title={t('play_stats_heatmap_title')}
-        right={
-          <Mono size={8} weight="600" color={ak.fgSubtle}>
-            {`${fmtInt(Math.round(heatmap.totalSec / 3600))} H`}
-          </Mono>
-        }
-        style={{ marginBottom: s(9) }}
-      >
+      <SectionCard title={t('play_stats_heatmap_title')} desc={t('play_stats_heatmap_desc')}>
         <Heatmap
           weeks={heatmap.weeks}
+          weekLabels={WEEK_LABELS}
           lessText={t('play_stats_heatmap_less')}
           moreText={t('play_stats_heatmap_more')}
-          weekLabels={weekLabels}
+          onPressDay={handleDayPress}
         />
-      </Card>
+      </SectionCard>
 
-      <Card
-        latin="TOP ARTISTS"
-        title={t('play_stats_preference_artist')}
-        right={<Latin size={8}>{'TOP 5'}</Latin>}
-        style={{ marginBottom: s(9) }}
+      <SectionCard title={t('play_stats_habit_title')}>
+        <MiniBars items={habitBars} highlight={habits.topBucket} />
+        <KpiRow>
+          <Kpi
+            value={habits.topBucket >= 0 ? t(PERIOD_KEYS[habits.topBucket]) : noData}
+            label={t('play_stats_habit_period')}
+            valueSize={16}
+          />
+          <Kpi
+            value={t('play_stats_days', { count: habits.longestStreak })}
+            label={t('play_stats_habit_streak')}
+            valueSize={16}
+          />
+        </KpiRow>
+        <KpiRow style={{ marginTop: s(12) }}>
+          <Kpi
+            value={formatDuration(habits.activeAvgSec, units)}
+            label={t('play_stats_habit_daily_avg')}
+            valueSize={16}
+          />
+          <Kpi
+            value={`${Math.round(habits.activeRatio * 100)}%`}
+            label={t('play_stats_habit_active_ratio')}
+            valueSize={16}
+          />
+        </KpiRow>
+      </SectionCard>
+
+      <SectionCard title={t('play_stats_favorite_title')}>
+        {favoriteRows.map((row) => (
+          <DataRow
+            key={row.key}
+            label={row.label}
+            title={row.item ? row.item.name : noData}
+            subtitle={row.item?.extra || undefined}
+            trailing={
+              row.item ? (
+                <Text
+                  size={12}
+                  color={c.accentFg}
+                  numberOfLines={1}
+                  style={{ fontVariant: ['tabular-nums'] }}
+                >
+                  {t('play_stats_play_times', { count: row.item.count })}
+                </Text>
+              ) : undefined
+            }
+            onPress={
+              row.item
+                ? () => {
+                    handlePlay([row.item!.sample], 0)
+                  }
+                : undefined
+            }
+          />
+        ))}
+      </SectionCard>
+
+      <SectionCard
+        title={rankBy === 'time' ? t('play_stats_rank_time_title') : t('play_stats_rank_count_title')}
+        right={<Segmented compact items={rankToggle} value={rankBy} onChange={setRankBy} tone="neutral" />}
       >
-        {topArtists.length ? (
-          topArtists.map((item, index) => (
-            <RankRow
+        {rankList.length ? (
+          rankList.map((item, index) => (
+            <DataRow
               key={item.key}
               index={index}
-              name={item.name}
-              value={t('play_stats_play_times', { count: item.count })}
-              pct={(item.count / Math.max(topArtists[0].count, 1)) * 100}
-              last={index === topArtists.length - 1}
+              title={item.name}
+              subtitle={item.extra || undefined}
+              trailing={
+                <Text
+                  size={11.5}
+                  color={c.fg2}
+                  numberOfLines={1}
+                  style={{ fontVariant: ['tabular-nums'] }}
+                >
+                  {rankBy === 'time'
+                    ? formatDuration(item.totalSec, units)
+                    : t('play_stats_play_times', { count: item.count })}
+                </Text>
+              }
+              onPress={() => {
+                handlePlay(
+                  rankList.map((i) => i.sample),
+                  index
+                )
+              }}
             />
           ))
         ) : (
           <EmptyTip text={noData} />
         )}
-      </Card>
+      </SectionCard>
 
-      <Card latin="FAVORITES" title={t('play_stats_favorite_title')} style={{ marginBottom: s(9) }}>
-        <FavoriteRow
-          label={t('play_stats_favorite_artist')}
-          item={favorites.artist}
-          emptyText={noData}
-          countText={t('play_stats_play_times', { count: favorites.artist?.count ?? 0 })}
-        />
-        <FavoriteRow
-          label={t('play_stats_favorite_song')}
-          item={favorites.song}
-          emptyText={noData}
-          countText={t('play_stats_play_times', { count: favorites.song?.count ?? 0 })}
-        />
-        <FavoriteRow
-          label={t('play_stats_favorite_album')}
-          item={favorites.album}
-          emptyText={noData}
-          countText={t('play_stats_play_times', { count: favorites.album?.count ?? 0 })}
-          last
-        />
-      </Card>
-
-      <Card
-        latin="RECENT"
+      <SectionCard
         title={t('play_stats_recent_title')}
         right={
-          list.length > 12 ? (
+          !showAllRecent && list.length > 20 ? (
             <Pressable
+              accessibilityRole="button"
               onPress={() => {
-                setShowAllRecent((v) => !v)
+                setShowAllRecent(true)
               }}
+              style={({ pressed }) => ({
+                paddingVertical: s(8),
+                paddingLeft: s(8),
+                opacity: pressed ? 0.6 : 1,
+              })}
             >
-              <Mono size={8} weight="600" color={ak.accent}>
+              <Text size={11.5} color={c.accentFg} numberOfLines={1}>
                 {t('play_stats_recent_more')}
-              </Mono>
+              </Text>
             </Pressable>
-          ) : null
+          ) : undefined
         }
-        style={{ marginBottom: s(9) }}
       >
         {recent.length ? (
           recent.map((item, index) => (
-            <RankRow
+            <DataRow
               key={item.id}
               index={index}
-              name={item.name || t('play_stats_unknown_song')}
-              meta={item.singer || t('play_stats_unknown_artist')}
-              value={formatShortDuration(item.playTime)}
-              pct={0}
-              last={index === recent.length - 1}
+              title={item.name || t('play_stats_unknown_song')}
+              subtitle={item.singer || t('play_stats_unknown_artist')}
+              trailing={
+                <Text
+                  size={11.5}
+                  color={c.fg2}
+                  numberOfLines={1}
+                  style={{ fontVariant: ['tabular-nums'] }}
+                >
+                  {formatShortDuration(item.playTime)}
+                </Text>
+              }
               onPress={() => {
                 handlePlay(recent, index)
               }}
@@ -451,59 +405,57 @@ export default memo(({ list, now }: Props) => {
         ) : (
           <EmptyTip text={noData} />
         )}
-      </Card>
+      </SectionCard>
 
-      <Card
-        latin="RANK BY TIME"
-        title={t('play_stats_rank_time_title')}
-        style={{ marginBottom: s(9) }}
-      >
-        {rankByTime.length ? (
-          rankByTime.map((item, index) => (
-            <RankRow
-              key={item.key}
-              index={index}
-              name={item.name}
-              meta={item.extra}
-              value={formatDuration(item.totalSec, units)}
-              pct={(item.totalSec / Math.max(rankByTime[0].totalSec, 1)) * 100}
-              last={index === rankByTime.length - 1}
-              onPress={() => {
-                handlePlay(
-                  rankByTime.map((i) => i.sample),
-                  index
-                )
-              }}
-            />
-          ))
-        ) : (
-          <EmptyTip text={noData} />
-        )}
-      </Card>
-
-      <Card latin="RANK BY COUNT" title={t('play_stats_rank_count_title')}>
-        {rankByCount.length ? (
-          rankByCount.map((item, index) => (
-            <RankRow
-              key={item.key}
-              index={index}
-              name={item.name}
-              meta={item.extra}
-              value={t('play_stats_play_times', { count: item.count })}
-              pct={(item.count / Math.max(rankByCount[0].count, 1)) * 100}
-              last={index === rankByCount.length - 1}
-              onPress={() => {
-                handlePlay(
-                  rankByCount.map((i) => i.sample),
-                  index
-                )
-              }}
-            />
-          ))
-        ) : (
-          <EmptyTip text={noData} />
-        )}
-      </Card>
+      <SectionCard title={t('play_stats_preference_title')} desc={t('play_stats_preference_desc')}>
+        {prefGroups.map((group) => (
+          <View key={group.key} style={{ marginTop: s(14) }}>
+            <Text size={11.5} color={c.fg3} numberOfLines={1} style={{ marginBottom: s(7) }}>
+              {group.label}
+            </Text>
+            {group.items.length ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: s(6) }}>
+                {group.items.map((item, index) => (
+                  <View
+                    key={item.key}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: s(6),
+                      maxWidth: '100%',
+                      height: s(27),
+                      paddingHorizontal: s(10),
+                      borderRadius: s(13),
+                      backgroundColor: index === 0 ? c.accentSoft : c.track,
+                    }}
+                  >
+                    <Text
+                      size={12}
+                      color={index === 0 ? c.accentFg : c.fg2}
+                      numberOfLines={1}
+                      style={{ flexShrink: 1 }}
+                    >
+                      {item.name}
+                    </Text>
+                    <Text
+                      size={10}
+                      color={c.fg3}
+                      numberOfLines={1}
+                      style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}
+                    >
+                      {formatShortDuration(item.totalSec)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <Text size={12} color={c.fg3} numberOfLines={1}>
+                {noData}
+              </Text>
+            )}
+          </View>
+        ))}
+      </SectionCard>
     </ScrollView>
   )
 })

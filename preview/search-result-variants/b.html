@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>搜索结果 · 方案 B</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg1:#232833;--bg2:#0a0c10;--sheet:#15171d;--card:#1e222b;--hi:rgba(10,132,255,.17);--txt:#f2f5f9;--sub:#8b93a1;--hint:#6b7280;--accent:#0a84ff;--pill:#262b35;--pill-txt:#c8d0dc;--scrim:rgba(4,6,10,.55);--line:rgba(255,255,255,.07);--shadow:0 30px 70px rgba(0,0,0,.6)}
+body[data-theme=light]{--bg1:#f4f7fb;--bg2:#dde4ee;--sheet:#fff;--card:#f2f5fa;--hi:rgba(0,122,255,.1);--txt:#0c1017;--sub:#717a87;--hint:#9aa3b0;--accent:#007aff;--pill:#eceff5;--pill-txt:#3c434f;--scrim:rgba(22,28,40,.3);--line:rgba(12,30,60,.07);--shadow:0 30px 70px rgba(30,45,70,.25)}
+html,body{height:100%}
+body{margin:0;display:grid;place-items:center;min-height:100vh;background:radial-gradient(120% 90% at 18% 0%,#2b313d,#111319 55%,#07080b);font-family:system-ui,-apple-system,"PingFang SC",sans-serif;transition:background .35s}
+body[data-theme=light]{background:radial-gradient(120% 90% at 18% 0%,#fbfcfe,#e6ecf5 55%,#d2dae7)}
+.phone{position:relative;width:390px;height:844px;border-radius:48px;overflow:hidden;background:linear-gradient(165deg,var(--bg1),var(--bg2));box-shadow:0 44px 90px rgba(0,0,0,.6),0 0 0 10px rgba(255,255,255,.05),0 0 0 11px rgba(0,0,0,.4)}
+.app{position:absolute;inset:0;padding:64px 20px 0}
+.app h2{margin:0;font-size:26px;font-weight:700;color:var(--txt)}
+.bar{height:40px;border-radius:12px;background:var(--card);margin-top:18px;display:flex;align-items:center;padding:0 12px;gap:9px;box-shadow:inset 0 0 0 1px var(--line)}
+.bar i{width:13px;height:13px;border-radius:50%;border:2px solid var(--hint)}
+.bar span{height:6px;width:96px;border-radius:3px;background:var(--hint);opacity:.45}
+.sk{height:58px;border-radius:14px;background:var(--card);margin-top:10px;opacity:.8}
+.scrim{position:absolute;inset:0;z-index:2;background:var(--scrim);transition:opacity .35s}
+.scrim.off{opacity:0;pointer-events:none}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:560px;z-index:3;display:flex;flex-direction:column;padding:0 16px 22px;background:var(--sheet);border-radius:22px 22px 0 0;box-shadow:inset 0 1px 0 var(--line),var(--shadow);transition:transform .42s cubic-bezier(.32,.72,0,1);will-change:transform;user-select:none}
+.sheet.off{transform:translateY(104%)}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--hint);opacity:.6;margin:9px auto 0;flex:none;cursor:grab;touch-action:none}
+.head{position:relative;height:56px;display:flex;align-items:center;justify-content:center;flex:none}
+.head h1{margin:0;font-size:17px;font-weight:600;color:var(--txt)}
+.x{position:absolute;right:0;top:50%;transform:translateY(-50%);width:30px;height:30px;border:0;border-radius:50%;background:var(--pill);color:var(--sub);display:grid;place-items:center;cursor:pointer}
+.filters{display:flex;align-items:center;gap:8px;flex:none}
+.pill{height:32px;padding:0 14px;border:0;border-radius:16px;background:var(--pill);color:var(--pill-txt);font-size:13px;font-family:inherit;cursor:pointer;transition:.22s}
+.pill.on{background:var(--accent);color:#fff}
+.count{margin-left:auto;font-size:12.5px;color:var(--sub);font-variant-numeric:tabular-nums}
+.card{margin-top:12px;background:var(--card);border-radius:16px;padding:6px;flex:none;box-shadow:inset 0 0 0 1px var(--line)}
+.row{display:flex;align-items:center;gap:10px;height:62px;padding:0 14px;border-radius:12px}
+.row.hi{background:var(--hi)}
+.txt{min-width:0;flex:1}
+.tt{font-size:15px;font-weight:500;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{font-size:12px;color:var(--sub);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{flex:none;padding:3px 8px;border-radius:7px;background:var(--pill);color:var(--sub);font-size:11px}
+.chev{display:flex;flex:none;color:var(--hint);opacity:.85}
+.foot{margin:auto 0 0;padding-top:14px;text-align:center;font-size:12px;color:var(--hint)}
+.reopen{position:absolute;z-index:4;left:50%;bottom:30px;transform:translate(-50%,14px);opacity:0;pointer-events:none;border:0;padding:11px 22px;border-radius:999px;background:var(--sheet);color:var(--txt);font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;box-shadow:var(--shadow),inset 0 0 0 1px var(--line);transition:.3s}
+.reopen.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.theme{position:absolute;z-index:5;top:18px;right:18px;height:32px;padding:0 14px;border:0;border-radius:16px;background:rgba(140,150,170,.22);color:var(--txt);font-family:inherit;font-size:12.5px;cursor:pointer;box-shadow:inset 0 0 0 1px var(--line)}
+</style>
+</head>
+<body data-theme="dark">
+<div class="phone">
+  <div class="app">
+    <h2>搜索</h2>
+    <div class="bar"><i></i><span></span></div>
+    <div class="sk"></div>
+    <div class="sk"></div>
+    <div class="sk"></div>
+  </div>
+  <div class="scrim" id="scrim"></div>
+  <section class="sheet" id="sheet">
+    <div class="grab" id="grab"></div>
+    <div class="head">
+      <h1>搜索结果</h1>
+      <button class="x" id="close" aria-label="关闭"><svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M1 1l9 9M10 1L1 10"/></svg></button>
+    </div>
+    <div class="filters">
+      <button class="pill on" data-k="all">全部</button>
+      <button class="pill" data-k="play">播放设置</button>
+      <button class="pill" data-k="data">数据管理</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="card" id="list"></div>
+    <p class="foot">仅显示前 20 条结果</p>
+  </section>
+  <button class="reopen" id="reopen">重新打开</button>
+  <button class="theme" id="theme">浅色</button>
+</div>
+<script>
+const ITEMS = [
+  { t: '播放详情页设置', s: '位于 播放设置', g: 'play' },
+  { t: '音效模块需打包后生效，当前可预览', s: '位于 播放设置', g: 'play' },
+  { t: '解决方式：进入软件设置 - 数据管理', s: '位于 播放设置', g: 'play' },
+  { t: '设置与自定义音源', s: '位于 数据管理', g: 'data' }
+];
+const CHEV = '<svg width="7" height="12" viewBox="0 0 7 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1 1l5 5-5 5"/></svg>';
+const sheet = document.getElementById('sheet');
+const scrim = document.getElementById('scrim');
+const reopen = document.getElementById('reopen');
+const list = document.getElementById('list');
+const count = document.getElementById('count');
+const themeBtn = document.getElementById('theme');
+let filter = 'all';
+function render(){
+  const items = filter === 'all' ? ITEMS : ITEMS.filter(i => i.g === filter);
+  count.textContent = '共 ' + items.length + ' 条';
+  list.innerHTML = items.map(function(it, i){
+    return '<div class="row' + (i === 0 ? ' hi' : '') + '">' +
+      '<div class="txt"><div class="tt">' + it.t + '</div><div class="st">' + it.s + '</div></div>' +
+      '<span class="tag">' + (it.g === 'play' ? '播放' : '数据') + '</span>' +
+      '<span class="chev">' + CHEV + '</span></div>';
+  }).join('');
+}
+function closeSheet(){ sheet.classList.add('off'); scrim.classList.add('off'); reopen.classList.add('on'); }
+function openSheet(){ sheet.classList.remove('off'); scrim.classList.remove('off'); reopen.classList.remove('on'); }
+document.querySelectorAll('.pill').forEach(function(b){
+  b.onclick = function(){
+    document.querySelectorAll('.pill').forEach(function(p){ p.classList.remove('on'); });
+    b.classList.add('on');
+    filter = b.dataset.k;
+    render();
+  };
+});
+document.getElementById('close').onclick = closeSheet;
+scrim.onclick = closeSheet;
+reopen.onclick = openSheet;
+themeBtn.onclick = function(){
+  const dark = document.body.dataset.theme === 'dark';
+  document.body.dataset.theme = dark ? 'light' : 'dark';
+  themeBtn.textContent = dark ? '深色' : '浅色';
+};
+let drag = null;
+sheet.addEventListener('pointerdown', function(e){
+  if (!e.target.closest('.grab,.head') || e.target.closest('.x')) return;
+  drag = e.clientY;
+  sheet.style.transition = 'none';
+});
+window.addEventListener('pointermove', function(e){
+  if (drag === null) return;
+  sheet.style.transform = 'translateY(' + Math.max(0, e.clientY - drag) + 'px)';
+});
+window.addEventListener('pointerup', function(e){
+  if (drag === null) return;
+  const d = Math.max(0, e.clientY - drag);
+  drag = null;
+  sheet.style.transition = '';
+  sheet.style.transform = '';
+  if (d > 80) closeSheet();
+});
+render();
+</script>
+</body>
+</html>

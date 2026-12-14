@@ -1,50 +1,76 @@
+/**
+ * 听歌统计聚合计算 —— 全部为无副作用纯函数
+ * UI 侧用 useMemo(依赖) 缓存结果，依赖不变不重算
+ */
+
 type StatsItem = LX.Player.PlayStatsItem
 
-interface StatsSummary {
+// ────────────────────────────── 类型 ──────────────────────────────
+
+export interface StatsSummary {
+  /** 累计收听秒数 */
   totalSec: number
+  /** 播放次数 */
   playCount: number
+  /** 有收听记录的天数 */
   activeDays: number
+  /** 不同歌曲数 */
   distinctSongs: number
 }
 
 export interface TopItem {
   key: string
   name: string
+  /** 副标题，如歌曲的歌手名 */
   extra: string
   count: number
   totalSec: number
+  /** 该分组内最近一条记录，用于取封面/播放 */
   sample: StatsItem
 }
 
-interface HabitStats {
+export interface HabitStats {
+  /** 4 个时段的收听秒数：凌晨0-5 / 上午6-11 / 下午12-17 / 夜晚18-23 */
   bucketSecs: number[]
   bucketCounts: number[]
+  /** 收听最多的时段下标，无数据为 -1 */
   topBucket: number
+  /** 本月最长连续收听天数 */
   longestStreak: number
+  /** 本月活跃天数 */
   activeDays: number
+  /** 本月已过去的天数（当月为止） */
   daysElapsed: number
+  /** 活跃日平均收听秒数 */
   activeAvgSec: number
+  /** 活跃比例 0~1 */
   activeRatio: number
 }
 
 export interface HeatmapDay {
+  /** 当天 00:00 时间戳 */
   ts: number
   dateKey: string
   sec: number
   count: number
+  /** 热度等级 0~4 */
   level: number
+  /** 是否为未来日期（占位） */
   future: boolean
 }
 
-interface HeatmapData {
+export interface HeatmapData {
+  /** 每列一周，每周 7 天（周一 → 周日） */
   weeks: HeatmapDay[][]
   maxSec: number
   totalSec: number
 }
 
-interface CalendarMonth {
+export interface CalendarMonth {
   year: number
+  /** 0 基 */
   month: number
+  /** 完整网格，前后补 null 对齐星期 */
   cells: Array<HeatmapDay | null>
   maxSec: number
   totalSec: number
@@ -52,17 +78,19 @@ interface CalendarMonth {
   activeDays: number
 }
 
-interface DayDetail {
+export interface DayDetail {
   dateKey: string
   totalSec: number
   count: number
+  /** 按播放时间降序（最新播放在最上方） */
   items: StatsItem[]
 }
 
-interface LibraryFormatStat {
+export interface LibraryFormatStat {
   key: string
   label: string
   count: number
+  /** 字节 */
   size: number
   ratio: number
 }
@@ -75,23 +103,28 @@ export interface LibraryAnalysis {
   qualities: LibraryFormatStat[]
 }
 
+// ────────────────────────────── 基础工具 ──────────────────────────────
+
 const DAY_MS = 86400000
 
-const getDateKey = (ts: number): string => {
+export const getDateKey = (ts: number): string => {
   const d = new Date(ts)
   const m = d.getMonth() + 1
   const day = d.getDate()
   return `${d.getFullYear()}-${m < 10 ? '0' : ''}${m}-${day < 10 ? '0' : ''}${day}`
 }
 
-const getDayStart = (ts: number): number => {
+/** 当天 00:00 的时间戳 */
+export const getDayStart = (ts: number): number => {
   const d = new Date(ts)
   d.setHours(0, 0, 0, 0)
   return d.getTime()
 }
 
-const getWeekStart = (ts: number): number => {
+/** 周一为一周起点，返回该周周一 00:00 */
+export const getWeekStart = (ts: number): number => {
   const d = new Date(getDayStart(ts))
+  // getDay(): 0=周日
   const offset = (d.getDay() + 6) % 7
   return d.getTime() - offset * DAY_MS
 }
@@ -105,7 +138,7 @@ export const getMonthRange = (year: number, month: number): [number, number] => 
 export const filterByRange = (list: StatsItem[], start: number, end: number): StatsItem[] =>
   list.filter((i) => i.playedAt >= start && i.playedAt < end)
 
-interface DurationUnits {
+export interface DurationUnits {
   h: string
   m: string
   s: string
@@ -113,6 +146,7 @@ interface DurationUnits {
 
 const DEFAULT_UNITS: DurationUnits = { h: '小时', m: '分', s: '秒' }
 
+/** 秒 → 「x 小时 y 分」/「y 分 z 秒」 */
 export const formatDuration = (sec: number, units: DurationUnits = DEFAULT_UNITS): string => {
   if (!sec || sec < 0) return `0 ${units.m}`
   const h = Math.floor(sec / 3600)
@@ -150,9 +184,12 @@ export const formatClock = (ts: number): string => {
   return `${h < 10 ? '0' : ''}${h}:${m < 10 ? '0' : ''}${m}`
 }
 
+/** 统一的歌曲聚合 key：优先指纹，回退 source+id */
 const songKey = (i: StatsItem): string => i.fingerprint || `${i.source}_${i.musicId}`
 
 const normalizeName = (s: string): string => s.trim().replace(/\s+/g, ' ')
+
+// ────────────────────────────── 概览 ──────────────────────────────
 
 export const buildSummary = (items: StatsItem[]): StatsSummary => {
   let totalSec = 0
@@ -170,6 +207,8 @@ export const buildSummary = (items: StatsItem[]): StatsSummary => {
     distinctSongs: songs.size,
   }
 }
+
+// ────────────────────────────── TOP 榜单 ──────────────────────────────
 
 interface Bucket {
   key: string
@@ -193,21 +232,14 @@ const groupBy = (
     if (!k) continue
     let b = map.get(k)
     if (!b) {
-      b = {
-        key: k,
-        name: nameFn(i),
-        extra: extraFn(i),
-        count: 0,
-        totalSec: 0,
-        sample: i,
-        lastAt: 0,
-      }
+      b = { key: k, name: nameFn(i), extra: extraFn(i), count: 0, totalSec: 0, sample: i, lastAt: 0 }
       map.set(k, b)
     }
     b.count++
     b.totalSec += i.playTime || 0
     if (i.playedAt > b.lastAt) {
       b.lastAt = i.playedAt
+      // 优先保留带 musicInfo 的样本，便于点击播放
       if (i.musicInfo || !b.sample.musicInfo) b.sample = i
     }
   }
@@ -230,6 +262,7 @@ const toTopItems = (buckets: Bucket[], by: 'count' | 'time', limit: number): Top
   }))
 }
 
+/** 歌手拆分：「A、B」「A/B」「A & B」都拆开分别计数 */
 const splitSingers = (singer: string): string[] => {
   if (!singer) return []
   return singer
@@ -238,11 +271,7 @@ const splitSingers = (singer: string): string[] => {
     .filter(Boolean)
 }
 
-export const buildTopSongs = (
-  items: StatsItem[],
-  by: 'count' | 'time' = 'count',
-  limit = 10
-): TopItem[] =>
+export const buildTopSongs = (items: StatsItem[], by: 'count' | 'time' = 'count', limit = 10): TopItem[] =>
   toTopItems(
     groupBy(
       items,
@@ -254,11 +283,7 @@ export const buildTopSongs = (
     limit
   )
 
-export const buildTopArtists = (
-  items: StatsItem[],
-  by: 'count' | 'time' = 'count',
-  limit = 10
-): TopItem[] => {
+export const buildTopArtists = (items: StatsItem[], by: 'count' | 'time' = 'count', limit = 10): TopItem[] => {
   const map = new Map<string, Bucket>()
   for (const i of items) {
     const names = splitSingers(i.singer)
@@ -281,11 +306,7 @@ export const buildTopArtists = (
   return toTopItems([...map.values()], by, limit)
 }
 
-export const buildTopAlbums = (
-  items: StatsItem[],
-  by: 'count' | 'time' = 'count',
-  limit = 10
-): TopItem[] =>
+export const buildTopAlbums = (items: StatsItem[], by: 'count' | 'time' = 'count', limit = 10): TopItem[] =>
   toTopItems(
     groupBy(
       items,
@@ -297,11 +318,11 @@ export const buildTopAlbums = (
     limit
   )
 
-export const buildTopSources = (
-  items: StatsItem[],
-  by: 'count' | 'time' = 'time',
-  limit = 10
-): TopItem[] =>
+/**
+ * 曲风字段在 lx-x 音乐元数据中不存在，这里用「音源偏好」替代。
+ * name 返回音源代码（如 kw / wy），由 UI 层做 i18n 映射。
+ */
+export const buildTopSources = (items: StatsItem[], by: 'count' | 'time' = 'time', limit = 10): TopItem[] =>
   toTopItems(
     groupBy(
       items,
@@ -313,6 +334,8 @@ export const buildTopSources = (
     limit
   )
 
+// ────────────────────────────── 听歌习惯 ──────────────────────────────
+
 const bucketOfHour = (h: number): number => {
   if (h < 6) return 0
   if (h < 12) return 1
@@ -320,12 +343,7 @@ const bucketOfHour = (h: number): number => {
   return 3
 }
 
-export const buildHabits = (
-  monthItems: StatsItem[],
-  year: number,
-  month: number,
-  now = Date.now()
-): HabitStats => {
+export const buildHabits = (monthItems: StatsItem[], year: number, month: number, now = Date.now()): HabitStats => {
   const bucketSecs = [0, 0, 0, 0]
   const bucketCounts = [0, 0, 0, 0]
   const dayMap = new Map<number, number>()
@@ -348,6 +366,7 @@ export const buildHabits = (
     }
   }
 
+  // 最长连续天数：从月初逐天推进
   const [monthStart, monthEnd] = getMonthRange(year, month)
   const limitTs = Math.min(monthEnd, getDayStart(now) + DAY_MS)
   let longestStreak = 0
@@ -379,6 +398,8 @@ export const buildHabits = (
   }
 }
 
+// ────────────────────────────── 热力图 ──────────────────────────────
+
 const levelOf = (sec: number, max: number): number => {
   if (sec <= 0) return 0
   if (max <= 0) return 0
@@ -389,6 +410,7 @@ const levelOf = (sec: number, max: number): number => {
   return 4
 }
 
+/** 按天累计（秒数 + 次数） */
 const buildDayMap = (list: StatsItem[]): Map<number, { sec: number; count: number }> => {
   const map = new Map<number, { sec: number; count: number }>()
   for (const i of list) {
@@ -438,15 +460,14 @@ export const buildHeatmap = (list: StatsItem[], weekCount = 8, now = Date.now())
   return { weeks, maxSec, totalSec }
 }
 
-export const buildCalendarMonth = (
-  list: StatsItem[],
-  year: number,
-  month: number
-): CalendarMonth => {
+// ────────────────────────────── 日历 ──────────────────────────────
+
+export const buildCalendarMonth = (list: StatsItem[], year: number, month: number): CalendarMonth => {
   const [start, end] = getMonthRange(year, month)
   const dayMap = buildDayMap(filterByRange(list, start, end))
 
   const daysInMonth = new Date(year, month + 1, 0).getDate()
+  // 周一起始的前置空格
   const leading = (new Date(year, month, 1).getDay() + 6) % 7
 
   let maxSec = 0
@@ -491,6 +512,7 @@ export const buildCalendarMonth = (
 
 export const buildDayDetail = (list: StatsItem[], dayStartTs: number): DayDetail => {
   const end = dayStartTs + DAY_MS
+  // 降序：最新播放（如 12:00）排最上方，旧的（如 10:00）往后排
   const items = list
     .filter((i) => i.playedAt >= dayStartTs && i.playedAt < end)
     .sort((a, b) => b.playedAt - a.playedAt)
@@ -499,6 +521,15 @@ export const buildDayDetail = (list: StatsItem[], dayStartTs: number): DayDetail
   return { dateKey: getDateKey(dayStartTs), totalSec, count: items.length, items }
 }
 
+// ────────────────────────────── 最近播放 ──────────────────────────────
+
+/**
+ * 最近播放：按 playedAt 降序，且把「连续重播的同一首歌」合并为一条、累计收听时长。
+ * 采集器每播满一次阈值就新建一条记录（playStats.ts），同一首歌连续重播会拆成多批；
+ * 展示层在此合并相邻条目：合并键 = 平台+歌曲ID（source+musicId），同平台同曲才累计时长，
+ * 不同平台播放的相同歌曲各算各的。playTime 累加、playedAt 取最新、maxTime 取最大。
+ * 只影响本视图，日历/排行仍按原始逐次记录统计。
+ */
 export const getRecentPlays = (list: StatsItem[], limit = 20): StatsItem[] => {
   const sorted = [...list].sort((a, b) => b.playedAt - a.playedAt)
   const merged: StatsItem[] = []
@@ -517,6 +548,8 @@ export const getRecentPlays = (list: StatsItem[], limit = 20): StatsItem[] => {
   return merged.slice(0, limit)
 }
 
+// ────────────────────────────── 曲库分析 ──────────────────────────────
+
 interface LibrarySongLike {
   path: string
   size: number
@@ -524,27 +557,18 @@ interface LibrarySongLike {
 }
 
 const extOf = (path: string): string => {
-  const index = path.lastIndexOf('.')
-  if (index < 0 || index === path.length - 1) return '未知'
-  return path.slice(index + 1).toLowerCase()
+  const idx = path.lastIndexOf('.')
+  if (idx < 0 || idx === path.length - 1) return '未知'
+  return path.slice(idx + 1).toLowerCase()
 }
 
-const LOSSLESS_EXTS = new Set([
-  'flac',
-  'ape',
-  'wav',
-  'alac',
-  'aiff',
-  'aif',
-  'dsf',
-  'dff',
-  'wv',
-  'tta',
-])
+const LOSSLESS_EXTS = new Set(['flac', 'ape', 'wav', 'alac', 'aiff', 'aif', 'dsf', 'dff', 'wv', 'tta'])
 
+/** 根据文件体积与时长反推平均码率，划分音质档 */
 const qualityBucket = (song: LibrarySongLike): string => {
   const ext = extOf(song.path)
   if (LOSSLESS_EXTS.has(ext)) {
+    // 24bit 无损体积远大于 16bit：>1500kbps 视为 Hi-Res
     const kbps = song.duration > 0 ? (song.size * 8) / song.duration / 1000 : 0
     return kbps > 1500 ? 'hires' : 'lossless'
   }
@@ -590,15 +614,10 @@ export const buildLibraryAnalysis = (songs: LibrarySongLike[]): LibraryAnalysis 
 
   const total = songs.length || 1
   const formats: LibraryFormatStat[] = [...fmtMap.entries()]
-    .map(([key, v]) => ({
-      key,
-      label: key.toUpperCase(),
-      count: v.count,
-      size: v.size,
-      ratio: v.count / total,
-    }))
+    .map(([key, v]) => ({ key, label: key.toUpperCase(), count: v.count, size: v.size, ratio: v.count / total }))
     .sort((a, b) => b.count - a.count)
 
+  // label 返回档位 key，由 UI 层做 i18n 映射
   const qualities: LibraryFormatStat[] = [...qMap.entries()]
     .map(([key, v]) => ({ key, label: key, count: v.count, size: v.size, ratio: v.count / total }))
     .sort((a, b) => QUALITY_ORDER.indexOf(a.key) - QUALITY_ORDER.indexOf(b.key))

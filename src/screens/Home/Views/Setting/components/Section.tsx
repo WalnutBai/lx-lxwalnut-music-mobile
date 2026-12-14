@@ -17,6 +17,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { useSettingValue } from '@/store/setting/hook'
+import { useSurface } from '@/store/theme/hook'
 import settingAction from '@/store/setting/action'
 import Text from '@/components/common/Text'
 import { useAk } from '../prts/useAk'
@@ -52,14 +53,12 @@ const subscribeSettingSectionCount = (listener: () => void) => {
 const getSettingSectionCount = () => settingSectionRegistry.ids.size
 
 export const useSettingSectionCount = () =>
-  useSyncExternalStore(
-    subscribeSettingSectionCount,
-    getSettingSectionCount,
-    getSettingSectionCount
-  )
+  useSyncExternalStore(subscribeSettingSectionCount, getSettingSectionCount, getSettingSectionCount)
 
 export const SettingSectionCountProvider = ({ children }: { children: ReactNode }) => (
-  <SectionCountContext.Provider value={settingSectionRegistry}>{children}</SectionCountContext.Provider>
+  <SectionCountContext.Provider value={settingSectionRegistry}>
+    {children}
+  </SectionCountContext.Provider>
 )
 
 let nextSectionInstance = 0
@@ -86,49 +85,51 @@ interface SectionCardProps {
 
 const HEAD_H = 62
 
-const FoldMark = memo(({ expanded, color, accent }: { expanded: boolean; color: string; accent: string }) => {
-  const { s } = useAk()
-  const v = useSharedValue(expanded ? 0 : 1)
+const FoldMark = memo(
+  ({ expanded, color, accent }: { expanded: boolean; color: string; accent: string }) => {
+    const { s } = useAk()
+    const v = useSharedValue(expanded ? 0 : 1)
 
-  useEffect(() => {
-    v.value = withTiming(expanded ? 0 : 1, { duration: 150 })
-  }, [expanded, v])
+    useEffect(() => {
+      v.value = withTiming(expanded ? 0 : 1, { duration: 150 })
+    }, [expanded, v])
 
-  const vertical = useAnimatedStyle(() => ({ transform: [{ scaleY: v.value }] }))
+    const vertical = useAnimatedStyle(() => ({ transform: [{ scaleY: v.value }] }))
 
-  return (
-    <View
-      style={{
-        width: s(18),
-        height: s(18),
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: expanded ? accent : color,
-        backgroundColor: expanded ? accent : 'transparent',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
+    return (
       <View
         style={{
-          position: 'absolute',
-          width: s(9),
-          height: s(1.5),
-          backgroundColor: expanded ? '#ffffff' : color,
+          width: s(18),
+          height: s(18),
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: expanded ? accent : color,
+          backgroundColor: expanded ? accent : 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
-      />
-      <Animated.View
-        style={[
-          { width: s(1.5), height: s(9), backgroundColor: expanded ? '#ffffff' : color },
-          vertical,
-        ]}
-      />
-    </View>
-  )
-})
-
+      >
+        <View
+          style={{
+            position: 'absolute',
+            width: s(9),
+            height: s(1.5),
+            backgroundColor: expanded ? '#ffffff' : color,
+          }}
+        />
+        <Animated.View
+          style={[
+            { width: s(1.5), height: s(9), backgroundColor: expanded ? '#ffffff' : color },
+            vertical,
+          ]}
+        />
+      </View>
+    )
+  }
+)
 
 export const SectionCard = ({ children, contentStyle, containerStyle }: SectionCardProps) => {
-  const { ak, s } = useAk()
+  const { s } = useAk()
+  const surface = useSurface()
   const flat = useContext(SectionFlatContext)
   const enterAnim = useEnterAnimStyle()
 
@@ -144,10 +145,10 @@ export const SectionCard = ({ children, contentStyle, containerStyle }: SectionC
     <Animated.View style={[enterAnim, styles.container, containerStyle]}>
       <View
         style={{
-          backgroundColor: ak.tile,
+          backgroundColor: surface.surface,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: ak.border,
-          borderRadius: s(10),
+          borderColor: surface.border,
+          borderRadius: s(11),
           overflow: 'hidden',
         }}
       >
@@ -226,7 +227,6 @@ export default memo(
     if (!showTitle) return <View>{children}</View>
 
     return (
-      
       <SectionCard>
         <Pressable
           onPress={toggleExpanded}
@@ -316,7 +316,6 @@ export default memo(
           </View>
         </Animated.View>
       </SectionCard>
-      
     )
   }
 )

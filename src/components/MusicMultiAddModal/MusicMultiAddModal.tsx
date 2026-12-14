@@ -1,5 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import AnimatedSlideUpPanel, { type AnimatedSlideUpPanelType } from '@/components/common/AnimatedSlideUpPanel'
+import AnimatedSlideUpPanel, {
+  type AnimatedSlideUpPanelType,
+} from '@/components/common/AnimatedSlideUpPanel'
 import { toast } from '@/utils/tools'
 import List from './List'
 import AddMusicPanel from '../MusicAddModal/AddMusicPanel'
@@ -351,7 +353,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
   const trackCount = selectInfo.selectedList.length
 
   return (
-    <AnimatedSlideUpPanel ref={sheetRef} onHide={handleHide}>
+    <AnimatedSlideUpPanel ref={sheetRef} onHide={handleHide} keyboardAware>
       {trackCount ? (
         <AddMusicPanel
           mode="multi"

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import Text from '@/components/common/Text'
 import PanelHandle from '@/components/common/PanelHandle'
 import PanelSheetBackground from '@/components/common/PanelSheetBackground'
+import { drawerShadow } from './panelShadow'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import useBottomInset from '@/hooks/useBottomInset'
 import { useWindowSize } from '@/utils/hooks'
@@ -46,36 +47,63 @@ interface SheetFrameProps {
 }
 
 export const SheetFrame = memo(
-  ({ title, onDragClose, fill = false, children }: SheetFrameProps) => {
+  ({ title, right, onDragClose, fill = false, children }: SheetFrameProps) => {
     const { ak, s, bottomInset, palette } = useSheetPalette()
     const { height: windowHeight } = useWindowSize()
     const maxH = Math.max(0, Math.floor(windowHeight * 0.9))
 
     return (
       <View
-        style={{
-          flex: fill ? 1 : undefined,
-          borderTopLeftRadius: s(SHEET.radius),
-          borderTopRightRadius: s(SHEET.radius),
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: ak.accentMuted,
-          overflow: 'hidden',
-          maxHeight: maxH,
-          paddingBottom: Math.max(bottomInset, s(16)),
-        }}
+        style={[
+          {
+            flex: fill ? 1 : undefined,
+            maxHeight: maxH,
+            borderTopLeftRadius: s(SHEET.radius),
+            borderTopRightRadius: s(SHEET.radius),
+            backgroundColor: palette.sheet,
+          },
+          drawerShadow(palette.isDark),
+        ]}
       >
-        <PanelSheetBackground />
-        <PanelHandle
-          onDragClose={onDragClose ?? (() => {})}
-          marginTop={s(SHEET.gripH) - 6}
-          marginBottom={0}
-        />
-        <View style={{ height: s(SHEET.titleH), alignItems: 'center', justifyContent: 'center' }}>
-          <Text size={16} color={palette.fg} style={{ fontWeight: '700' }}>
-            {title}
-          </Text>
+        <View
+          style={{
+            flex: fill ? 1 : undefined,
+            borderTopLeftRadius: s(SHEET.radius),
+            borderTopRightRadius: s(SHEET.radius),
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: ak.accentMuted,
+            overflow: 'hidden',
+            paddingBottom: Math.max(bottomInset, s(16)),
+          }}
+          renderToHardwareTextureAndroid
+        >
+          <PanelSheetBackground />
+          <PanelHandle
+            onDragClose={onDragClose ?? (() => {})}
+            marginTop={s(SHEET.gripH) - 6}
+            marginBottom={0}
+          />
+          <View
+            style={{
+              height: s(SHEET.titleH),
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: s(14),
+            }}
+          >
+            <View style={{ width: s(46) }} />
+            <Text
+              size={16}
+              color={palette.fg}
+              numberOfLines={1}
+              style={{ flex: 1, textAlign: 'center', fontWeight: '700' }}
+            >
+              {title}
+            </Text>
+            <View style={{ width: s(46), alignItems: 'flex-end' }}>{right}</View>
+          </View>
+          {children}
         </View>
-        {children}
       </View>
     )
   }
@@ -128,7 +156,9 @@ export const SheetRow = memo(
           opacity: disabled ? 0.4 : pressed ? 0.55 : 1,
         })}
       >
-        {icon ? <View style={{ width: s(26), alignItems: 'flex-start' }}>{icon}</View> : null}
+        {icon ? (
+          <View style={{ width: s(26), alignItems: 'flex-start', marginRight: s(10) }}>{icon}</View>
+        ) : null}
         <Text
           size={15}
           color={danger ? palette.danger : palette.fg}

@@ -1,19 +1,21 @@
-import { memo } from 'react'
-import { View } from 'react-native'
+import { memo, useMemo, useState, type ReactNode } from 'react'
+import { Pressable, View } from 'react-native'
 import Svg, { Circle, G } from 'react-native-svg'
+
 import Text from '@/components/common/Text'
-import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
-import { adjustColorOpacity } from '@/screens/PlayDetail/components/SettingPopup/cardColor'
-import { Latin, Mono } from './AkBits'
+import { useI18n } from '@/lang'
+import { EmptyTip } from './Card'
+import { percentOf } from './format'
+import { CHART_COLORS, useStatsTokens } from './tokens'
+
+export { CHART_COLORS }
 
 export interface DonutSegment {
   key: string
   label: string
   value: number
-  color?: string
+  color: string
 }
-
-const LEVELS = [100, 82, 64, 46, 30, 18, 12]
 
 interface Props {
   segments: DonutSegment[]
@@ -21,62 +23,78 @@ interface Props {
   strokeWidth?: number
   centerTitle: string
   centerSubtitle?: string
-  formatValue?: (seg: DonutSegment) => string
+  formatValue?: (seg: DonutSegment, pct: number) => ReactNode
+  emptyText?: string
 }
 
-export default memo(
-  ({ segments, size = 108, strokeWidth = 14, centerTitle, centerSubtitle, formatValue }: Props) => {
-    const { ak, s } = useAk()
-    const radius = (size - strokeWidth) / 2
+const DonutChart = memo(
+  ({
+    segments,
+    size = 132,
+    strokeWidth = 18,
+    centerTitle,
+    centerSubtitle,
+    formatValue,
+    emptyText,
+  }: Props) => {
+    const { s, c } = useStatsTokens()
+    const t = useI18n()
+    const [picked, setPicked] = useState<string | null>(null)
+
+    const px = s(size)
+    const sw = s(strokeWidth)
+    const radius = (px - sw) / 2
     const circumference = 2 * Math.PI * radius
-    const total = segments.reduce((sum, item) => sum + item.value, 0)
+    const total = useMemo(() => segments.reduce((sum, item) => sum + item.value, 0), [segments])
 
-    const tint = (index: number): string =>
-      segments[index].color ?? adjustColorOpacity(ak.accent, LEVELS[index % LEVELS.length])
+    const arcs = useMemo(() => {
+      let offset = 0
+      return segments
+        .filter((seg) => seg.value > 0)
+        .map((seg) => {
+          const ratio = total > 0 ? seg.value / total : 0
+          const length = Math.max(circumference * ratio - 2, 0.5)
+          const arc = {
+            ...seg,
+            pct: percentOf(seg.value, total),
+            dasharray: `${length} ${circumference - length}`,
+            dashoffset: -offset,
+          }
+          offset += circumference * ratio
+          return arc
+        })
+    }, [segments, total, circumference])
 
-    let offset = 0
-    const arcs = segments
-      .filter((seg) => seg.value > 0)
-      .map((seg) => {
-        const ratio = total > 0 ? seg.value / total : 0
-        const gap = circumference * 0.006
-        const length = Math.max(circumference * ratio - gap, 0)
-        const arc = {
-          key: seg.key,
-          color: tint(segments.indexOf(seg)),
-          dasharray: `${length} ${circumference - length}`,
-          dashoffset: -offset,
-        }
-        offset += circumference * ratio
-        return arc
-      })
+    if (!total) return <EmptyTip text={emptyText ?? t('play_stats_no_data')} />
+
+    const active = arcs.find((arc) => arc.key === picked)
 
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <View style={{ width: s(size), height: s(size) }}>
-          <Svg width={s(size)} height={s(size)} viewBox={`0 0 ${size} ${size}`}>
-            <G rotation={-90} origin={`${size / 2}, ${size / 2}`}>
-              <Circle
-                cx={size / 2}
-                cy={size / 2}
-                r={radius}
-                stroke={ak.borderSubtle}
-                strokeWidth={strokeWidth}
-                fill="none"
-              />
-              {arcs.map((arc) => (
-                <Circle
-                  key={arc.key}
-                  cx={size / 2}
-                  cy={size / 2}
-                  r={radius}
-                  stroke={arc.color}
-                  strokeWidth={strokeWidth}
-                  fill="none"
-                  strokeDasharray={arc.dasharray}
-                  strokeDashoffset={arc.dashoffset}
-                />
-              ))}
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: s(12) }}>
+        <View style={{ width: px, height: px }}>
+          <Svg width={px} height={px} viewBox={`0 0 ${px} ${px}`}>
+            <G rotation={-90} origin={`${px / 2}, ${px / 2}`}>
+              <Circle cx={px / 2} cy={px / 2} r={radius} stroke={c.idle} strokeWidth={sw} fill="none" />
+              {arcs.map((arc) => {
+                const on = picked === arc.key
+                return (
+                  <Circle
+                    key={arc.key}
+                    cx={px / 2}
+                    cy={px / 2}
+                    r={radius}
+                    stroke={arc.color}
+                    strokeWidth={on ? sw + s(4) : sw}
+                    fill="none"
+                    opacity={picked && !on ? 0.35 : 1}
+                    strokeDasharray={arc.dasharray}
+                    strokeDashoffset={arc.dashoffset}
+                    onPress={() => {
+                      setPicked((prev) => (prev === arc.key ? null : arc.key))
+                    }}
+                  />
+                )
+              })}
             </G>
           </Svg>
           <View
@@ -91,45 +109,71 @@ export default memo(
               justifyContent: 'center',
             }}
           >
-            <Mono size={18} weight="800" color={ak.accent} style={{ letterSpacing: s(18) * -0.02 }}>
-              {centerTitle}
-            </Mono>
-            {centerSubtitle ? (
-              <Latin size={8} style={{ marginTop: s(2) }}>
-                {centerSubtitle}
-              </Latin>
+            <Text size={17} color={c.fg} style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+              {active ? `${active.pct}%` : centerTitle}
+            </Text>
+            {active || centerSubtitle ? (
+              <Text
+                size={10.5}
+                color={c.fg3}
+                numberOfLines={1}
+                style={{ marginTop: s(2), maxWidth: s(92) }}
+              >
+                {active ? active.label : centerSubtitle}
+              </Text>
             ) : null}
           </View>
         </View>
 
-        <View style={{ flex: 1, marginLeft: s(11) }}>
-          {segments.map((seg, index) => (
-            <View
-              key={seg.key}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: s(2.5),
-                borderBottomWidth: index === segments.length - 1 ? 0 : 0,
-              }}
-            >
-              <View style={{ width: s(7), height: s(7), backgroundColor: tint(index) }} />
-              <Text
-                size={10}
-                color={ak.fgMuted}
-                numberOfLines={1}
-                style={{ flexShrink: 1, marginLeft: s(6) }}
+        <View style={{ flex: 1, minWidth: 0, paddingLeft: s(14) }}>
+          {arcs.map((arc) => {
+            const on = picked === arc.key
+            return (
+              <Pressable
+                key={arc.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => {
+                  setPicked((prev) => (prev === arc.key ? null : arc.key))
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: s(7),
+                  height: s(24),
+                  paddingHorizontal: s(5),
+                  borderRadius: s(7),
+                  backgroundColor: on ? c.press : 'transparent',
+                  opacity: picked && !on ? 0.45 : 1,
+                }}
               >
-                {seg.label}
-              </Text>
-              <View style={{ flex: 1 }} />
-              <Mono size={10} weight="600" color={ak.fg}>
-                {formatValue ? formatValue(seg) : String(seg.value)}
-              </Mono>
-            </View>
-          ))}
+                <View
+                  style={{ width: s(8), height: s(8), borderRadius: s(4), backgroundColor: arc.color }}
+                />
+                <Text
+                  size={12}
+                  color={on ? c.fg : c.fg2}
+                  numberOfLines={1}
+                  style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
+                >
+                  {arc.label}
+                </Text>
+                <View style={{ flexShrink: 0, marginLeft: s(6) }}>
+                  {formatValue ? (
+                    formatValue(arc, arc.pct)
+                  ) : (
+                    <Text size={11.5} color={c.fg2} style={{ fontVariant: ['tabular-nums'] }}>
+                      {String(arc.value)}
+                    </Text>
+                  )}
+                </View>
+              </Pressable>
+            )
+          })}
         </View>
       </View>
     )
   }
 )
+
+export default DonutChart

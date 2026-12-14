@@ -15,6 +15,7 @@ import { useI18n } from '@/lang'
 import PanelHandle from '@/components/common/PanelHandle'
 import PanelHeader from '@/screens/PlayDetail/components/SettingPopup/components/PanelHeader'
 import PanelSheetBackground from '@/components/common/PanelSheetBackground'
+import { drawerShadow } from '@/components/common/menu/panelShadow'
 import {
   Dimensions,
   FlatList,
@@ -412,29 +413,40 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         showBackdrop={false}
       >
         <View
-          style={{
-            ...styles.panelContent,
-            backgroundColor: theme['c-root-background'],
-          }}
+          style={[
+            {
+              flex: 1,
+              borderTopLeftRadius: 14,
+              borderTopRightRadius: 14,
+              backgroundColor: theme['c-root-background'],
+            },
+            drawerShadow(theme.isDark),
+          ]}
         >
-          {}
-          <PanelSheetBackground />
-          <PanelHandle onDragClose={() => panelRef.current?.setVisible(false)} />
-          <PanelHeader
-            title={customTitle || t('list_name_temp')}
-            subtitle="play queue"
-            meta={activeIndex > -1 ? `${activeIndex + 1} / ${totalCount}` : undefined}
-            onClose={() => panelRef.current?.setVisible(false)}
-          />
-          <FlatList
-            key={`player-playlist-${columnCount}`}
-            ref={flatListRef}
-            style={styles.list}
-            data={playlist}
-            numColumns={columnCount}
-            columnWrapperStyle={columnCount > 1 ? styles.row : undefined}
-            renderItem={renderItem}
-            /*
+          <View
+            style={{
+              ...styles.panelContent,
+              backgroundColor: theme['c-root-background'],
+            }}
+          >
+            {}
+            <PanelSheetBackground />
+            <PanelHandle onDragClose={() => panelRef.current?.setVisible(false)} />
+            <PanelHeader
+              title={customTitle || t('list_name_temp')}
+              subtitle="play queue"
+              meta={activeIndex > -1 ? `${activeIndex + 1} / ${totalCount}` : undefined}
+              onClose={() => panelRef.current?.setVisible(false)}
+            />
+            <FlatList
+              key={`player-playlist-${columnCount}`}
+              ref={flatListRef}
+              style={styles.list}
+              data={playlist}
+              numColumns={columnCount}
+              columnWrapperStyle={columnCount > 1 ? styles.row : undefined}
+              renderItem={renderItem}
+              /*
               2026-11-05, first report: "playing the last track again left the top two rows unrendered".
               The key used to be `item.id + index`. When `id` is numeric that `+` is arithmetic
               addition, so different (id, index) pairs collide into one key (id=100,index=1 and
@@ -445,7 +457,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
               The key is now position-independent (id + source + meta.songId): appending or
               inserting rows no longer affects existing ones.
             */
-            /*
+              /*
               2026-11-05, second report: "rows of the play queue occasionally do not render".
               The version above dropped `index` (`source_id_songId`). That is stable, but when the
               same song is queued twice (recommend-stream refill, manual duplicate add) the keys are
@@ -454,49 +466,50 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
               `item.id + index` with a numeric id is addition, which is exactly what caused the
               earlier "top two rows not rendered" bug. Do not reintroduce it.
             */
-            keyExtractor={(item, index) =>
-              'progress' in item
-                ? `progress_${index}`
-                : `${item.source}_${item.id}_${(item as any).meta?.songId ?? ''}_${index}`
-            }
-            initialScrollIndex={openIndexRef.current}
-            initialNumToRender={12}
-            /*
+              keyExtractor={(item, index) =>
+                'progress' in item
+                  ? `progress_${index}`
+                  : `${item.source}_${item.id}_${(item as any).meta?.songId ?? ''}_${index}`
+              }
+              initialScrollIndex={openIndexRef.current}
+              initialNumToRender={12}
+              /*
               2026-11-05: on Android, `getItemLayout` + `initialScrollIndex` + the default clipping
               window leaves a few rows blank for a moment when opening or scrolling, until they are
               painted later. Disabling the clipping window and enlarging the retention window is the
               standard RN workaround.
             */
-            removeClippedSubviews={false}
-            windowSize={11}
-            maxToRenderPerBatch={12}
-            getItemLayout={getItemLayout}
-            scrollEventThrottle={50}
-            onScroll={(e) => {
-              lastScrollOffsetRef.current = e.nativeEvent.contentOffset.y
-            }}
-            onScrollBeginDrag={() => {
-              userScrolledRef.current = true
-              clearScrollRetries()
-            }}
-            ListFooterComponent={
-              hasRecommendStream() ? (
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => void handleLoadMore()}
-                  style={styles.loadMore}
-                >
-                  <Text size={13} color={theme['c-font-label']}>
-                    {loadingMore
-                      ? t('loading')
-                      : isRecommendStreamExhausted()
-                        ? t('recommend_stream_no_more')
-                        : t('recommend_stream_load_more')}
-                  </Text>
-                </TouchableOpacity>
-              ) : null
-            }
-          />
+              removeClippedSubviews={false}
+              windowSize={11}
+              maxToRenderPerBatch={12}
+              getItemLayout={getItemLayout}
+              scrollEventThrottle={50}
+              onScroll={(e) => {
+                lastScrollOffsetRef.current = e.nativeEvent.contentOffset.y
+              }}
+              onScrollBeginDrag={() => {
+                userScrolledRef.current = true
+                clearScrollRetries()
+              }}
+              ListFooterComponent={
+                hasRecommendStream() ? (
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => void handleLoadMore()}
+                    style={styles.loadMore}
+                  >
+                    <Text size={13} color={theme['c-font-label']}>
+                      {loadingMore
+                        ? t('loading')
+                        : isRecommendStreamExhausted()
+                          ? t('recommend_stream_no_more')
+                          : t('recommend_stream_load_more')}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null
+              }
+            />
+          </View>
         </View>
       </AnimatedSlideUpPanel>
 

@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { useAk } from './useAk'
+import { useSurface } from '@/store/theme/hook'
 import { AK_DUR, AK_SHAPE } from './tokens'
 
 interface Props {
@@ -36,6 +37,7 @@ const AkPanel = ({
   defaultExpanded = true,
 }: Props) => {
   const { ak, s } = useAk()
+  const surface = useSurface()
   const [expanded, setExpanded] = useState(collapsible ? defaultExpanded : true)
   const open = collapsible ? expanded : true
 
@@ -171,9 +173,9 @@ const AkPanel = ({
     <View
       style={{
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: ak.border,
+        borderColor: surface.border,
         borderRadius: s(AK_SHAPE.radiusCard),
-        backgroundColor: ak.tile,
+        backgroundColor: surface.surface,
         overflow: 'hidden',
       }}
     >
