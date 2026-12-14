@@ -24,7 +24,7 @@ export default () => {
       min={MIN_VALUE}
       max={MAX_VALUE}
       step={1}
-      formatValue={(value) => `${(value / 100).toFixed(2)}×`}
+      formatValue={(value) => `${(value / 100).toFixed(1)}x`}
       onValueChange={applyRate}
       onSlidingComplete={(value) => {
         const rate = Math.trunc(value) / 100

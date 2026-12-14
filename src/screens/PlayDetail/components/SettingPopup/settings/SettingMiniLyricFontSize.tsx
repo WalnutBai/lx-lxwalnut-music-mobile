@@ -18,7 +18,7 @@ export default () => {
       min={MIN}
       max={MAX}
       step={STEP}
-      formatValue={(value) => (value / 10).toFixed(1)}
+      formatValue={(value) => `${Math.round(value / 10)}%`}
       onCommit={(value) => {
         if (fontSize === value) return
         updateSetting({ 'playDetail.style.miniLyricFontSize': value })

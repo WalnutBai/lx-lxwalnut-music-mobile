@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>定时关闭 · 方案 C</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;display:grid;place-items:center;background:#08080a;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}
+.phone{--bg:#111116;--sheet:#1a1a21;--card:#25252e;--rail:#3b3b46;--pill:rgba(255,255,255,.09);--text:#f4f4f7;--sub:#8b8b95;--accent:#0a84ff;position:relative;width:390px;height:844px;border-radius:46px;overflow:hidden;background:var(--bg);color:var(--text);box-shadow:0 40px 90px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.07)}
+.phone.light{--bg:#f5f5f9;--sheet:#fff;--card:#f1f1f6;--rail:#dbdbe2;--pill:rgba(0,0,0,.06);--text:#0b0b10;--sub:#85858e;--accent:#007aff}
+.art{position:absolute;inset:0;background:radial-gradient(120% 70% at 18% 8%,#27365f,transparent 62%),radial-gradient(100% 65% at 88% 22%,#5a2a4e,transparent 58%),linear-gradient(180deg,#171a22,#0a0a0d)}
+.phone.light .art{background:radial-gradient(120% 70% at 18% 8%,#ccd8ff,transparent 62%),radial-gradient(100% 65% at 88% 22%,#ffd6ea,transparent 58%),linear-gradient(180deg,#f3f5fb,#e6e6ee)}
+.scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.42))}
+.phone.light .scrim{background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(0,0,0,.10))}
+.theme{position:absolute;top:20px;right:20px;z-index:4;height:30px;padding:0 13px;border:0;border-radius:15px;background:rgba(255,255,255,.16);color:#fff;font-size:12px;font-family:inherit;cursor:pointer;backdrop-filter:blur(12px)}
+.phone.light .theme{background:rgba(0,0,0,.08);color:#0b0b10}
+.sheet{position:absolute;left:0;right:0;bottom:0;padding:10px 16px 24px;background:var(--sheet);border-radius:28px 28px 0 0;box-shadow:0 -20px 44px rgba(0,0,0,.45)}
+.handle{width:36px;height:5px;margin:0 auto 14px;border-radius:3px;background:var(--sub);opacity:.5}
+.head{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;padding-bottom:14px}
+.head h1{font-size:17px;font-weight:600;text-align:center;letter-spacing:.2px}
+.sw{justify-self:end;position:relative;width:44px;height:26px;border:0;border-radius:13px;background:var(--rail);cursor:pointer;transition:background .2s}
+.sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .2s}
+.sw.on{background:var(--accent)}
+.sw.on i{left:21px}
+.card{background:var(--card);border-radius:16px}
+.panel{transition:opacity .22s}
+.phone.off .panel{opacity:.3;pointer-events:none}
+.stat{display:flex;align-items:center;justify-content:space-between;padding:15px 16px;margin-bottom:10px}
+.clock{font-size:34px;font-weight:600;line-height:1.05;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.cap{margin-top:5px;font-size:12px;color:var(--sub)}
+.mini{display:flex;gap:8px}
+.mini button{height:30px;padding:0 14px;border:0;border-radius:15px;background:var(--pill);color:var(--text);font-size:13px;font-family:inherit;cursor:pointer}
+.mini button:active{opacity:.55}
+.tl{padding:14px 14px 16px;margin-bottom:10px}
+.pinrow{position:relative;height:34px;margin:0 9px}
+.pin{position:absolute;top:0;left:14%;display:flex;flex-direction:column;align-items:center;transform:translateX(-50%)}
+.bubble{padding:3px 8px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;font-weight:500;white-space:nowrap;box-shadow:0 3px 10px rgba(10,132,255,.4)}
+.pin i{width:2px;height:10px;margin-top:2px;border-radius:1px;background:var(--accent)}
+.ticks{position:relative;height:14px;margin:0 9px}
+.ticks span{position:absolute;transform:translateX(-50%);font-size:10px;color:var(--sub);letter-spacing:.2px}
+.sld{padding:0 9px;margin-top:7px}
+.rng{-webkit-appearance:none;appearance:none;display:block;width:100%;height:20px;background:transparent;cursor:pointer}
+.rng::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) 0 var(--fill,14%),var(--rail) var(--fill,14%) 100%)}
+.rng::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:#fff;border:2px solid var(--accent);box-shadow:0 2px 7px rgba(0,0,0,.35)}
+.rng::-moz-range-track{height:6px;border-radius:3px;background:var(--rail)}
+.rng::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}
+.rng::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--accent)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;margin-bottom:12px}
+.modes button{height:38px;border:0;border-radius:999px;background:transparent;color:var(--sub);font-size:14px;font-family:inherit;cursor:pointer;transition:background .18s,color .18s}
+.modes button.on{background:var(--accent);color:#fff;font-weight:600}
+.hint{margin-bottom:16px;text-align:center;font-size:12px;color:var(--sub)}
+.cta{width:100%;height:48px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-size:16px;font-weight:600;letter-spacing:.4px;font-family:inherit;cursor:pointer}
+.cta:active{opacity:.85}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="art"></div>
+  <div class="scrim"></div>
+  <button class="theme">浅色</button>
+  <div class="sheet">
+    <div class="handle"></div>
+    <div class="head">
+      <span></span>
+      <h1>定时关闭</h1>
+      <button class="sw on" aria-label="开关"><i></i></button>
+    </div>
+    <div class="panel">
+      <div class="card stat">
+        <div>
+          <div class="clock" id="clock">28:45</div>
+          <div class="cap">后停止播放</div>
+        </div>
+        <div class="mini">
+          <button>暂停</button>
+          <button>取消</button>
+        </div>
+      </div>
+      <div class="card tl">
+        <div class="pinrow">
+          <div class="pin" id="pin"><span class="bubble" id="bubble">30 分钟</span><i></i></div>
+        </div>
+        <div class="ticks">
+          <span style="left:4%">15m</span>
+          <span style="left:14%">30m</span>
+          <span style="left:24%">45m</span>
+          <span style="left:34%">1h</span>
+          <span style="left:48%">2h</span>
+          <span style="left:62%">4h</span>
+          <span style="left:76%">8h</span>
+          <span style="left:92%">12h</span>
+        </div>
+        <div class="sld">
+          <input class="rng" id="rng" type="range" min="1" max="720" value="30" style="--fill:14%">
+        </div>
+      </div>
+      <div class="card modes">
+        <button class="on">倒计时</button>
+        <button>播完本曲</button>
+      </div>
+      <p class="hint">到点立即退出播放器</p>
+      <button class="cta">开始计时</button>
+    </div>
+  </div>
+</div>
+<script>
+const phone=document.querySelector('.phone');
+const rng=document.getElementById('rng');
+const pin=document.getElementById('pin');
+const bubble=document.getElementById('bubble');
+const clock=document.getElementById('clock');
+const sw=document.querySelector('.sw');
+const themeBtn=document.querySelector('.theme');
+const modes=document.querySelectorAll('.modes button');
+const V=[15,30,45,60,120,240,480,720];
+const P=[4,14,24,34,48,62,76,92];
+const posOf=v=>{
+  if(v<=V[0])return P[0]*v/V[0];
+  for(let i=1;i<V.length;i++)if(v<=V[i])return P[i-1]+(P[i]-P[i-1])*(v-V[i-1])/(V[i]-V[i-1]);
+  return 100;
+};
+const fmt=m=>{
+  const t=m*60,h=Math.floor(t/3600),mm=Math.floor(t%3600/60);
+  const s=String(mm).padStart(2,'0')+':00';
+  return h?h+':'+s:s;
+};
+const label=m=>m<60?m+' 分钟':(m%60===0?m/60+' 小时':Math.floor(m/60)+' 小时 '+m%60+' 分');
+const render=()=>{
+  const v=+rng.value,p=posOf(v);
+  pin.style.left=p+'%';
+  rng.style.setProperty('--fill',p+'%');
+  bubble.textContent=label(v);
+  clock.textContent=fmt(v);
+};
+rng.addEventListener('input',render);
+sw.addEventListener('click',()=>{
+  sw.classList.toggle('on');
+  phone.classList.toggle('off');
+});
+themeBtn.addEventListener('click',()=>{
+  phone.classList.toggle('light');
+  themeBtn.textContent=phone.classList.contains('light')?'深色':'浅色';
+});
+modes.forEach(b=>b.addEventListener('click',()=>{
+  modes.forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+}));
+</script>
+</body>
+</html>

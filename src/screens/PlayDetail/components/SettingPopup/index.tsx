@@ -4,17 +4,14 @@ import { Dimensions, ScrollView, StyleSheet, View } from 'react-native'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
-import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 
+import { SheetFrame } from '@/components/common/menu/sheetKit'
 import SongInfoCard from './components/SongInfoCard'
+import GroupCard from './components/GroupCard'
 import QuickActions from './components/QuickActions'
-import SectionHead from './components/SectionHead'
-import PanelHeader from './components/PanelHeader'
-import PanelHandle from '@/components/common/PanelHandle'
 import { bindSubPanelParent, SubPanelHostContext } from './components/SubPanel'
-import { useDesign } from './design'
 import { useI18n } from '@/lang'
 
 import SettingLyricProgress from './settings/SettingLyricProgress'
@@ -41,7 +38,6 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
   const scrollRef = useRef<ScrollView>(null)
   const t = useI18n()
-  const d = useDesign()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const k = getPageScaleSoft(windowWidth)
   const s = useCallback((v: number) => Math.round(v * k), [k])
@@ -80,67 +76,39 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
     <AnimatedSlideUpPanel ref={panelRef} height={panelHeight} inline keepMounted>
       <SubPanelHostContext.Provider value={hostApi}>
         <View style={styles.host}>
-          <View
-            accessibilityLabel={t('setting_player')}
-            style={[styles.sheet, { backgroundColor: d.sheet, borderTopColor: d.line }]}
+          <SheetFrame
+            title={t('setting_player')}
+            onDragClose={() => panelRef.current?.setVisible(false)}
+            fill
           >
-            <PanelSheetBackground />
-
-
-            <PanelHandle onDragClose={() => panelRef.current?.setVisible(false)} />
-
-            <PanelHeader
-              title={t('setting_player')}
-              meta="11"
-              expanded
-              onToggle={() => panelRef.current?.setVisible(false)}
-            />
-
             <ScrollView
               ref={scrollRef}
               style={styles.scroll}
-              contentContainerStyle={{
-                paddingTop: s(9),
-                paddingLeft: s(14),
-                paddingRight: s(14),
-                paddingBottom: s(24),
-              }}
+              contentContainerStyle={{ paddingTop: s(4), paddingBottom: s(16) }}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="always"
             >
               <SongInfoCard />
 
-              <SectionHead
-                index="01"
-                title={t('play_detail_section_quick')}
-                count="02"
-              />
-              <QuickActions />
+              <GroupCard>
+                <QuickActions />
+              </GroupCard>
 
-              <SectionHead
-                index="02"
-                title={t('play_detail_section_display')}
-                count="09"
-              />
-              <SettingLyricProgress />
-              <SettingCoverSpin />
-              <SettingMiniLyricAlign />
-              <SettingLrcAlign />
-              <SettingShowPlayerOnLyric />
-              <SettingCoverSize />
-              <SettingCoverRadius />
-              <SettingLrcFontSize direction={direction} />
-              <SettingMiniLyricFontSize />
-
-              <SectionHead
-                index="03"
-                title={t('play_detail_section_level')}
-                count="02"
-              />
-              <SettingPlaybackRate />
-              <SettingVolume />
+              <GroupCard>
+                <SettingMiniLyricAlign />
+                <SettingLrcAlign />
+                <SettingLyricProgress />
+                <SettingCoverSpin />
+                <SettingShowPlayerOnLyric />
+                <SettingPlaybackRate />
+                <SettingVolume />
+                <SettingCoverSize />
+                <SettingCoverRadius />
+                <SettingLrcFontSize direction={direction} />
+                <SettingMiniLyricFontSize />
+              </GroupCard>
             </ScrollView>
-          </View>
+          </SheetFrame>
         </View>
       </SubPanelHostContext.Provider>
     </AnimatedSlideUpPanel>
@@ -152,17 +120,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
   },
-  sheet: {
-    flex: 1,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderTopWidth: 1,
-    overflow: 'hidden',
-  },
   scroll: {
     flex: 1,
-  },
-  grid: {
-    flexDirection: 'column',
   },
 })

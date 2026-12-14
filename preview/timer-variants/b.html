@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>定时关闭 · 方案 B</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center;background:#08080a;font-family:system-ui,-apple-system,"PingFang SC",sans-serif;user-select:none}
+html[data-theme="dark"]{--page:#141418;--sheet:#1c1c1e;--card:#2c2c2e;--txt:#fff;--sub:rgba(235,235,245,.58);--accent:#0a84ff;--soft:rgba(10,132,255,.18);--handle:rgba(235,235,245,.28);--track:rgba(120,120,128,.34);--g1:rgba(10,132,255,.30);--g2:rgba(120,60,255,.22)}
+html[data-theme="light"]{--page:#eaeaef;--sheet:#fff;--card:#f1f1f6;--txt:#111114;--sub:rgba(60,60,67,.62);--accent:#007aff;--soft:rgba(0,122,255,.12);--handle:rgba(60,60,67,.24);--track:rgba(120,120,128,.24);--g1:rgba(0,122,255,.22);--g2:rgba(255,120,180,.24)}
+.phone{position:relative;width:390px;height:844px;border-radius:44px;overflow:hidden;background:var(--page);box-shadow:0 40px 90px rgba(0,0,0,.6)}
+.wall{position:absolute;inset:0;background:radial-gradient(120% 70% at 16% 6%,var(--g1),transparent 62%),radial-gradient(100% 60% at 92% 18%,var(--g2),transparent 60%),linear-gradient(180deg,transparent,rgba(0,0,0,.22))}
+.theme{position:absolute;top:26px;right:22px;height:30px;padding:0 14px;border:0;border-radius:999px;background:rgba(120,120,128,.25);color:var(--txt);font:12px/1 inherit;font-family:inherit;letter-spacing:.3px;backdrop-filter:blur(10px)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--sheet);border-radius:28px 28px 0 0;padding:10px 20px 30px;box-shadow:0 -14px 44px rgba(0,0,0,.3)}
+.handle{width:36px;height:5px;border-radius:3px;background:var(--handle);margin:0 auto}
+.head{position:relative;height:34px;display:flex;align-items:center;justify-content:center;margin-top:6px}
+.head h1{font-size:17px;font-weight:600;color:var(--txt);letter-spacing:.2px}
+.switch{position:absolute;right:0;top:50%;transform:translateY(-50%);width:46px;height:28px;border:0;border-radius:999px;background:var(--track);transition:background .22s}
+.switch i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .22s}
+.switch.on{background:var(--accent)}
+.switch.on i{transform:translateX(18px)}
+.clock{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:14px}
+.num{font-size:56px;font-weight:600;line-height:1;letter-spacing:-1.5px;color:var(--txt);font-variant-numeric:tabular-nums}
+.cap{font-size:13px;color:var(--sub);text-align:center;margin-top:8px}
+.step{width:30px;height:30px;border:0;border-radius:50%;background:var(--card);color:var(--txt);font-size:18px;line-height:1;font-family:inherit;display:grid;place-items:center;transition:transform .12s,background .18s,color .18s}
+.step:active{transform:scale(.9);background:var(--soft);color:var(--accent)}
+.pills{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:18px -20px 0;padding:2px 20px}
+.pills::-webkit-scrollbar{display:none}
+.pill{flex:0 0 auto;height:36px;padding:0 16px;border:0;border-radius:999px;background:var(--card);color:var(--sub);font-size:13.5px;font-family:inherit;white-space:nowrap;transition:background .18s,color .18s}
+.pill.on{background:var(--accent);color:#fff;font-weight:600}
+.row{display:flex;align-items:center;gap:14px;margin-top:16px}
+.row span{font-size:13px;color:var(--sub);white-space:nowrap}
+.row .v{color:var(--txt);font-variant-numeric:tabular-nums;text-align:right;min-width:52px}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:4px;border-radius:2px;outline:0;background:linear-gradient(to right,var(--accent) var(--p,14.3%),var(--track) var(--p,14.3%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.38)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.38)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.mode{text-align:left;padding:14px;border:1.5px solid transparent;border-radius:16px;background:var(--card);color:var(--txt);font-family:inherit;transition:border-color .18s,background .18s}
+.mode svg{width:20px;height:20px;fill:none;stroke:var(--sub);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mode .t{display:block;font-size:14.5px;font-weight:600;margin-top:10px;color:var(--txt)}
+.mode .d{display:block;font-size:11.5px;line-height:1.45;color:var(--sub);margin-top:4px}
+.mode.on{border-color:var(--accent);background:var(--soft)}
+.mode.on svg{stroke:var(--accent)}
+.foot{display:flex;align-items:center;gap:10px;margin-top:22px}
+.primary{flex:1;height:48px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-size:16px;font-weight:600;font-family:inherit}
+.primary:active{filter:brightness(.92)}
+.close{width:44px;height:44px;border:0;border-radius:14px;background:var(--card);color:var(--txt);font-size:13px;font-family:inherit}
+.close:active{filter:brightness(1.18)}
+</style>
+</head>
+<body>
+<div class="phone">
+<div class="wall"></div>
+<button class="theme" id="theme">浅色</button>
+<div class="sheet">
+<div class="handle"></div>
+<div class="head">
+<h1>定时关闭</h1>
+<button class="switch on" id="sw" aria-label="开关"><i></i></button>
+</div>
+<div class="clock">
+<button class="step" id="minus">−</button>
+<div>
+<div class="num" id="num">28:45</div>
+<div class="cap">后停止播放</div>
+</div>
+<button class="step" id="plus">+</button>
+</div>
+<div class="pills">
+<button class="pill" data-min="15">15 分钟</button>
+<button class="pill" data-min="30">30 分钟</button>
+<button class="pill on" data-min="45">45 分钟</button>
+<button class="pill" data-min="60">1 小时</button>
+<button class="pill" data-min="90">1.5 小时</button>
+<button class="pill" data-min="120">2 小时</button>
+</div>
+<div class="row">
+<span>自定义</span>
+<input type="range" id="rng" min="15" max="120" step="1" value="30">
+<span class="v" id="val">30 分钟</span>
+</div>
+<div class="modes">
+<button class="mode on">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>
+<span class="t">倒计时</span>
+<span class="d">到点立即退出播放器</span>
+</button>
+<button class="mode">
+<svg viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>
+<span class="t">播完本曲</span>
+<span class="d">等当前歌曲结束再关闭</span>
+</button>
+</div>
+<div class="foot">
+<button class="primary">开始计时</button>
+<button class="close">关闭</button>
+</div>
+</div>
+</div>
+<script>
+const root=document.documentElement;
+const num=document.getElementById('num');
+const rng=document.getElementById('rng');
+const val=document.getElementById('val');
+const pills=[...document.querySelectorAll('.pill')];
+const modes=[...document.querySelectorAll('.mode')];
+const clamp=m=>Math.min(120,Math.max(15,m));
+let total=28*60+45;
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+function set(){
+const m=clamp(Math.round(total/60));
+num.textContent=fmt(total);
+rng.value=m;
+val.textContent=m+' 分钟';
+root.style.setProperty('--p',((m-15)/105*100)+'%');
+pills.forEach(p=>p.classList.toggle('on',+p.dataset.min===m));
+}
+pills.forEach(p=>p.addEventListener('click',()=>{total=+p.dataset.min*60;set()}));
+rng.addEventListener('input',()=>{total=+rng.value*60;set()});
+document.getElementById('minus').addEventListener('click',()=>{total=Math.max(900,total-60);set()});
+document.getElementById('plus').addEventListener('click',()=>{total=Math.min(7200,total+60);set()});
+modes.forEach(m=>m.addEventListener('click',()=>{modes.forEach(x=>x.classList.remove('on'));m.classList.add('on')}));
+const sw=document.getElementById('sw');
+sw.addEventListener('click',()=>sw.classList.toggle('on'));
+const th=document.getElementById('theme');
+th.addEventListener('click',()=>{const d=root.dataset.theme==='dark';root.dataset.theme=d?'light':'dark';th.textContent=d?'深色':'浅色'});
+</script>
+</body>
+</html>

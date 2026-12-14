@@ -3,12 +3,13 @@ import { Pressable, StyleSheet, View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import PanelHandle from '@/components/common/PanelHandle'
+import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import useBottomInset from '@/hooks/useBottomInset'
 import { useWindowSize } from '@/utils/hooks'
 
 export const SHEET = {
-  radius: 18,
+  radius: 14,
   gripH: 18,
   titleH: 44,
   cardRadius: 14,
@@ -38,63 +39,66 @@ export const useSheetPalette = () => {
 
 interface SheetFrameProps {
   title: string
+  right?: ReactNode
   onDragClose?: () => void
   fill?: boolean
   children?: ReactNode
 }
 
-export const SheetFrame = memo(({ title, onDragClose, fill = false, children }: SheetFrameProps) => {
-  const { s, bottomInset, palette } = useSheetPalette()
-  const { height: windowHeight } = useWindowSize()
-  const maxH = Math.max(0, Math.floor(windowHeight * 0.9))
+export const SheetFrame = memo(
+  ({ title, onDragClose, fill = false, children }: SheetFrameProps) => {
+    const { ak, s, bottomInset, palette } = useSheetPalette()
+    const { height: windowHeight } = useWindowSize()
+    const maxH = Math.max(0, Math.floor(windowHeight * 0.9))
 
-  return (
-    <View
-      style={{
-        flex: fill ? 1 : undefined,
-        borderTopLeftRadius: s(SHEET.radius),
-        borderTopRightRadius: s(SHEET.radius),
-        overflow: 'hidden',
-        maxHeight: maxH,
-        backgroundColor: palette.sheet,
-        paddingBottom: Math.max(bottomInset, s(16)),
-      }}
-    >
-      <PanelHandle
-        onDragClose={onDragClose ?? (() => {})}
-        marginTop={s(SHEET.gripH) - 6}
-        marginBottom={0}
-      />
-      <View style={{ height: s(SHEET.titleH), alignItems: 'center', justifyContent: 'center' }}>
-        <Text size={16} color={palette.fg} style={{ fontWeight: '700' }}>
-          {title}
-        </Text>
-      </View>
-      {children}
-    </View>
-  )
-})
-
-export const SheetCard = memo(
-  ({ children, style }: { children?: ReactNode; style?: object }) => {
-    const { s, palette } = useSheetPalette()
     return (
       <View
-        style={[
-          {
-            marginHorizontal: s(SHEET.padX),
-            borderRadius: s(SHEET.cardRadius),
-            backgroundColor: palette.card,
-            overflow: 'hidden',
-          },
-          style,
-        ]}
+        style={{
+          flex: fill ? 1 : undefined,
+          borderTopLeftRadius: s(SHEET.radius),
+          borderTopRightRadius: s(SHEET.radius),
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: ak.accentMuted,
+          overflow: 'hidden',
+          maxHeight: maxH,
+          paddingBottom: Math.max(bottomInset, s(16)),
+        }}
       >
+        <PanelSheetBackground />
+        <PanelHandle
+          onDragClose={onDragClose ?? (() => {})}
+          marginTop={s(SHEET.gripH) - 6}
+          marginBottom={0}
+        />
+        <View style={{ height: s(SHEET.titleH), alignItems: 'center', justifyContent: 'center' }}>
+          <Text size={16} color={palette.fg} style={{ fontWeight: '700' }}>
+            {title}
+          </Text>
+        </View>
         {children}
       </View>
     )
   }
 )
+
+export const SheetCard = memo(({ children, style }: { children?: ReactNode; style?: object }) => {
+  const { s, palette } = useSheetPalette()
+  return (
+    <View
+      style={[
+        {
+          marginHorizontal: s(SHEET.padX),
+          borderRadius: s(SHEET.cardRadius),
+          backgroundColor: palette.card,
+          overflow: 'hidden',
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  )
+})
 
 interface SheetRowProps {
   label: string
@@ -133,7 +137,9 @@ export const SheetRow = memo(
         >
           {label}
         </Text>
-        {trailing ? <View style={{ marginLeft: 'auto', paddingLeft: s(10) }}>{trailing}</View> : null}
+        {trailing ? (
+          <View style={{ marginLeft: 'auto', paddingLeft: s(10) }}>{trailing}</View>
+        ) : null}
       </Pressable>
     )
   }
@@ -152,11 +158,7 @@ export const SheetSeparator = memo(() => {
   )
 })
 
-export const estimateSheetFrameHeight = (
-  s: (v: number) => number,
-  rows: number,
-  extra = 0
-) =>
+export const estimateSheetFrameHeight = (s: (v: number) => number, rows: number, extra = 0) =>
   s(SHEET.gripH) +
   s(SHEET.titleH) +
   s(SHEET.cardGap) +

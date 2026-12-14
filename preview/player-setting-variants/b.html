@@ -24,7 +24,8 @@ h1{font-size:16px;font-weight:600;text-align:center;letter-spacing:.5px;margin:0
 .glabel{font-size:11px;color:var(--sub);letter-spacing:.4px;margin:0 4px 6px}
 .card{background:var(--card);border-radius:14px;padding:6px 0;margin-bottom:8px}
 .card.pills{display:flex;gap:8px;padding:6px 6px}
-.pill{flex:1;height:36px;border:0;border-radius:11px;background:var(--chip);color:var(--text);font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:.15s}
+.pill{flex:1;height:36px;display:flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:11px;background:var(--chip);color:var(--text);font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:.15s}
+.pill b{font-size:11px;font-weight:600;color:var(--sub)}
 .pill:active{background:var(--track);color:var(--accent)}
 .row{display:flex;align-items:center;justify-content:space-between;height:44px;padding:0 14px;cursor:pointer;transition:background .15s}
 .row.tap:active{background:var(--chip)}
@@ -64,8 +65,8 @@ h1{font-size:16px;font-weight:600;text-align:center;letter-spacing:.5px;margin:0
     </div>
     <div class="glabel">快捷操作</div>
     <div class="card pills">
-      <button class="pill">收藏</button>
-      <button class="pill">分享</button>
+      <button class="pill">均衡器<b>开</b></button>
+      <button class="pill">定时关闭<b>关</b></button>
     </div>
     <div id="groups"></div>
   </div>

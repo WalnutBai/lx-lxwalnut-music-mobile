@@ -2,7 +2,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import Card from '../components/Card'
-import RectSwitch from '../components/RectSwitch'
+import { AkSwitch } from '@/screens/Home/Views/Setting/prts'
 
 export default () => {
   const t = useI18n()
@@ -13,12 +13,10 @@ export default () => {
     <Card
       full
       label={label}
-      value={isShowPlayer ? 'ON' : 'OFF'}
       active={isShowPlayer}
       right={
-        <RectSwitch
+        <AkSwitch
           value={isShowPlayer}
-          accessibilityLabel={label}
           onChange={(value) => {
             updateSetting({ 'playDetail.isShowPlayerOnLyric': value })
           }}

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>定时关闭 · 方案 A+C 融合</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#0b0b0d;--sheet:#1c1c1e;--card:#2c2c2e;--tile:#3a3a3c;--rail:#3b3b46;--text:#fff;--sub:#98989f;--accent:#0a84ff}
+body.light{--bg:#dedee3;--sheet:#f7f7fa;--card:#fff;--tile:#eeeef2;--rail:#dbdbe2;--text:#111114;--sub:#8a8a8e;--accent:#007aff}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#050506;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}
+.phone{position:relative;width:390px;height:844px;border-radius:44px;overflow:hidden;background:var(--bg);box-shadow:0 30px 80px rgba(0,0,0,.65)}
+.theme{position:absolute;top:16px;right:16px;z-index:9;height:30px;padding:0 13px;border:0;border-radius:15px;background:var(--card);color:var(--text);font-family:inherit;font-size:12px;cursor:pointer}
+.sheet{position:absolute;left:0;right:0;bottom:0;padding:8px 16px 24px;background:var(--sheet);border-radius:22px 22px 0 0;box-shadow:0 -18px 40px rgba(0,0,0,.38)}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--sub);opacity:.4;margin:0 auto 12px}
+.head{position:relative;height:30px;display:flex;align-items:center;justify-content:center;margin-bottom:12px}
+.head h1{margin:0;font-size:16px;font-weight:600;color:var(--text);letter-spacing:.2px}
+.switch{position:absolute;right:0;top:50%;transform:translateY(-50%);width:46px;height:28px;padding:2px;border:0;border-radius:14px;background:var(--tile);cursor:pointer;transition:background .22s}
+.switch i{display:block;width:24px;height:24px;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .22s}
+.switch.on{background:var(--accent)}
+.switch.on i{transform:translateX(18px)}
+.card{background:var(--card);border-radius:16px;padding:14px}
+.card+.card{margin-top:10px}
+.ringcard{display:flex;justify-content:center;padding:14px 14px 16px}
+.ringwrap{position:relative;width:162px;height:162px}
+.ring{width:162px;height:162px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:13;stroke-linecap:round}
+.track{stroke:var(--tile)}
+.bar{stroke:url(#grad);transition:stroke-dashoffset .3s ease}
+.s1{stop-color:#0a84ff}
+.s2{stop-color:#64d2ff}
+body.light .s1{stop-color:#007aff}
+body.light .s2{stop-color:#5ac8fa}
+.time{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.time b{font-size:34px;font-weight:600;line-height:1;letter-spacing:-1px;color:var(--text);font-variant-numeric:tabular-nums}
+.time span{font-size:11px;letter-spacing:.3px;color:var(--sub)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.preset{height:44px;border:0;border-radius:12px;background:var(--tile);color:var(--text);font-family:inherit;font-size:13px;cursor:pointer;transition:background .2s,color .2s}
+.preset.on{background:var(--accent);color:#fff;font-weight:600}
+.tl{padding:12px 0 2px;margin-top:10px}
+.pinrow{position:relative;height:32px;margin:0 9px}
+.pin{position:absolute;top:0;left:14%;display:flex;flex-direction:column;align-items:center;transform:translateX(-50%);transition:left .12s linear}
+.bubble{padding:3px 8px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;font-weight:500;white-space:nowrap;box-shadow:0 3px 10px rgba(10,132,255,.35)}
+.pin i{width:2px;height:9px;margin-top:2px;border-radius:1px;background:var(--accent)}
+.ticks{position:relative;height:14px;margin:0 9px}
+.ticks span{position:absolute;transform:translateX(-50%);font-size:10px;color:var(--sub);letter-spacing:.2px}
+.sld{padding:0 9px;margin-top:6px}
+.rng{-webkit-appearance:none;appearance:none;display:block;width:100%;height:20px;background:transparent;cursor:pointer}
+.rng::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) 0 var(--fill,14%),var(--rail) var(--fill,14%) 100%)}
+.rng::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:#fff;border:2px solid var(--accent);box-shadow:0 2px 7px rgba(0,0,0,.35)}
+.rng::-moz-range-track{height:6px;border-radius:3px;background:var(--rail)}
+.rng::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}
+.rng::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--accent)}
+.seg{display:flex;gap:3px;padding:3px;border-radius:12px;background:var(--tile)}
+.seg button{flex:1;height:38px;border:0;border-radius:9px;background:transparent;color:var(--sub);font-family:inherit;font-size:13px;cursor:pointer;transition:background .2s,color .2s}
+.seg button.on{background:var(--accent);color:#fff;font-weight:600}
+.note{margin:9px 0 0;text-align:center;font-size:11px;color:var(--sub)}
+.go{width:100%;height:48px;margin-top:12px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer;box-shadow:0 8px 20px rgba(10,132,255,.35)}
+.go:active{transform:scale(.985)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <button class="theme" id="theme">浅色</button>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="head">
+      <h1>定时关闭</h1>
+      <button class="switch on" id="power"><i></i></button>
+    </div>
+    <div class="card ringcard">
+      <div class="ringwrap">
+        <svg class="ring" viewBox="0 0 162 162">
+          <defs>
+            <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" class="s1"/>
+              <stop offset="1" class="s2"/>
+            </linearGradient>
+          </defs>
+          <circle class="track" cx="81" cy="81" r="74"/>
+          <circle class="bar" id="bar" cx="81" cy="81" r="74"/>
+        </svg>
+        <div class="time"><b id="clock">29:00</b><span>后停止播放</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="grid" id="grid">
+        <button class="preset" data-min="15">15 分钟</button>
+        <button class="preset on" data-min="30">30 分钟</button>
+        <button class="preset" data-min="45">45 分钟</button>
+        <button class="preset" data-min="60">1 小时</button>
+        <button class="preset" data-min="90">1.5 小时</button>
+        <button class="preset" data-min="120">2 小时</button>
+      </div>
+      <div class="tl">
+      <div class="pinrow">
+        <div class="pin" id="pin"><span class="bubble" id="bubble">30 分钟</span><i></i></div>
+      </div>
+      <div class="ticks">
+        <span style="left:2%">15m</span>
+        <span style="left:10%">30m</span>
+        <span style="left:17%">45m</span>
+        <span style="left:25%">1h</span>
+        <span style="left:38%">2h</span>
+        <span style="left:53%">4h</span>
+        <span style="left:68%">8h</span>
+        <span style="left:80%">12h</span>
+        <span style="left:95%">24h</span>
+      </div>
+      <div class="sld">
+        <input class="rng" id="rng" type="range" min="1" max="1440" value="30" style="--fill:14%">
+      </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="seg" id="seg">
+        <button class="on">倒计时</button>
+        <button>播完本曲</button>
+      </div>
+    </div>
+    <button class="go" id="go">开始计时</button>
+  </div>
+</div>
+<script>
+const C=2*Math.PI*74;
+const V=[15,30,45,60,120,240,480,720,1440];
+const P=[2,10,17,25,38,53,68,80,95];
+const grid=document.getElementById('grid');
+const rng=document.getElementById('rng');
+const pin=document.getElementById('pin');
+const bubble=document.getElementById('bubble');
+const clock=document.getElementById('clock');
+const bar=document.getElementById('bar');
+let minutes=30;
+
+const posOf=v=>{
+  if(v<=V[0])return P[0]*v/V[0];
+  for(let i=1;i<V.length;i++)if(v<=V[i])return P[i-1]+(P[i]-P[i-1])*(v-V[i-1])/(V[i]-V[i-1]);
+  return 100;
+};
+const label=m=>m<60?m+' 分钟':(m%60===0?m/60+' 小时':Math.floor(m/60)+' 小时 '+m%60+' 分');
+const fmt=m=>{
+  const p=n=>String(n).padStart(2,'0');
+  const t=m*60,h=Math.floor(t/3600),mm=Math.floor(t%3600/60),ss=t%60;
+  return h?h+':'+p(mm)+':'+p(ss):p(mm)+':'+p(ss);
+};
+const render=()=>{
+  const p=posOf(minutes);
+  pin.style.left=p+'%';
+  rng.value=minutes;
+  rng.style.setProperty('--fill',p+'%');
+  bubble.textContent=label(minutes);
+  const t=fmt(minutes);
+  clock.textContent=t;
+  clock.style.fontSize=t.length>5?'24px':'34px';
+  bar.style.strokeDashoffset=C*(1-Math.min(minutes,120)/120);
+  [...grid.children].forEach(b=>b.classList.toggle('on',+b.dataset.min===minutes));
+};
+grid.addEventListener('click',e=>{
+  const b=e.target.closest('.preset');
+  if(!b)return;
+  minutes=+b.dataset.min;
+  render();
+});
+rng.addEventListener('input',()=>{minutes=+rng.value;render();});
+document.getElementById('power').addEventListener('click',e=>e.currentTarget.classList.toggle('on'));
+document.getElementById('seg').addEventListener('click',e=>{
+  if(e.target.tagName!=='BUTTON')return;
+  [...e.currentTarget.children].forEach(b=>b.classList.toggle('on',b===e.target));
+});
+document.getElementById('theme').addEventListener('click',e=>{
+  const light=document.body.classList.toggle('light');
+  e.currentTarget.textContent=light?'深色':'浅色';
+});
+bar.style.strokeDasharray=C;
+render();
+</script>
+</body>
+</html>

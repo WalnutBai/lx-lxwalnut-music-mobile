@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
-import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import { useSheetPalette } from '@/components/common/menu/sheetKit'
 
 interface Props {
   icon?: string
@@ -16,7 +16,7 @@ interface Props {
 
 export default memo(
   ({ icon, label, value, active = false, onPress, accessibilityLabel }: Props) => {
-    const { ak, s } = useAk()
+    const { s, palette } = useSheetPalette()
 
     return (
       <Pressable
@@ -24,56 +24,29 @@ export default memo(
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
         style={({ pressed }) => ({
-          flexGrow: 1,
-          flexShrink: 1,
-          flexBasis: 0,
-          minWidth: 0,
-          height: s(58),
+          width: '100%',
+          height: s(46),
           flexDirection: 'row',
           alignItems: 'center',
           gap: s(7),
-          paddingHorizontal: s(12),
-          paddingLeft: s(21),
-          backgroundColor: pressed ? ak.accentSubtle : 'transparent',
+          paddingHorizontal: s(14),
+          opacity: pressed ? 0.6 : 1,
         })}
       >
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            bottom: 0,
-            justifyContent: 'center',
-          }}
-        >
-          <View
-            style={{
-              width: s(2),
-              height: s(24),
-              backgroundColor: active ? ak.accent : ak.barIdle,
-            }}
-          />
-        </View>
         {icon ? (
-          <Icon name={icon} rawSize={s(15)} color={active ? ak.accent : ak.fgSecondary} />
+          <Icon name={icon} rawSize={s(15)} color={active ? palette.accent : palette.fg2} />
         ) : null}
         <Text
-          size={13}
-          color={ak.fgSecondary}
+          size={14}
+          color={active ? palette.accent : palette.fg}
           numberOfLines={1}
-          style={{ fontWeight: '500', flexShrink: 1 }}
+          style={{ flexShrink: 1 }}
         >
           {label}
         </Text>
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: s(6) }} />
+        <View style={{ flexGrow: 1, minWidth: s(6) }} />
         {value ? (
-          <Text
-            size={10}
-            color={active ? ak.accent : ak.fgSubtle}
-            numberOfLines={1}
-            style={{ fontFamily: 'monospace', fontWeight: '700' }}
-          >
+          <Text size={12} color={active ? palette.accent : palette.fg2} numberOfLines={1}>
             {value}
           </Text>
         ) : null}

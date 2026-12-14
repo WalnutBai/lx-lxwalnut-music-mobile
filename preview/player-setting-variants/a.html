@@ -49,7 +49,8 @@ body:not(.dark) .status{color:#25252c;opacity:.7}
 .gtitle{margin:6px 4px 5px;font-size:12px;line-height:15px;font-weight:500;letter-spacing:.06em;color:var(--sub)}
 .card{background:var(--card);border-radius:16px;transition:background .25s}
 .quick{display:flex;gap:8px;padding:6px}
-.quick button{flex:1;height:40px;display:flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:11px;background:var(--field);color:var(--accent);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.quick button{flex:1;height:40px;display:flex;align-items:center;justify-content:flex-start;gap:7px;border:0;border-radius:11px;background:var(--field);color:var(--accent);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.quick button b{margin-left:auto;font-size:12px;font-weight:500;color:var(--sub)}
 .row{display:flex;align-items:center;justify-content:space-between;height:44px;padding:0 14px}
 .row .label{font-size:15px}
 .sw{position:relative;width:46px;height:27px;padding:0;border:0;border-radius:14px;background:var(--field);cursor:pointer;transition:background .2s}
@@ -89,13 +90,13 @@ input[type=range]::-moz-range-thumb{width:17px;height:17px;border:0;border-radiu
 
     <div class="gtitle">快捷操作</div>
     <div class="card quick">
-      <button>
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.4S4.6 15.7 4.6 10.7A4.1 4.1 0 0 1 12 7.5a4.1 4.1 0 0 1 7.4 3.2c0 5-7.4 9.7-7.4 9.7Z"/></svg>
-        收藏
+      <button aria-label="均衡器">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2.1" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.1" fill="currentColor" stroke="none"/><circle cx="8" cy="17" r="2.1" fill="currentColor" stroke="none"/></svg>
+        均衡器<b>开</b>
       </button>
-      <button>
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V3.8m0 0L8.4 7.4M12 3.8l3.6 3.6"/><path d="M5 12.8v6.1c0 .8.6 1.4 1.4 1.4h11.2c.8 0 1.4-.6 1.4-1.4v-6.1"/></svg>
-        分享
+      <button aria-label="定时关闭">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.6V12l3.2 1.9"/></svg>
+        定时关闭<b>关</b>
       </button>
     </div>
 
@@ -106,16 +107,16 @@ input[type=range]::-moz-range-thumb{width:17px;height:17px;border:0;border-radiu
       <div class="row"><span class="label">迷你歌词对齐</span><span class="selwrap"><select aria-label="迷你歌词对齐"><option>居中</option><option>左</option><option>右</option></select></span></div>
       <div class="row"><span class="label">歌词对齐</span><span class="selwrap"><select aria-label="歌词对齐"><option>居中</option><option>左</option><option>右</option></select></span></div>
       <div class="row"><span class="label">歌词页显示播放器</span><button class="sw" aria-label="歌词页显示播放器"></button></div>
-      <div class="row"><span class="label">封面大小</span><div class="step" data-min="100" data-max="300"><button data-d="-10">−</button><b>150</b><button data-d="10">+</button></div></div>
-      <div class="row"><span class="label">封面圆角</span><div class="step" data-min="0" data-max="40"><button data-d="-2">−</button><b>16</b><button data-d="2">+</button></div></div>
-      <div class="row"><span class="label">歌词字号</span><div class="step" data-min="100" data-max="400"><button data-d="-10">−</button><b>250</b><button data-d="10">+</button></div></div>
-      <div class="row"><span class="label">迷你歌词字号</span><div class="step" data-min="80" data-max="240"><button data-d="-10">−</button><b>130</b><button data-d="10">+</button></div></div>
+      <div class="row srow"><span class="label">封面大小</span><div class="slide"><input type="range" min="100" max="300" step="10" value="150" data-unit="px" aria-label="封面大小"><b>150px</b></div></div>
+      <div class="row srow"><span class="label">封面圆角</span><div class="slide"><input type="range" min="0" max="40" step="2" value="16" data-unit="px" aria-label="封面圆角"><b>16px</b></div></div>
+      <div class="row srow"><span class="label">歌词字号</span><div class="slide"><input type="range" min="100" max="400" step="10" value="250" data-unit="px" aria-label="歌词字号"><b>250px</b></div></div>
+      <div class="row srow"><span class="label">迷你歌词字号</span><div class="slide"><input type="range" min="80" max="240" step="10" value="130" data-unit="px" aria-label="迷你歌词字号"><b>130px</b></div></div>
     </div>
 
     <div class="gtitle">播放</div>
     <div class="card">
       <div class="row srow"><span class="label">播放速度</span><div class="slide"><input type="range" min="0.5" max="2" step="0.1" value="1" data-unit="x" aria-label="播放速度"><b>1.0x</b></div></div>
-      <div class="row srow"><span class="label">音量</span><div class="slide"><input type="range" min="0" max="100" step="1" value="80" aria-label="音量"><b>80%</b></div></div>
+      <div class="row srow"><span class="label">音量</span><div class="slide"><input type="range" min="0" max="100" step="1" value="80" data-unit="%" aria-label="音量"><b>80%</b></div></div>
     </div>
     <div class="home"></div>
   </section>
@@ -143,7 +144,8 @@ document.querySelectorAll('.step').forEach(s=>{
 const paint=r=>{
   const out=r.parentElement.querySelector('b');
   r.style.setProperty('--p',((r.value-r.min)/(r.max-r.min)*100)+'%');
-  out.textContent=r.dataset.unit==='x'?(+r.value).toFixed(1)+'x':Math.round(r.value)+'%';
+  const unit=r.dataset.unit||'%';
+  out.textContent=unit==='x'?(+r.value).toFixed(1)+'x':Math.round(r.value)+unit;
 };
 document.querySelectorAll('input[type=range]').forEach(r=>{
   paint(r);

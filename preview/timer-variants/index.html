@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>定时关闭 · 方案对比</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#0b0c10;color:#e8ebf2;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:18px;padding:16px 22px;background:#0b0c10e6;backdrop-filter:blur(12px);border-bottom:1px solid #ffffff14}
+h1{margin:0;font-size:16px;font-weight:600;letter-spacing:.02em}
+.sub{font-size:12px;color:#8f96a8}
+.seg{margin-left:auto;display:flex;gap:6px;background:#ffffff0f;padding:4px;border-radius:10px}
+.seg button{border:0;padding:7px 15px;border-radius:7px;background:transparent;color:#a8afc0;font:inherit;font-size:12.5px;cursor:pointer}
+.seg button.on{background:#2f6bff;color:#fff;font-weight:600}
+main{padding:20px 22px 40px}
+.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;max-width:1680px;margin:0 auto}
+.col{background:#121419;border:1px solid #ffffff12;border-radius:18px;padding:14px}
+.col.hide{display:none}
+.col[data-k="d"]{border-color:#2f6bff80;box-shadow:0 0 0 1px #2f6bff33}
+.name{display:flex;align-items:baseline;gap:9px;padding:2px 4px 12px}
+.name b{font-size:15px}
+.name span{font-size:12px;color:#8f96a8}
+.name a{margin-left:auto;font-size:11.5px;color:#7ea2ff;text-decoration:none;border:1px solid #2f6bff55;border-radius:999px;padding:4px 10px}
+.stage{position:relative;width:100%;aspect-ratio:390/844;overflow:hidden;border-radius:14px;background:#05060a}
+.stage iframe{position:absolute;top:0;left:0;width:390px;height:844px;border:0;transform-origin:0 0}
+@media (max-width:1400px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:820px){.cols{grid-template-columns:1fr;max-width:520px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>定时关闭 · 方案对比</h1>
+  <span class="sub">A+C 融合为最新</span>
+  <div class="seg">
+    <button data-mode="all" class="on">全部</button>
+    <button data-mode="d">A+C 融合</button>
+    <button data-mode="a">A 圆环</button>
+    <button data-mode="b">B 大数字</button>
+    <button data-mode="c">C 时间轴</button>
+  </div>
+</header>
+<main>
+  <div class="cols" id="cols">
+    <div class="col" data-k="d">
+      <div class="name"><b>方案 D</b><span>A 圆环 + C 时间轴进度条</span><a href="d.html" target="_blank">单独打开</a></div>
+      <div class="stage"><iframe src="d.html" loading="lazy" title="方案 D"></iframe></div>
+    </div>
+    <div class="col" data-k="a">
+      <div class="name"><b>方案 A</b><span>圆环倒计时 + 预设网格</span><a href="a.html" target="_blank">单独打开</a></div>
+      <div class="stage"><iframe src="a.html" loading="lazy" title="方案 A"></iframe></div>
+    </div>
+    <div class="col" data-k="b">
+      <div class="name"><b>方案 B</b><span>大数字 + 横向胶囊</span><a href="b.html" target="_blank">单独打开</a></div>
+      <div class="stage"><iframe src="b.html" loading="lazy" title="方案 B"></iframe></div>
+    </div>
+    <div class="col" data-k="c">
+      <div class="name"><b>方案 C</b><span>时间轴刻度 + 气泡</span><a href="c.html" target="_blank">单独打开</a></div>
+      <div class="stage"><iframe src="c.html" loading="lazy" title="方案 C"></iframe></div>
+    </div>
+  </div>
+</main>
+<script>
+const fit = () => {
+  document.querySelectorAll('.stage').forEach((stage) => {
+    const frame = stage.querySelector('iframe')
+    const scale = stage.clientWidth / 390
+    frame.style.transform = `scale(${scale})`
+  })
+}
+document.querySelectorAll('.seg button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b === btn))
+    const mode = btn.dataset.mode
+    document.querySelectorAll('.col').forEach((col) => {
+      col.classList.toggle('hide', mode !== 'all' && col.dataset.k !== mode)
+    })
+    fit()
+  })
+})
+addEventListener('resize', fit)
+fit()
+</script>
+</body>
+</html>

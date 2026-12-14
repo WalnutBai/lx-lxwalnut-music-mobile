@@ -3,8 +3,7 @@ import { View } from 'react-native'
 
 import AkSlider from '@/components/common/AkSlider'
 import Text from '@/components/common/Text'
-import AkRow from '@/screens/Home/Views/Setting/prts/AkRow'
-import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import { useSheetPalette } from '@/components/common/menu/sheetKit'
 
 interface Props {
   label: string
@@ -34,9 +33,8 @@ export default memo(
     onValueChange,
     onSlidingStart,
     onSlidingComplete,
-    last = false,
   }: Props) => {
-    const { ak, s } = useAk()
+    const { s, palette } = useSheetPalette()
     const [local, setLocal] = useState(value)
 
     useEffect(() => {
@@ -46,41 +44,51 @@ export default memo(
     const text = formatValue ? formatValue(local) : `${local}${suffix ?? ''}`
 
     return (
-      <AkRow
-        label={label}
-        last={last}
-        right={
-          <View style={{ flexDirection: 'row', alignItems: 'center', width: s(168) }}>
-            <AkSlider
-              style={{ flex: 1 }}
-              value={local}
-              minimumValue={min}
-              maximumValue={max}
-              step={step}
-              onValueChange={(next) => {
-                setLocal(next)
-                onValueChange?.(next)
-              }}
-              onSlidingStart={() => {
-                onSlidingStart?.()
-              }}
-              onSlidingComplete={(next) => {
-                const rounded = Math.round(next)
-                onCommit(rounded)
-                onSlidingComplete?.(rounded)
-              }}
-            />
-            <Text
-              size={11}
-              color={ak.fgMuted}
-              numberOfLines={1}
-              style={{ width: s(34), textAlign: 'right' }}
-            >
-              {text}
-            </Text>
-          </View>
-        }
-      />
+      <View
+        style={{
+          height: s(52),
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: s(14),
+          gap: s(10),
+        }}
+      >
+        <Text
+          size={14}
+          color={palette.fg}
+          numberOfLines={1}
+          style={{ width: s(96), flexShrink: 0 }}
+        >
+          {label}
+        </Text>
+        <AkSlider
+          style={{ flex: 1 }}
+          value={local}
+          minimumValue={min}
+          maximumValue={max}
+          step={step}
+          onValueChange={(next) => {
+            setLocal(next)
+            onValueChange?.(next)
+          }}
+          onSlidingStart={() => {
+            onSlidingStart?.()
+          }}
+          onSlidingComplete={(next) => {
+            const rounded = Math.round(next)
+            onCommit(rounded)
+            onSlidingComplete?.(rounded)
+          }}
+        />
+        <Text
+          size={12}
+          color={palette.fg2}
+          numberOfLines={1}
+          style={{ width: s(46), textAlign: 'right' }}
+        >
+          {text}
+        </Text>
+      </View>
     )
   }
 )

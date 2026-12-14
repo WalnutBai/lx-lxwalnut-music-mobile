@@ -24,6 +24,7 @@ export default () => {
       min={0}
       max={100}
       step={1}
+      formatValue={(value) => `${Math.trunc(value)}%`}
       onValueChange={(value) => {
         const next = Math.trunc(value)
         if (castEnabled) {
