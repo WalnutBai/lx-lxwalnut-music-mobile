@@ -88,14 +88,14 @@ export default memo(() => {
   const renderLegendValue = (seg: DonutSegment, pct: number) => (
     <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: s(4) }}>
       <Text
-        size={11.5}
+        size={12.5}
         color={c.fg}
         numberOfLines={1}
         style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}
       >
         {t('play_stats_songs', { count: seg.value })}
       </Text>
-      <Text size={10.5} color={c.fg3} numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
+      <Text size={11.5} color={c.fg3} numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
         {`${pct}%`}
       </Text>
     </View>

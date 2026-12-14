@@ -40,7 +40,7 @@ const ModeRow = memo(
     return (
       <View style={{ height: s(STATS.rowH), flexDirection: 'row', alignItems: 'center' }}>
         <Text
-          size={13.5}
+          size={14}
           color={c.fg}
           numberOfLines={2}
           style={{ flex: 1, lineHeight: s(18), paddingRight: s(10) }}
@@ -120,7 +120,7 @@ export default memo(() => {
       <SectionCard title={t('play_stats_config_title')}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: s(12) }}>
           <View style={{ flex: 1, paddingRight: s(10) }}>
-            <Text size={13} color={c.fg} style={{ lineHeight: s(18) }}>
+            <Text size={13.5} color={c.fg} style={{ lineHeight: s(18) }}>
               {t('play_stats_config_threshold')}
             </Text>
           </View>
@@ -149,7 +149,7 @@ export default memo(() => {
                 paddingHorizontal: s(6),
               }}
             />
-            <Text size={12} color={c.fg3} style={{ marginLeft: s(4) }}>
+            <Text size={12.5} color={c.fg3} style={{ marginLeft: s(4) }}>
               s
             </Text>
           </View>
@@ -183,7 +183,7 @@ export default memo(() => {
             justifyContent: 'center',
           })}
         >
-          <Text size={13} color={c.danger} style={{ fontWeight: '600' }}>
+          <Text size={13.5} color={c.danger} style={{ fontWeight: '600' }}>
             {t('play_stats_clear')}
           </Text>
         </Pressable>

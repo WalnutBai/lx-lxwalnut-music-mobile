@@ -4,11 +4,11 @@ import { useSheetPalette } from '@/components/common/menu/sheetKit'
 
 export const STATS = {
   radius: 14,
-  gap: 10,
+  gap: 12,
   rowH: 52,
   icon: 18,
   title: 16,
-  cardPad: 14,
+  cardPad: 16,
   screenPad: 12,
   segH: 30,
   segCompactH: 24,

@@ -158,7 +158,7 @@ export default memo(({ list, now }: Props) => {
                 <Icon name="chevron-left" rawSize={s(14)} color={c.fg2} />
               </Pressable>
               <Text
-                size={13}
+                size={13.5}
                 color={c.fg}
                 numberOfLines={1}
                 style={{ minWidth: s(96), textAlign: 'center', fontVariant: ['tabular-nums'] }}
@@ -189,7 +189,7 @@ export default memo(({ list, now }: Props) => {
           <View style={{ flexDirection: 'row', marginTop: s(12) }}>
             {WEEK_LABELS.map((label) => (
               <View key={label} style={{ width: `${100 / 7}%`, alignItems: 'center' }}>
-                <Text size={10.5} color={c.fg3} numberOfLines={1}>
+                <Text size={11.5} color={c.fg3} numberOfLines={1}>
                   {label}
                 </Text>
               </View>
@@ -212,7 +212,7 @@ export default memo(({ list, now }: Props) => {
               </View>
             ))}
           </View>
-          <Text size={11.5} color={c.fg3} style={{ marginTop: s(12), textAlign: 'center' }}>
+          <Text size={12.5} color={c.fg3} style={{ marginTop: s(12), textAlign: 'center' }}>
             {t('play_stats_calendar_summary', {
               days: calendar.activeDays,
               count: calendar.totalCount,
@@ -247,7 +247,7 @@ export default memo(({ list, now }: Props) => {
                     ]}
                   >
                     <Icon name="play-outline" rawSize={s(14)} color={c.accentFg} />
-                    <Text size={12.5} color={c.accentFg} numberOfLines={1}>
+                    <Text size={13.5} color={c.accentFg} numberOfLines={1}>
                       {t('play_stats_calendar_play_all')}
                     </Text>
                   </Pressable>
@@ -271,7 +271,7 @@ export default memo(({ list, now }: Props) => {
                     ]}
                   >
                     <Icon name="list-random" rawSize={s(14)} color={c.fg2} />
-                    <Text size={12.5} color={c.fg2} numberOfLines={1}>
+                    <Text size={13.5} color={c.fg2} numberOfLines={1}>
                       {t('play_stats_calendar_play_random')}
                     </Text>
                   </Pressable>
@@ -284,7 +284,7 @@ export default memo(({ list, now }: Props) => {
                 <View key={item.id} style={{ flexDirection: 'row', alignItems: 'stretch' }}>
                   <View style={{ width: s(52), flexShrink: 0, alignItems: 'center', paddingTop: s(9) }}>
                     <Text
-                      size={11.5}
+                      size={12.5}
                       color={c.fg3}
                       numberOfLines={1}
                       style={{ fontVariant: ['tabular-nums'] }}
@@ -327,7 +327,7 @@ export default memo(({ list, now }: Props) => {
                       backgroundColor: pressed ? c.press : 'transparent',
                     })}
                   >
-                    <Text size={14} color={c.fg} numberOfLines={1}>
+                    <Text size={14.5} color={c.fg} numberOfLines={1}>
                       {item.name || t('play_stats_unknown_song')}
                     </Text>
                     <View
@@ -340,7 +340,7 @@ export default memo(({ list, now }: Props) => {
                       }}
                     >
                       <Text
-                        size={11}
+                        size={11.5}
                         color={c.fg3}
                         numberOfLines={1}
                         style={{ maxWidth: s(118), flexShrink: 1 }}
@@ -348,7 +348,7 @@ export default memo(({ list, now }: Props) => {
                         {item.singer || t('play_stats_unknown_artist')}
                       </Text>
                       <QualityPill quality={item.quality} />
-                      <Text size={11} color={c.fg3} numberOfLines={1} style={{ flexShrink: 0 }}>
+                      <Text size={11.5} color={c.fg3} numberOfLines={1} style={{ flexShrink: 0 }}>
                         {formatDuration(item.playTime, units)}
                       </Text>
                     </View>

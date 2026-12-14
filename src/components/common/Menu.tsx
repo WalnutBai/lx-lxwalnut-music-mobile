@@ -333,7 +333,6 @@ const Component = <M extends Menus>(
         onHide={onHide}
         height={Math.min(calculatedSheetHeight + bottomInset, maxSheetHeight)}
         inline
-        showBackdrop={false}
       >
         <MusicActionSheet
           menus={menus}

@@ -43,7 +43,7 @@ export const HeatCell = memo(({ day, size, showLabel, selected, today, onPress }
       }}
     >
       {showLabel ? (
-        <Text size={11} color={level > 0 && !day.future ? c.fg : c.fg3}>
+        <Text size={11.5} color={level > 0 && !day.future ? c.fg : c.fg3}>
           {new Date(day.ts).getDate()}
         </Text>
       ) : null}
@@ -89,7 +89,7 @@ export const HeatLegend = memo(({ lessText, moreText }: { lessText?: string; mor
         gap: s(3),
       }}
     >
-      <Text size={10.5} color={c.fg3} style={{ marginRight: s(2) }}>
+      <Text size={11.5} color={c.fg3} style={{ marginRight: s(2) }}>
         {lessText ?? t('play_stats_heatmap_less')}
       </Text>
       {[0, 1, 2, 3, 4].map((level) => (
@@ -104,7 +104,7 @@ export const HeatLegend = memo(({ lessText, moreText }: { lessText?: string; mor
           }}
         />
       ))}
-      <Text size={10.5} color={c.fg3} style={{ marginLeft: s(2) }}>
+      <Text size={11.5} color={c.fg3} style={{ marginLeft: s(2) }}>
         {moreText ?? t('play_stats_heatmap_more')}
       </Text>
     </View>
@@ -126,8 +126,8 @@ interface HeatmapProps {
 const Heatmap = memo(
   ({
     weeks,
-    cellSize = 30,
-    gap = 5,
+    cellSize = 32,
+    gap = 6,
     weekLabels = WEEK_LABELS,
     lessText,
     moreText,
@@ -143,7 +143,7 @@ const Heatmap = memo(
           <View style={{ gap: s(gap) }}>
             {weekLabels.map((label, index) => (
               <View key={label} style={{ height: s(cellSize), justifyContent: 'center' }}>
-                <Text size={9.5} color={c.fg3} numberOfLines={1}>
+                <Text size={10.5} color={c.fg3} numberOfLines={1}>
                   {index % 2 === 0 ? label : ''}
                 </Text>
               </View>

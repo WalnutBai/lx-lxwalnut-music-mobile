@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>选择音质</title>
+<style>
+:root{
+  --page:#0b0b10;--app:linear-gradient(165deg,#1a1230 0%,#261a40 40%,#101018 100%);
+  --sheet:#1c1c1e;--card:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.58);
+  --accent:#0a84ff;--btn:rgba(120,120,128,.22);--flipbg:rgba(255,255,255,.08);--flipfg:#e9e9f2;
+  --shadow:0 26px 70px rgba(0,0,0,.6);
+}
+body.light{
+  --page:#e6e9f1;--app:linear-gradient(165deg,#e8ecf9 0%,#f8f2ec 42%,#edf0f7 100%);
+  --sheet:#fff;--card:#f2f2f7;--text:#111;--sub:#8e8e93;
+  --accent:#007aff;--btn:rgba(120,120,128,.14);--flipbg:rgba(0,0,0,.06);--flipfg:#3a3a3c;
+  --shadow:0 26px 70px rgba(20,30,60,.22);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;display:grid;place-items:center;background:var(--page);font-family:system-ui,-apple-system,"PingFang SC",sans-serif;transition:background .3s}
+.switch{position:fixed;top:18px;right:18px;padding:8px 15px;border:0;border-radius:999px;background:var(--flipbg);color:var(--flipfg);font:inherit;font-size:12px;cursor:pointer}
+.phone{position:relative;width:390px;height:844px;border-radius:44px;overflow:hidden;background:var(--app);box-shadow:var(--shadow)}
+.mask{position:absolute;inset:0;background:rgba(0,0,0,.5);transition:opacity .34s}
+.mask.closed{opacity:0;pointer-events:none}
+.sheet{position:absolute;left:0;right:0;bottom:0;padding:10px 16px 18px;background:var(--sheet);border-radius:22px 22px 0 0;transition:transform .42s cubic-bezier(.32,.72,0,1)}
+.sheet.closed{transform:translateY(102%);pointer-events:none}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--sub);opacity:.5;margin:0 auto 9px}
+.head{position:relative;height:38px;display:grid;place-items:center;margin-bottom:10px}
+.head h1{font-size:16px;font-weight:600;color:var(--text)}
+.card{padding:4px 0;background:var(--card);border-radius:16px;overflow:hidden}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;height:50px;padding:0 16px;cursor:pointer}
+.row b{font-size:15px;font-weight:400;color:var(--text);transition:color .18s}
+.row i{font-size:12.5px;font-style:normal;color:var(--sub);font-variant-numeric:tabular-nums}
+.row.on b{color:var(--accent);font-weight:600}
+.row.on i{color:var(--accent);opacity:.8}
+.row.off{opacity:.4;pointer-events:none}
+.reopen{position:absolute;left:50%;bottom:46px;padding:12px 22px;border:0;border-radius:999px;background:var(--accent);color:#fff;font:inherit;font-size:14px;font-weight:500;cursor:pointer;opacity:0;transform:translate(-50%,12px);pointer-events:none;transition:opacity .3s,transform .3s}
+.reopen.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+</style>
+</head>
+<body>
+<button class="switch">浅色</button>
+<div class="phone">
+  <div class="mask"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="head">
+      <h1>选择音质</h1>
+    </div>
+    <div class="card">
+      <div class="row" data-name="母带" data-spec="Master"><b>母带</b><i>Master</i></div>
+      <div class="row" data-name="臻品全景声" data-spec="Atmos2.0"><b>臻品全景声</b><i>Atmos2.0</i></div>
+      <div class="row" data-name="全景声" data-spec="Atmos"><b>全景声</b><i>Atmos</i></div>
+      <div class="row" data-name="高解析度" data-spec="Hi-Res"><b>高解析度</b><i>Hi-Res</i></div>
+      <div class="row" data-name="无损" data-spec="FLAC"><b>无损</b><i>FLAC</i></div>
+      <div class="row on" data-name="高品质" data-spec="320K"><b>高品质</b><i>320K</i></div>
+      <div class="row" data-name="标准" data-spec="128K"><b>标准</b><i>128K</i></div>
+    </div>
+  </div>
+  <button class="reopen">重新打开</button>
+</div>
+<script>
+const rows=[...document.querySelectorAll('.row')];
+const sheet=document.querySelector('.sheet');
+const mask=document.querySelector('.mask');
+const reopen=document.querySelector('.reopen');
+const flip=document.querySelector('.switch');
+rows.forEach(r=>r.addEventListener('click',()=>{
+  if(r.classList.contains('off'))return;
+  rows.forEach(x=>x.classList.remove('on'));
+  r.classList.add('on');
+}));
+reopen.addEventListener('click',()=>{
+  sheet.classList.remove('closed');
+  mask.classList.remove('closed');
+  reopen.classList.remove('show');
+});
+flip.addEventListener('click',()=>{
+  flip.textContent=document.body.classList.toggle('light')?'深色':'浅色';
+});
+</script>
+</body>
+</html>

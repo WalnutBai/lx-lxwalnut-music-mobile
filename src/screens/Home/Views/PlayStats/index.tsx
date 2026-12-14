@@ -32,7 +32,7 @@ export default memo(() => {
         accessibilityRole="tablist"
         style={{
           flexDirection: 'row',
-          height: s(42),
+          height: s(44),
           paddingHorizontal: s(12),
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: c.hair,
@@ -49,7 +49,7 @@ export default memo(() => {
               onPress={() => setTab(item.id)}
             >
               <Text
-                size={13}
+                size={13.5}
                 color={active ? c.fg : c.fg3}
                 numberOfLines={1}
                 style={{ fontWeight: active ? '600' : '400' }}

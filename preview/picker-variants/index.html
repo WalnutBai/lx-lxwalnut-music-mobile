@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>音质 / 艺人 选择界面预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#0b0c10;color:#e8ebf2;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}
+header{display:flex;align-items:center;gap:18px;padding:16px 22px;border-bottom:1px solid #ffffff14}
+h1{margin:0;font-size:16px;font-weight:600}
+.sub{font-size:12px;color:#8f96a8}
+main{padding:24px 22px 40px}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;max-width:1040px;margin:0 auto}
+.col{background:#121419;border:1px solid #ffffff12;border-radius:18px;padding:14px}
+.name{display:flex;align-items:baseline;gap:9px;padding:2px 4px 12px}
+.name b{font-size:15px}
+.name span{font-size:12px;color:#8f96a8}
+.name a{margin-left:auto;font-size:11.5px;color:#7ea2ff;text-decoration:none;border:1px solid #2f6bff55;border-radius:999px;padding:4px 10px}
+.stage{position:relative;width:100%;aspect-ratio:390/844;overflow:hidden;border-radius:14px;background:#05060a}
+.stage iframe{position:absolute;top:0;left:0;width:390px;height:844px;border:0;transform-origin:0 0}
+@media (max-width:900px){.cols{grid-template-columns:1fr;max-width:520px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>音质选择 / 艺人选择 · 新简约风格预览</h1>
+  <span class="sub">底部抽屉 + 50% 遮罩</span>
+</header>
+<main>
+  <div class="cols">
+    <div class="col">
+      <div class="name"><b>选择音质</b><span>极简列表 · 选中竖条 + 状态标签</span><a href="quality.html" target="_blank">单独打开</a></div>
+      <div class="stage"><iframe src="quality.html" loading="lazy" title="选择音质"></iframe></div>
+    </div>
+    <div class="col">
+      <div class="name"><b>选择艺人</b><span>搜索 + 头像列表 · 选中对勾</span><a href="artist.html" target="_blank">单独打开</a></div>
+      <div class="stage"><iframe src="artist.html" loading="lazy" title="选择艺人"></iframe></div>
+    </div>
+  </div>
+</main>
+<script>
+const fit = () => {
+  document.querySelectorAll('.stage').forEach((stage) => {
+    const frame = stage.querySelector('iframe')
+    frame.style.transform = `scale(${stage.clientWidth / 390})`
+  })
+}
+addEventListener('resize', fit)
+fit()
+</script>
+</body>
+</html>

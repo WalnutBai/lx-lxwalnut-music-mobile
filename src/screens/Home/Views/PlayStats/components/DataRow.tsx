@@ -32,13 +32,13 @@ export const DataRow = memo(
     const content = (
       <>
         {label ? (
-          <Text size={13} color={c.fg3} numberOfLines={1} style={{ width: s(62), flexShrink: 0 }}>
+          <Text size={13.5} color={c.fg3} numberOfLines={1} style={{ width: s(62), flexShrink: 0 }}>
             {label}
           </Text>
         ) : null}
         {index != null ? (
           <Text
-            size={12.5}
+            size={13.5}
             color={index < 3 ? c.accentFg : c.fg3}
             numberOfLines={1}
             style={{
@@ -52,14 +52,14 @@ export const DataRow = memo(
           </Text>
         ) : null}
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 }}>
-          <Text size={14} color={danger ? c.danger : c.fg} numberOfLines={1}>
+          <Text size={14.5} color={danger ? c.danger : c.fg} numberOfLines={1}>
             {title}
           </Text>
           {subtitle || meta ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: s(2), minWidth: 0 }}>
               {subtitle ? (
                 <Text
-                  size={11}
+                  size={11.5}
                   color={c.fg3}
                   numberOfLines={1}
                   style={{ flexShrink: 1, maxWidth: s(160) }}

@@ -1,222 +1,163 @@
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, ScrollView, View } from 'react-native'
 
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
-import PanelHandle from '@/components/common/PanelHandle'
-import PanelSheetBackground from '@/components/common/PanelSheetBackground'
-import { drawerShadow } from '@/components/common/menu/panelShadow'
-import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
+import { SheetFrame, useSheetPalette } from '@/components/common/menu/sheetKit'
+import { useWindowSize } from '@/utils/hooks'
 import { QUALITY_RANK } from '@/core/music/utils'
 import { setStatusText } from '@/core/player/playStatus'
 import { useI18n } from '@/lang'
-import AkRow from '@/screens/Home/Views/Setting/prts/AkRow'
-import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import playerAction from '@/store/player/action'
 import playerState from '@/store/player/state'
-import PanelHeader from './SettingPopup/components/PanelHeader'
 
 export interface QualitySelectPopupType {
   show: () => void
 }
 
-interface QualityItem {
-  quality: LX.Quality
+interface QualityMeta {
   label: string
   name: string
 }
 
-const QUALITY_LABELS: Record<string, { prefix: string; name: string }> = {
-  master: { prefix: '臻品母带', name: 'MASTER' },
-  atmos_plus: { prefix: '臻品全景声', name: 'ATMOS+' },
-  atmos: { prefix: '臻品全景声', name: 'ATMOS' },
-  hires: { prefix: '臻品音质', name: 'HI-RES' },
-  flac: { prefix: '无损音质', name: 'FLAC' },
-  '320k': { prefix: '高品音质', name: '320K' },
-  '192k': { prefix: '高品音质', name: '192K' },
-  '128k': { prefix: '普通音质', name: '128K' },
+const QUALITY_LABELS: Record<string, QualityMeta> = {
+  master: { label: '母带', name: 'Master' },
+  atmos_plus: { label: '臻品全景声', name: 'Atmos2.0' },
+  atmos: { label: '全景声', name: 'Atmos' },
+  hires: { label: '高解析度', name: 'Hi-Res' },
+  flac: { label: '无损', name: 'FLAC' },
+  '320k': { label: '高品质', name: '320K' },
+  '192k': { label: '高品质', name: '192K' },
+  '128k': { label: '标准', name: '128K' },
 }
 
-const labelOf = (quality: LX.Quality) =>
-  QUALITY_LABELS[quality] ?? { prefix: '', name: quality.toUpperCase() }
+const labelOf = (quality: LX.Quality): QualityMeta =>
+  QUALITY_LABELS[quality] ?? { label: quality.toUpperCase(), name: quality.toUpperCase() }
 
-const BOX = 18
-const FOOT_H = 30
+const sizeText = (size?: number | string | null) => {
+  if (size == null || size === '') return ''
+  if (typeof size === 'string') return size
+  if (!Number.isFinite(size)) return ''
+  const units = ['B', 'KB', 'MB', 'GB']
+  let value = size
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return `${value >= 100 ? Math.round(value) : value.toFixed(1)}${units[unit]}`
+}
 
-export default forwardRef<QualitySelectPopupType, { compact?: boolean }>(
-  ({ compact = false }, ref) => {
-    const t = useI18n()
-    const { ak, s } = useAk()
-    const [selectedQuality, setSelectedQuality] = useState<LX.Quality>(playerState.playQuality)
-    const panelRef = useRef<AnimatedSlideUpPanelType>(null)
+export default forwardRef<QualitySelectPopupType, { compact?: boolean }>((_props, ref) => {
+  const t = useI18n()
+  const { s, palette } = useSheetPalette()
+  const { height: windowHeight } = useWindowSize()
+  const [selectedQuality, setSelectedQuality] = useState<LX.Quality>(playerState.playQuality)
+  const panelRef = useRef<AnimatedSlideUpPanelType>(null)
 
-    useImperativeHandle(ref, () => ({
-      show() {
-        setSelectedQuality(playerState.playQuality)
-        panelRef.current?.setVisible(true)
-      },
+  useImperativeHandle(ref, () => ({
+    show() {
+      setSelectedQuality(playerState.playQuality)
+      panelRef.current?.setVisible(true)
+    },
+  }))
+
+  const handleClose = useCallback(() => {
+    panelRef.current?.setVisible(false)
+  }, [])
+
+  const handleSelect = useCallback(async (quality: LX.Quality) => {
+    const musicInfo = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline | null
+    if (!musicInfo) return
+
+    panelRef.current?.setVisible(false)
+    setSelectedQuality(quality)
+    playerAction.setPlayQuality(quality)
+
+    setStatusText(`尝试切换 ${quality.toUpperCase()}`)
+
+    const { setMusicUrl } = await import('@/core/player/player')
+    setMusicUrl(musicInfo, true)
+  }, [])
+
+  const musicInfo = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline | null
+  const qualitys = musicInfo?.meta?._qualitys as
+    | Record<string, { size?: number | string | null }>
+    | undefined
+
+  const items = [...QUALITY_RANK]
+    .reverse()
+    .filter((quality) => Boolean(qualitys?.[quality]))
+    .map((quality) => ({
+      quality,
+      ...labelOf(quality),
+      size: sizeText(qualitys?.[quality]?.size),
     }))
 
-    const handleClose = useCallback(() => {
-      panelRef.current?.setVisible(false)
-    }, [])
+  const sheetHeight = Math.min(
+    Math.floor((windowHeight || 844) * 0.86),
+    items.length * s(48) + s(130)
+  )
 
-    const handleSelect = useCallback(async (quality: LX.Quality) => {
-      const musicInfo = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline | null
-      if (!musicInfo) return
-
-      console.log(`USER_SELECT_QUALITY event=begin`)
-      console.log(
-        `USER_SELECT_QUALITY event=context song=${musicInfo.name} singer=${musicInfo.singer}`
-      )
-      console.log(`USER_SELECT_QUALITY event=context source=${musicInfo.source}`)
-      const availableKeys = Object.keys(musicInfo.meta._qualitys ?? {}).join(', ')
-      console.log(`[PLAYER][quality_user] available_qualities: ${availableKeys}`)
-      console.log(`USER_SELECT_QUALITY event=context_end`)
-
-      panelRef.current?.setVisible(false)
-      setSelectedQuality(quality)
-      playerAction.setPlayQuality(quality)
-
-      setStatusText(`尝试切换 ${quality.toUpperCase()}`)
-
-      const { setMusicUrl } = await import('@/core/player/player')
-      setMusicUrl(musicInfo, true)
-
-      console.log(`USER_SELECT_QUALITY event=end`)
-    }, [])
-
-    const musicInfo = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline | null
-    const qualitys = musicInfo?.meta?._qualitys as
-      | Record<string, { size?: number | string | null }>
-      | undefined
-
-    const items: QualityItem[] = [...QUALITY_RANK]
-      .reverse()
-      .filter((q) => Boolean(qualitys?.[q]))
-      .map((q) => {
-        const labelInfo = labelOf(q)
-        return { quality: q, label: labelInfo.prefix, name: labelInfo.name }
-      })
-
-    const tiers = String(items.length).padStart(2, '0')
-    const currentInfo = labelOf(selectedQuality)
-    const currentText = `${currentInfo.prefix} ${currentInfo.name}`.trim()
-    const hairline = StyleSheet.hairlineWidth
-
-    return (
-      <AnimatedSlideUpPanel ref={panelRef} inline>
-        <View
-          style={[
-            {
-              flex: 1,
-              borderTopLeftRadius: 14,
-              borderTopRightRadius: 14,
-              backgroundColor: ak.surface,
-            },
-            drawerShadow(ak.isDark),
-          ]}
+  return (
+    <AnimatedSlideUpPanel ref={panelRef} height={sheetHeight} inline>
+      <SheetFrame title={t('quality_popup_title')} onDragClose={handleClose} fill>
+        <ScrollView
+          style={{ flex: 1 }}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: s(14), paddingBottom: s(14) }}
         >
           <View
             style={{
-              flex: 1,
+              borderRadius: s(16),
+              backgroundColor: palette.card,
+              paddingVertical: s(4),
               overflow: 'hidden',
-              borderTopLeftRadius: 14,
-              borderTopRightRadius: 14,
             }}
           >
-            <PanelSheetBackground />
-            <PanelHandle onDragClose={handleClose} />
-            <PanelHeader
-              title={t('quality_popup_title')}
-              subtitle="quality"
-              meta={currentText}
-              onClose={handleClose}
-            />
-
-            <ScrollView
-              style={{ flexGrow: 0, flexShrink: 1 }}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: s(8) }}
-            >
-              {items.map((item, index) => {
-                const active = item.quality === selectedQuality
-                return (
-                  <AkRow
-                    key={item.quality}
-                    label={item.label}
-                    labelEn={item.name}
-                    active={active}
-                    last={index === items.length - 1}
-                    onPress={() => {
-                      void handleSelect(item.quality)
-                    }}
-                    right={
-                      <View
-                        style={{
-                          width: s(BOX),
-                          height: s(BOX),
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          borderWidth: hairline,
-                          borderColor: active ? ak.accent : ak.borderStrong,
-                          backgroundColor: active ? ak.accent : 'transparent',
-                        }}
-                      >
-                        {active ? (
-                          <SvgIcon name="check" rawSize={s(11)} color={ak.accentFg} />
-                        ) : null}
-                      </View>
-                    }
-                  />
-                )
-              })}
-            </ScrollView>
-
-            <View
-              style={{
-                height: s(FOOT_H),
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingHorizontal: s(16),
-                borderTopWidth: hairline,
-                borderTopColor: ak.border,
-              }}
-            >
-              <Text
-                size={8.5}
-                color={ak.fgSubtle}
-                style={{
-                  fontFamily: 'monospace',
-                  fontWeight: '700',
-                  letterSpacing: s(8.5) * 0.14,
-                  textTransform: 'uppercase',
-                }}
-              >
-                {`${tiers} tiers`}
-              </Text>
-              <Text
-                size={8.5}
-                color={ak.fgSubtle}
-                style={{
-                  fontFamily: 'monospace',
-                  fontWeight: '700',
-                  letterSpacing: s(8.5) * 0.14,
-                  textTransform: 'uppercase',
-                }}
-              >
-                <Text size={8.5} color={ak.accent} style={{ fontWeight: '700' }}>
-                  {tiers}
-                </Text>
-                {` available`}
-              </Text>
-            </View>
+            {items.map((item) => {
+              const active = item.quality === selectedQuality
+              return (
+                <Pressable
+                  key={item.quality}
+                  onPress={() => {
+                    void handleSelect(item.quality)
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={{
+                    height: s(48),
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: s(12),
+                    paddingHorizontal: s(16),
+                  }}
+                >
+                  <Text
+                    size={15}
+                    color={active ? palette.accent : palette.fg}
+                    numberOfLines={1}
+                    style={{ fontWeight: active ? '600' : '400' }}
+                  >
+                    {item.name}
+                  </Text>
+                  <Text
+                    size={12.5}
+                    color={active ? palette.accent : palette.fg2}
+                    numberOfLines={1}
+                    style={{ opacity: active ? 0.8 : 1 }}
+                  >
+                    {item.size}
+                  </Text>
+                </Pressable>
+              )
+            })}
           </View>
-        </View>
-      </AnimatedSlideUpPanel>
-    )
-  }
-)
+        </ScrollView>
+      </SheetFrame>
+    </AnimatedSlideUpPanel>
+  )
+})

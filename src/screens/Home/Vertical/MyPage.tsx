@@ -85,7 +85,6 @@ import { SheetCard, SheetFrame, SheetRow, useSheetPalette } from '@/components/c
 
 import { MINE } from '@/theme/sectionMetrics'
 import { useHorizontalMode } from '@/utils/hooks'
-import { drawerShadow } from '@/components/common/menu/panelShadow'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
 
@@ -1157,7 +1156,6 @@ export default memo(
                   backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
                   borderColor: theme['c-surface-border'],
                 },
-                drawerShadow(theme.isDark),
               ]}
             >
               <Text size={16} color={theme['c-font']} style={styles.renameTitle}>

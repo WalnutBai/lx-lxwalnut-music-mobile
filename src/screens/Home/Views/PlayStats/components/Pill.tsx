@@ -28,7 +28,7 @@ export const Pill = memo(({ text, color, style }: PillProps) => {
         style,
       ]}
     >
-      <Text size={9} color={color} numberOfLines={1} style={{ fontWeight: '600', lineHeight: s(10) }}>
+      <Text size={10.5} color={color} numberOfLines={1} style={{ fontWeight: '600', lineHeight: s(14) }}>
         {text}
       </Text>
     </View>

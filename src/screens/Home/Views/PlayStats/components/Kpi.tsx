@@ -12,7 +12,7 @@ interface KpiProps {
   style?: StyleProp<ViewStyle>
 }
 
-export const Kpi = memo(({ value, label, valueSize = 17, align = 'left', style }: KpiProps) => {
+export const Kpi = memo(({ value, label, valueSize = 18, align = 'left', style }: KpiProps) => {
   const { s, c } = useStatsTokens()
   const centered = align === 'center'
   return (
@@ -31,7 +31,7 @@ export const Kpi = memo(({ value, label, valueSize = 17, align = 'left', style }
         {value}
       </Text>
       <Text
-        size={11}
+        size={12.5}
         color={c.fg3}
         numberOfLines={1}
         style={{ marginTop: s(3), textAlign: centered ? 'center' : 'left' }}

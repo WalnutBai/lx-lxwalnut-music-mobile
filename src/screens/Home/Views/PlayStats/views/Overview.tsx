@@ -201,11 +201,11 @@ export default memo(({ list, now }: Props) => {
             <Text size={52} color={c.fg} style={{ fontWeight: '700' }}>
               {big.num}
             </Text>
-            <Text size={13} color={c.fg2} style={{ marginBottom: s(9) }}>
+            <Text size={14} color={c.fg2} style={{ marginBottom: s(9) }}>
               {t(UNIT_KEYS[big.unit])}
             </Text>
           </View>
-          <Text size={11.5} color={c.fg3} style={{ marginTop: s(7) }}>
+          <Text size={12.5} color={c.fg3} style={{ marginTop: s(7) }}>
             {t('play_stats_monthly_total_time')}
           </Text>
           <KpiRow>
@@ -234,7 +234,7 @@ export default memo(({ list, now }: Props) => {
           formatValue={(seg, pct) => (
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: s(6) }}>
               <Text
-                size={11.5}
+                size={12.5}
                 color={c.fg2}
                 numberOfLines={1}
                 style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}
@@ -242,7 +242,7 @@ export default memo(({ list, now }: Props) => {
                 {formatShortDuration(seg.value)}
               </Text>
               <Text
-                size={10.5}
+                size={11.5}
                 color={c.fg3}
                 numberOfLines={1}
                 style={{ minWidth: s(30), textAlign: 'right', fontVariant: ['tabular-nums'] }}
@@ -302,7 +302,7 @@ export default memo(({ list, now }: Props) => {
             trailing={
               row.item ? (
                 <Text
-                  size={12}
+                  size={12.5}
                   color={c.accentFg}
                   numberOfLines={1}
                   style={{ fontVariant: ['tabular-nums'] }}
@@ -335,7 +335,7 @@ export default memo(({ list, now }: Props) => {
               subtitle={item.extra || undefined}
               trailing={
                 <Text
-                  size={11.5}
+                  size={12.5}
                   color={c.fg2}
                   numberOfLines={1}
                   style={{ fontVariant: ['tabular-nums'] }}
@@ -373,7 +373,7 @@ export default memo(({ list, now }: Props) => {
                 opacity: pressed ? 0.6 : 1,
               })}
             >
-              <Text size={11.5} color={c.accentFg} numberOfLines={1}>
+              <Text size={12.5} color={c.accentFg} numberOfLines={1}>
                 {t('play_stats_recent_more')}
               </Text>
             </Pressable>
@@ -389,7 +389,7 @@ export default memo(({ list, now }: Props) => {
               subtitle={item.singer || t('play_stats_unknown_artist')}
               trailing={
                 <Text
-                  size={11.5}
+                  size={12.5}
                   color={c.fg2}
                   numberOfLines={1}
                   style={{ fontVariant: ['tabular-nums'] }}
@@ -410,7 +410,7 @@ export default memo(({ list, now }: Props) => {
       <SectionCard title={t('play_stats_preference_title')} desc={t('play_stats_preference_desc')}>
         {prefGroups.map((group) => (
           <View key={group.key} style={{ marginTop: s(14) }}>
-            <Text size={11.5} color={c.fg3} numberOfLines={1} style={{ marginBottom: s(7) }}>
+            <Text size={12.5} color={c.fg3} numberOfLines={1} style={{ marginBottom: s(7) }}>
               {group.label}
             </Text>
             {group.items.length ? (
@@ -430,7 +430,7 @@ export default memo(({ list, now }: Props) => {
                     }}
                   >
                     <Text
-                      size={12}
+                      size={12.5}
                       color={index === 0 ? c.accentFg : c.fg2}
                       numberOfLines={1}
                       style={{ flexShrink: 1 }}
@@ -438,7 +438,7 @@ export default memo(({ list, now }: Props) => {
                       {item.name}
                     </Text>
                     <Text
-                      size={10}
+                      size={11.5}
                       color={c.fg3}
                       numberOfLines={1}
                       style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}
@@ -449,7 +449,7 @@ export default memo(({ list, now }: Props) => {
                 ))}
               </View>
             ) : (
-              <Text size={12} color={c.fg3} numberOfLines={1}>
+              <Text size={12.5} color={c.fg3} numberOfLines={1}>
                 {noData}
               </Text>
             )}

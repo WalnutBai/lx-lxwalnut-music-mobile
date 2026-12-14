@@ -45,7 +45,7 @@ const MiniBars = memo(({ items, highlight = -1, height = 46, barWidth = 18, styl
                 }}
               />
             </View>
-            <Text size={9.5} color={c.fg3} numberOfLines={1} style={{ marginTop: s(5) }}>
+            <Text size={10.5} color={c.fg3} numberOfLines={1} style={{ marginTop: s(5) }}>
               {item.label}
             </Text>
           </View>

@@ -36,6 +36,8 @@ import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 import { setSlideUpPanelTransitioning } from './slideUpPanelTransition'
 import { createOverlayKey, useOverlayHost } from './OverlayHost'
 
+export const PANEL_BACKDROP_COLOR = 'rgba(0,0,0,0.5)'
+
 export interface AnimatedSlideUpPanelType {
   setVisible: (visible: boolean) => void
 }
@@ -74,7 +76,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
       height,
       inline = false,
       showBackdrop = true,
-      backdropColor = 'transparent',
+      backdropColor = PANEL_BACKDROP_COLOR,
       keyboardAware = false,
       keepMounted = false,
     },

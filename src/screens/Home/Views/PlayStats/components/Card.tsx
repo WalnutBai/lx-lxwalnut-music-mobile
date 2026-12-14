@@ -49,7 +49,7 @@ export const SectionCard = memo(({ title, note, desc, right, children, style }: 
         </Text>
         {note ? (
           <Text
-            size={11}
+            size={11.5}
             color={c.fg3}
             numberOfLines={1}
             style={{ marginLeft: 'auto', paddingLeft: s(8) }}
@@ -65,9 +65,9 @@ export const SectionCard = memo(({ title, note, desc, right, children, style }: 
       </View>
       {desc ? (
         <Text
-          size={11.5}
+          size={12.5}
           color={c.fg3}
-          style={{ marginTop: s(5), marginLeft: s(11), lineHeight: s(16) }}
+          style={{ marginTop: s(5), marginLeft: s(11), lineHeight: s(18) }}
         >
           {desc}
         </Text>
@@ -81,7 +81,7 @@ export const EmptyTip = memo(({ text }: { text: string }) => {
   const { s, c } = useStatsTokens()
   return (
     <View style={{ paddingVertical: s(22), alignItems: 'center' }}>
-      <Text size={12.5} color={c.fg3}>
+      <Text size={13.5} color={c.fg3}>
         {text}
       </Text>
     </View>

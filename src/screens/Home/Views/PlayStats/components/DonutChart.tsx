@@ -109,12 +109,12 @@ const DonutChart = memo(
               justifyContent: 'center',
             }}
           >
-            <Text size={17} color={c.fg} style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+            <Text size={18} color={c.fg} style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>
               {active ? `${active.pct}%` : centerTitle}
             </Text>
             {active || centerSubtitle ? (
               <Text
-                size={10.5}
+                size={11.5}
                 color={c.fg3}
                 numberOfLines={1}
                 style={{ marginTop: s(2), maxWidth: s(92) }}
@@ -151,7 +151,7 @@ const DonutChart = memo(
                   style={{ width: s(8), height: s(8), borderRadius: s(4), backgroundColor: arc.color }}
                 />
                 <Text
-                  size={12}
+                  size={12.5}
                   color={on ? c.fg : c.fg2}
                   numberOfLines={1}
                   style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
@@ -162,7 +162,7 @@ const DonutChart = memo(
                   {formatValue ? (
                     formatValue(arc, arc.pct)
                   ) : (
-                    <Text size={11.5} color={c.fg2} style={{ fontVariant: ['tabular-nums'] }}>
+                    <Text size={12.5} color={c.fg2} style={{ fontVariant: ['tabular-nums'] }}>
                       {String(arc.value)}
                     </Text>
                   )}
