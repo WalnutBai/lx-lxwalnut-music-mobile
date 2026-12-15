@@ -14,7 +14,7 @@
  *   - 播放统计列表 (loadPlayStats / getPlayStatsList)
  *   - 播放历史 / 播放统计 (getPlayHistory / getPlayStats) —— 二选一即可，历史作为兜底
  *   - 本地「我的收藏」歌单 (getLoveList)
- *   - 在线搜索 (search)：酷狗 kg / 网易云 wy / QQ 音乐 tx 三平台
+ *   - 在线搜索 (search)：酷狗 kg / 网易云 wy / QQ 音乐 tx / 酷我 kw 四平台
  *
  * 本版额外约束：
  *   - deps.search 内置并发闸门（≤6）、8s 硬超时、5 分钟 in-flight 去重，不叠加重试；
@@ -67,7 +67,7 @@ export interface PersonalRecDeps {
   getPlayStatsList: () => RecPlayStatsItem[]
   /** 本地「我的收藏」歌单歌曲；没有收藏歌单就返回 [] */
   getLoveList: () => Promise<RecMusicInfo[]>
-  /** 在指定平台搜索关键词，返回歌曲列表。source ∈ 'kg' | 'wy' | 'tx' */
+  /** 在指定平台搜索关键词，返回歌曲列表。source ∈ 'kg' | 'wy' | 'tx' | 'kw' */
   search: (
     source: string,
     keyword: string,
@@ -195,7 +195,7 @@ export const setPersonalDailyEnabled = async (enabled: boolean): Promise<void> =
 }
 
 /* ---------------------------------------------------------------------------
- * 搜索并发闸门：core 用 Promise.all 一次发 ~42 个搜索，SDK 真实请求并发限制到 6。
+ * 搜索并发闸门：core 用 Promise.all 一次发 ~80 个搜索（四平台），SDK 真实请求并发限制到 6。
  * 注意：8s 超时只让调用方提前拿到 []，底层 SDK 未 settle 前不释放闸门名额。
  * deps 层不再叠加任何重试（SDK 自己有 retry）。
  * ------------------------------------------------------------------------- */
