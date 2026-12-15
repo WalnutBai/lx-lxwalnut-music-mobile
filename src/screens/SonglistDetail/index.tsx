@@ -109,9 +109,11 @@ const ListHeader = ({
   const txCookie = useSettingValue('common.tx_cookie')
   const showBackButton = Boolean(onBack)
 
-  const platformName = SOURCE_TAG_SOURCES.includes(info.source)
-    ? t(`source_real_${info.source}`)
-    : ''
+  // 私人甄选是跨平台推荐歌单，封面左上角不显示任何平台角标；其余歌单保持原样。
+  const platformName =
+    info.id !== 'personal-daily' && SOURCE_TAG_SOURCES.includes(info.source)
+      ? t(`source_real_${info.source}`)
+      : ''
 
   const isWyCreator = useMemo(() => {
     return (
