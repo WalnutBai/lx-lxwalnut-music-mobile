@@ -1,6 +1,6 @@
 import { getListUpdateInfo, saveListUpdateInfo } from '@/utils/data'
 import { overwriteListMusics, setFetchingListStatus } from './list'
-import { getListDetailAll } from '@/core/songlist'
+import { capturePlaylistDetailRead, getListDetailAll } from '@/core/songlist'
 import { getListDetailAll as getBoardListAll } from '@/core/leaderboard'
 import { log } from '@/utils/log'
 import { logListHead } from '@/utils/debugLog'
@@ -36,7 +36,7 @@ const getSourceListId = (source: LX.OnlineSource, sourceListId: string) => {
 }
 
 const fetchList = async (
-  id: string, source: LX.OnlineSource, sourceListId: string, reuseDetail: boolean
+  id: string, source: LX.OnlineSource, sourceListId: string
 ) => {
   setFetchingListStatus(id, true)
 
@@ -47,7 +47,7 @@ const fetchList = async (
       ? getBoardListAll(id, true)
       : Promise.reject(new Error('id not defined: ' + sourceListId))
   } else {
-    promise = getListDetailAll(source, getSourceListId(source, sourceListId), !reuseDetail)
+    promise = getListDetailAll(source, getSourceListId(source, sourceListId), true)
   }
   return promise.finally(() => {
     setFetchingListStatus(id, false)
@@ -55,9 +55,7 @@ const fetchList = async (
 }
 
 export default async (
-  targetListInfo: LX.List.UserListInfo,
-  reuseDetail = false,
-  canApply = () => true
+  targetListInfo: LX.List.UserListInfo
 ) => {
   if (!targetListInfo.source || !targetListInfo.sourceListId) {
     throw new Error('收藏歌单缺少音源或源歌单ID')
@@ -73,10 +71,10 @@ export default async (
     if (!/^board__/.test(sourceListId)) {
       setFetchingListStatus(targetListInfo.id, true)
       try {
-        //
-        //
-        const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId, reuseDetail)
-        if (!canApply()) return
+        const request = fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
+        const isFresh = capturePlaylistDetailRead(targetListInfo.source, getSourceListId(targetListInfo.source, sourceListId))
+        const list = await request
+        if (!isFresh()) throw new Error('歌单读取期间发生修改，请重试')
         await overwriteListMusics(targetListInfo.id, list)
         logListHead(
           'update_write_done',
@@ -87,7 +85,7 @@ export default async (
         setFetchingListStatus(targetListInfo.id, false)
       }
     } else {
-      const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId, reuseDetail)
+      const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
       await overwriteListMusics(targetListInfo.id, list)
       logListHead(
         'update_write_done',

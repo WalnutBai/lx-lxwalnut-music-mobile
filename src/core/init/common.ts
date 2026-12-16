@@ -4,8 +4,8 @@ import { setBgPic } from '@/core/common'
 import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 import { initPlatformUserData } from '@/core/platformPlaylists'
 import listState from '@/store/list/state'
-import syncSourceList, { getSourceListIdentity } from '@/core/syncSourceList'
-import { isSamePlaylistDetail } from '@/core/songlist'
+import { getListMusics, overwriteListMusics } from '@/core/list'
+import { applyPlaylistTrackChanges, isSameWrittenPlaylist, recordPlaylistTrackChanges, type PlaylistTrackChanges } from '@/core/playlistTrackChanges'
 import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import { log } from '@/utils/log'
 import musicRecognition from '@/utils/nativeModules/musicRecognition'
@@ -85,45 +85,29 @@ export default async (setting: LX.AppSetting) => {
     }
   )
 
-  const refreshingPlaylists = new Map<string, { next?: () => Promise<void> }>()
-  const handlePlaylistUpdated = ({ source, listId }: { source: string; listId: string }) => {
-    if (source !== 'wy' && source !== 'tx' && source !== 'kg') return
-    const target = listState.userList.find(
-      (list) =>
-        list.source === source &&
-        getSourceListIdentity(source, list.sourceListId || '') ===
-          getSourceListIdentity(source, listId)
-    )
-    if (!target) return
+  const pendingLocalLists = new Map<string, Promise<void>>()
+  const handlePlaylistUpdated = (changes: PlaylistTrackChanges) => {
+    const { source, listId } = changes
     const account = capturePlaylistAccount(source)
-    const current = refreshingPlaylists.get(target.id)
-    const state: { next?: () => Promise<void> } = current ?? {}
-    state.next = async () => {
-      const canApply = () => !state.next && isCurrentPlaylistAccount(account)
-      if (!canApply()) return
-      try {
-        const reuseDetail = isSamePlaylistDetail(source, target.sourceListId || '', listId)
-        await syncSourceList(target, reuseDetail, canApply)
-      } catch (error: unknown) {
-        if (canApply())
-          log.error(
-            `APP playlist_sync_failed stage=sync id=${target.id} source=${source} reason=${error instanceof Error ? error.message : String(error)}`
-          )
-      }
+    const delta = recordPlaylistTrackChanges(changes)
+    if (!delta.size) return
+    for (const target of listState.userList) {
+      if (target.source !== source || !isSameWrittenPlaylist(source, target.sourceListId || '', listId))
+        continue
+      const task = (pendingLocalLists.get(target.id) ?? Promise.resolve()).then(async () => {
+        if (!isCurrentPlaylistAccount(account)) return
+        const current = await getListMusics(target.id)
+        if (!isCurrentPlaylistAccount(account)) return
+        const next = applyPlaylistTrackChanges<LX.Music.MusicInfo>(current, source, delta)
+        if (next !== current) await overwriteListMusics(target.id, next)
+      }).catch((error: unknown) => {
+        if (isCurrentPlaylistAccount(account))
+          log.error(`APP playlist_local_update_failed id=${target.id} source=${source} reason=${String(error)}`)
+      }).finally(() => {
+        if (pendingLocalLists.get(target.id) === task) pendingLocalLists.delete(target.id)
+      })
+      pendingLocalLists.set(target.id, task)
     }
-    if (current) return
-    refreshingPlaylists.set(target.id, state)
-    void (async () => {
-      try {
-        while (state.next) {
-          const run = state.next
-          state.next = undefined
-          await run()
-        }
-      } finally {
-        refreshingPlaylists.delete(target.id)
-      }
-    })()
   }
   global.app_event.on('playlist_updated', handlePlaylistUpdated)
 }

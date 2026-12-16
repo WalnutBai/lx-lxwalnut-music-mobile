@@ -172,7 +172,9 @@ const refreshQQPlaylistGroup = (
       const lists = result.map((p) => ({ ...p, id: 'tx__' + p.id, isCollected: collected }))
       const other = userState.tx_subscribed_playlists.filter((p) => p.isCollected !== collected)
       if (collected) markLoaded(account, read)
-      else userState.tx_playlist_account_version = account.version
+      else {
+        userState.tx_playlist_account_version = account.version
+      }
       setTxSubscribedPlaylists(collected ? [...other, ...lists] : [...lists, ...other])
     },
     read

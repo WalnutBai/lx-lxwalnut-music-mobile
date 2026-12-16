@@ -433,46 +433,42 @@ export default {
         }))
       }
 
-      if (!body || body.code !== 0) return ''
+      if (body?.code !== 0 || body.req_0?.code) throw new Error('获取QQ每日推荐失败')
 
-      /*
-        A matching shelf card may expose the playlist id in several places
-        (`id`, `dissid`, or nested extra info). Collect every candidate so the
-        caller can pick the one that actually resolves to a full playlist.
-      */
-      const ids = []
-      const pushId = (value) => {
+      const explicitIds = new Set()
+      const cardIds = new Set()
+      const pushId = (ids, value) => {
         const id = String(value ?? '').trim()
-        if (/^\d{6,}$/.test(id) && !ids.includes(id)) ids.push(id)
+        if (/^\d{6,}$/.test(id)) ids.add(id)
       }
       const shelves = body.req_0?.data?.v_shelf || []
       for (const shelf of shelves) {
         for (const niche of shelf.v_niche || []) {
           for (const card of niche.v_card || []) {
             if (!DAILY_PLAYLIST_TITLE_RE.test(String(card?.title || ''))) continue
-            pushId(card.id)
-            pushId(card.dissid)
-            pushId(card.extra?.dissid)
-            pushId(card.extra?.id)
-            pushId(card.jump_info?.dissid)
+            pushId(explicitIds, card.dissid)
+            pushId(explicitIds, card.extra?.dissid)
+            pushId(explicitIds, card.jump_info?.dissid)
+            pushId(cardIds, card.id)
+            pushId(cardIds, card.extra?.id)
           }
         }
       }
-      return ids
+      return [...new Set([...explicitIds, ...cardIds])]
     } catch (error) {
       txLog.warn(`daily_rec_playlist_not_found reason=unknown action=fallback_to_alternative`)
-      return []
+      throw error
     }
   },
 
-  async getDaily30Songs() {
+  async getDaily30Songs(loadCandidates = () => this.findDailyPlaylistCardId()) {
     const snapshot = captureQQSession()
     const cacheKey = dailyCacheKey(snapshot)
     if (dailyCache.key === cacheKey && dailyCache.list.length) {
       return dailyCache.list
     }
 
-    const playlistIds = await this.findDailyPlaylistCardId()
+    const playlistIds = await loadCandidates()
     if (!playlistIds.length) throw new Error('推荐流中没有找到「每日30首」歌单')
 
     /*
@@ -533,19 +529,22 @@ export default {
     return { list: collected.slice(0, 30), source: 'tx' }
   },
 
-  async getDailyRecommend(retryNum = 0) {
+  /** @param {() => Promise<string[]>} [loadCandidates] */
+  async getDailyRecommend(retryNum = 0, loadCandidates) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
+    const snapshot = captureQQSession()
     const cookie = settingState.setting['common.tx_cookie']
     if (!cookie) throw new Error('未设置QQ音乐Cookie')
 
     try {
-      const list = await this.getDaily30Songs()
+      const list = await this.getDaily30Songs(loadCandidates)
       return { list, source: 'tx' }
     } catch (error) {
       txLog.warn(`daily_rec_fallback reason=unknown action=fallback_to_alternative`)
     }
 
+    if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
     if (!isMusickeyOnly(cookie)) {
       try {
         const pageResult = await httpFetch('https://c.y.qq.com/node/musicmac/v6/index.html', {
@@ -574,6 +573,7 @@ export default {
           throw new Error('未找到今日私享歌单')
         }
 
+        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
         const detail = await songList.getListDetail(playlistId, 1)
         const songs = detail?.list ?? []
 
@@ -588,6 +588,7 @@ export default {
       }
     }
 
+    if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
     return this.composeDailyRecommend()
   },
 

@@ -13,13 +13,13 @@ import Button from '@/components/common/Button'
 import { getPlaylistType, savePlaylistType } from '@/utils/data'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txApi from '@/utils/musicSdk/tx/user'
-import { resolveQQTrack } from '@/utils/musicSdk/tx/qqTrackIdentity'
+import { getQQLikedSongKey, resolveQQTrack } from '@/utils/musicSdk/tx/qqTrackIdentity'
 
 import { addSongsToPlaylist as kgBatchAddSongs } from '@/utils/musicSdk/kg/utils/api'
 import {
   updateWySubscribedPlaylistTrackCount,
 } from '@/store/user/action'
-import { updatePlaylistDetailAfterWrite } from '@/core/songlist'
+import { publishPlaylistTrackChanges } from '@/core/playlistTrackChanges'
 import { Text, View } from 'react-native'
 import { useWyUid } from '@/store/user/hook.ts'
 import { log } from '@/utils/log'
@@ -120,7 +120,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
           onAdded?.()
           toast(t('list_edit_action_tip_add_success'))
 
-          updatePlaylistDetailAfterWrite({ source: 'wy', listId: toListId }, likes)
+          publishPlaylistTrackChanges({ source: 'wy', listId: toListId, likes, added: selectedList.filter((song): song is LX.Music.MusicInfo_online_common => song.source === 'wy') })
         })
         .catch((err) => {
           if (!isCurrentPlaylistAccount(account)) return
@@ -185,7 +185,18 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
             )
           )
             return
-          updatePlaylistDetailAfterWrite({ source: 'tx', listId: toListId }, likes)
+          const confirmed = new Set(confirmedIds)
+          const added = selectedList.flatMap((song) => {
+            if (song.source !== 'tx') return []
+            const track = resolveQQTrack(song)
+            const fix = fixedSongs.find((row: { oldMid: string }) => row.oldMid === (track.songId || track.songMid))?.fix
+            if (fix && confirmed.has(String(fix.songId))) return [{
+              ...song,
+              meta: { ...song.meta, id: fix.songId, songmid: fix.songmid, songId: fix.songmid, strMediaMid: fix.strMediaMid },
+            }]
+            return confirmed.has(getQQLikedSongKey(song)) ? [song] : []
+          })
+          publishPlaylistTrackChanges({ source: 'tx', listId: toListId, likes, added })
           let fixedCount = 0
           if (fixedSongs.length > 0) {
             try {
@@ -287,7 +298,11 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
                 ? `酷狗只返回 ${addedCount}/${songsInfo.length} 条添加结果，未确认具体曲目，请手动刷新歌单查看`
                 : '酷狗未返回可确认的添加结果，请手动刷新歌单查看'
           )
-          updatePlaylistDetailAfterWrite({ source: 'kg', listId: toListId }, likes)
+          if (confirmed) {
+            publishPlaylistTrackChanges({ source: 'kg', listId: toListId, likes, added: selectedList.filter((song) => song.source === 'kg') })
+          } else if (addedCount !== 0) {
+            publishPlaylistTrackChanges({ source: 'kg', listId: toListId, likes, unconfirmed: true, addedCount: addedCount ?? undefined })
+          }
         })
         .catch((err) => {
           if (!isCurrentPlaylistAccount(account)) return

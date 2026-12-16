@@ -177,7 +177,7 @@ export default memo(
     const isPlaying = playingId === item.id
     const isSelected = selected
     const isWyLiked = useIsWyLiked(meta.songId ?? item.id)
-    const isTxLiked = useIsTxLiked(item)
+    const isTxLiked = useIsTxLiked(item, item.source === 'tx' && likedInFavorites)
     const isKgLiked = useIsKgLiked(meta.hash || meta.songId || item.id)
 
     const moreButtonRef = useRef<TouchableOpacity>(null)
@@ -195,14 +195,8 @@ export default memo(
     }
 
     const showLikeButton = item.source === 'wy' || item.source === 'tx' || item.source === 'kg'
-    const isLiked = likedInFavorites || (
-      item.source === 'wy'
-        ? isWyLiked
-        : item.source === 'tx'
-          ? isTxLiked
-          : item.source === 'kg'
-            ? isKgLiked
-            : false
+    const isLiked = item.source === 'tx' ? isTxLiked : likedInFavorites || (
+      item.source === 'wy' ? isWyLiked : item.source === 'kg' && isKgLiked
     )
 
     const handleLike = () => {

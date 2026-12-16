@@ -30,6 +30,24 @@ export function getDeviceInfo() {
   }
 }
 
+const randomString = (length) => {
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  return Array.from({ length }, () => chars.charAt(Math.floor(Math.random() * chars.length))).join('')
+}
+
+export const generateDeviceId = () => randomString(24)
+export const generateMid = () => stringMd5(randomString(32))
+
+let recommendationGuestDevice
+export function getRecommendationDeviceInfo() {
+  if (settingState.setting['common.kg_cookie']) return getDeviceInfo()
+  return (recommendationGuestDevice ??= {
+    dfid: generateDeviceId(),
+    mid: generateMid(),
+    userid: '',
+  })
+}
+
 export const buildHeaders = () => ({
   'User-Agent': 'Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi',
   'kg-rc': '1',

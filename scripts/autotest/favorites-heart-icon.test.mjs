@@ -11,6 +11,7 @@ test('owned favorites rows show filled hearts before the account likes request c
   assert.match(detail, /!useLocalData && heartSource && isOwnFavoriteList\(capturePlaylistAccount\(heartSource\)/)
   assert.match(detail, /favoriteRowsSource=\{favoriteRowsSource\}/)
   assert.match(list, /likedInFavorites=\{favoriteRowsSource === item\.source\}/)
-  assert.match(row, /const isLiked = likedInFavorites \|\|/)
+  assert.match(row, /useIsTxLiked\(item, item\.source === 'tx' && likedInFavorites\)/)
+  assert.match(row, /const isLiked = item\.source === 'tx' \? isTxLiked : likedInFavorites \|\|/)
   assert.match(row, /name=\{isLiked \? 'love-filled' : 'love'\}/)
 })

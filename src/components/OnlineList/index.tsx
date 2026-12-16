@@ -44,7 +44,7 @@ import { useI18n } from '@/lang'
 import {
   updateWySubscribedPlaylistTrackCount,
 } from '@/store/user/action.ts'
-import { updatePlaylistDetailAfterWrite } from '@/core/songlist.ts'
+import { publishPlaylistTrackChanges } from '@/core/playlistTrackChanges'
 import commonState from '@/store/common/state'
 import songlistState from '@/store/songlist/state'
 import { useSettingValue } from '@/store/setting/hook.ts'
@@ -94,6 +94,7 @@ export interface OnlineListProps {
 export interface OnlineListType {
   setList: (list: LX.Music.MusicInfoOnline[], isAppend?: boolean, showSource?: boolean) => void
   setStatus: (val: Status) => void
+  deferAutoLoadMore: () => void
   getList: () => LX.Music.MusicInfoOnline[]
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
   scrollToTop: (animated?: boolean) => void
@@ -213,6 +214,9 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       setStatus(val) {
         listRef.current?.setStatus(val)
       },
+      deferAutoLoadMore() {
+        listRef.current?.deferAutoLoadMore()
+      },
       getList() {
         return listRef.current?.getList() ?? []
       },
@@ -331,9 +335,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
                 return
               toast(t('list_edit_action_tip_remove_success'))
 
-              updatePlaylistDetailAfterWrite({ source: 'wy', listId: playlistId }, likes)
-              if (likes && listId === heartListRef.current)
-                for (const music of musicInfos) favoriteRemovedRef.current?.(music)
+              publishPlaylistTrackChanges({ source: 'wy', listId: playlistId, likes, removed: musicInfos })
               hancelExitSelect()
             })
             .catch((err) => {
@@ -362,13 +364,11 @@ export default forwardRef<OnlineListType, OnlineListProps>(
                 toast(t('list_edit_action_tip_remove_success'))
               }
 
-              updatePlaylistDetailAfterWrite({ source: 'tx', listId: playlistId }, likes)
-              if (likes && listId === heartListRef.current) {
-                const confirmed = new Set(result.confirmedIds)
-                for (const music of musicInfos) {
-                  if (confirmed.has(getQQLikedSongKey(music))) favoriteRemovedRef.current?.(music)
-                }
-              }
+              const confirmed = new Set<string>(result.confirmedIds)
+              publishPlaylistTrackChanges({
+                source: 'tx', listId: playlistId, likes,
+                removed: musicInfos.filter((music) => confirmed.has(getQQLikedSongKey(music))),
+              })
               hancelExitSelect()
             })
             .catch((err) => {
@@ -429,9 +429,9 @@ export default forwardRef<OnlineListType, OnlineListProps>(
                   ? t('list_edit_action_tip_remove_success')
                   : `已移除 ${ids.length} 首，另有 ${musicInfos.length - ids.length} 首未确认移除`)
 
-                updatePlaylistDetailAfterWrite({ source: 'kg', listId: playlistId }, likes)
-                if (likes && listId === heartListRef.current)
-                  for (const { music } of selected) favoriteRemovedRef.current?.(music)
+                publishPlaylistTrackChanges({
+                  source: 'kg', listId: playlistId, likes, removed: selected.map(({ music }) => music),
+                })
                 hancelExitSelect()
               } else {
                 toast('移除失败: ' + result.message)

@@ -13,6 +13,7 @@ import {
 import { formatPlayTime } from '@/utils/common'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { extractAccountInfo, normalizeAccountAvatar } from '@/utils/accountInfo'
+import { generateDeviceId, generateMid } from './shared'
 
 const KG_CONFIG = {
   appid: '1005',
@@ -41,24 +42,6 @@ const emitErrorLog = (msg: string, onLog?: LogCallback) => {
 
 function md5(str: string): string {
   return stringMd5(str)
-}
-
-function randomString(length: number = 16): string {
-  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-  let result = ''
-  for (let i = 0; i < length; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length))
-  }
-  return result
-}
-
-function generateDeviceId(): string {
-  return randomString(24)
-}
-
-function generateMid(): string {
-  const guid = randomString(32)
-  return md5(guid)
 }
 
 export function signAndroidParams(

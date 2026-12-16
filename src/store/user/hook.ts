@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import state from './state'
 import { capturePlaylistAccount } from '@/core/platformPlaylistSession'
-import { ensurePlatformLibrary, ensurePlatformPlaylists } from '@/core/platformPlaylists'
+import { ensurePlatformLibrary, ensurePlatformPlaylists, refreshPlatformPlaylists } from '@/core/platformPlaylists'
 import { type PlaylistPlatform } from '@/core/platformPlaylistRequests'
 import { useSettingValue } from '@/store/setting/hook'
 import { log } from '@/utils/log'
-import { getQQLikedSongKey, resolveQQTrack, type QQTrackInput } from '@/utils/musicSdk/tx/qqTrackIdentity'
+import { resolveQQTrack, type QQTrackInput } from '@/utils/musicSdk/tx/qqTrackIdentity'
+import { getQQHeartDisplay } from '@/core/qqHeart'
 
 export const useOnDemandPlatformPlaylists = (
   source: PlaylistPlatform | 'local',
-  { active = true, includeExtras = false, createdOnly = false } = {}
+  { active = true, includeExtras = false, createdOnly = false, refreshDirectory = false } = {}
 ) => {
   useSettingValue('common.wy_cookie')
   useSettingValue('common.tx_cookie')
@@ -17,13 +18,15 @@ export const useOnDemandPlatformPlaylists = (
   const version = source === 'local' ? -1 : capturePlaylistAccount(source).version
   useEffect(() => {
     if (!active || source === 'local') return
-    const request = includeExtras
+    const request = refreshDirectory
+      ? refreshPlatformPlaylists(source, undefined, false, true)
+      : includeExtras
       ? ensurePlatformLibrary(source)
       : ensurePlatformPlaylists(source, createdOnly)
     void request.catch((error: unknown) => {
       log.warn('LIBRARY playlist_refresh_failed platform=' + source + ' reason=' + String(error))
     })
-  }, [source, version, active, includeExtras, createdOnly])
+  }, [source, version, active, includeExtras, createdOnly, refreshDirectory])
   return version
 }
 
@@ -98,10 +101,10 @@ export const useIsWyLiked = (songId: string | number) => {
   return isLiked
 }
 
-export const useIsTxLiked = (track?: QQTrackInput | null) => {
+export const useIsTxLiked = (track?: QQTrackInput | null, inOwnFavorites = false) => {
   const { songId, songMid } = resolveQQTrack(track)
   const isTrackLiked = () =>
-    state.tx_liked_song_ids.has(songId || getQQLikedSongKey({ songmid: songMid }))
+    getQQHeartDisplay({ songId, songmid: songMid }, inOwnFavorites)
   const [isLiked, setIsLiked] = useState(isTrackLiked)
 
   useEffect(() => {
@@ -116,7 +119,7 @@ export const useIsTxLiked = (track?: QQTrackInput | null) => {
     return () => {
       global.state_event.off('txLikedListChanged', handleUpdate)
     }
-  }, [songId, songMid])
+  }, [songId, songMid, inOwnFavorites])
 
   return isLiked
 }

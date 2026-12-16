@@ -101,7 +101,17 @@ test('live QQ-like hook reacts when a MID-only song gets its numeric identity af
   const state = { tx_liked_song_ids: new Set() }
   let rendered
   let callback
+  const heart = load('src/core/qqHeart.ts', {
+    '@/core/platformPlaylists': {},
+    '@/core/platformPlaylistSession': { capturePlaylistAccount: () => ({ version: 1 }) },
+    '@/core/playlistTrackChanges': {},
+    '@/store/user/state': { __esModule: true, default: state },
+    '@/utils/musicSdk/tx/user': {},
+    '@/utils/musicSdk/tx/qqTrackIdentity': qqTrackIdentity,
+    '@/utils/tools': {},
+  })
   const { useIsTxLiked } = load('src/store/user/hook.ts', {
+    '@/core/qqHeart': heart,
     react: {
       useEffect(fn) { fn() },
       useState(init) { rendered = init(); return [rendered, (next) => { rendered = next(rendered) }] },
@@ -355,11 +365,11 @@ const load = (path, mocks, globals = {}, extra = '') => {
 const detailResult = (ids, page = 1, total = ids.length, limit = 30) => ({
   list: ids.map(id => ({ id })), total, page, limit,
 })
-const detailFixture = (read, onUpdated = () => {}) => {
+const detailFixture = (read, detailState = {}) => {
   let version = 1
   const {
-    getListDetail, getListDetailAll, clearListDetailCache,
-    notifyPlaylistDetailChanged, updatePlaylistDetailAfterWrite,
+    getListDetail, getListDetailAll, clearListDetailCache, markPlaylistDetailStale,
+    needsPlaylistPageRebuild, getFreshPlaylistPrefix, capturePlaylistDetailRead, getPlaylistDetailGeneration,
   } = load(
     'src/core/songlist.ts',
     {
@@ -367,7 +377,7 @@ const detailFixture = (read, onUpdated = () => {}) => {
         capturePlaylistAccount: source => ({ source, version }),
         isCurrentPlaylistAccount: account => account.version === version,
       },
-      '@/store/songlist/state': {},
+      '@/store/songlist/state': detailState,
       '@/store/songlist/action': {},
       '@/store/user/state': { kg_subscribed_playlists: [{ id: 'global-kg-id', listid: 12, isFavorites: true }] },
       '@/utils': { deduplicationList: list => list, toNewMusicInfo: value => value },
@@ -376,9 +386,9 @@ const detailFixture = (read, onUpdated = () => {}) => {
       ])),
       '@/utils/debugLog': { logListHead() {} },
     },
-    { global: { app_event: { playlist_updated: onUpdated } } }
+    { global: {} }
   )
-  return { getListDetail, getListDetailAll, clearListDetailCache, notifyPlaylistDetailChanged, updatePlaylistDetailAfterWrite, switchAccount: () => { version++ } }
+  return { getListDetail, getListDetailAll, clearListDetailCache, markPlaylistDetailStale, needsPlaylistPageRebuild, getFreshPlaylistPrefix, capturePlaylistDetailRead, getPlaylistDetailGeneration, switchAccount: () => { version++ } }
 }
 
 test('forced playlist detail refresh requests the current page even when cached', async () => {
@@ -390,22 +400,78 @@ test('forced playlist detail refresh requests the current page even when cached'
   assert.equal((await f.getListDetailAll('tx', '12', true))[0].id, 3)
 })
 
-test('playlist write invalidates once before the online detail and local replica share the new request', async () => {
+test('a fresh confirmed empty playlist is accepted by every cached platform detail', async () => {
   for (const source of ['wy', 'tx', 'kg']) {
-    let calls = 0
-    let replica, ui
-    const f = detailFixture(async () => detailResult([++calls]), ({ source, listId }) => {
-      replica = f.getListDetailAll(source, listId)
-      ui = f.getListDetail(source + '__' + listId, source, 1)
-    })
-    await f.getListDetail('12', source, 1)
-    f.notifyPlaylistDetailChanged({ source, listId: '12' })
-    const manual = f.getListDetail('12', source, 1, true)
-    assert.equal((await manual).list[0].id, 2)
-    assert.equal((await replica)[0].id, 2)
-    assert.equal((await ui).list[0].id, 2)
-    assert.equal(calls, 2)
+    let count = 1
+    const f = detailFixture(async () => detailResult(count ? ['old'] : [], 1, count))
+    assert.equal((await f.getListDetail('12', source, 1)).list.length, 1)
+    count = 0
+    const result = await f.getListDetail('12', source, 1, true)
+    assert.equal(result.list.length, 0)
+    assert.equal(result.total, 0)
   }
+})
+
+test('publishing a write invalidates detail without pulling it globally', async () => {
+  let reads = 0
+  const f = detailFixture(async () => detailResult([++reads]))
+  const patch = trackChangesFixture(() => {}, f.markPlaylistDetailStale)
+  assert.equal((await f.getListDetail('12', 'tx', 1)).list[0].id, 1)
+  patch.publishPlaylistTrackChanges({ source: 'tx', listId: '12', added: [playlistSong('2')] })
+  await tick()
+  assert.equal(reads, 1)
+  assert.equal((await f.getListDetail('12', 'tx', 1, true)).list[0].id, 2)
+})
+
+test('a stale paged playlist rebuilds its prefix only on pagination demand and does not lose the offset track', async () => {
+  let tracks = Array.from({ length: 140 }, (_, i) => String(i + 1))
+  const requests = []
+  const f = detailFixture(async (_source, _id, page) => {
+    requests.push(page)
+    return detailResult(tracks.slice((page - 1) * 100, page * 100), page, tracks.length, 100)
+  })
+  for (let page = 1; page <= 3; page++) await f.getListDetail('12', 'wy', page)
+  assert.deepEqual(requests, [1])
+  const oldDisplayed = f.getPlaylistDetailGeneration('wy', '12')
+  tracks = tracks.slice(1)
+  f.markPlaylistDetailStale('wy', '12')
+  assert.equal(f.needsPlaylistPageRebuild('wy', '12', 3), true)
+  await assert.rejects(f.getListDetail('12', 'wy', 3), /发生修改/)
+  assert.equal(f.needsPlaylistPageRebuild('wy', '12', 4), true)
+  assert.deepEqual(requests, [1])
+  const prefix = await f.getFreshPlaylistPrefix('wy', '12', 4)
+  assert.deepEqual(requests, [1, 1, 2])
+  assert.equal(prefix.list.map((track) => track.id).join(','), tracks.slice(0, 120).join(','))
+  assert.equal(prefix.total, 139)
+  assert.equal(f.needsPlaylistPageRebuild('wy', '12', 4, oldDisplayed), true)
+  assert.equal(f.needsPlaylistPageRebuild('wy', '12', 4, f.getPlaylistDetailGeneration('wy', '12')), false)
+  const result = await f.getFreshPlaylistPrefix('wy', '12', 4)
+  assert.equal(result.list.length, 120)
+  assert.deepEqual(requests, [1, 1, 2])
+})
+
+test('an in-flight imported playlist refresh cannot overwrite a confirmed local edit', async () => {
+  const oldRead = pause()
+  const called = pause()
+  const writes = []
+  const f = detailFixture(async () => {
+    called.resolve()
+    return oldRead.promise
+  })
+  const sync = load('src/core/syncSourceList.ts', {
+    '@/core/songlist': f,
+    '@/utils/data': {},
+    '@/core/leaderboard': {},
+    './list': { setFetchingListStatus() {}, overwriteListMusics: (_id, list) => writes.push(list) },
+    '@/utils/log': { log: { error() {} } },
+    '@/utils/debugLog': { logListHead() {} },
+  }).default
+  const request = sync({ id: 'local', name: 'copy', source: 'wy', sourceListId: '12' })
+  await called.promise
+  f.markPlaylistDetailStale('wy', '12')
+  oldRead.resolve(detailResult(['removed']))
+  await assert.rejects(request, /发生修改/)
+  assert.deepEqual(writes, [])
 })
 
 test('force refresh can replace a passive request but coalesces with the same forced refresh', async () => {
@@ -1557,40 +1623,58 @@ test('QQ playlist write rejected by the server after renewal is not replayed', a
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
 
-test('a newer playlist write is not dropped while the bound local replica is refreshing', async () => {
-  const list = { id: 'local', source: 'tx', sourceListId: '12' }
-  const first = pause()
-  const applied = []
+const trackChangesFixture = (emit = () => {}, markPlaylistDetailStale = () => {}) => load('src/core/playlistTrackChanges.ts', {
+  './songlist': { markPlaylistDetailStale },
+  './syncSourceList': { getSourceListIdentity: (source, id) =>
+    String(id).replace(new RegExp('^' + source + '__'), '') },
+  '@/store/user/state': { kg_subscribed_playlists: [{ id: 'global-kg-id', listid: 12 }] },
+  '@/utils/musicSdk/tx/qqTrackIdentity': qqTrackIdentity,
+}, { global: { app_event: { playlist_updated: emit } } })
+
+const playlistSong = (id, source = 'tx') => ({ id: source + '_' + id, source, meta: { songId: id } })
+
+test('confirmed writes locally patch all matching linked replicas in order without fetching a platform list', async () => {
+  const list = { id: 'local', source: 'tx', sourceListId: 'tx__12' }
+  const other = { id: 'other', source: 'tx', sourceListId: 'tx__13' }
+  const copy = { ...list, id: 'copy' }
+  const pending = pause()
+  const snapshots = new Map([[list.id, [playlistSong('1')]], [other.id, [playlistSong('5')]], [copy.id, []]])
   const events = new Map()
-  let calls = 0
-  const mockSync = async (_list, reuse, canApply) => {
-    assert.equal(reuse, true)
-    const call = ++calls
-    if (call === 1) await first.promise
-    if (canApply()) applied.push(call)
-  }
+  let accountVersion = 1
+  const trackChanges = trackChangesFixture((change) => events.get('playlist_updated')(change))
   const init = load('src/core/init/common.ts', {
     '@/store/player/state': { musicInfo: { pic: '' } },
     '@/components/common/ImageBackground': {},
     '@/core/common': {},
     '@/utils/nativeModules/utils': {},
     '@/core/platformPlaylists': { initPlatformUserData() {} },
-    '@/store/list/state': { userList: [list] },
-    '@/core/syncSourceList': { __esModule: true, default: mockSync, getSourceListIdentity: (_source, id) => id },
-    '@/core/songlist': { isSamePlaylistDetail: (_source, a, b) => a === b },
-    '@/core/platformPlaylistSession': { capturePlaylistAccount: source => ({ source }), isCurrentPlaylistAccount: () => true },
+    '@/store/list/state': { userList: [list, other, copy] },
+    '@/core/list': {
+      async getListMusics(id) { await pending.promise; return snapshots.get(id) },
+      async overwriteListMusics(id, next) { snapshots.set(id, next) },
+    },
+    '@/core/playlistTrackChanges': trackChanges,
+    '@/core/platformPlaylistSession': {
+      capturePlaylistAccount: source => ({ source, accountVersion }),
+      isCurrentPlaylistAccount: account => account.accountVersion === accountVersion,
+    },
     '@/utils/log': { log: { error() {} } },
     '@/utils/nativeModules/musicRecognition': {},
   }, { global: { state_event: { on() {} }, app_event: { on: (key, cb) => events.set(key, cb) } } }).default
   await init({})
-  const write = events.get('playlist_updated')
-  write({ source: 'tx', listId: '12' })
-  write({ source: 'tx', listId: '12' })
-  write({ source: 'tx', listId: '12' })
-  first.resolve()
+  const write = trackChanges.publishPlaylistTrackChanges
+  const encode = id => snapshots.get(id).map(song => song.id).join(',')
+  write({ source: 'tx', listId: '12', added: [playlistSong('2')] })
+  write({ source: 'tx', listId: '12', removed: [playlistSong('1')] })
+  pending.resolve()
   await tick()
-  assert.equal(calls, 2)
-  assert.deepEqual(applied, [2])
+  assert.equal(encode('local'), 'tx_2')
+  assert.equal(encode('copy'), 'tx_2')
+  assert.equal(encode('other'), 'tx_5')
+  write({ source: 'tx', listId: '12', added: [playlistSong('3')] })
+  accountVersion++
+  await tick()
+  assert.equal(encode('local'), 'tx_2')
 })
 
 
@@ -1642,6 +1726,7 @@ test('Mine and add-song demand load only the current platform; same-account rene
   const dependencies = new Map()
   let slot = ''
   const { useOnDemandPlatformPlaylists: useLoad } = load('src/store/user/hook.ts', {
+    '@/core/qqHeart': {},
     '@/utils/musicSdk/tx/qqTrackIdentity': qqTrackIdentity,
     react: {
       useEffect(run, deps) {
@@ -1659,26 +1744,30 @@ test('Mine and add-song demand load only the current platform; same-account rene
     '@/utils/log': { log: { warn() {} } },
   })
   slot = 'mine'
-  useLoad('tx', { active: false, includeExtras: true })
+  useLoad('tx', { active: false, refreshDirectory: true })
   await tick()
   assert.deepEqual(calls, [])
-  useLoad('tx', { includeExtras: true })
+  useLoad('tx', { refreshDirectory: true })
   await tick()
   assert.deepEqual(calls, ['tx-owned', 'tx-collected'])
   assert.equal(local.state.tx_subscribed_playlists.length, 2)
   await q.run('hourly')
   for (const config of local.config) config(['common.tx_cookie'])
-  useLoad('tx', { includeExtras: true })
+  useLoad('tx', { refreshDirectory: true })
   await tick()
   assert.equal(calls.length, 2)
+  useLoad('tx', { active: false, refreshDirectory: true })
+  useLoad('tx', { active: true, refreshDirectory: true })
+  await tick()
+  assert.deepEqual(calls, ['tx-owned', 'tx-collected', 'tx-owned', 'tx-collected'])
   useLoad('kg')
   await tick()
-  assert.deepEqual(calls, ['tx-owned', 'tx-collected', 'kg'])
+  assert.deepEqual(calls, ['tx-owned', 'tx-collected', 'tx-owned', 'tx-collected', 'kg'])
   assert.equal(local.state.kg_subscribed_playlists.length, 2)
   slot = 'add'
   useLoad('wy')
   await tick()
-  assert.deepEqual(calls, ['tx-owned', 'tx-collected', 'kg', 'wy'])
+  assert.deepEqual(calls, ['tx-owned', 'tx-collected', 'tx-owned', 'tx-collected', 'kg', 'wy'])
   assert.equal(local.state.wy_subscribed_playlists.length, 2)
 })
 
@@ -1890,8 +1979,8 @@ test('foreground cold boot keeps the original QQ preload scope without blocking 
       '@/utils/nativeModules/utils': {},
       '@/core/platformPlaylists': local,
       '@/store/list/state': {},
-      '@/core/syncSourceList': {},
-      '@/core/songlist': {},
+      '@/core/list': {},
+      '@/core/playlistTrackChanges': {},
       '@/core/platformPlaylistSession': {},
       '@/utils/log': {},
       '@/utils/nativeModules/musicRecognition': {},
@@ -2137,10 +2226,45 @@ const likeActionHarness = async (kg, tx) => {
   const write = pause()
   const seen = []
   const toasts = []
+  const changes = []
+  const toast = message => toasts.push(message)
+  let clock = 0
+  let timerId = 0
+  const timers = new Map()
+  const heart = load('src/core/qqHeart.ts', {
+    '@/core/platformPlaylists': local,
+    '@/core/platformPlaylistSession': local,
+    '@/core/playlistTrackChanges': { publishPlaylistTrackChanges: change => changes.push(change) },
+    '@/store/user/state': { __esModule: true, default: local.state },
+    '@/utils/musicSdk/tx/user': { __esModule: true, default: tx ?? {} },
+    '@/utils/musicSdk/tx/qqTrackIdentity': qqTrackIdentity,
+    '@/utils/tools': { toast },
+  }, {
+    global: { i18n: { t: (key) => key }, state_event: { txLikedListChanged() {} } },
+    setTimeout: (fire, wait) => {
+      timers.set(++timerId, { fire, at: clock + wait })
+      return timerId
+    },
+    clearTimeout: id => timers.delete(id),
+  })
+  const advance = async (ms) => {
+    const until = clock + ms
+    while (true) {
+      const due = [...timers].filter(([, timer]) => timer.at <= until).sort((a, b) => a[1].at - b[1].at)[0]
+      if (!due) break
+      timers.delete(due[0])
+      clock = due[1].at
+      due[1].fire()
+      await tick()
+    }
+    clock = until
+  }
   const actions = load(
     'src/components/OnlineList/listAction.ts',
     {
       '@/core/platformPlaylists': local,
+      '@/core/qqHeart': heart,
+      '@/core/playlistTrackChanges': { publishPlaylistTrackChanges() {} },
       '@/config/constant': {},
       '@/core/list': {},
       '@/core/player/player': {},
@@ -2156,8 +2280,6 @@ const likeActionHarness = async (kg, tx) => {
       '@/utils/musicSdk/wy/artist': {},
       '@/utils/musicSdk/wy/utils/crypto.js': {},
       '@/navigation': {},
-      '@/utils/musicSdk/tx/user': { __esModule: true, default: tx ?? {} },
-      '@/utils/musicSdk/tx/qqTrackIdentity': qqTrackIdentity,
       '@/utils/musicSdk/kg/utils/api': kg ?? {},
       '@/core/platformPlaylistSession': local,
       '@/store/setting/state': { __esModule: true, default: { setting: settings } },
@@ -2180,6 +2302,10 @@ const likeActionHarness = async (kg, tx) => {
   return {
     ...local,
     actions,
+    heart,
+    changes,
+    advance,
+    switchQQ: q.replace,
     seen,
     toasts,
     settings,
@@ -2552,8 +2678,8 @@ test('a partial QQ/KG likes write preserves confirmed changes and runs no auto l
   const modal = readFileSync(new URL('../../src/components/MusicMultiAddModal/MusicMultiAddModal.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(modal, /refreshPlatformFavoriteSongs/)
   assert.doesNotMatch(modal, /notifyPlaylistDetailChanged/)
-  assert.match(modal, /updatePlaylistDetailAfterWrite\(\{ source: 'tx', listId: toListId \}, likes\)/)
-  assert.match(modal, /updatePlaylistDetailAfterWrite\(\{ source: 'kg', listId: toListId \}, likes\)/)
+  assert.match(modal, /publishPlaylistTrackChanges\(\{ source: 'tx', listId: toListId, likes, added \}\)/)
+  assert.match(modal, /if \(confirmed\) \{\s*publishPlaylistTrackChanges\(\{ source: 'kg'/)
 })
 
 test('KG batch API distinguishes all, partial, explicit zero, and unknown confirmations', async () => {
@@ -2563,6 +2689,7 @@ test('KG batch API distinguishes all, partial, explicit zero, and unknown confir
     'react-native-quick-md5': { stringMd5: () => 'fake-hash' },
     '@craftzdog/react-native-buffer': { Buffer },
     './crypto': {},
+    './shared': { generateDeviceId: () => 'test-device', generateMid: () => 'test-mid' },
     '@/utils/common': {},
     '@/utils/hooks/useCookieGuard': {},
     '@/utils/accountInfo': {},
@@ -2640,6 +2767,7 @@ test('heart on the active account’s own liked playlist unlikes directly before
   assert.deepEqual(f.seen, [[42, false]])
   f.write.resolve(wyOk)
   assert.equal(await action, true)
+  assert.deepEqual(f.toasts, [])
 })
 
 test('failed likes preload or a switched account never writes the queued heart action', async () => {
@@ -2658,7 +2786,7 @@ test('failed likes preload or a switched account never writes the queued heart a
   }
 })
 
-test('QQ favorites use the active directory for direct unlike, ordinary contexts use the shared liked read', async () => {
+test('QQ own favorites force the initial filled display; a cold read cannot reverse the displayed intent', async () => {
   for (const listId of ['tx__99', 'tx__100', 'search', undefined]) {
     let reads = 0
     const writes = []
@@ -2673,9 +2801,11 @@ test('QQ favorites use the active directory for direct unlike, ordinary contexts
     })
     const account = f.capturePlaylistAccount('tx')
     await f.refreshPlatformPlaylists('tx', account, true)
-    const action = f.actions.handleTxLikeMusic({
-      source: 'tx', id: 'tx_42', meta: { songId: '42' },
-    }, listId)
+    const song = { source: 'tx', id: 'tx_42', meta: { songId: '42' } }
+    const inOwnFavorites = listId === 'tx__99'
+    const action = f.actions.handleTxLikeMusic(song, listId)
+    assert.equal(f.heart.getQQHeartDisplay(song, inOwnFavorites), !inOwnFavorites)
+    await f.advance(500)
     if (listId === 'tx__99') assert.equal(reads, 0)
     else {
       await tick()
@@ -2683,10 +2813,103 @@ test('QQ favorites use the active directory for direct unlike, ordinary contexts
       assert.deepEqual(writes, [])
       pending.resolve({ list: [{ mid: '42' }], hasMore: false })
     }
-    assert.equal(await action, listId === 'tx__99')
-    assert.deepEqual(writes, [['42', false]])
-    assert.equal(f.state.tx_liked_song_ids.has('42'), false)
+    assert.equal(await action, inOwnFavorites ? true : undefined)
+    assert.deepEqual(writes, inOwnFavorites ? [['42', false]] : [])
+    assert.equal(f.state.tx_liked_song_ids.has('42'), !inOwnFavorites)
+    assert.deepEqual(f.toasts, [])
   }
+})
+
+test('QQ heart shows the intent immediately and 50 taps at 200 ms never write an unchanged state', async () => {
+  const writes = []
+  const f = await likeActionHarness(undefined, {
+    getFavSongs: async () => ({ list: [], hasMore: false }),
+    likeSong: async (...args) => { writes.push(args); return true },
+  })
+  await f.refreshPlatformFavoriteSongs(f.capturePlaylistAccount('tx'))
+  const song = { source: 'tx', id: 'tx_Heart42', meta: { id: '42', songId: 'Heart42' } }
+  let result
+  for (let i = 0; i < 50; i++) {
+    result = f.actions.handleTxLikeMusic(song)
+    assert.equal(f.heart.getQQHeartDisplay(song), i % 2 === 0)
+    assert.equal(f.state.tx_liked_song_ids.has('42'), false)
+    if (i < 49) await f.advance(200)
+  }
+  await f.advance(500)
+  await result
+  assert.deepEqual(writes, [])
+  const click = f.actions.handleTxLikeMusic(song)
+  await f.advance(499)
+  assert.deepEqual(writes, [])
+  await f.advance(1)
+  await click
+  assert.deepEqual(writes, [['42', true]])
+  assert.equal(f.state.tx_liked_song_ids.has('42'), true)
+})
+
+test('QQ heart keeps the last intent while a write is in flight and waits before reversing it', async () => {
+  const writes = []
+  const first = pause()
+  const f = await likeActionHarness(undefined, {
+    getFavSongs: async () => ({ list: [], hasMore: false }),
+    likeSong: async (...args) => {
+      writes.push(args)
+      if (writes.length === 1) await first.promise
+      return true
+    },
+  })
+  await f.refreshPlatformFavoriteSongs(f.capturePlaylistAccount('tx'))
+  const song = { source: 'tx', id: 'tx_Heart43', meta: { id: '43', songId: 'Heart43' } }
+  const add = f.actions.handleTxLikeMusic(song)
+  await f.advance(500)
+  assert.deepEqual(writes, [['43', true]])
+  const remove = f.actions.handleTxLikeMusic(song)
+  assert.equal(f.heart.getQQHeartDisplay(song), false)
+  await f.advance(500)
+  assert.deepEqual(writes, [['43', true]])
+  first.resolve()
+  await add
+  await f.advance(499)
+  assert.deepEqual(writes, [['43', true]])
+  await f.advance(1)
+  await remove
+  assert.deepEqual(writes, [['43', true], ['43', false]])
+  assert.equal(f.heart.getQQHeartDisplay(song), false)
+})
+
+test('QQ heart rolls the display back on write failure without retrying', async () => {
+  const writes = []
+  const f = await likeActionHarness(undefined, {
+    getFavSongs: async () => ({ list: [], hasMore: false }),
+    likeSong: async (...args) => { writes.push(args); throw new Error('write failed') },
+  })
+  const song = { source: 'tx', id: 'tx_Heart44', meta: { id: '44', songId: 'Heart44' } }
+  const write = f.actions.handleTxLikeMusic(song)
+  assert.equal(f.heart.getQQHeartDisplay(song), true)
+  await f.advance(500)
+  await write
+  await f.advance(1500)
+  assert.deepEqual(writes, [['44', true]])
+  assert.equal(f.heart.getQQHeartDisplay(song), false)
+  assert.deepEqual(f.toasts, ['op_failed_with_message'])
+})
+
+test('QQ pending heart does not leak into a new account even for the same song', async () => {
+  const writes = []
+  const f = await likeActionHarness(undefined, {
+    getFavSongs: async () => ({ list: [], hasMore: false }),
+    likeSong: async (...args) => { writes.push(args); return true },
+  })
+  const song = { source: 'tx', meta: { id: '45', songId: 'Heart45' } }
+  const old = f.actions.handleTxLikeMusic(song)
+  assert.equal(f.heart.getQQHeartDisplay(song), true)
+  const cookie = payload('54321')
+  f.settings['common.tx_cookie'] = cookie
+  f.switchQQ(cookie)
+  assert.equal(f.heart.getQQHeartDisplay(song), false)
+  await f.advance(500)
+  await old
+  assert.deepEqual(writes, [])
 })
 
 test('a normal NetEase playlist with a favorites-looking name still waits and toggles the heart', async () => {
@@ -2703,6 +2926,7 @@ test('a normal NetEase playlist with a favorites-looking name still waits and to
   assert.deepEqual(f.seen, [[42, true]])
   f.write.resolve(wyOk)
   await action
+  assert.deepEqual(f.toasts, [])
 })
 
 test('KuGou explicit unlike only looks up a missing fileId, following a full page with no reliable total', async () => {
@@ -2734,6 +2958,7 @@ test('KuGou explicit unlike only looks up a missing fileId, following a full pag
   assert.equal(f.arePlatformLikesReady(account), false)
   assert.deepEqual(offsets, [1, 2])
   assert.deepEqual(writes, [810])
+  assert.deepEqual(f.toasts, [])
 })
 
 test('each platform shares first likes load and merges latest acknowledged writes without unread retry', async () => {
@@ -2820,30 +3045,28 @@ test('first QQ likes delta survives failed load retry but cannot leak after A→
   assert.deepEqual(Array.from(local.state.tx_liked_song_ids), ['69'])
 })
 
-test('known favorites writes clear exact detail cache without event or read, even for KG numeric write alias', async () => {
-  const calls = []
-  const events = []
-  const f = detailFixture(async (source, id, page) => {
-    calls.push([source, id, page])
-    return detailResult(['track'])
-  }, (data) => events.push(data))
-  for (const [source, viewId, writeId] of [
-    ['wy', 'wy__12', '12'], ['tx', 'tx__12', '12'], ['kg', 'kg__global-kg-id', '12'],
-  ]) {
-    await f.getListDetail(viewId, source, 1)
-    const before = calls.length
-    f.updatePlaylistDetailAfterWrite({ source, listId: writeId }, true)
-    await tick()
-    assert.equal(calls.length, before)
-    assert.deepEqual(events, [])
-    await f.getListDetail(viewId, source, 1)
-    assert.equal(calls.length, before + 1)
-  }
-  f.updatePlaylistDetailAfterWrite({ source: 'wy', listId: 'ordinary' }, false)
-  assert.deepEqual(events, [{ source: 'wy', listId: 'ordinary' }])
+test('a count-only change invalidates the page cache without inventing local tracks', async () => {
+  const notices = []
+  const { publishPlaylistTrackChanges, recordPlaylistTrackChanges } = trackChangesFixture(
+    change => notices.push(change), (_source, _id) => { notices.push('invalidated') }
+  )
+  publishPlaylistTrackChanges({ source: 'kg', listId: '12', unconfirmed: true, addedCount: 8 })
+  assert.equal(notices[0], 'invalidated')
+  assert.deepEqual(notices.at(-1), { source: 'kg', listId: '12', unconfirmed: true, addedCount: 8 })
+  assert.equal(recordPlaylistTrackChanges(notices.at(-1)).size, 0)
 })
 
-test('an ordinary WY playlist with the favorite title cannot send confirmed writes to the favorites journal', async () => {
+test('a write invalidates an in-flight first page as well as cached later pages', async () => {
+  const deferred = pause()
+  const f = detailFixture(() => deferred.promise)
+  const request = f.getListDetail('12', 'tx', 1)
+  const stale = assert.rejects(request, /发生修改/)
+  f.markPlaylistDetailStale('tx', '12')
+  deferred.resolve(detailResult(['old']))
+  await stale
+})
+
+test('an ordinary WY playlist with the favorite title cannot send confirmed writes to the favorites list', async () => {
   const local = playlistStore(harness(), {}, [], {
     settings: { 'common.wy_cookie': 'MUSIC_U=fake' },
     wy: { getUserPlaylists: async () => [

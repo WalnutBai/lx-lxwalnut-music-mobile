@@ -1,3 +1,4 @@
+import { publishPlaylistTrackChanges } from '@/core/playlistTrackChanges'
 import {
   arePlatformLikesReady,
   isOwnFavoriteList,
@@ -29,8 +30,7 @@ import { weapi } from '@/utils/musicSdk/wy/utils/crypto.js'
 import { navigations } from '@/navigation'
 
 import wyApi from '@/utils/musicSdk/wy/user'
-import txApi from '@/utils/musicSdk/tx/user'
-import { getQQLikedSongKey, normalizeQQSongId, rememberQQTrackId, resolveQQTrack } from '@/utils/musicSdk/tx/qqTrackIdentity'
+export { handleTxLikeMusic } from '@/core/qqHeart'
 import { log } from '@/utils/log'
 import { addSongToPlaylist, removeSongsFromPlaylist } from '@/utils/musicSdk/kg/utils/api'
 
@@ -432,47 +432,12 @@ export const handleLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, listI
       if (
         commitPlatformLikeWrite(account, [songId], like)
       ) {
-        toast(global.i18n.t(like ? 'like_success' : 'unlike_success'))
-        return unlike
-      }
-    } catch (error: any) {
-      if (isCurrentPlaylistAccount(account))
-        toast(global.i18n.t('op_failed_with_message', { message: error.message }))
-    }
-  })
-}
-
-export const handleTxLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, listId?: string) => {
-  const cookie = settingState.setting['common.tx_cookie']
-  if (!cookie) {
-    toast(global.i18n.t('tx_cookie_required'))
-    return
-  }
-  if (musicInfo.source !== 'tx') {
-    toast(global.i18n.t('tx_source_only'))
-    return
-  }
-
-  const track = resolveQQTrack(musicInfo)
-  const account = capturePlaylistAccount('tx')
-  return withPendingHeart(account, musicInfo, async () => {
-    try {
-      const unlike = isOwnFavoriteList(account, listId)
-      if (!unlike && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account))) return
-      if (!isCurrentPlaylistAccount(account)) return
-      const likeKey = getQQLikedSongKey(musicInfo) || normalizeQQSongId(
-        track.songMid && await txApi.getSongIdByMid(track.songMid)
-      )
-      if (!isCurrentPlaylistAccount(account)) return
-      if (!likeKey) throw new Error('无法确认这首歌的 QQ 音乐 ID')
-      const like = !unlike && !userState.tx_liked_song_ids.has(likeKey)
-      await txApi.likeSong(likeKey, like)
-      if (
-        commitPlatformLikeWrite(account, [likeKey], like, () => {
-          rememberQQTrackId(track.songMid, likeKey)
+        const favorites = userState.wy_subscribed_playlists.find((p) =>
+          !p.subscribed && Number(p.specialType) === 5 && String(p.userId) === String(userState.wy_uid)
+        )
+        if (favorites) publishPlaylistTrackChanges({
+          source: 'wy', listId: String(favorites.id), likes: true, ...(like ? { added: [musicInfo] } : { removed: [musicInfo] }),
         })
-      ) {
-        toast(global.i18n.t(like ? 'like_success' : 'unlike_success'))
         return unlike
       }
     } catch (error: any) {
@@ -522,8 +487,9 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, lis
         const result = await addSongToPlaylist(currentCookie, favoritesPlaylist.listid, songInfo)
         if (!isCurrentPlaylistAccount(account)) return
         if (result.success) {
-          if (commitPlatformLikeWrite(account, [likeKey], true))
-            toast(global.i18n.t('like_success'))
+          if (commitPlatformLikeWrite(account, [likeKey], true)) {
+            publishPlaylistTrackChanges({ source: 'kg', listId: String(favoritesPlaylist.id), likes: true, added: [musicInfo] })
+          }
         } else {
           toast(global.i18n.t('op_failed_with_message', { message: result.message }))
         }
@@ -564,7 +530,7 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, lis
           if (!isCurrentPlaylistAccount(account)) return
           if (removeResult.success) {
             if (commitPlatformLikeWrite(account, [likeKey], false)) {
-              toast(global.i18n.t('unlike_success'))
+              publishPlaylistTrackChanges({ source: 'kg', listId: String(favoritesPlaylist.id), likes: true, removed: [musicInfo] })
               return unlike
             }
           } else {

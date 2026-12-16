@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { BackHandler, PanResponder } from 'react-native'
+import { Navigation } from 'react-native-navigation'
+import { PLAY_DETAIL_SCREEN } from '@/navigation/screenNames'
+import { createPlaybackReturnTracker } from './playbackReturn'
 import MusicList, { type MusicListType, type PlaylistLoader } from './MusicList'
 import MusicPositionModal, {
   type MusicPositionModalType,
@@ -13,7 +16,9 @@ import { ListInfoContext } from './state'
 import ActionBar from './ActionBar'
 import syncSourceList from '@/core/syncSourceList'
 import {
+  arePlatformPlaylistsReady,
   commitPlaylistWrite,
+  ensurePlatformPlaylists,
   removePlatformPlaylistFromStore,
 } from '@/core/platformPlaylists'
 import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
@@ -35,9 +40,7 @@ import { setPlaylistTitle, requestFullscreenDetail, releaseFullscreenDetail } fr
 import commonState from '@/store/common/state'
 import {
   useIsWyPlaylistSubscribed,
-  useOnDemandPlatformPlaylists,
   useTxSubscribedPlaylists,
-  useWySubscribedPlaylists,
   useWyUid,
 } from '@/store/user/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -45,11 +48,12 @@ import wyApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import kgUserApi from '@/utils/musicSdk/kg/user'
 import settingState from '@/store/setting/state'
+import userState from '@/store/user/state'
 import { addWySubscribedPlaylist, addTxSubscribedPlaylist } from '@/store/user/action'
 import { COMPONENT_IDS } from '@/config/constant'
 import { type DetailInfo } from './state'
 import songlistState from '@/store/songlist/state'
-import { getListDetail, isSamePlaylistDetail } from '@/core/songlist'
+import { getListDetail } from '@/core/songlist'
 import { SOURCE_BRAND_COLORS } from '@/config/constant'
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
@@ -150,6 +154,7 @@ const ListHeader = ({
   }, [showSubscribe, info.source, isWyCreator, txCookie])
 
   const collectSheetRef = useRef<CollectChoiceSheetType>(null)
+  const qqCollectionPending = useRef(false)
 
   const platformCollectEnabled =
     showSubscribeButton && (info.source === 'wy' || info.source === 'tx')
@@ -169,34 +174,34 @@ const ListHeader = ({
         toast('这个歌单不支持收藏（缺少 QQ 歌单 id）')
         return
       }
+      if (qqCollectionPending.current) return
+      qqCollectionPending.current = true
       const account = capturePlaylistAccount('tx')
-      txUserApi
-        .favPlaylist(numericId, newSubState)
-        .then(() => {
-          if (
-            !commitPlaylistWrite(account, () => {
-              if (newSubState) {
-                addTxSubscribedPlaylist({
-                  id: 'tx__' + numericId,
-                  tid: numericId,
-                  dirid: 0,
-                  name: detailInfo.name,
-                  cover: detailInfo.imgUrl || '',
-                  songCount: Number(info.total) || 0,
-                  desc: detailInfo.desc,
-                  isFavorites: false,
-                  isCollected: true,
-                })
-              } else removePlatformPlaylistFromStore('tx', numericId, true)
+      void (async () => {
+        if (!arePlatformPlaylistsReady(account, false)) await ensurePlatformPlaylists('tx', false, account)
+        if (!isCurrentPlaylistAccount(account) || !arePlatformPlaylistsReady(account, false)) return
+        const add = !userState.tx_subscribed_playlists.some((p) => p.isCollected && Number(p.tid) === numericId)
+        await txUserApi.favPlaylist(numericId, add)
+        if (!commitPlaylistWrite(account, () => {
+          if (add) {
+            addTxSubscribedPlaylist({
+              id: 'tx__' + numericId,
+              tid: numericId,
+              dirid: 0,
+              name: detailInfo.name,
+              cover: detailInfo.imgUrl || '',
+              songCount: Number(info.total) || 0,
+              desc: detailInfo.desc,
+              isFavorites: false,
+              isCollected: true,
             })
-          )
-            return
-          toast(newSubState ? '已收藏到 QQ 音乐' : '已取消收藏')
-        })
-        .catch((err: unknown) => {
-          if (isCurrentPlaylistAccount(account))
-            toast('操作失败：' + (err instanceof Error ? err.message : String(err)))
-        })
+          } else removePlatformPlaylistFromStore('tx', numericId, true)
+        })) return
+        toast(add ? '已收藏到 QQ 音乐' : '已取消收藏')
+      })().catch((err: unknown) => {
+        if (isCurrentPlaylistAccount(account))
+          toast('操作失败：' + (err instanceof Error ? err.message : String(err)))
+      }).finally(() => { qqCollectionPending.current = false })
       return
     }
 
@@ -395,6 +400,7 @@ const ListHeader = ({
 
 export default ({
   info,
+  componentId,
   onBack,
   initialScrollToInfo,
   showPlaylistTitle = false,
@@ -410,6 +416,7 @@ export default ({
   collectedView = false,
 }: {
   info: ListInfoItem
+  componentId?: string
   onBack?: () => void
   initialScrollToInfo: MusicInfoOnline | null
   showPlaylistTitle?: boolean
@@ -427,9 +434,6 @@ export default ({
   showBack?: boolean
   collectedView?: boolean
 }) => {
-  useOnDemandPlatformPlaylists(info.source === 'tx' && !useLocalData ? 'tx' : 'local', {
-    createdOnly: !showSubscribe,
-  })
   const musicListRef = useRef<MusicListType>(null)
   const musicPositionModalRef = useRef<MusicPositionModalType>(null)
   const musicToggleModalRef = useRef<MusicToggleModalType>(null)
@@ -444,9 +448,6 @@ export default ({
   const [showSearchBar, setShowSearchBar] = useState(false)
   const [searchText, setSearchText] = useState('')
   const [isFuzzySearch, setIsFuzzySearch] = useState(true)
-  const playlists = useWySubscribedPlaylists()
-  const isInitialMount = useRef(true)
-  const loggedInUserId = useWyUid()
   const playerMusicInfo = usePlayerMusicInfo()
   /** Id of the list already scrolled to `initialScrollToInfo`. */
   const initialScrollDoneRef = useRef('')
@@ -469,9 +470,12 @@ export default ({
   }, [isDetailOverlay, fullscreen])
   useEffect(() => {
     if (!showPlaylistTitle) return
-    setPlaylistTitle(info.name)
+    setPlaylistTitle(detailInfo.name || info.name)
+  }, [detailInfo.name, info.name, showPlaylistTitle])
+  useEffect(() => {
+    if (!showPlaylistTitle) return
     return () => setPlaylistTitle(playlistTitleFallback)
-  }, [info.name, playlistTitleFallback, showPlaylistTitle])
+  }, [playlistTitleFallback, showPlaylistTitle])
 
   const handleBack = onBack
   const edgeSwipeResponder = useMemo(
@@ -494,27 +498,49 @@ export default ({
     [handleBack, info.id, info.source]
   )
 
-  const refreshList = useCallback(
-    (isRefresh = false, reuseDetail = false) => {
-      console.log(
-        `[LIST][load] detail_page_refresh_triggered source=${info.source} id=${info.id} isRefresh=${isRefresh}`
-      )
-      musicListRef.current
-        ?.loadList(info.source, info.id, isRefresh, reuseDetail)
-        .then((detail) => {
-          setDetailInfo((prev) => ({ ...detail, imgUrl: detail.imgUrl || prev.imgUrl }))
-        })
-        .catch((err) => {
-          console.error(
-            `[LIST][detail] refresh_failed source=${info.source} id=${info.id} isRefresh=${isRefresh} name=${
-              err?.name
-            } message=${err?.message} stack=${err?.stack}`,
-            err instanceof Error ? err.message : err
-          )
-        })
-    },
-    [info.source, info.id]
-  )
+  const detailRef = useRef({ source: info.source, id: info.id })
+  const seedIdentity = useRef({ source: info.source, id: info.id })
+  detailRef.current = { source: info.source, id: info.id }
+  useLayoutEffect(() => {
+    if (seedIdentity.current.id === info.id && seedIdentity.current.source === info.source) return
+    seedIdentity.current = { source: info.source, id: info.id }
+    setDetailInfo({
+      name: info.name, desc: info.desc ?? '', playCount: info.play_count ?? '',
+      imgUrl: info.img, userId: info.userId, total: Number(info.total) || 0,
+    })
+  }, [info])
+
+  const updateDetail = useCallback((detail: DetailInfo | undefined) => {
+    if (!detail) return
+    const current = detailRef.current
+    if (current.id !== info.id || current.source !== info.source) return
+    setDetailInfo(detail)
+  }, [info.id, info.source])
+
+  const refreshList = useCallback((force = false) => {
+    void musicListRef.current?.loadList(info.source, info.id, force)
+      .then(updateDetail)
+      .catch((err: unknown) => {
+        console.error('[LIST][detail] refresh failed', err instanceof Error ? err.message : err)
+      })
+  }, [info.id, info.source, updateDetail])
+
+  const hostId = componentId ?? commonState.componentIds.find(({ name }) => name === COMPONENT_IDS.home)?.id
+  const hostNavId = useRef(commonState.navActiveId).current
+  const isDetailVisible = useCallback(() =>
+    commonState.componentIds[commonState.componentIds.length - 1]?.id === hostId &&
+    (!!componentId || commonState.navActiveId === hostNavId), [componentId, hostId, hostNavId])
+  useEffect(() => {
+    if (!hostId || useLocalData || loader || playListContext !== 'playlist') return
+    const navId = commonState.navActiveId
+    const onHost = () => !!componentId || commonState.navActiveId === navId
+    const last = commonState.componentIds[commonState.componentIds.length - 1]
+    const onAppear = createPlaybackReturnTracker(hostId, PLAY_DETAIL_SCREEN, last?.id === hostId && onHost())
+    const subscription = Navigation.events().registerComponentDidAppearListener((event) => {
+      if (onAppear(event, onHost())) refreshList(true)
+    })
+    return () => subscription.remove()
+  }, [componentId, hostId, loader, playListContext, refreshList, useLocalData])
 
   useEffect(() => {
     if (useLocalData) {
@@ -523,7 +549,7 @@ export default ({
       )
       return
     }
-    refreshList(false)
+    refreshList()
   }, [refreshList, useLocalData])
 
   useEffect(() => {
@@ -553,46 +579,6 @@ export default ({
   }, [info.img])
 
   useEffect(() => {
-    if (useLocalData) return
-    // Normalize ID for event matching: strip all known prefixes so different ID formats match
-    const normalizeId = (id: string) =>
-      id.toString().replace('kg__', '').replace('collection_', '').replace('id_', '')
-
-    let refreshTimer: ReturnType<typeof setTimeout> | undefined
-    const handlePlaylistUpdate = ({
-      source,
-      listId,
-      addedSong,
-    }: {
-      source: string
-      listId: string
-      addedSong?: any
-    }) => {
-      if (info.source !== source) return
-      const reuseDetail = isSamePlaylistDetail(info.source, info.id, listId)
-      if (reuseDetail || normalizeId(info.id) === normalizeId(listId)) {
-        if (addedSong) {
-          musicListRef.current?.addSongToList(addedSong)
-        } else {
-          if (refreshTimer != null) clearTimeout(refreshTimer)
-          const account = source === 'wy' || source === 'tx' || source === 'kg'
-            ? capturePlaylistAccount(source)
-            : undefined
-          refreshTimer = setTimeout(() => {
-            if (account && !isCurrentPlaylistAccount(account)) return
-            refreshList(true, reuseDetail)
-          }, 100)
-        }
-      }
-    }
-    global.app_event.on('playlist_updated', handlePlaylistUpdate)
-    return () => {
-      if (refreshTimer != null) clearTimeout(refreshTimer)
-      global.app_event.off('playlist_updated', handlePlaylistUpdate)
-    }
-  }, [info.id, info.source, refreshList, useLocalData])
-
-  useEffect(() => {
     const onBackPress = () => {
       if (overlayNavIdRef.current && commonState.navActiveId !== overlayNavIdRef.current) {
         return false
@@ -610,27 +596,6 @@ export default ({
     const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
     return () => subscription.remove()
   }, [handleBack])
-
-  useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false
-      return
-    }
-    const updatedPlaylist = playlists.find((p) => String(p.id) === String(info.id))
-    if (!updatedPlaylist) {
-      return
-    }
-    if (
-      updatedPlaylist.name !== detailInfo.name ||
-      (updatedPlaylist.description !== detailInfo.desc && updatedPlaylist.description != null)
-    ) {
-      setDetailInfo((prev) => ({
-        ...prev,
-        name: updatedPlaylist.name,
-        desc: updatedPlaylist.description || '',
-      }))
-    }
-  }, [playlists, handleBack, info.id, detailInfo.name, detailInfo.desc])
 
   useEffect(() => {
     // Track per list: the same overlay can switch to another list without remounting.
@@ -760,6 +725,8 @@ export default ({
           isFuzzySearch={isFuzzySearch}
           useLocalData={useLocalData}
           onListUpdate={handleListUpdate}
+          onDetailLoaded={updateDetail}
+          isDetailVisible={isDetailVisible}
           loader={loader}
           playListContext={playListContext}
           ListHeaderComponent={ListHeaderComponent}
