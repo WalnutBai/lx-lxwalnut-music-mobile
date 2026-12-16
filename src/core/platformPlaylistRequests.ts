@@ -1,6 +1,13 @@
 export type PlaylistPlatform = 'wy' | 'tx' | 'kg'
 
-export type PlaylistRead = 'playlists' | 'qq-created' | 'qq-collected' | 'likes' | 'albums' | 'artists' | 'identity'
+export type PlaylistRead =
+  | 'playlists'
+  | 'qq-created'
+  | 'qq-collected'
+  | 'likes'
+  | 'albums'
+  | 'artists'
+  | 'identity'
 
 export const createPlaylistRequests = () => {
   type Request = { version: number; partial: boolean; task?: Promise<void> }

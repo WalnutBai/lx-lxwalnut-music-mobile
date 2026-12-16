@@ -35,9 +35,7 @@ const getSourceListId = (source: LX.OnlineSource, sourceListId: string) => {
   return match?.[1] || sourceListId
 }
 
-const fetchList = async (
-  id: string, source: LX.OnlineSource, sourceListId: string
-) => {
+const fetchList = async (id: string, source: LX.OnlineSource, sourceListId: string) => {
   setFetchingListStatus(id, true)
 
   let promise
@@ -54,9 +52,7 @@ const fetchList = async (
   })
 }
 
-export default async (
-  targetListInfo: LX.List.UserListInfo
-) => {
+export default async (targetListInfo: LX.List.UserListInfo) => {
   if (!targetListInfo.source || !targetListInfo.sourceListId) {
     throw new Error('收藏歌单缺少音源或源歌单ID')
   }
@@ -72,7 +68,10 @@ export default async (
       setFetchingListStatus(targetListInfo.id, true)
       try {
         const request = fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
-        const isFresh = capturePlaylistDetailRead(targetListInfo.source, getSourceListId(targetListInfo.source, sourceListId))
+        const isFresh = capturePlaylistDetailRead(
+          targetListInfo.source,
+          getSourceListId(targetListInfo.source, sourceListId)
+        )
         const list = await request
         if (!isFresh()) throw new Error('歌单读取期间发生修改，请重试')
         await overwriteListMusics(targetListInfo.id, list)

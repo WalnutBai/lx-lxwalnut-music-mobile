@@ -1,4 +1,8 @@
-export const createPlaybackReturnTracker = (hostId: string, playerName: string, initiallyVisible: boolean) => {
+export const createPlaybackReturnTracker = (
+  hostId: string,
+  playerName: string,
+  initiallyVisible: boolean
+) => {
   let hostVisible = initiallyVisible
   let returnArmed = false
   return (event: { componentId: string; componentName: string }, isOriginalPage: boolean) => {

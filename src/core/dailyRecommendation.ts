@@ -60,7 +60,9 @@ let listening = false
 
 export const subscribeQQDailyCandidates = (listener: () => void) => {
   qqCandidateListeners.add(listener)
-  return () => { qqCandidateListeners.delete(listener) }
+  return () => {
+    qqCandidateListeners.delete(listener)
+  }
 }
 
 const notifyQQCandidates = () => {

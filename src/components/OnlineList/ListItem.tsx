@@ -195,9 +195,10 @@ export default memo(
     }
 
     const showLikeButton = item.source === 'wy' || item.source === 'tx' || item.source === 'kg'
-    const isLiked = item.source === 'tx' ? isTxLiked : likedInFavorites || (
-      item.source === 'wy' ? isWyLiked : item.source === 'kg' && isKgLiked
-    )
+    const isLiked =
+      item.source === 'tx'
+        ? isTxLiked
+        : likedInFavorites || (item.source === 'wy' ? isWyLiked : item.source === 'kg' && isKgLiked)
 
     const handleLike = () => {
       if (onLike) return onLike(item)

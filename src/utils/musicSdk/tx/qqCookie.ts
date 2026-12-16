@@ -60,10 +60,15 @@ export const readQQCookie = (raw: string) => {
 
   // The website's login_type=1 denotes QQ, but the CGI value 1 denotes WeChat.
   const wechatKey = /^W_X/i.test(key)
-  const wechat = wechatKey ||
-    /^(?:wx|wechat)$/i.test(get('login_type')) ||
-    (!!wxuin && !/^\d+$/.test(qqid))
-  const kind: QQLoginKind = wechat ? 'wechat' : hasQQWebTokens ? 'qq' : nativeRefreshKey ? 'phone' : 'qq'
+  const wechat =
+    wechatKey || /^(?:wx|wechat)$/i.test(get('login_type')) || (!!wxuin && !/^\d+$/.test(qqid))
+  const kind: QQLoginKind = wechat
+    ? 'wechat'
+    : hasQQWebTokens
+      ? 'qq'
+      : nativeRefreshKey
+        ? 'phone'
+        : 'qq'
   const loginSource = wechat || hasQQWebTokens ? 'web' : nativeRefreshKey ? 'native' : 'unknown'
   const identityConflict =
     (kind !== 'wechat' && !!musicUin && !!qqUin && musicUin !== qqUin) ||
@@ -72,7 +77,8 @@ export const readQQCookie = (raw: string) => {
   const id = kind === 'wechat' ? normalizeQQAccountId(wxuin) || qqid : qqid
   const musicid = /^[a-z0-9_-]+$/i.test(id) && !/^0+$/.test(id) ? id : ''
   const musickey = key
-  const loginType = kind === 'wechat' ? 1 : explicitType ?? (loginSource === 'web' ? 2 : legacyType ?? 2)
+  const loginType =
+    kind === 'wechat' ? 1 : (explicitType ?? (loginSource === 'web' ? 2 : (legacyType ?? 2)))
   return {
     kind,
     loginSource,

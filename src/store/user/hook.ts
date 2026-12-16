@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 import state from './state'
 import { capturePlaylistAccount } from '@/core/platformPlaylistSession'
-import { ensurePlatformLibrary, ensurePlatformPlaylists, refreshPlatformPlaylists } from '@/core/platformPlaylists'
+import {
+  ensurePlatformLibrary,
+  ensurePlatformPlaylists,
+  refreshPlatformPlaylists,
+} from '@/core/platformPlaylists'
 import { type PlaylistPlatform } from '@/core/platformPlaylistRequests'
 import { useSettingValue } from '@/store/setting/hook'
 import { log } from '@/utils/log'
@@ -21,8 +25,8 @@ export const useOnDemandPlatformPlaylists = (
     const request = refreshDirectory
       ? refreshPlatformPlaylists(source, undefined, false, true)
       : includeExtras
-      ? ensurePlatformLibrary(source)
-      : ensurePlatformPlaylists(source, createdOnly)
+        ? ensurePlatformLibrary(source)
+        : ensurePlatformPlaylists(source, createdOnly)
     void request.catch((error: unknown) => {
       log.warn('LIBRARY playlist_refresh_failed platform=' + source + ' reason=' + String(error))
     })
@@ -103,8 +107,7 @@ export const useIsWyLiked = (songId: string | number) => {
 
 export const useIsTxLiked = (track?: QQTrackInput | null, inOwnFavorites = false) => {
   const { songId, songMid } = resolveQQTrack(track)
-  const isTrackLiked = () =>
-    getQQHeartDisplay({ songId, songmid: songMid }, inOwnFavorites)
+  const isTrackLiked = () => getQQHeartDisplay({ songId, songmid: songMid }, inOwnFavorites)
   const [isLiked, setIsLiked] = useState(isTrackLiked)
 
   useEffect(() => {

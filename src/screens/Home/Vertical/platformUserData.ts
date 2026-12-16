@@ -172,5 +172,4 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
     }
     return { favCount: 0, favorites: null, created: [], collected: [] }
   }, [source, wyPlaylists, wyUid, txPlaylists, kgPlaylists, wyCookie, txCookie, kgCookie])
-
 }

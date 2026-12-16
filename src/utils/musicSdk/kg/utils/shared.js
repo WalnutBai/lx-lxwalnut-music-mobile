@@ -32,7 +32,9 @@ export function getDeviceInfo() {
 
 const randomString = (length) => {
   const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-  return Array.from({ length }, () => chars.charAt(Math.floor(Math.random() * chars.length))).join('')
+  return Array.from({ length }, () => chars.charAt(Math.floor(Math.random() * chars.length))).join(
+    ''
+  )
 }
 
 export const generateDeviceId = () => randomString(24)

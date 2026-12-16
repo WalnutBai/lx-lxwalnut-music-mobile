@@ -83,8 +83,9 @@ const state: InitState = {
 export const getCachedOwnedPlaylist = (
   accountVersion: number,
   matches: (playlist: TxPlaylistInfo) => boolean
-) => state.tx_playlist_account_version === accountVersion
-  ? state.tx_subscribed_playlists.find((item) => item.isCollected === false && matches(item))
-  : undefined
+) =>
+  state.tx_playlist_account_version === accountVersion
+    ? state.tx_subscribed_playlists.find((item) => item.isCollected === false && matches(item))
+    : undefined
 
 export default state

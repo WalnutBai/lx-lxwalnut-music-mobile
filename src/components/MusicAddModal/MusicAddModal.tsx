@@ -19,9 +19,7 @@ import settingState from '@/store/setting/state'
 import { useTheme } from '@/store/theme/hook'
 import { getPlaylistType, savePlaylistType } from '@/utils/data'
 import { Text, View } from 'react-native'
-import {
-  updateWySubscribedPlaylistTrackCount,
-} from '@/store/user/action.ts'
+import { updateWySubscribedPlaylistTrackCount } from '@/store/user/action.ts'
 import { publishPlaylistTrackChanges } from '@/core/playlistTrackChanges'
 import { useWyUid } from '@/store/user/hook.ts'
 import { log } from '@/utils/log'
@@ -111,29 +109,49 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
           .then(() => {
             const likes = isOwnFavoriteList(account, `wy__${toListId}`)
             if (
-              !commitPlatformTracksWrite(account, likes, () => {
-                updateWySubscribedPlaylistTrackCount(toListId, 1)
-              }, { likes: { ids: [songId], liked: true } })
+              !commitPlatformTracksWrite(
+                account,
+                likes,
+                () => {
+                  updateWySubscribedPlaylistTrackCount(toListId, 1)
+                },
+                { likes: { ids: [songId], liked: true } }
+              )
             )
               return
             const sourcePlaylistId = fromListId.replace('wy__', '')
 
-            publishPlaylistTrackChanges({ source: 'wy', listId: toListId, likes, added: musicInfo.source === 'wy' ? [musicInfo] : [] })
+            publishPlaylistTrackChanges({
+              source: 'wy',
+              listId: toListId,
+              likes,
+              added: musicInfo.source === 'wy' ? [musicInfo] : [],
+            })
             return wyApi.manipulatePlaylistTracks('del', sourcePlaylistId, [songId], account)
           })
           .then(() => {
             const sourcePlaylistId = fromListId.replace('wy__', '')
             const likes = isOwnFavoriteList(account, `wy__${sourcePlaylistId}`)
             if (
-              !commitPlatformTracksWrite(account, likes, () => {
-                updateWySubscribedPlaylistTrackCount(sourcePlaylistId, -1)
-              }, { likes: { ids: [songId], liked: false } })
+              !commitPlatformTracksWrite(
+                account,
+                likes,
+                () => {
+                  updateWySubscribedPlaylistTrackCount(sourcePlaylistId, -1)
+                },
+                { likes: { ids: [songId], liked: false } }
+              )
             )
               return
             onAdded?.()
             toast(t('list_edit_action_tip_move_success'))
 
-            publishPlaylistTrackChanges({ source: 'wy', listId: sourcePlaylistId, likes, removed: musicInfo.source === 'wy' ? [musicInfo] : [] })
+            publishPlaylistTrackChanges({
+              source: 'wy',
+              listId: sourcePlaylistId,
+              likes,
+              removed: musicInfo.source === 'wy' ? [musicInfo] : [],
+            })
           })
           .catch((err) => {
             if (!isCurrentPlaylistAccount(account)) return
@@ -148,15 +166,25 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
           .then(() => {
             const likes = isOwnFavoriteList(account, `wy__${toListId}`)
             if (
-              !commitPlatformTracksWrite(account, likes, () => {
-                updateWySubscribedPlaylistTrackCount(toListId, 1)
-              }, { likes: { ids: [songId], liked: true } })
+              !commitPlatformTracksWrite(
+                account,
+                likes,
+                () => {
+                  updateWySubscribedPlaylistTrackCount(toListId, 1)
+                },
+                { likes: { ids: [songId], liked: true } }
+              )
             )
               return
             onAdded?.()
             toast(t('list_edit_action_tip_add_success'))
 
-            publishPlaylistTrackChanges({ source: 'wy', listId: toListId, likes, added: musicInfo.source === 'wy' ? [musicInfo] : [] })
+            publishPlaylistTrackChanges({
+              source: 'wy',
+              listId: toListId,
+              likes,
+              added: musicInfo.source === 'wy' ? [musicInfo] : [],
+            })
           })
           .catch((err) => {
             if (!isCurrentPlaylistAccount(account)) return
@@ -214,7 +242,12 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
               return
 
             if (result.confirmedIds.includes(getQQLikedSongKey(musicInfo)))
-              publishPlaylistTrackChanges({ source: 'tx', listId: toListId, likes: result.isLikedPlaylist, added: [musicInfo] })
+              publishPlaylistTrackChanges({
+                source: 'tx',
+                listId: toListId,
+                likes: result.isLikedPlaylist,
+                added: [musicInfo],
+              })
             return txApi.removeSongFromPlaylist(sourcePlaylistId, [String(songMid)])
           })
           .then((result) => {
@@ -230,7 +263,12 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
             toast(t('list_edit_action_tip_move_success'))
 
             if (result.confirmedIds.includes(getQQLikedSongKey(musicInfo)))
-              publishPlaylistTrackChanges({ source: 'tx', listId: sourcePlaylistId, likes, removed: [musicInfo] })
+              publishPlaylistTrackChanges({
+                source: 'tx',
+                listId: sourcePlaylistId,
+                likes,
+                removed: [musicInfo],
+              })
           })
           .catch((err) => {
             if (!isCurrentPlaylistAccount(account)) return
@@ -253,7 +291,12 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
             onAdded?.()
             toast(t('list_edit_action_tip_add_success'))
             if (result.confirmedIds.includes(getQQLikedSongKey(musicInfo)))
-              publishPlaylistTrackChanges({ source: 'tx', listId: toListId, likes: result.isLikedPlaylist, added: [musicInfo] })
+              publishPlaylistTrackChanges({
+                source: 'tx',
+                listId: toListId,
+                likes: result.isLikedPlaylist,
+                added: [musicInfo],
+              })
           })
           .catch((err) => {
             if (!isCurrentPlaylistAccount(account)) return
@@ -314,7 +357,12 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
               )
                 return
 
-              publishPlaylistTrackChanges({ source: 'kg', listId: String(toListId), likes, added: musicInfo.source === 'kg' ? [musicInfo] : [] })
+              publishPlaylistTrackChanges({
+                source: 'kg',
+                listId: String(toListId),
+                likes,
+                added: musicInfo.source === 'kg' ? [musicInfo] : [],
+              })
               return removeKgSongsFromPlaylist(kgCookie, Number(sourcePlaylistId), [songHash])
             } else {
               throw new Error(result.message || t('list_edit_action_tip_move_failed'))
@@ -333,7 +381,12 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
               onAdded?.()
               toast(t('list_edit_action_tip_move_success'))
 
-              publishPlaylistTrackChanges({ source: 'kg', listId: sourcePlaylistId, likes, removed: musicInfo.source === 'kg' ? [musicInfo] : [] })
+              publishPlaylistTrackChanges({
+                source: 'kg',
+                listId: sourcePlaylistId,
+                likes,
+                removed: musicInfo.source === 'kg' ? [musicInfo] : [],
+              })
             } else {
               toast(result?.message || t('list_edit_action_tip_move_failed'))
             }
@@ -367,7 +420,8 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
               const globalCollectionId = String(listInfo.id).replace('kg__', '')
 
               publishPlaylistTrackChanges({
-                source: 'kg', listId: globalCollectionId,
+                source: 'kg',
+                listId: globalCollectionId,
                 added: musicInfo.source === 'kg' ? [musicInfo] : [],
               })
             } else {

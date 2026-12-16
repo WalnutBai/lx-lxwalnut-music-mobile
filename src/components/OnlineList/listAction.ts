@@ -399,7 +399,11 @@ const withPendingHeart = async (
   musicInfo: LX.Music.MusicInfoOnline,
   likeAction: () => Promise<boolean | void>
 ) => {
-  const key = JSON.stringify([account.source, account.version, musicInfo.id || musicInfo.meta.songId])
+  const key = JSON.stringify([
+    account.source,
+    account.version,
+    musicInfo.id || musicInfo.meta.songId,
+  ])
   if (pendingHearts.has(key)) return
   pendingHearts.add(key)
   try {
@@ -425,19 +429,25 @@ export const handleLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, listI
   return withPendingHeart(account, musicInfo, async () => {
     try {
       const unlike = isOwnFavoriteList(account, listId)
-      if (!unlike && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account))) return
+      if (!unlike && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account)))
+        return
       if (!isCurrentPlaylistAccount(account)) return
       const like = !unlike && !userState.wy_liked_song_ids.has(String(songId))
       await wyApi.likeSong(songId, like, account)
-      if (
-        commitPlatformLikeWrite(account, [songId], like)
-      ) {
-        const favorites = userState.wy_subscribed_playlists.find((p) =>
-          !p.subscribed && Number(p.specialType) === 5 && String(p.userId) === String(userState.wy_uid)
+      if (commitPlatformLikeWrite(account, [songId], like)) {
+        const favorites = userState.wy_subscribed_playlists.find(
+          (p) =>
+            !p.subscribed &&
+            Number(p.specialType) === 5 &&
+            String(p.userId) === String(userState.wy_uid)
         )
-        if (favorites) publishPlaylistTrackChanges({
-          source: 'wy', listId: String(favorites.id), likes: true, ...(like ? { added: [musicInfo] } : { removed: [musicInfo] }),
-        })
+        if (favorites)
+          publishPlaylistTrackChanges({
+            source: 'wy',
+            listId: String(favorites.id),
+            likes: true,
+            ...(like ? { added: [musicInfo] } : { removed: [musicInfo] }),
+          })
         return unlike
       }
     } catch (error: any) {
@@ -466,11 +476,14 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, lis
   return withPendingHeart(account, musicInfo, async () => {
     try {
       const unlike = isOwnFavoriteList(account, listId)
-      if (!unlike && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account))) return
+      if (!unlike && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account)))
+        return
       if (!isCurrentPlaylistAccount(account)) return
       const currentCookie = capturePlaylistAccount('kg').cookie
       const like = !unlike && !userState.kg_liked_song_ids.has(likeKey)
-      const favoritesPlaylist = userState.kg_subscribed_playlists.find((p) => p.isFavorites && !p.isCollected)
+      const favoritesPlaylist = userState.kg_subscribed_playlists.find(
+        (p) => p.isFavorites && !p.isCollected
+      )
       if (!favoritesPlaylist?.listid) {
         toast(global.i18n.t('like_playlist_not_found'))
         return
@@ -488,7 +501,12 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, lis
         if (!isCurrentPlaylistAccount(account)) return
         if (result.success) {
           if (commitPlatformLikeWrite(account, [likeKey], true)) {
-            publishPlaylistTrackChanges({ source: 'kg', listId: String(favoritesPlaylist.id), likes: true, added: [musicInfo] })
+            publishPlaylistTrackChanges({
+              source: 'kg',
+              listId: String(favoritesPlaylist.id),
+              likes: true,
+              added: [musicInfo],
+            })
           }
         } else {
           toast(global.i18n.t('op_failed_with_message', { message: result.message }))
@@ -496,22 +514,32 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, lis
       } else {
         const keys = [songHash, songId].filter(Boolean).map((id) => String(id).toLowerCase())
         const cachedFiles = userState.kg_liked_files
-        let fileId = cachedFiles?.accountVersion === account.version && cachedFiles.listId === String(favoritesPlaylist.id)
-          ? keys.map(id => cachedFiles.ids.get(id)).find(Boolean)
-          : undefined
+        let fileId =
+          cachedFiles?.accountVersion === account.version &&
+          cachedFiles.listId === String(favoritesPlaylist.id)
+            ? keys.map((id) => cachedFiles.ids.get(id)).find(Boolean)
+            : undefined
         if (!fileId && keys.length) {
           // The remove API needs a playlist entry's fileId, not a track hash.
           const { getPlaylistSongs } = await import('@/utils/musicSdk/kg/utils/api')
           const seen = new Set<string>()
           for (let page = 1; isCurrentPlaylistAccount(account); page++) {
-            const result = await getPlaylistSongs(currentCookie, String(favoritesPlaylist.id), page, 500)
+            const result = await getPlaylistSongs(
+              currentCookie,
+              String(favoritesPlaylist.id),
+              page,
+              500
+            )
             if (!isCurrentPlaylistAccount(account)) return
             if (!result.success || !result.data?.list) {
               toast(global.i18n.t('playlist_songs_fetch_failed'))
               return
             }
-            const list: Array<{ hash?: string; songmid?: string; fileId?: number }> = result.data.list
-            const fingerprint = JSON.stringify(list.map((song) => song.fileId || song.hash || song.songmid))
+            const list: Array<{ hash?: string; songmid?: string; fileId?: number }> =
+              result.data.list
+            const fingerprint = JSON.stringify(
+              list.map((song) => song.fileId || song.hash || song.songmid)
+            )
             if (seen.has(fingerprint)) break
             seen.add(fingerprint)
             const entry = list.find((song) =>
@@ -524,13 +552,20 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, lis
         }
         if (!isCurrentPlaylistAccount(account)) return
         if (fileId) {
-          const removeResult = await removeSongsFromPlaylist(currentCookie, favoritesPlaylist.listid, [
-            fileId,
-          ])
+          const removeResult = await removeSongsFromPlaylist(
+            currentCookie,
+            favoritesPlaylist.listid,
+            [fileId]
+          )
           if (!isCurrentPlaylistAccount(account)) return
           if (removeResult.success) {
             if (commitPlatformLikeWrite(account, [likeKey], false)) {
-              publishPlaylistTrackChanges({ source: 'kg', listId: String(favoritesPlaylist.id), likes: true, removed: [musicInfo] })
+              publishPlaylistTrackChanges({
+                source: 'kg',
+                listId: String(favoritesPlaylist.id),
+                likes: true,
+                removed: [musicInfo],
+              })
               return unlike
             }
           } else {

@@ -42,13 +42,11 @@ export const applyPlaylistTrackChanges = <T extends LX.Music.MusicInfo>(
 ) => {
   const remaining = list.filter((song) => changes.get(playlistTrackKey(source, song)) !== null)
   const keys = new Set(remaining.map((song) => playlistTrackKey(source, song)))
-  const added = Array.from(changes).flatMap(([key, song]) => song && !keys.has(key) ? [song] : [])
+  const added = Array.from(changes).flatMap(([key, song]) => (song && !keys.has(key) ? [song] : []))
   return added.length || remaining.length !== list.length ? [...remaining, ...added] : list
 }
 
-export const recordPlaylistTrackChanges = (
-  changes: PlaylistTrackChanges,
-) => {
+export const recordPlaylistTrackChanges = (changes: PlaylistTrackChanges) => {
   const into = new Map<string, LX.Music.MusicInfoOnline | null>()
   for (const song of changes.removed ?? []) into.set(playlistTrackKey(changes.source, song), null)
   for (const song of changes.added ?? []) into.set(playlistTrackKey(changes.source, song), song)
@@ -60,8 +58,10 @@ export const publishPlaylistTrackChanges = (changes: PlaylistTrackChanges) => {
   const { source, listId } = changes
   markPlaylistDetailStale(source, listId)
   if (source === 'kg') {
-    const matching = userState.kg_subscribed_playlists.find(({ id, listid }) =>
-      isSameWrittenPlaylist(source, listId, String(id)) || isSameWrittenPlaylist(source, listId, String(listid))
+    const matching = userState.kg_subscribed_playlists.find(
+      ({ id, listid }) =>
+        isSameWrittenPlaylist(source, listId, String(id)) ||
+        isSameWrittenPlaylist(source, listId, String(listid))
     )
     if (matching) {
       markPlaylistDetailStale(source, String(matching.id))

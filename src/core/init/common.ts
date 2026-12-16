@@ -5,7 +5,12 @@ import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 import { initPlatformUserData } from '@/core/platformPlaylists'
 import listState from '@/store/list/state'
 import { getListMusics, overwriteListMusics } from '@/core/list'
-import { applyPlaylistTrackChanges, isSameWrittenPlaylist, recordPlaylistTrackChanges, type PlaylistTrackChanges } from '@/core/playlistTrackChanges'
+import {
+  applyPlaylistTrackChanges,
+  isSameWrittenPlaylist,
+  recordPlaylistTrackChanges,
+  type PlaylistTrackChanges,
+} from '@/core/playlistTrackChanges'
 import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import { log } from '@/utils/log'
 import musicRecognition from '@/utils/nativeModules/musicRecognition'
@@ -92,20 +97,28 @@ export default async (setting: LX.AppSetting) => {
     const delta = recordPlaylistTrackChanges(changes)
     if (!delta.size) return
     for (const target of listState.userList) {
-      if (target.source !== source || !isSameWrittenPlaylist(source, target.sourceListId || '', listId))
+      if (
+        target.source !== source ||
+        !isSameWrittenPlaylist(source, target.sourceListId || '', listId)
+      )
         continue
-      const task = (pendingLocalLists.get(target.id) ?? Promise.resolve()).then(async () => {
-        if (!isCurrentPlaylistAccount(account)) return
-        const current = await getListMusics(target.id)
-        if (!isCurrentPlaylistAccount(account)) return
-        const next = applyPlaylistTrackChanges<LX.Music.MusicInfo>(current, source, delta)
-        if (next !== current) await overwriteListMusics(target.id, next)
-      }).catch((error: unknown) => {
-        if (isCurrentPlaylistAccount(account))
-          log.error(`APP playlist_local_update_failed id=${target.id} source=${source} reason=${String(error)}`)
-      }).finally(() => {
-        if (pendingLocalLists.get(target.id) === task) pendingLocalLists.delete(target.id)
-      })
+      const task = (pendingLocalLists.get(target.id) ?? Promise.resolve())
+        .then(async () => {
+          if (!isCurrentPlaylistAccount(account)) return
+          const current = await getListMusics(target.id)
+          if (!isCurrentPlaylistAccount(account)) return
+          const next = applyPlaylistTrackChanges<LX.Music.MusicInfo>(current, source, delta)
+          if (next !== current) await overwriteListMusics(target.id, next)
+        })
+        .catch((error: unknown) => {
+          if (isCurrentPlaylistAccount(account))
+            log.error(
+              `APP playlist_local_update_failed id=${target.id} source=${source} reason=${String(error)}`
+            )
+        })
+        .finally(() => {
+          if (pendingLocalLists.get(target.id) === task) pendingLocalLists.delete(target.id)
+        })
       pendingLocalLists.set(target.id, task)
     }
   }

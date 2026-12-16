@@ -44,7 +44,8 @@ const findPending = (track: QQTrackInput | null | undefined, version: number) =>
   for (const heart of pending) {
     if (heart.account.version !== version) continue
     if (songMid && songMid === heart.songMid) return heart
-    if (songId && songId === (heart.songId || getQQLikedSongKey({ songmid: heart.songMid }))) return heart
+    if (songId && songId === (heart.songId || getQQLikedSongKey({ songmid: heart.songMid })))
+      return heart
   }
 }
 
@@ -73,11 +74,16 @@ const flush = async (heart: PendingHeart) => {
   try {
     if (!isCurrentPlaylistAccount(account)) return
     if (heart.desired === heart.confirmed) return
-    if (!heart.ownFavorites && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account))) return
-    if (!isCurrentPlaylistAccount(account)) return
-    heart.songId ||= getQQLikedSongKey(music) || normalizeQQSongId(
-      heart.songMid && await txApi.getSongIdByMid(heart.songMid)
+    if (
+      !heart.ownFavorites &&
+      !arePlatformLikesReady(account) &&
+      !(await ensurePlatformLikes(account))
     )
+      return
+    if (!isCurrentPlaylistAccount(account)) return
+    heart.songId ||=
+      getQQLikedSongKey(music) ||
+      normalizeQQSongId(heart.songMid && (await txApi.getSongIdByMid(heart.songMid)))
     if (!isCurrentPlaylistAccount(account)) return
     if (!heart.songId) throw new Error('无法确认这首歌的 QQ 音乐 ID')
     if (!heart.ownFavorites) heart.confirmed = userState.tx_liked_song_ids.has(heart.songId)
@@ -90,15 +96,24 @@ const flush = async (heart: PendingHeart) => {
     finish = heart.finish
     heart.finish = undefined
     await txApi.likeSong(heart.songId, like)
-    if (!commitPlatformLikeWrite(account, [heart.songId], like, () => {
-      rememberQQTrackId(heart.songMid, heart.songId)
-    })) return
+    if (
+      !commitPlatformLikeWrite(account, [heart.songId], like, () => {
+        rememberQQTrackId(heart.songMid, heart.songId)
+      })
+    )
+      return
     heart.confirmed = like
     wrote = true
-    const favorites = userState.tx_subscribed_playlists.find((p) => !p.isCollected && Number(p.dirid) === 201)
-    if (favorites) publishPlaylistTrackChanges({
-      source: 'tx', listId: favorites.id, likes: true, ...(like ? { added: [music] } : { removed: [music] }),
-    })
+    const favorites = userState.tx_subscribed_playlists.find(
+      (p) => !p.isCollected && Number(p.dirid) === 201
+    )
+    if (favorites)
+      publishPlaylistTrackChanges({
+        source: 'tx',
+        listId: favorites.id,
+        likes: true,
+        ...(like ? { added: [music] } : { removed: [music] }),
+      })
     removed = heart.ownFavorites && !like
   } catch (error: any) {
     if (isCurrentPlaylistAccount(account))
@@ -107,7 +122,12 @@ const flush = async (heart: PendingHeart) => {
     heart.busy = false
     finish?.(removed)
     const current = isCurrentPlaylistAccount(account)
-    if (current && heart.finish && (finish || waitingForQuiet) && heart.desired !== heart.confirmed) {
+    if (
+      current &&
+      heart.finish &&
+      (finish || waitingForQuiet) &&
+      heart.desired !== heart.confirmed
+    ) {
       // QQ can reject a reversal immediately after confirming the previous write.
       if (wrote || !heart.timer) schedule(heart)
       notify()
@@ -141,14 +161,25 @@ export const handleTxLikeMusic = (music: LX.Music.MusicInfoOnline, listId?: stri
   if (!heart) {
     const ownFavorites = isOwnFavoriteList(account, listId)
     const confirmed = ownFavorites || userState.tx_liked_song_ids.has(songId)
-    heart = { account, music, songId, songMid, confirmed, desired: confirmed, ownFavorites, busy: false }
+    heart = {
+      account,
+      music,
+      songId,
+      songMid,
+      confirmed,
+      desired: confirmed,
+      ownFavorites,
+      busy: false,
+    }
     pending.add(heart)
   }
   heart.songId ||= songId
   heart.songMid ||= songMid
   heart.desired = !heart.desired
   heart.finish?.()
-  const promise = new Promise<boolean | undefined>((resolve) => { heart.finish = resolve })
+  const promise = new Promise<boolean | undefined>((resolve) => {
+    heart.finish = resolve
+  })
   schedule(heart)
   notify()
   return promise

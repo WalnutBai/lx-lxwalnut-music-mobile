@@ -251,7 +251,9 @@ const List = forwardRef<ListType, ListProps>(
         }
       })
     }
-    const longPressImplRef = useRef<(item: LX.Music.MusicInfoOnline, index: number) => void>(() => {})
+    const longPressImplRef = useRef<(item: LX.Music.MusicInfoOnline, index: number) => void>(
+      () => {}
+    )
     longPressImplRef.current = (item, index) => {
       if (selectionMode) {
         onToggleSelection?.(item, index)

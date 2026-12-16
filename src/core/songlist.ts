@@ -38,7 +38,8 @@ const normalizeListDetailId = (source: LX.OnlineSource, id: string) => {
   return m?.[1] || raw.replace(/^[a-z]+__/, '')
 }
 
-const detailKey = (source: LX.OnlineSource, id: string) => `sdetail__${source}__${normalizeListDetailId(source, id)}`
+const detailKey = (source: LX.OnlineSource, id: string) =>
+  `sdetail__${source}__${normalizeListDetailId(source, id)}`
 
 const getDetailCache = (source: LX.OnlineSource, id: string, refresh: boolean) => {
   const key = detailKey(source, id)
@@ -48,9 +49,10 @@ const getDetailCache = (source: LX.OnlineSource, id: string, refresh: boolean) =
     (entry.account && !isCurrentPlaylistAccount(entry.account)) ||
     (refresh && (entry.stale || !(entry.refresh && (entry.pending.size || entry.readers))))
   ) {
-    const account = source === 'tx' || source === 'wy' || source === 'kg'
-      ? capturePlaylistAccount(source)
-      : undefined
+    const account =
+      source === 'tx' || source === 'wy' || source === 'kg'
+        ? capturePlaylistAccount(source)
+        : undefined
     entry = { pages: new Map(), pending: new Map(), account, refresh, readers: 0 }
     cache.set(key, entry)
   }
@@ -233,15 +235,17 @@ const getListDetailLimit = async (
       if (!pageData) throw new Error(`歌单分页数据为空: ${source}/${id}/page=${page}`)
       return pageData.data
     }) ?? Promise.reject(new Error(`歌单详情 SDK 不存在：source=${source}`))
-  ).catch((err: any) => {
-    console.error(
-      `[LIST][detail] fetch_failed source=${source} id=${id} page=${page} upstream_page=${
-        sourcePage + 1
-      } name=${err?.name} message=${err?.message} stack=${err?.stack}`,
-      err instanceof Error ? err.message : err
-    )
-    throw err
-  }).finally(() => entry.pending.delete(page))
+  )
+    .catch((err: any) => {
+      console.error(
+        `[LIST][detail] fetch_failed source=${source} id=${id} page=${page} upstream_page=${
+          sourcePage + 1
+        } name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+        err instanceof Error ? err.message : err
+      )
+      throw err
+    })
+    .finally(() => entry.pending.delete(page))
   entry.pending.set(page, task)
   return task
 }
@@ -279,27 +283,42 @@ export const getListDetail = async (
 ): Promise<ListDetailInfo> => {
   const existing = cache.get(detailKey(source, id)) as LimitDetailCache | undefined
   const entry = getDetailCache(source, id, isRefresh || (page === 1 && !!existing?.stale))
-  const pageCache = entry.pages.get(`${detailKey(source, id)}__${page}`) as DetailPageCache | undefined
+  const pageCache = entry.pages.get(`${detailKey(source, id)}__${page}`) as
+    | DetailPageCache
+    | undefined
   if (pageCache) {
-    logListHead('local_page_cache_hit', pageCache.data.list, `source=${source} id=${id} page=${page}`)
+    logListHead(
+      'local_page_cache_hit',
+      pageCache.data.list,
+      `source=${source} id=${id} page=${page}`
+    )
   }
   return getListDetailLimit(source, id, page, entry)
 }
 
-export const getPlaylistDetailGeneration = (source: LX.OnlineSource, id: string): object | undefined =>
-  cache.get(detailKey(source, id))
+export const getPlaylistDetailGeneration = (
+  source: LX.OnlineSource,
+  id: string
+): object | undefined => cache.get(detailKey(source, id))
 
 export const needsPlaylistPageRebuild = (
-  source: LX.OnlineSource, id: string, page: number, displayedGeneration?: object
+  source: LX.OnlineSource,
+  id: string,
+  page: number,
+  displayedGeneration?: object
 ) => {
   if (page < 2) return false
   const key = detailKey(source, id)
   const entry = cache.get(key) as LimitDetailCache | undefined
-  return (displayedGeneration != null && displayedGeneration !== entry) ||
-    !!entry?.stale
+  return (displayedGeneration != null && displayedGeneration !== entry) || !!entry?.stale
 }
 
-export const getFreshPlaylistPrefix = async (source: LX.OnlineSource, id: string, throughPage: number, isRefresh = false) => {
+export const getFreshPlaylistPrefix = async (
+  source: LX.OnlineSource,
+  id: string,
+  throughPage: number,
+  isRefresh = false
+) => {
   const existing = cache.get(detailKey(source, id)) as LimitDetailCache | undefined
   const entry = getDetailCache(source, id, isRefresh || !!existing?.stale)
   const list: LX.Music.MusicInfoOnline[] = []
@@ -310,7 +329,11 @@ export const getFreshPlaylistPrefix = async (source: LX.OnlineSource, id: string
       const result = await getListDetailLimit(source, id, page, entry)
       metadata ??= result.info
       list.push(...result.list)
-      if (!result.list.length || page >= throughPage || page >= Math.ceil(result.total / result.limit)) {
+      if (
+        !result.list.length ||
+        page >= throughPage ||
+        page >= Math.ceil(result.total / result.limit)
+      ) {
         assertCurrentDetail(detailKey(source, id), entry)
         if (entry.stale) throw new Error('歌单读取期间发生修改，请重试')
         return { ...result, info: metadata, list }
@@ -428,6 +451,9 @@ export const markPlaylistDetailStale = (source: LX.OnlineSource, id: string) => 
 export const capturePlaylistDetailRead = (source: LX.OnlineSource, id: string) => {
   const key = detailKey(source, id)
   const entry = cache.get(key) as LimitDetailCache | undefined
-  return () => !!entry && cache.get(key) === entry && !entry.stale &&
+  return () =>
+    !!entry &&
+    cache.get(key) === entry &&
+    !entry.stale &&
     (!entry.account || isCurrentPlaylistAccount(entry.account))
 }

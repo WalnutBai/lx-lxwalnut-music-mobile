@@ -38,11 +38,7 @@ import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
 
 import { setPlaylistTitle, requestFullscreenDetail, releaseFullscreenDetail } from '@/core/common'
 import commonState from '@/store/common/state'
-import {
-  useIsWyPlaylistSubscribed,
-  useTxSubscribedPlaylists,
-  useWyUid,
-} from '@/store/user/hook'
+import { useIsWyPlaylistSubscribed, useTxSubscribedPlaylists, useWyUid } from '@/store/user/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
@@ -178,30 +174,40 @@ const ListHeader = ({
       qqCollectionPending.current = true
       const account = capturePlaylistAccount('tx')
       void (async () => {
-        if (!arePlatformPlaylistsReady(account, false)) await ensurePlatformPlaylists('tx', false, account)
+        if (!arePlatformPlaylistsReady(account, false))
+          await ensurePlatformPlaylists('tx', false, account)
         if (!isCurrentPlaylistAccount(account) || !arePlatformPlaylistsReady(account, false)) return
-        const add = !userState.tx_subscribed_playlists.some((p) => p.isCollected && Number(p.tid) === numericId)
+        const add = !userState.tx_subscribed_playlists.some(
+          (p) => p.isCollected && Number(p.tid) === numericId
+        )
         await txUserApi.favPlaylist(numericId, add)
-        if (!commitPlaylistWrite(account, () => {
-          if (add) {
-            addTxSubscribedPlaylist({
-              id: 'tx__' + numericId,
-              tid: numericId,
-              dirid: 0,
-              name: detailInfo.name,
-              cover: detailInfo.imgUrl || '',
-              songCount: Number(info.total) || 0,
-              desc: detailInfo.desc,
-              isFavorites: false,
-              isCollected: true,
-            })
-          } else removePlatformPlaylistFromStore('tx', numericId, true)
-        })) return
+        if (
+          !commitPlaylistWrite(account, () => {
+            if (add) {
+              addTxSubscribedPlaylist({
+                id: 'tx__' + numericId,
+                tid: numericId,
+                dirid: 0,
+                name: detailInfo.name,
+                cover: detailInfo.imgUrl || '',
+                songCount: Number(info.total) || 0,
+                desc: detailInfo.desc,
+                isFavorites: false,
+                isCollected: true,
+              })
+            } else removePlatformPlaylistFromStore('tx', numericId, true)
+          })
+        )
+          return
         toast(add ? '已收藏到 QQ 音乐' : '已取消收藏')
-      })().catch((err: unknown) => {
-        if (isCurrentPlaylistAccount(account))
-          toast('操作失败：' + (err instanceof Error ? err.message : String(err)))
-      }).finally(() => { qqCollectionPending.current = false })
+      })()
+        .catch((err: unknown) => {
+          if (isCurrentPlaylistAccount(account))
+            toast('操作失败：' + (err instanceof Error ? err.message : String(err)))
+        })
+        .finally(() => {
+          qqCollectionPending.current = false
+        })
       return
     }
 
@@ -505,37 +511,56 @@ export default ({
     if (seedIdentity.current.id === info.id && seedIdentity.current.source === info.source) return
     seedIdentity.current = { source: info.source, id: info.id }
     setDetailInfo({
-      name: info.name, desc: info.desc ?? '', playCount: info.play_count ?? '',
-      imgUrl: info.img, userId: info.userId, total: Number(info.total) || 0,
+      name: info.name,
+      desc: info.desc ?? '',
+      playCount: info.play_count ?? '',
+      imgUrl: info.img,
+      userId: info.userId,
+      total: Number(info.total) || 0,
     })
   }, [info])
 
-  const updateDetail = useCallback((detail: DetailInfo | undefined) => {
-    if (!detail) return
-    const current = detailRef.current
-    if (current.id !== info.id || current.source !== info.source) return
-    setDetailInfo(detail)
-  }, [info.id, info.source])
+  const updateDetail = useCallback(
+    (detail: DetailInfo | undefined) => {
+      if (!detail) return
+      const current = detailRef.current
+      if (current.id !== info.id || current.source !== info.source) return
+      setDetailInfo(detail)
+    },
+    [info.id, info.source]
+  )
 
-  const refreshList = useCallback((force = false) => {
-    void musicListRef.current?.loadList(info.source, info.id, force)
-      .then(updateDetail)
-      .catch((err: unknown) => {
-        console.error('[LIST][detail] refresh failed', err instanceof Error ? err.message : err)
-      })
-  }, [info.id, info.source, updateDetail])
+  const refreshList = useCallback(
+    (force = false) => {
+      void musicListRef.current
+        ?.loadList(info.source, info.id, force)
+        .then(updateDetail)
+        .catch((err: unknown) => {
+          console.error('[LIST][detail] refresh failed', err instanceof Error ? err.message : err)
+        })
+    },
+    [info.id, info.source, updateDetail]
+  )
 
-  const hostId = componentId ?? commonState.componentIds.find(({ name }) => name === COMPONENT_IDS.home)?.id
+  const hostId =
+    componentId ?? commonState.componentIds.find(({ name }) => name === COMPONENT_IDS.home)?.id
   const hostNavId = useRef(commonState.navActiveId).current
-  const isDetailVisible = useCallback(() =>
-    commonState.componentIds[commonState.componentIds.length - 1]?.id === hostId &&
-    (!!componentId || commonState.navActiveId === hostNavId), [componentId, hostId, hostNavId])
+  const isDetailVisible = useCallback(
+    () =>
+      commonState.componentIds[commonState.componentIds.length - 1]?.id === hostId &&
+      (!!componentId || commonState.navActiveId === hostNavId),
+    [componentId, hostId, hostNavId]
+  )
   useEffect(() => {
     if (!hostId || useLocalData || loader || playListContext !== 'playlist') return
     const navId = commonState.navActiveId
     const onHost = () => !!componentId || commonState.navActiveId === navId
     const last = commonState.componentIds[commonState.componentIds.length - 1]
-    const onAppear = createPlaybackReturnTracker(hostId, PLAY_DETAIL_SCREEN, last?.id === hostId && onHost())
+    const onAppear = createPlaybackReturnTracker(
+      hostId,
+      PLAY_DETAIL_SCREEN,
+      last?.id === hostId && onHost()
+    )
     const subscription = Navigation.events().registerComponentDidAppearListener((event) => {
       if (onAppear(event, onHost())) refreshList(true)
     })

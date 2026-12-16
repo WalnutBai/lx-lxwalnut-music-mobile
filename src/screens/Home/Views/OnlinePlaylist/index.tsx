@@ -72,7 +72,12 @@ const V3MinePage = memo(() => {
 
   return (
     <>
-      <MyPage onOpenPlaylist={openPlaylist} onOpenMylist={openMylistLanding} onOpenNav={openNav} mylistOpen={mylistOpen} />
+      <MyPage
+        onOpenPlaylist={openPlaylist}
+        onOpenMylist={openMylistLanding}
+        onOpenNav={openNav}
+        mylistOpen={mylistOpen}
+      />
       {mylistOpen ? (
         <SlideInFromRight onClosed={handleClosed}>
           {(close) => (

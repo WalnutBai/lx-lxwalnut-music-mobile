@@ -225,10 +225,16 @@ export const checkPlatformAccount = (platform: PlatformAccountId): Promise<void>
 }
 
 let writingQQCookie = false
-const writeQQCookie = (cookie: string, source = settingState.setting['common.tx_cookie_source']) => {
+const writeQQCookie = (
+  cookie: string,
+  source = settingState.setting['common.tx_cookie_source']
+) => {
   writingQQCookie = true
   try {
-    updateSetting({ 'common.tx_cookie': normalizeQQCookie(cookie), 'common.tx_cookie_source': cookie ? source : '' })
+    updateSetting({
+      'common.tx_cookie': normalizeQQCookie(cookie),
+      'common.tx_cookie_source': cookie ? source : '',
+    })
     settingActions.flushSetting()
   } finally {
     writingQQCookie = false

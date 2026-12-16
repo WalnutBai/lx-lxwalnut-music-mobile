@@ -1,4 +1,12 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
 import {
   clearListDetail,
@@ -19,8 +27,18 @@ import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { getListMusics } from '@/core/list'
-import { useKgSubscribedPlaylists, useTxSubscribedPlaylists, useWySubscribedPlaylists } from '@/store/user/hook'
-import { applyPlaylistTrackChanges, isSameWrittenPlaylist, recordPlaylistTrackChanges, playlistTrackKey, type PlaylistTrackChanges } from '@/core/playlistTrackChanges'
+import {
+  useKgSubscribedPlaylists,
+  useTxSubscribedPlaylists,
+  useWySubscribedPlaylists,
+} from '@/store/user/hook'
+import {
+  applyPlaylistTrackChanges,
+  isSameWrittenPlaylist,
+  recordPlaylistTrackChanges,
+  playlistTrackKey,
+  type PlaylistTrackChanges,
+} from '@/core/playlistTrackChanges'
 import { isOwnFavoriteList } from '@/core/platformPlaylists'
 import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import { logListHead } from '@/utils/debugLog'
@@ -55,7 +73,11 @@ export interface MusicListProps {
 }
 
 export interface MusicListType {
-  loadList: (source: LX.OnlineSource, listId: string, isRefresh?: boolean) => Promise<DetailInfo | undefined>
+  loadList: (
+    source: LX.OnlineSource,
+    listId: string,
+    isRefresh?: boolean
+  ) => Promise<DetailInfo | undefined>
   loadLocalList: (musics: LX.Music.MusicInfoOnline[]) => DetailInfo
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
   scrollToTop: (animated?: boolean) => void
@@ -109,11 +131,21 @@ export default forwardRef<MusicListType, MusicListProps>(
     useWySubscribedPlaylists()
     useKgSubscribedPlaylists()
     useSettingValue(
-      info.source === 'wy' ? 'common.wy_cookie' : info.source === 'kg' ? 'common.kg_cookie' : 'common.tx_cookie'
+      info.source === 'wy'
+        ? 'common.wy_cookie'
+        : info.source === 'kg'
+          ? 'common.kg_cookie'
+          : 'common.tx_cookie'
     )
-    const heartSource = info.source === 'wy' || info.source === 'tx' || info.source === 'kg' ? info.source : null
+    const heartSource =
+      info.source === 'wy' || info.source === 'tx' || info.source === 'kg' ? info.source : null
     const favoriteRowsSource =
-      !useLocalData && heartSource && isOwnFavoriteList(capturePlaylistAccount(heartSource), `${heartSource}__${info.id.replace(/^[a-z]+__/, '')}`)
+      !useLocalData &&
+      heartSource &&
+      isOwnFavoriteList(
+        capturePlaylistAccount(heartSource),
+        `${heartSource}__${info.id.replace(/^[a-z]+__/, '')}`
+      )
         ? heartSource
         : undefined
     const txId = 'tx__' + info.id.replace(/^tx__/, '')
@@ -131,8 +163,14 @@ export default forwardRef<MusicListType, MusicListProps>(
 
     const filterList = filterOnlineList
 
-    const detailAccountVersion = !useLocalData && heartSource ? capturePlaylistAccount(heartSource).version : -1
-    const previousAccount = useRef({ source: info.source, id: info.id, useLocalData, version: detailAccountVersion })
+    const detailAccountVersion =
+      !useLocalData && heartSource ? capturePlaylistAccount(heartSource).version : -1
+    const previousAccount = useRef({
+      source: info.source,
+      id: info.id,
+      useLocalData,
+      version: detailAccountVersion,
+    })
     const fuzzySearchRef = useRef(isFuzzySearch)
     fuzzySearchRef.current = isFuzzySearch
     const readGeneration = useRef(0)
@@ -141,11 +179,18 @@ export default forwardRef<MusicListType, MusicListProps>(
     const displayedGeneration = useRef<object | undefined>(undefined)
     const displayedPage = useRef(0)
     const scheduledRefresh = useRef<ReturnType<typeof setTimeout>>()
-    const canUseRead = useCallback((generation: number) => {
-      const current = songlistState.listDetailInfo
-      return !isUnmountedRef.current && generation === readGeneration.current &&
-        current.source === info.source && current.id === info.id
-    }, [info.source, info.id])
+    const canUseRead = useCallback(
+      (generation: number) => {
+        const current = songlistState.listDetailInfo
+        return (
+          !isUnmountedRef.current &&
+          generation === readGeneration.current &&
+          current.source === info.source &&
+          current.id === info.id
+        )
+      },
+      [info.source, info.id]
+    )
 
     const isFullLoaded = useCallback(() => {
       if (useLocalData || fullLoadedRef.current) return true
@@ -177,7 +222,8 @@ export default forwardRef<MusicListType, MusicListProps>(
           */
           if (!searchTextRef.current.trim()) {
             requestAnimationFrame(() => {
-              if (canUseRead(generation) && !searchTextRef.current.trim()) listRef.current?.setList(list)
+              if (canUseRead(generation) && !searchTextRef.current.trim())
+                listRef.current?.setList(list)
             })
           }
           return list
@@ -263,67 +309,82 @@ export default forwardRef<MusicListType, MusicListProps>(
       []
     )
 
-    const refreshDetail = useCallback(async (mode: 'initial' | 'background' | 'manual', throughPage?: number) => {
-      if (mode === 'background' && !isDetailVisible()) return
-      clearTimeout(scheduledRefresh.current)
-      scheduledRefresh.current = undefined
-      const generation = ++readGeneration.current
-      refreshingGeneration.current = generation
-      fullLoadRef.current = null
-      initialReadPending.current = mode === 'initial'
-      const { id, source } = info
-      const before = songlistState.listDetailInfo
-      const sameList = before.source === source && before.id === id
-      let lastPage = throughPage ?? 1
-      if (!loader && mode !== 'initial' && searchTextRef.current.trim()) lastPage = Infinity
-      else if (mode === 'background' && !loader && throughPage == null)
-        lastPage = fullLoadedRef.current ? Infinity : Math.max(1, displayedPage.current)
+    const refreshDetail = useCallback(
+      async (mode: 'initial' | 'background' | 'manual', throughPage?: number) => {
+        if (mode === 'background' && !isDetailVisible()) return
+        clearTimeout(scheduledRefresh.current)
+        scheduledRefresh.current = undefined
+        const generation = ++readGeneration.current
+        refreshingGeneration.current = generation
+        fullLoadRef.current = null
+        initialReadPending.current = mode === 'initial'
+        const { id, source } = info
+        const before = songlistState.listDetailInfo
+        const sameList = before.source === source && before.id === id
+        let lastPage = throughPage ?? 1
+        if (!loader && mode !== 'initial' && searchTextRef.current.trim()) lastPage = Infinity
+        else if (mode === 'background' && !loader && throughPage == null)
+          lastPage = fullLoadedRef.current ? Infinity : Math.max(1, displayedPage.current)
 
-      if (!sameList) {
-        clearListDetail()
-        setListDetailInfo(source, id)
-        const current = songlistState.listDetailInfo
-        current.list = fullListRef.current
-        current.page = displayedPage.current || 1
-        current.total = current.list.length
-      }
-      if (mode === 'initial') listRef.current?.setStatus('loading')
-      else if (mode === 'manual') listRef.current?.setStatus('refreshing')
+        if (!sameList) {
+          clearListDetail()
+          setListDetailInfo(source, id)
+          const current = songlistState.listDetailInfo
+          current.list = fullListRef.current
+          current.page = displayedPage.current || 1
+          current.total = current.list.length
+        }
+        if (mode === 'initial') listRef.current?.setStatus('loading')
+        else if (mode === 'manual') listRef.current?.setStatus('refreshing')
 
-      try {
-        const request = loader
-          ? fetchPage(1, mode !== 'initial')
-          : getFreshPlaylistPrefix(source, id, lastPage, mode !== 'initial' || !!heartSource)
-        const fetchedGeneration = getPlaylistDetailGeneration(source, id)
-        const result = await request
-        if (!canUseRead(generation) || (mode === 'background' && !isDetailVisible())) return
-        if (!result.list.length && result.total !== 0) throw new Error('歌单详情数据不完整')
-        const detail = setListDetail(result, id, 1)
-        detail.page = result.page
-        displayedGeneration.current = fetchedGeneration
-        displayedPage.current = detail.page
-        fullListRef.current = detail.list
-        fullLoadedRef.current = detail.page >= detail.maxPage
-        listRef.current?.deferAutoLoadMore()
-        listRef.current?.setList(filterList(detail.list, searchTextRef.current.trim(), fuzzySearchRef.current))
-        listRef.current?.setStatus(fullLoadedRef.current ? 'end' : 'idle')
-        const projected = createDetailInfo(detail.info, detail.total)
-        onDetailLoaded?.(projected)
-      } catch (error) {
-        if (!canUseRead(generation) || (mode === 'background' && !isDetailVisible())) return
-        if (mode === 'initial') {
-          listRef.current?.setStatus('error')
-          throw error
+        try {
+          const request = loader
+            ? fetchPage(1, mode !== 'initial')
+            : getFreshPlaylistPrefix(source, id, lastPage, mode !== 'initial' || !!heartSource)
+          const fetchedGeneration = getPlaylistDetailGeneration(source, id)
+          const result = await request
+          if (!canUseRead(generation) || (mode === 'background' && !isDetailVisible())) return
+          if (!result.list.length && result.total !== 0) throw new Error('歌单详情数据不完整')
+          const detail = setListDetail(result, id, 1)
+          detail.page = result.page
+          displayedGeneration.current = fetchedGeneration
+          displayedPage.current = detail.page
+          fullListRef.current = detail.list
+          fullLoadedRef.current = detail.page >= detail.maxPage
+          listRef.current?.deferAutoLoadMore()
+          listRef.current?.setList(
+            filterList(detail.list, searchTextRef.current.trim(), fuzzySearchRef.current)
+          )
+          listRef.current?.setStatus(fullLoadedRef.current ? 'end' : 'idle')
+          const projected = createDetailInfo(detail.info, detail.total)
+          onDetailLoaded?.(projected)
+        } catch (error) {
+          if (!canUseRead(generation) || (mode === 'background' && !isDetailVisible())) return
+          if (mode === 'initial') {
+            listRef.current?.setStatus('error')
+            throw error
+          }
+          listRef.current?.setStatus(fullLoadedRef.current ? 'end' : 'idle')
+          if (mode === 'manual') toast('歌单更新失败')
+        } finally {
+          if (refreshingGeneration.current === generation) {
+            refreshingGeneration.current = undefined
+            initialReadPending.current = false
+          }
         }
-        listRef.current?.setStatus(fullLoadedRef.current ? 'end' : 'idle')
-        if (mode === 'manual') toast('歌单更新失败')
-      } finally {
-        if (refreshingGeneration.current === generation) {
-          refreshingGeneration.current = undefined
-          initialReadPending.current = false
-        }
-      }
-    }, [info.id, info.source, loader, heartSource, fetchPage, createDetailInfo, onDetailLoaded, canUseRead, isDetailVisible])
+      },
+      [
+        info.id,
+        info.source,
+        loader,
+        heartSource,
+        fetchPage,
+        createDetailInfo,
+        onDetailLoaded,
+        canUseRead,
+        isDetailVisible,
+      ]
+    )
 
     useLayoutEffect(() => {
       ++readGeneration.current
@@ -343,9 +404,17 @@ export default forwardRef<MusicListType, MusicListProps>(
 
     useLayoutEffect(() => {
       const previous = previousAccount.current
-      const accountChanged = previous.source === info.source && previous.id === info.id &&
-        previous.useLocalData === useLocalData && previous.version !== detailAccountVersion
-      previousAccount.current = { source: info.source, id: info.id, useLocalData, version: detailAccountVersion }
+      const accountChanged =
+        previous.source === info.source &&
+        previous.id === info.id &&
+        previous.useLocalData === useLocalData &&
+        previous.version !== detailAccountVersion
+      previousAccount.current = {
+        source: info.source,
+        id: info.id,
+        useLocalData,
+        version: detailAccountVersion,
+      }
       if (!heartSource || useLocalData) return
       if (accountChanged && isDetailVisible()) {
         const detail = songlistState.listDetailInfo
@@ -355,8 +424,12 @@ export default forwardRef<MusicListType, MusicListProps>(
       if (loader) return
       const account = capturePlaylistAccount(heartSource)
       const onWrite = (change: PlaylistTrackChanges) => {
-        if (change.source !== heartSource || !isCurrentPlaylistAccount(account) ||
-            !isSameWrittenPlaylist(heartSource, info.id, change.listId)) return
+        if (
+          change.source !== heartSource ||
+          !isCurrentPlaylistAccount(account) ||
+          !isSameWrittenPlaylist(heartSource, info.id, change.listId)
+        )
+          return
 
         ++readGeneration.current
         refreshingGeneration.current = undefined
@@ -372,20 +445,26 @@ export default forwardRef<MusicListType, MusicListProps>(
         if (sameList) {
           detail.list = next
           const removed = [...delta.values()].filter((song) => song === null).length
-          const removedLoaded = previous.filter((song) => delta.get(playlistTrackKey(heartSource, song)) === null).length
-          const added = change.addedCount ?? (next.length - (previous.length - removedLoaded))
+          const removedLoaded = previous.filter(
+            (song) => delta.get(playlistTrackKey(heartSource, song)) === null
+          ).length
+          const added = change.addedCount ?? next.length - (previous.length - removedLoaded)
           detail.total = Math.max(next.length, detail.total + added - removed)
           detail.maxPage = Math.ceil(detail.total / detail.limit)
           onDetailLoaded?.(createDetailInfo(detail.info, detail.total))
         }
         if (next !== previous) {
           fullListRef.current = next
-          listRef.current?.setList(filterList(next, searchTextRef.current.trim(), fuzzySearchRef.current))
+          listRef.current?.setList(
+            filterList(next, searchTextRef.current.trim(), fuzzySearchRef.current)
+          )
         }
         listRef.current?.deferAutoLoadMore()
         listRef.current?.setStatus(sameList && next.length >= detail.total ? 'end' : 'idle')
 
-        const ownFavorites = change.likes || isOwnFavoriteList(account, `${heartSource}__${info.id.replace(/^[a-z]+__/, '')}`)
+        const ownFavorites =
+          change.likes ||
+          isOwnFavoriteList(account, `${heartSource}__${info.id.replace(/^[a-z]+__/, '')}`)
         // A write must not strand a page whose first read was invalidated before it had any snapshot.
         if (ownFavorites && !initialReadPending.current) return
         scheduledRefresh.current = setTimeout(() => {
@@ -398,8 +477,18 @@ export default forwardRef<MusicListType, MusicListProps>(
       }
       global.app_event.on('playlist_updated', onWrite)
       return () => global.app_event.off('playlist_updated', onWrite)
-    }, [heartSource, info.id, info.source, useLocalData, loader, detailAccountVersion,
-      onDetailLoaded, createDetailInfo, isDetailVisible, refreshDetail])
+    }, [
+      heartSource,
+      info.id,
+      info.source,
+      useLocalData,
+      loader,
+      detailAccountVersion,
+      onDetailLoaded,
+      createDetailInfo,
+      isDetailVisible,
+      refreshDetail,
+    ])
 
     useImperativeHandle(
       ref,
@@ -412,7 +501,9 @@ export default forwardRef<MusicListType, MusicListProps>(
               fullListRef.current = store.list
               displayedPage.current = store.page
               fullLoadedRef.current = store.page >= store.maxPage
-              listRef.current?.setList(filterList(store.list, searchTextRef.current.trim(), fuzzySearchRef.current))
+              listRef.current?.setList(
+                filterList(store.list, searchTextRef.current.trim(), fuzzySearchRef.current)
+              )
             }
             const cachedDetail = createDetailInfo(store.info, store.total)
             void refreshDetail('background')
@@ -489,7 +580,18 @@ export default forwardRef<MusicListType, MusicListProps>(
           listRef.current?.batchDownload()
         },
       }),
-      [info.source, info.id, searchText, isFuzzySearch, useLocalData, loader, detailAccountVersion, onDetailLoaded, createDetailInfo, refreshDetail]
+      [
+        info.source,
+        info.id,
+        searchText,
+        isFuzzySearch,
+        useLocalData,
+        loader,
+        detailAccountVersion,
+        onDetailLoaded,
+        createDetailInfo,
+        refreshDetail,
+      ]
     )
 
     useEffect(() => {
@@ -530,7 +632,12 @@ export default forwardRef<MusicListType, MusicListProps>(
     }
 
     const handleLoadMore: OnlineListProps['onLoadMore'] = () => {
-      if (useLocalData || scheduledRefresh.current || refreshingGeneration.current === readGeneration.current) return
+      if (
+        useLocalData ||
+        scheduledRefresh.current ||
+        refreshingGeneration.current === readGeneration.current
+      )
+        return
       const source = info.source
       const id = info.id
       const storeIsThisList =
@@ -545,7 +652,8 @@ export default forwardRef<MusicListType, MusicListProps>(
       console.log(
         `[LIST][detail] load_more_or_retry source=${source} id=${id} page=${page} loaded=${loadedCount} store_is_this_list=${storeIsThisList}`
       )
-      const rebuild = !loader && needsPlaylistPageRebuild(source, id, page, displayedGeneration.current)
+      const rebuild =
+        !loader && needsPlaylistPageRebuild(source, id, page, displayedGeneration.current)
       const generation = rebuild ? ++readGeneration.current : readGeneration.current
       const request = rebuild ? getFreshPlaylistPrefix(source, id, page) : fetchPage(page)
       const fetchedGeneration = getPlaylistDetailGeneration(source, id)
@@ -591,12 +699,20 @@ export default forwardRef<MusicListType, MusicListProps>(
         })
     }
 
-    const handleListUpdate = useCallback((newList: LX.Music.MusicInfoOnline[]) => {
-      const detail = songlistState.listDetailInfo
-      if (isUnmountedRef.current || searchTextRef.current.trim() ||
-          detail.source !== info.source || detail.id !== info.id) return
-      detail.list = newList
-    }, [info.source, info.id])
+    const handleListUpdate = useCallback(
+      (newList: LX.Music.MusicInfoOnline[]) => {
+        const detail = songlistState.listDetailInfo
+        if (
+          isUnmountedRef.current ||
+          searchTextRef.current.trim() ||
+          detail.source !== info.source ||
+          detail.id !== info.id
+        )
+          return
+        detail.list = newList
+      },
+      [info.source, info.id]
+    )
 
     return (
       <OnlineList

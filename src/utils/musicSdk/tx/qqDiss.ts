@@ -9,7 +9,9 @@ export const parseQQDissPage = (data: any, begin: number, legacyTotal?: number) 
   const list: any[] = data.songlist
   const total = parseCount(data.total_song_num) ?? parseCount(data.songnum) ?? legacyTotal
   const hasMore =
-    data.hasmore === true || data.hasmore === 1 || data.hasmore === '1' ||
+    data.hasmore === true ||
+    data.hasmore === 1 ||
+    data.hasmore === '1' ||
     (total !== undefined && begin + list.length < total)
   return { list, total, hasMore }
 }

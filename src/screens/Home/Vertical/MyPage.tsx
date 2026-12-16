@@ -1,9 +1,21 @@
 import { useOnDemandPlatformPlaylists } from '@/store/user/hook'
-import { commitPlaylistWrite, refreshPlatformLibrary, refreshPlatformPlaylists } from '@/core/platformPlaylists'
+import {
+  commitPlaylistWrite,
+  refreshPlatformLibrary,
+  refreshPlatformPlaylists,
+} from '@/core/platformPlaylists'
 import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import type { PlaylistTrackChanges } from '@/core/playlistTrackChanges'
 import { Navigation } from 'react-native-navigation'
-import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import {
   Animated as RNAnimated,
   FlatList,
@@ -251,7 +263,6 @@ export default memo(
     }
     const activeAccount = source === 'local' ? null : accountMap[source]
 
-
     const statFav = source === 'local' ? loveCount : platformData.favCount
     const statLists =
       source === 'local'
@@ -410,12 +421,18 @@ export default memo(
           try {
             await refreshPlatformPlaylists(source, account, false, true)
           } catch (error) {
-            log.warn('LIBRARY playlist_refresh_failed platform=' + source + ' reason=' + String(error))
+            log.warn(
+              'LIBRARY playlist_refresh_failed platform=' + source + ' reason=' + String(error)
+            )
           }
         }
       )
       const onWrite = (platform: PlaylistTrackChanges['source'], version: number) => {
-        if (platform === source && version === account.version && isCurrentPlaylistAccount(account)) {
+        if (
+          platform === source &&
+          version === account.version &&
+          isCurrentPlaylistAccount(account)
+        ) {
           directory.markChanged()
         }
       }
@@ -428,9 +445,11 @@ export default memo(
         directory.setVisible(ids[ids.length - 1]?.id === hostId)
       }
       if (!hostId) global.state_event.on('componentIdsUpdated', onComponentIdsUpdated)
-      const navigation = Navigation.events().registerComponentDidAppearListener(({ componentId }) => {
-        directory.setVisible(componentId === hostId)
-      })
+      const navigation = Navigation.events().registerComponentDidAppearListener(
+        ({ componentId }) => {
+          directory.setVisible(componentId === hostId)
+        }
+      )
       global.app_event.on('playlist_tracks_committed', onWrite)
       return () => {
         directory.dispose()

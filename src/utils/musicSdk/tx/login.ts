@@ -367,7 +367,10 @@ export const requestQQCredentialRenewal = async (cookie: string): Promise<QQRene
       },
     }
     // QQ expects numeric IDs on the wire, but a Number conversion can round long IDs.
-    const requestBody = JSON.stringify(payload).replace(/"(uin|musicid)":0/g, (_, field) => `"${field}":${decimalId}`)
+    const requestBody = JSON.stringify(payload).replace(
+      /"(uin|musicid)":0/g,
+      (_, field) => `"${field}":${decimalId}`
+    )
     const { statusCode, body } = await postQQAuth(cookie, requestBody)
     if (statusCode === 200 && body?.code === 0) envelope = body.req_0
     else if (statusCode === 200 && body?.code === 1000) envelope = { code: 1000 }
@@ -401,17 +404,28 @@ export const requestQQCredentialRenewal = async (cookie: string): Promise<QQRene
   devLog(
     `ACCOUNT cookie_refresh platform=tx login=${kind} code=${code ?? 'unknown'} cost_ms=${Date.now() - start} result=${code === 0 && nextKey ? 'success' : 'failed'}`
   )
-  if (code !== 0 || !nextKey || /[;\u0000-\u001f\u007f]/.test(nextKey) ||
-      /^(?:0|null|undefined|false)$/i.test(nextKey)) {
+  if (
+    code !== 0 ||
+    !nextKey ||
+    /[;\u0000-\u001f\u007f]/.test(nextKey) ||
+    /^(?:0|null|undefined|false)$/i.test(nextKey)
+  ) {
     return { result: code === 1000 ? 'rejected' : 'unknown' }
   }
   const returnedId = data.str_musicid ?? data.musicid
-  if (returnedId != null && (
-    (typeof returnedId !== 'string' && !Number.isSafeInteger(returnedId)) ||
-    normalizeQQAccountId(String(returnedId).trim()) !== decimalId
-  )) return { result: 'unknown' }
-  if (webRefresh && typeof data.openid === 'string' && data.openid &&
-      data.openid !== get('psrf_qqopenid')) return { result: 'unknown' }
+  if (
+    returnedId != null &&
+    ((typeof returnedId !== 'string' && !Number.isSafeInteger(returnedId)) ||
+      normalizeQQAccountId(String(returnedId).trim()) !== decimalId)
+  )
+    return { result: 'unknown' }
+  if (
+    webRefresh &&
+    typeof data.openid === 'string' &&
+    data.openid &&
+    data.openid !== get('psrf_qqopenid')
+  )
+    return { result: 'unknown' }
 
   const createdAt = Number(data.musickeyCreateTime) || Math.floor(Date.now() / 1000)
   const validFor = Number(data.keyExpiresIn ?? data.key_expires_in)

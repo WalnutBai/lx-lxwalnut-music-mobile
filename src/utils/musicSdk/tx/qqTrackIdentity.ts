@@ -13,8 +13,11 @@ export type QQTrackInput = {
 }
 
 export const normalizeQQSongId = (input: unknown) => {
-  if (typeof input !== 'string' && (typeof input !== 'number' || !Number.isSafeInteger(input))) return ''
-  const value = String(input).trim().replace(/^0+(?=\d)/, '')
+  if (typeof input !== 'string' && (typeof input !== 'number' || !Number.isSafeInteger(input)))
+    return ''
+  const value = String(input)
+    .trim()
+    .replace(/^0+(?=\d)/, '')
   return /^\d+$/.test(value) && value !== '0' ? value : ''
 }
 
@@ -28,10 +31,17 @@ const normalizeMid = (input: unknown) => {
 export const resolveQQTrack = (track?: QQTrackInput | null) => {
   if (!track || (track.source && track.source !== 'tx')) return { songId: '', songMid: '' }
   const { meta } = track
-  const songId = normalizeQQSongId(meta?.id) || normalizeQQSongId(track.songId) ||
-    normalizeQQSongId(meta?.songId) || normalizeQQSongId(track.id)
-  const songMid = normalizeMid(meta?.songmid) || normalizeMid(track.songmid) ||
-    normalizeMid(meta?.mid) || normalizeMid(meta?.songId) || normalizeMid(track.mid) ||
+  const songId =
+    normalizeQQSongId(meta?.id) ||
+    normalizeQQSongId(track.songId) ||
+    normalizeQQSongId(meta?.songId) ||
+    normalizeQQSongId(track.id)
+  const songMid =
+    normalizeMid(meta?.songmid) ||
+    normalizeMid(track.songmid) ||
+    normalizeMid(meta?.mid) ||
+    normalizeMid(meta?.songId) ||
+    normalizeMid(track.mid) ||
     normalizeMid(typeof track.id === 'string' && track.id.startsWith('tx_') ? track.id : '')
   return { songId, songMid }
 }

@@ -88,8 +88,14 @@ export const createQQSession = <Profile>(dependencies: {
       return inFlight.task
     }
     const credential = parseQQCookieCredential(snapshot.cookie)
-    const canRenew = Boolean(credential && !credential.identityConflict && (credential.webRefresh || credential.kind === 'phone'))
-    const due = canRenew && now() >= retryAt &&
+    const canRenew = Boolean(
+      credential &&
+        !credential.identityConflict &&
+        (credential.webRefresh || credential.kind === 'phone')
+    )
+    const due =
+      canRenew &&
+      now() >= retryAt &&
       (retryAt > 0 || qqRenewalDue(snapshot.cookie, now(), lastRenewedAt))
     // A no-op timer tick must not consume a simultaneous startup or manual validation.
     if ((trigger === 'foreground' || trigger === 'hourly') && !due) {

@@ -24,7 +24,10 @@ import listState from '@/store/list/state'
 import userState from '@/store/user/state'
 import { getListMusics } from '@/core/list'
 import {
-  getDailyRecommendation, getRecommendationDayKey, getRecommendationSessionKey, preloadDailyRecommendation,
+  getDailyRecommendation,
+  getRecommendationDayKey,
+  getRecommendationSessionKey,
+  preloadDailyRecommendation,
 } from '@/core/dailyRecommendation'
 import BackgroundTimer from 'react-native-background-timer'
 import {
@@ -368,7 +371,8 @@ async function handleDailyRecommend(platform: string): Promise<void> {
       if (!account) throw new Error('未设置QQ音乐Cookie')
       const day = getRecommendationDayKey()
       const result = await musicSdk.tx.dailyRec.getDailyRecommend(
-        0, async () => (await preloadDailyRecommendation('tx')).playlistIds
+        0,
+        async () => (await preloadDailyRecommendation('tx')).playlistIds
       )
       if (account !== getRecommendationSessionKey('tx') || day !== getRecommendationDayKey()) return
       songs = result?.list ?? []

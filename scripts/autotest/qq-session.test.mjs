@@ -2685,7 +2685,7 @@ test('a partial QQ/KG likes write preserves confirmed changes and runs no auto l
   assert.doesNotMatch(modal, /refreshPlatformFavoriteSongs/)
   assert.doesNotMatch(modal, /notifyPlaylistDetailChanged/)
   assert.match(modal, /publishPlaylistTrackChanges\(\{ source: 'tx', listId: toListId, likes, added \}\)/)
-  assert.match(modal, /if \(confirmed\) \{\s*publishPlaylistTrackChanges\(\{ source: 'kg'/)
+  assert.match(modal, /if \(confirmed\) \{\s*publishPlaylistTrackChanges\(\{\s*source: 'kg'/)
 })
 
 test('KG batch API distinguishes all, partial, explicit zero, and unknown confirmations', async () => {

@@ -4,7 +4,12 @@
 
 import { httpFetch } from '../../request'
 import { stringMd5 } from 'react-native-quick-md5'
-import { signAndroidParams, getRecommendationDeviceInfo, buildHeaders, SIGN_SALT } from './utils/shared'
+import {
+  signAndroidParams,
+  getRecommendationDeviceInfo,
+  buildHeaders,
+  SIGN_SALT,
+} from './utils/shared'
 import topCard, { transformSongList } from './topCard'
 import { log } from '@/utils/log'
 
