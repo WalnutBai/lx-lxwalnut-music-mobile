@@ -1,5 +1,8 @@
 import { useOnDemandPlatformPlaylists } from '@/store/user/hook'
-import { refreshPlatformLibrary } from '@/core/platformPlaylists'
+import { commitPlaylistWrite, refreshPlatformLibrary, refreshPlatformPlaylists } from '@/core/platformPlaylists'
+import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
+import type { PlaylistTrackChanges } from '@/core/playlistTrackChanges'
+import { Navigation } from 'react-native-navigation'
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   Animated as RNAnimated,
@@ -36,7 +39,7 @@ import {
 } from '@/core/platformAccount'
 import { getListMusics, playOnlineList, updateUserListPosition } from '@/core/list'
 import { startRecommendStream } from '@/core/recommendStream'
-import { LIST_IDS } from '@/config/constant'
+import { COMPONENT_IDS, LIST_IDS } from '@/config/constant'
 import { createStyle, toast } from '@/utils/tools'
 import { log } from '@/utils/log'
 import { setNavActiveId, updateSetting } from '@/core/common'
@@ -55,6 +58,7 @@ import {
 } from '@/core/dailyRecommendation'
 import { recPlaylistNames, recSongsCache, saveSongsAsPlaylist } from '@/core/recPlaylist'
 import { useRecommendationDay } from './recommendationDay'
+import { createPlaylistDirectoryRefresh } from './playlistDirectoryRefresh'
 
 import WyCookie from '@/screens/Home/Views/Setting/settings/Basic/WyCookie'
 import TxCookie from '@/screens/Home/Views/Setting/settings/Basic/TxCookie'
@@ -389,10 +393,52 @@ export default memo(
       setOnlineDetail(null)
     }
     const currentOnlineDetail = onlineDetail?.isCurrent?.() === false ? null : onlineDetail
+    const mineActive = isOnlinePlaylistNav(navActiveId) && !currentOnlineDetail && !mylistOpen
     const accountVersion = useOnDemandPlatformPlaylists(source, {
-      active: isOnlinePlaylistNav(navActiveId) && !currentOnlineDetail && !mylistOpen,
+      active: mineActive,
       refreshDirectory: true,
     })
+    useEffect(() => {
+      if (!mineActive || source === 'local') return
+      let hostId = commonState.componentIds.find(({ name }) => name === COMPONENT_IDS.home)?.id
+      const account = capturePlaylistAccount(source)
+      if (!account.cookie) return
+      const directory = createPlaylistDirectoryRefresh(
+        !!hostId && commonState.componentIds[commonState.componentIds.length - 1]?.id === hostId,
+        async () => {
+          if (!commitPlaylistWrite(account)) return
+          try {
+            await refreshPlatformPlaylists(source, account, false, true)
+          } catch (error) {
+            log.warn('LIBRARY playlist_refresh_failed platform=' + source + ' reason=' + String(error))
+          }
+        }
+      )
+      const onWrite = (platform: PlaylistTrackChanges['source'], version: number) => {
+        if (platform === source && version === account.version && isCurrentPlaylistAccount(account)) {
+          directory.markChanged()
+        }
+      }
+      // On cold mount, Home can register its native ID after this child effect.
+      const onComponentIdsUpdated = () => {
+        const ids = commonState.componentIds
+        hostId = ids.find(({ name }) => name === COMPONENT_IDS.home)?.id
+        if (!hostId) return
+        global.state_event.off('componentIdsUpdated', onComponentIdsUpdated)
+        directory.setVisible(ids[ids.length - 1]?.id === hostId)
+      }
+      if (!hostId) global.state_event.on('componentIdsUpdated', onComponentIdsUpdated)
+      const navigation = Navigation.events().registerComponentDidAppearListener(({ componentId }) => {
+        directory.setVisible(componentId === hostId)
+      })
+      global.app_event.on('playlist_tracks_committed', onWrite)
+      return () => {
+        directory.dispose()
+        global.state_event.off('componentIdsUpdated', onComponentIdsUpdated)
+        navigation.remove()
+        global.app_event.off('playlist_tracks_committed', onWrite)
+      }
+    }, [source, accountVersion, mineActive])
     useEffect(() => {
       if (onlineDetail && !currentOnlineDetail) setOnlineDetail(null)
     }, [onlineDetail, currentOnlineDetail])

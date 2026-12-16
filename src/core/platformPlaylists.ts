@@ -486,6 +486,7 @@ export const commitPlatformLikeWrite = (
   if (!isCurrentPlaylistAccount(account)) return false
   applyLikedSongs(account, { ids, liked })
   apply?.()
+  global.app_event.playlist_tracks_committed(account.source, account.version)
   return true
 }
 
@@ -501,6 +502,7 @@ export const commitPlatformTracksWrite = (
     if (isLikes && likesStateIncomplete) loaded.get(account.source)?.delete('likes')
     if (isLikes && likes?.ids.length) applyLikedSongs(account, likes)
     apply?.()
+    global.app_event.playlist_tracks_committed(account.source, account.version)
   }
 )
 

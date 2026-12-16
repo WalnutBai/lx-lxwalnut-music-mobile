@@ -1218,6 +1218,7 @@ test('QQ detail handles complete pages and rejects repetitions, missing pages, a
 
 const playlistStore = (q, user, initial = [], platformMocks = {}) => {
   const events = []
+  const tracksCommitted = []
   const config = []
   const { default: state, getCachedOwnedPlaylist } = load('src/store/user/state.ts', {})
   state.tx_subscribed_playlists = initial
@@ -1238,7 +1239,12 @@ const playlistStore = (q, user, initial = [], platformMocks = {}) => {
       },
     }
   )
-  const globals = { global: { state_event: storeEvent } }
+  const globals = {
+    global: {
+      state_event: storeEvent,
+      app_event: { playlist_tracks_committed: (...event) => tracksCommitted.push(event) },
+    },
+  }
   const settings = platformMocks.settings ?? {}
   const session = load('src/core/platformPlaylistSession.ts', {
     '@/store/setting/state': { __esModule: true, default: { setting: settings } },
@@ -1288,7 +1294,7 @@ const playlistStore = (q, user, initial = [], platformMocks = {}) => {
     globals
   )
   core.observePlatformPlaylistAccounts()
-  return { ...core, ...session, ...actions, state, getCachedOwnedPlaylist, events, config, requests }
+  return { ...core, ...session, ...actions, state, getCachedOwnedPlaylist, events, tracksCommitted, config, requests }
 }
 
 test('refresh after QQ playlist creation includes both groups and reads all favorite pages', async () => {
@@ -2845,6 +2851,8 @@ test('QQ heart shows the intent immediately and 50 taps at 200 ms never write an
   await click
   assert.deepEqual(writes, [['42', true]])
   assert.equal(f.state.tx_liked_song_ids.has('42'), true)
+  assert.deepEqual(f.changes, [])
+  assert.deepEqual(f.tracksCommitted, [['tx', f.capturePlaylistAccount('tx').version]])
 })
 
 test('QQ heart keeps the last intent while a write is in flight and waits before reversing it', async () => {
@@ -2892,6 +2900,7 @@ test('QQ heart rolls the display back on write failure without retrying', async 
   assert.deepEqual(writes, [['44', true]])
   assert.equal(f.heart.getQQHeartDisplay(song), false)
   assert.deepEqual(f.toasts, ['op_failed_with_message'])
+  assert.deepEqual(f.tracksCommitted, [])
 })
 
 test('QQ pending heart does not leak into a new account even for the same song', async () => {

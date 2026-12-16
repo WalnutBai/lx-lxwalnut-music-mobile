@@ -274,6 +274,10 @@ class AppEvent extends Event {
     this.emit('playlist_updated', data)
   }
 
+  playlist_tracks_committed(source: PlaylistTrackChanges['source'], accountVersion: number) {
+    this.emit('playlist_tracks_committed', source, accountVersion)
+  }
+
   showPlaylist() {
     this.emit('showPlaylist')
   }
