@@ -89,6 +89,7 @@ const getStatusText = (status: PlatformCookieStatus) =>
   ({
     loggedOut: global.i18n.t('cookie_status_logged_out'),
     unchecked: global.i18n.t('cookie_status_unchecked'),
+    incomplete: global.i18n.t('cookie_status_incomplete'),
     checking: global.i18n.t('cookie_status_checking'),
     valid: global.i18n.t('cookie_status_valid'),
     expired: global.i18n.t('cookie_status_expired'),

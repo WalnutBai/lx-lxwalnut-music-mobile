@@ -153,13 +153,13 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
         try {
           qimei.current = await getQQQimei(device.current)
         } catch (error) {
-          log.warn('ACCOUNT qimei_fetch_retry platform=tx attempt=1 reason=unknown', error)
+          log.warn('ACCOUNT qimei_fetch_retry platform=tx attempt=1 reason=unknown')
           qimei.current = await getQQQimei(device.current)
         }
       }
       return { device: device.current, qimei: qimei.current }
     } catch (error) {
-      log.error('ACCOUNT qimei_fetch_failed platform=tx stage=get_qimei reason=unknown', error)
+      log.error('ACCOUNT qimei_fetch_failed platform=tx stage=get_qimei reason=unknown')
       throw error
     }
   }, [])
@@ -217,7 +217,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
         1000
       )
     } catch (error) {
-      log.error('ACCOUNT send_captcha_failed platform=tx reason=unknown', error)
+      log.error('ACCOUNT send_captcha_failed platform=tx reason=unknown')
       toast(error instanceof Error ? error.message : 'QQ验证码发送失败', 'long')
     } finally {
       setSending(false)
@@ -253,7 +253,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
       toast('QQ音乐登录成功')
       handleClose()
     } catch (error) {
-      log.error('ACCOUNT login_failed platform=tx reason=unknown', error)
+      log.error('ACCOUNT login_failed platform=tx reason=unknown')
       toast(error instanceof Error ? error.message : 'QQ登录失败', 'long')
     } finally {
       setLogging(false)

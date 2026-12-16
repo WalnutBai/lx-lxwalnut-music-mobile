@@ -6,8 +6,12 @@ import { formatSingerName, pickAuthorAvatar } from '../utils'
 import { getBatchMusicQualityInfo } from './quality_detail'
 
 import settingState from '@/store/setting/state'
-import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
-import { stringMd5 } from 'react-native-quick-md5'
+import { QQAuthenticationError } from './qqCookie'
+import {
+  captureQQSession,
+  hasQQAuthenticationRejection,
+  withQQBusinessAuth,
+} from './qqSessionAccess'
 import { log } from '@/utils/log'
 
 const fetchDissPage = async ({ id, begin, num, signed, cookie }) => {
@@ -577,7 +581,7 @@ export default {
 
     if (id === '99') {
       try {
-        const cookie = settingState.setting['common.tx_cookie']
+        const snapshot = captureQQSession()
         const payload = {
           comm: { cv: 1602, ct: 20 },
           req_0: {
@@ -588,32 +592,18 @@ export default {
         }
         const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
 
-        const { body } = await httpFetch(url, {
-          headers: {
-            Cookie: cookie || '',
-          },
-        }).promise
-
-        if (body?.code === 1000 || body?.req_0?.code === 1000) {
-          if (cookie)
-            markCookieExpired(
-              'tx',
-              stringMd5(cookie),
-              'QQ音乐 Cookie 已过期或未设置，请前往设置更新'
-            )
-          throw new Error('QQ音乐Cookie已过期，请重新获取')
-        }
+        const { body } = await withQQBusinessAuth(
+          snapshot,
+          true,
+          (cookie) =>
+            httpFetch(url, {
+              headers: { Cookie: cookie },
+            }).promise,
+          (response) => response.statusCode === 200 && hasQQAuthenticationRejection(response.body)
+        )
 
         const tracks = body?.req_0?.data?.tracks || []
-        if (tracks.length === 0) {
-          if (cookie)
-            markCookieExpired(
-              'tx',
-              stringMd5(cookie),
-              'QQ音乐 Cookie 已过期或未设置，请前往设置更新'
-            )
-          throw new Error('QQ音乐Cookie已过期，请重新获取')
-        }
+        if (!tracks.length) throw new Error('QQ音乐未返回推荐歌曲')
 
         const list = await this.filterListDetailNew(tracks)
         return {
@@ -631,6 +621,7 @@ export default {
           },
         }
       } catch (error) {
+        if (error instanceof QQAuthenticationError) throw error
         if (
           error.message &&
           (error.message.includes('Cookie已过期') || error.message.includes('登录状态已过期'))

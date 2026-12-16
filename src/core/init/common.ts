@@ -3,7 +3,7 @@ import { prefetch } from '@/components/common/ImageBackground'
 import { setBgPic } from '@/core/common'
 import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 import wyUserApi from '@/utils/musicSdk/wy/user'
-import txUserApi from '@/utils/musicSdk/tx/user'
+import { refreshQQUserData } from './qqUserData'
 import {
   setWyFollowedArtists,
   setWyLikedSongs,
@@ -11,9 +11,6 @@ import {
   setWySubscribedPlaylists,
   setWyUid,
   setWyVipType,
-  setTxLikedSongs,
-  setTxSubscribedPlaylists,
-  setTxSubscribedAlbums,
   setKgLikedSongs,
   setKgSubscribedPlaylists,
 } from '@/store/user/action'
@@ -107,52 +104,8 @@ export default async (setting: LX.AppSetting) => {
     }
   }
 
-  const handleTxCookieUpdate = async (
-    keys: Array<keyof LX.AppSetting>,
-    setting: Partial<LX.AppSetting>
-  ) => {
-    if (!keys.includes('common.tx_cookie')) return
-    const cookie = setting['common.tx_cookie']
-    if (cookie) {
-      try {
-        const allLikedMids: string[] = []
-        let page = 1
-        const pageSize = 100
-        let hasMore = true
-
-        while (hasMore) {
-          const result = await txUserApi.getFavSongs(page, pageSize)
-          if (result.list && result.list.length > 0) {
-            allLikedMids.push(...result.list.map((song: any) => song.mid))
-          }
-          hasMore = result.hasMore
-          page++
-        }
-
-        setTxLikedSongs(allLikedMids)
-        console.log(
-          `REFRESH_PLATFORM_DATA platform=tx event=liked_songs_loaded count=${allLikedMids.length}`
-        )
-      } catch (err: any) {
-        toast(`QQ音乐数据获取失败: ${err.message}`)
-      }
-
-      try {
-        const albums = await txUserApi.getAllFavAlbums()
-        setTxSubscribedAlbums(albums)
-        console.log(
-          `REFRESH_PLATFORM_DATA platform=tx event=favorite_albums_loaded count=${albums.length}`
-        )
-      } catch (err: any) {
-        console.log(
-          `REFRESH_PLATFORM_DATA platform=tx event=favorite_albums_failed error=${err.message}`
-        )
-      }
-    } else {
-      setTxLikedSongs([])
-      setTxSubscribedPlaylists([])
-      setTxSubscribedAlbums([])
-    }
+  const handleTxCookieUpdate = (keys: Array<keyof LX.AppSetting>) => {
+    if (keys.includes('common.tx_cookie')) refreshQQUserData()
   }
 
   const handleKgCookieUpdate = async (

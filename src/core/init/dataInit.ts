@@ -6,7 +6,7 @@ import { unlink } from '@/utils/fs'
 import { ensurePersistedAvatar } from '@/core/localAvatar'
 import { TEMP_FILE_PATH } from '@/utils/tools'
 import wyUserApi from '@/utils/musicSdk/wy/user'
-import txUserApi from '@/utils/musicSdk/tx/user'
+import { refreshQQUserData } from './qqUserData'
 import { getUserPlaylists as getKgUserPlaylists } from '@/utils/musicSdk/kg/utils/api'
 import {
   setWyFollowedArtists,
@@ -14,9 +14,6 @@ import {
   setWySubscribedAlbums,
   setWySubscribedPlaylists,
   setWyUid,
-  setTxLikedSongs,
-  setTxSubscribedPlaylists,
-  setTxSubscribedAlbums,
   setKgSubscribedPlaylists,
   setKgLikedSongs,
 } from '@/store/user/action.ts'
@@ -117,66 +114,7 @@ export default async (appSetting: LX.AppSetting) => {
       })
   }
 
-  const tx_cookie = appSetting['common.tx_cookie']
-  if (tx_cookie) {
-    bootLog('Tx like list init...')
-    ;(async () => {
-      try {
-        const allLikedMids: string[] = []
-        let page = 1
-        const pageSize = 100
-        let hasMore = true
-
-        while (hasMore) {
-          const result = await txUserApi.getFavSongs(page, pageSize)
-          if (result.list && result.list.length > 0) {
-            allLikedMids.push(...result.list.map((song: any) => song.mid))
-          }
-          hasMore = result.hasMore
-          page++
-        }
-
-        setTxLikedSongs(allLikedMids)
-        bootLog(`Tx like list inited. (${allLikedMids.length} songs)`)
-      } catch (err: any) {
-        bootLog(`Tx like list init failed: ${err.message}`)
-      }
-    })()
-
-    bootLog('Tx playlists init...')
-    txUserApi
-      .getUserPlaylists()
-      .then((playlists) => {
-        const formattedPlaylists = playlists.map((p: any) => ({
-          id: `tx__${p.id}`,
-          name: p.name,
-          cover: p.cover,
-          songCount: p.songCount,
-          creator: { nickname: 'QQ音乐' },
-          dirid: p.dirid,
-          tid: p.tid,
-          desc: p.desc,
-          isFavorites: p.isFavorites,
-          isCollected: p.isCollected,
-        }))
-        setTxSubscribedPlaylists(formattedPlaylists)
-        bootLog('Tx playlists inited.')
-      })
-      .catch((err) => {
-        bootLog(`Tx playlists init failed: ${err.message}`)
-      })
-
-    bootLog('Tx subscribed albums init...')
-    txUserApi
-      .getAllFavAlbums()
-      .then((albums) => {
-        setTxSubscribedAlbums(albums)
-        bootLog(`Tx subscribed albums inited. (${albums.length} albums)`)
-      })
-      .catch((err) => {
-        bootLog(`Tx subscribed albums init failed: ${err.message}`)
-      })
-  }
+  refreshQQUserData()
 
   const kg_cookie = appSetting['common.kg_cookie']
   if (kg_cookie) {
