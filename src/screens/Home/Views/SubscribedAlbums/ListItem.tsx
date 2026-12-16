@@ -1,3 +1,5 @@
+import { commitPlatformWrite } from '@/core/platformPlaylists'
+import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import { memo, useCallback } from 'react'
 import { View, TouchableOpacity, type GestureResponderEvent } from 'react-native'
 import Image from '@/components/common/Image'
@@ -76,9 +78,11 @@ export default memo(
             toast('无法获取该专辑的数字ID，暂不支持收藏')
             return
           }
+          const account = capturePlaylistAccount('tx')
           txUserApi
             .favAlbum(txAlbumId, newSubState)
             .then(() => {
+              if (!commitPlatformWrite(account, 'albums')) return
               toast(newSubState ? '收藏成功' : '取消收藏成功')
               if (newSubState) {
                 addTxSubscribedAlbum({
@@ -94,14 +98,16 @@ export default memo(
               }
             })
             .catch((err) => {
-              toast(`操作失败: ${err.message}`)
+              if (isCurrentPlaylistAccount(account)) toast(`操作失败: ${err.message}`)
             })
           return
         }
 
+        const account = capturePlaylistAccount('wy')
         wyApi
-          .subAlbum(String(item.id), newSubState)
+          .subAlbum(String(item.id), newSubState, account)
           .then(() => {
+            if (!commitPlatformWrite(account, 'albums')) return
             toast(newSubState ? '收藏成功' : '取消收藏成功')
             if (newSubState) {
               const albumInfoForStore: SubscribedAlbumInfo = {
@@ -118,7 +124,7 @@ export default memo(
             }
           })
           .catch((err: any) => {
-            toast(`操作失败: ${err.message}`)
+            if (isCurrentPlaylistAccount(account)) toast(`操作失败: ${err.message}`)
           })
       },
       [isSubscribed, isTxSubscribed, isTx, txAlbumId, item]

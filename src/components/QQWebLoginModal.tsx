@@ -73,7 +73,7 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         toast('未检测到 QQ 登录态，请等登录完全完成（约 3 秒）后再点获取Cookie', 'long')
         return
       }
-      global.app_event.emit('tx-cookie-set', cookieString)
+      global.app_event.emit('tx-cookie-set', cookieString, 'web')
       toast('Cookie获取成功！')
       handleClose()
     } catch {

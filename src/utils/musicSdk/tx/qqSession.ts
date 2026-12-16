@@ -12,6 +12,7 @@ export interface QQSessionSnapshot {
   cookie: string
   version: number
   accountVersion: number
+  loginSource?: 'web' | 'native'
 }
 
 export type QQSessionStatus =
@@ -40,8 +41,9 @@ export type QQRenewal = { result: 'ok'; cookie: string } | { result: 'rejected' 
 
 export const createQQSession = <Profile>(dependencies: {
   getCookie: () => string
+  getLoginSource?: () => QQSessionSnapshot['loginSource']
   writeCookie: (cookie: string) => void
-  verify: (cookie: string) => Promise<Profile>
+  verify: (cookie: string, mode: 'profile' | 'renewed-key') => Promise<Profile>
   renew: (cookie: string, kind: QQLoginKind) => Promise<QQRenewal>
   setStatus: (snapshot: QQSessionSnapshot, status: QQSessionStatus, profile?: Profile) => void
   now?: () => number
@@ -57,13 +59,15 @@ export const createQQSession = <Profile>(dependencies: {
 
   const observe = (): QQSessionSnapshot => {
     const value = dependencies.getCookie()
-    if (value !== raw) {
+    const loginSource = value ? dependencies.getLoginSource?.() : undefined
+    if (value !== raw || current.loginSource !== loginSource) {
       raw = value
       const cookie = normalizeQQCookie(value)
       current = {
         cookie,
         version: current.version + 1,
         accountVersion: current.accountVersion + (cookie === pendingRotation ? 0 : 1),
+        ...(loginSource ? { loginSource } : {}),
       }
       retryAt = 0
       lastFailure = undefined
@@ -84,7 +88,7 @@ export const createQQSession = <Profile>(dependencies: {
       return inFlight.task
     }
     const credential = parseQQCookieCredential(snapshot.cookie)
-    const canRenew = Boolean(credential && (credential.webRefresh || credential.kind === 'phone'))
+    const canRenew = Boolean(credential && !credential.identityConflict && (credential.webRefresh || credential.kind === 'phone'))
     const due = canRenew && now() >= retryAt &&
       (retryAt > 0 || qqRenewalDue(snapshot.cookie, now(), lastRenewedAt))
     // A no-op timer tick must not consume a simultaneous startup or manual validation.
@@ -109,10 +113,11 @@ export const createQQSession = <Profile>(dependencies: {
         report(snapshot, 'checking')
 
         const verify = async (
-          cookie: string
+          cookie: string,
+          mode: 'profile' | 'renewed-key' = 'profile'
         ): Promise<{ status: 'valid'; profile: Profile } | { status: 'expired' | 'error' }> => {
           try {
-            return { status: 'valid', profile: await dependencies.verify(cookie) }
+            return { status: 'valid', profile: await dependencies.verify(cookie, mode) }
           } catch (error) {
             return { status: error instanceof QQAuthenticationError ? 'expired' : 'error' }
           }
@@ -134,7 +139,7 @@ export const createQQSession = <Profile>(dependencies: {
             if (readQQCookie(next).musicid !== credential.musicid) {
               renewed = { result: 'unknown' }
             } else {
-              const result = await verify(next)
+              const result = await verify(next, 'renewed-key')
               if (!isCurrent(snapshot)) return skipped('stale')
               if (result.status !== 'expired') {
                 const rotated = next !== snapshot.cookie

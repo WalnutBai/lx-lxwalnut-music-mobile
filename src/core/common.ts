@@ -34,6 +34,9 @@ export const initSetting = async () => {
 }
 
 export const updateSetting = (setting: Partial<LX.AppSetting>) => {
+  if ('common.tx_cookie' in setting && !('common.tx_cookie_source' in setting)) {
+    setting = { ...setting, 'common.tx_cookie_source': '' }
+  }
   if (
     'playDetail.bgTune' in setting &&
     JSON.stringify(setting['playDetail.bgTune']) !==

@@ -249,7 +249,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
       const auth = await prepare()
       const credential = await loginQQPhone(auth.device, auth.qimei, phone, code)
       const cookie = qqCredentialToCookie(credential)
-      global.app_event.emit('tx-cookie-set', cookie)
+      global.app_event.emit('tx-cookie-set', cookie, 'native')
       toast('QQ音乐登录成功')
       handleClose()
     } catch (error) {

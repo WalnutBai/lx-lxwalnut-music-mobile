@@ -34,40 +34,56 @@ export const mergeQQCookie = (raw: string, updates: Record<string, string | null
   return normalizeQQCookie(renderCookie(fields))
 }
 
+export const normalizeQQAccountId = (raw: string) =>
+  raw.replace(/^o(?=\d)/i, '').replace(/^0+(?=\d)/, '')
+
+const parseLoginType = (raw: string) => {
+  if (!/^\d+$/.test(raw)) return undefined
+  const type = Number(raw)
+  return Number.isSafeInteger(type) ? type : undefined
+}
+
 export const readQQCookie = (raw: string) => {
   const fields = parseQQCookie(raw)
   const get = (key: string) => fields.get(key.toLowerCase())?.value ?? ''
   const wxuin = get('wxuin')
-  const qqid = get('qqmusic_uin') || get('uin')
-  const webRefresh = Boolean(
+  const musicUin = normalizeQQAccountId(get('qqmusic_uin'))
+  const qqUin = normalizeQQAccountId(get('uin'))
+  const qqid = musicUin || qqUin
+  const nativeRefreshKey = get('refresh_key')
+  const hasQQWebTokens = Boolean(
     get('psrf_qqopenid') && get('psrf_qqaccess_token') && get('psrf_qqrefresh_token')
   )
-  const explicitType = get('tmelogintype') || get('login_type')
+  const explicitType = parseLoginType(get('tmelogintype'))
+  const legacyType = parseLoginType(get('login_type'))
   const key = get('qqmusic_key') || get('qm_keyst')
-  const wechat =
-    /^W_X/i.test(key) ||
-    (explicitType === '1' && !get('refresh_key')) ||
-    (!!wxuin && explicitType !== '2')
-  const kind: QQLoginKind = wechat
-    ? 'wechat'
-    : webRefresh
-      ? 'qq'
-      : get('refresh_key')
-        ? 'phone'
-        : 'qq'
-  const id = (kind === 'wechat' ? wxuin || qqid : qqid)
-    .replace(/^o(?=\d)/i, '')
-    .replace(/^0+(?=\d)/, '')
+
+  // The website's login_type=1 denotes QQ, but the CGI value 1 denotes WeChat.
+  const wechatKey = /^W_X/i.test(key)
+  const wechat = wechatKey ||
+    /^(?:wx|wechat)$/i.test(get('login_type')) ||
+    (!!wxuin && !/^\d+$/.test(qqid))
+  const kind: QQLoginKind = wechat ? 'wechat' : hasQQWebTokens ? 'qq' : nativeRefreshKey ? 'phone' : 'qq'
+  const loginSource = wechat || hasQQWebTokens ? 'web' : nativeRefreshKey ? 'native' : 'unknown'
+  const identityConflict =
+    (kind !== 'wechat' && !!musicUin && !!qqUin && musicUin !== qqUin) ||
+    (!wechat && hasQQWebTokens && explicitType === 1) ||
+    (wechat && explicitType === 2)
+  const id = kind === 'wechat' ? normalizeQQAccountId(wxuin) || qqid : qqid
   const musicid = /^[a-z0-9_-]+$/i.test(id) && !/^0+$/.test(id) ? id : ''
   const musickey = key
-  const loginType = kind === 'wechat' ? 1 : Number(explicitType || '2')
+  const loginType = kind === 'wechat' ? 1 : explicitType ?? (loginSource === 'web' ? 2 : legacyType ?? 2)
   return {
     kind,
+    loginSource,
+    identityConflict,
     loginType,
+    legacyLoginType: legacyType ?? 0,
+    cookieLoginType: explicitType,
     musicid,
     musickey,
-    webRefresh: kind === 'qq' && webRefresh && /^\d+$/.test(musicid),
-    refreshKey: get('refresh_key'),
+    webRefresh: !identityConflict && kind === 'qq' && hasQQWebTokens && /^\d+$/.test(musicid),
+    refreshKey: nativeRefreshKey,
     encryptUin: get('euin'),
     skey: get('p_skey') || get('skey'),
     get,

@@ -1,3 +1,14 @@
+import {
+  arePlatformLikesReady,
+  isOwnFavoriteList,
+  commitPlatformLikeWrite,
+  ensurePlatformLikes,
+} from '@/core/platformPlaylists'
+import {
+  capturePlaylistAccount,
+  isCurrentPlaylistAccount,
+  type PlaylistAccount,
+} from '@/core/platformPlaylistSession'
 import { LIST_IDS } from '@/config/constant'
 import { addListMusics } from '@/core/list'
 import { playList, playNext } from '@/core/player/player'
@@ -15,18 +26,11 @@ import musicDetailApi from '@/utils/musicSdk/wy/musicDetail'
 import wyArtist from '@/utils/musicSdk/wy/artist'
 import userState from '@/store/user/state'
 import { weapi } from '@/utils/musicSdk/wy/utils/crypto.js'
-import {
-  addWyLikedSong,
-  removeWyLikedSong,
-  addTxLikedSong,
-  removeTxLikedSong,
-  addKgLikedSong,
-  removeKgLikedSong,
-} from '@/store/user/action.ts'
 import { navigations } from '@/navigation'
 
 import wyApi from '@/utils/musicSdk/wy/user'
 import txApi from '@/utils/musicSdk/tx/user'
+import { getQQLikedSongKey, normalizeQQSongId, rememberQQTrackId, resolveQQTrack } from '@/utils/musicSdk/tx/qqTrackIdentity'
 import { log } from '@/utils/log'
 import { addSongToPlaylist, removeSongsFromPlaylist } from '@/utils/musicSdk/kg/utils/api'
 
@@ -389,7 +393,23 @@ export const handleShowArtistDetail = async (
   }
 }
 
-export const handleLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => {
+const pendingHearts = new Set<string>()
+const withPendingHeart = async (
+  account: PlaylistAccount,
+  musicInfo: LX.Music.MusicInfoOnline,
+  likeAction: () => Promise<boolean | void>
+) => {
+  const key = JSON.stringify([account.source, account.version, musicInfo.id || musicInfo.meta.songId])
+  if (pendingHearts.has(key)) return
+  pendingHearts.add(key)
+  try {
+    return await likeAction()
+  } finally {
+    pendingHearts.delete(key)
+  }
+}
+
+export const handleLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, listId?: string) => {
   const cookie = settingState.setting['common.wy_cookie']
   if (!cookie) {
     toast(global.i18n.t('wy_cookie_required'))
@@ -401,24 +421,28 @@ export const handleLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => {
   }
 
   const songId = musicInfo.meta.songId
-  const isLiked = userState.wy_liked_song_ids.has(String(songId))
-  const like = !isLiked
-
-  try {
-    await wyApi.likeSong(songId, like)
-    if (like) {
-      toast(global.i18n.t('like_success'))
-      addWyLikedSong(songId)
-    } else {
-      toast(global.i18n.t('unlike_success'))
-      removeWyLikedSong(songId)
+  const account = capturePlaylistAccount('wy')
+  return withPendingHeart(account, musicInfo, async () => {
+    try {
+      const unlike = isOwnFavoriteList(account, listId)
+      if (!unlike && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account))) return
+      if (!isCurrentPlaylistAccount(account)) return
+      const like = !unlike && !userState.wy_liked_song_ids.has(String(songId))
+      await wyApi.likeSong(songId, like, account)
+      if (
+        commitPlatformLikeWrite(account, [songId], like)
+      ) {
+        toast(global.i18n.t(like ? 'like_success' : 'unlike_success'))
+        return unlike
+      }
+    } catch (error: any) {
+      if (isCurrentPlaylistAccount(account))
+        toast(global.i18n.t('op_failed_with_message', { message: error.message }))
     }
-  } catch (error: any) {
-    toast(global.i18n.t('op_failed_with_message', { message: error.message }))
-  }
+  })
 }
 
-export const handleTxLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => {
+export const handleTxLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, listId?: string) => {
   const cookie = settingState.setting['common.tx_cookie']
   if (!cookie) {
     toast(global.i18n.t('tx_cookie_required'))
@@ -429,38 +453,36 @@ export const handleTxLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
     return
   }
 
-  const rawSongMid =
-    (musicInfo.meta as any).songmid || (musicInfo.meta as any).strMediaMid || musicInfo.id
-  const songMid =
-    typeof rawSongMid === 'string' && rawSongMid.startsWith('tx_')
-      ? rawSongMid.slice(3)
-      : rawSongMid
-  const songId = (musicInfo.meta as any).id
-
-  const isNumericId = songId && /^\d+$/.test(String(songId))
-
-  const likeKey = isNumericId ? String(songId) : songMid
-
-  const songIdentifier = isNumericId ? String(songId) : songMid
-
-  const isLiked = userState.tx_liked_song_ids.has(likeKey)
-  const like = !isLiked
-
-  try {
-    await txApi.likeSong(songIdentifier, like)
-    if (like) {
-      toast(global.i18n.t('like_success'))
-      addTxLikedSong(likeKey)
-    } else {
-      toast(global.i18n.t('unlike_success'))
-      removeTxLikedSong(likeKey)
+  const track = resolveQQTrack(musicInfo)
+  const account = capturePlaylistAccount('tx')
+  return withPendingHeart(account, musicInfo, async () => {
+    try {
+      const unlike = isOwnFavoriteList(account, listId)
+      if (!unlike && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account))) return
+      if (!isCurrentPlaylistAccount(account)) return
+      const likeKey = getQQLikedSongKey(musicInfo) || normalizeQQSongId(
+        track.songMid && await txApi.getSongIdByMid(track.songMid)
+      )
+      if (!isCurrentPlaylistAccount(account)) return
+      if (!likeKey) throw new Error('无法确认这首歌的 QQ 音乐 ID')
+      const like = !unlike && !userState.tx_liked_song_ids.has(likeKey)
+      await txApi.likeSong(likeKey, like)
+      if (
+        commitPlatformLikeWrite(account, [likeKey], like, () => {
+          rememberQQTrackId(track.songMid, likeKey)
+        })
+      ) {
+        toast(global.i18n.t(like ? 'like_success' : 'unlike_success'))
+        return unlike
+      }
+    } catch (error: any) {
+      if (isCurrentPlaylistAccount(account))
+        toast(global.i18n.t('op_failed_with_message', { message: error.message }))
     }
-  } catch (error: any) {
-    toast(global.i18n.t('op_failed_with_message', { message: error.message }))
-  }
+  })
 }
 
-export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => {
+export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, listId?: string) => {
   const cookie = settingState.setting['common.kg_cookie']
   if (!cookie) {
     toast(global.i18n.t('kg_cookie_required'))
@@ -475,96 +497,88 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
   const songHash = meta.hash || ''
   const songId = musicInfo.meta.songId
   const likeKey = songHash || String(songId)
-  const isLiked = userState.kg_liked_song_ids.has(likeKey)
-  const like = !isLiked
-
-  try {
-    if (like) {
-      const { getUserPlaylists, getPlaylistSongs } = await import('@/utils/musicSdk/kg/utils/api')
-      const playlistsResult = await getUserPlaylists(cookie)
-      if (!playlistsResult.success || !playlistsResult.data) {
-        toast(global.i18n.t('playlist_list_fetch_failed'))
-        return
-      }
-
-      const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites)
-      if (!favoritesPlaylist || !favoritesPlaylist.listid) {
+  const account = capturePlaylistAccount('kg')
+  return withPendingHeart(account, musicInfo, async () => {
+    try {
+      const unlike = isOwnFavoriteList(account, listId)
+      if (!unlike && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account))) return
+      if (!isCurrentPlaylistAccount(account)) return
+      const currentCookie = capturePlaylistAccount('kg').cookie
+      const like = !unlike && !userState.kg_liked_song_ids.has(likeKey)
+      const favoritesPlaylist = userState.kg_subscribed_playlists.find((p) => p.isFavorites && !p.isCollected)
+      if (!favoritesPlaylist?.listid) {
         toast(global.i18n.t('like_playlist_not_found'))
         return
       }
+      if (like) {
+        const meta = musicInfo.meta as any
+        const songInfo = {
+          name: musicInfo.name || '',
+          hash: meta.hash || meta.songmid || songId,
+          album_id: meta.albumId ? Number(meta.albumId) : 0,
+          mixsongid: meta.mixsongid ? Number(meta.mixsongid) : 0,
+        }
 
-      const meta = musicInfo.meta as any
-      const songInfo = {
-        name: musicInfo.name || '',
-        hash: meta.hash || meta.songmid || songId,
-        album_id: meta.albumId ? Number(meta.albumId) : 0,
-        mixsongid: meta.mixsongid ? Number(meta.mixsongid) : 0,
-      }
-
-      const result = await addSongToPlaylist(cookie, favoritesPlaylist.listid, songInfo)
-      if (result.success) {
-        toast(global.i18n.t('like_success'))
-        addKgLikedSong(likeKey)
-      } else {
-        toast(global.i18n.t('op_failed_with_message', { message: result.message }))
-      }
-    } else {
-      const { getUserPlaylists, getPlaylistSongs } = await import('@/utils/musicSdk/kg/utils/api')
-      const playlistsResult = await getUserPlaylists(cookie)
-      if (!playlistsResult.success || !playlistsResult.data) {
-        toast(global.i18n.t('playlist_list_fetch_failed'))
-        return
-      }
-
-      const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites)
-      if (!favoritesPlaylist || !favoritesPlaylist.listid) {
-        toast(global.i18n.t('like_playlist_not_found'))
-        return
-      }
-
-      const songsResult = await getPlaylistSongs(cookie, favoritesPlaylist.id, 1, 500)
-      if (!songsResult.success || !songsResult.data?.list) {
-        toast(global.i18n.t('playlist_songs_fetch_failed'))
-        return
-      }
-
-      const meta = musicInfo.meta as any
-      const songHash = (meta.hash || '').toString().toLowerCase()
-      if (global.lx.isEnableLog)
-        console.log('[KUGOU][like] find_song:', {
-          songHash,
-          totalSongs: songsResult.data.list.length,
-        })
-
-      const targetSong = songsResult.data.list.find((s: any) => {
-        const sHash = (s.hash || '').toString().toLowerCase()
-        return sHash === songHash || sHash.includes(songHash) || songHash.includes(sHash)
-      })
-
-      if (global.lx.isEnableLog)
-        console.log('[KUGOU][like] song_found:', {
-          found: !!targetSong,
-          fileId: targetSong?.fileId,
-          listid: favoritesPlaylist.listid,
-        })
-
-      if (targetSong && targetSong.fileId && targetSong.fileId !== 0) {
-        const removeResult = await removeSongsFromPlaylist(cookie, favoritesPlaylist.listid, [
-          Number(targetSong.fileId),
-        ])
-        if (removeResult.success) {
-          toast(global.i18n.t('unlike_success'))
-          removeKgLikedSong(likeKey)
+        const result = await addSongToPlaylist(currentCookie, favoritesPlaylist.listid, songInfo)
+        if (!isCurrentPlaylistAccount(account)) return
+        if (result.success) {
+          if (commitPlatformLikeWrite(account, [likeKey], true))
+            toast(global.i18n.t('like_success'))
         } else {
-          toast(global.i18n.t('op_failed_with_message', { message: removeResult.message }))
+          toast(global.i18n.t('op_failed_with_message', { message: result.message }))
         }
       } else {
-        toast(global.i18n.t('song_info_not_found'))
+        const keys = [songHash, songId].filter(Boolean).map((id) => String(id).toLowerCase())
+        const cachedFiles = userState.kg_liked_files
+        let fileId = cachedFiles?.accountVersion === account.version && cachedFiles.listId === String(favoritesPlaylist.id)
+          ? keys.map(id => cachedFiles.ids.get(id)).find(Boolean)
+          : undefined
+        if (!fileId && keys.length) {
+          // The remove API needs a playlist entry's fileId, not a track hash.
+          const { getPlaylistSongs } = await import('@/utils/musicSdk/kg/utils/api')
+          const seen = new Set<string>()
+          for (let page = 1; isCurrentPlaylistAccount(account); page++) {
+            const result = await getPlaylistSongs(currentCookie, String(favoritesPlaylist.id), page, 500)
+            if (!isCurrentPlaylistAccount(account)) return
+            if (!result.success || !result.data?.list) {
+              toast(global.i18n.t('playlist_songs_fetch_failed'))
+              return
+            }
+            const list: Array<{ hash?: string; songmid?: string; fileId?: number }> = result.data.list
+            const fingerprint = JSON.stringify(list.map((song) => song.fileId || song.hash || song.songmid))
+            if (seen.has(fingerprint)) break
+            seen.add(fingerprint)
+            const entry = list.find((song) =>
+              [song.hash, song.songmid].some((id) => id && keys.includes(String(id).toLowerCase()))
+            )
+            const id = Number(entry?.fileId)
+            if (Number.isSafeInteger(id) && id > 0) fileId = id
+            if (fileId || list.length < 500) break
+          }
+        }
+        if (!isCurrentPlaylistAccount(account)) return
+        if (fileId) {
+          const removeResult = await removeSongsFromPlaylist(currentCookie, favoritesPlaylist.listid, [
+            fileId,
+          ])
+          if (!isCurrentPlaylistAccount(account)) return
+          if (removeResult.success) {
+            if (commitPlatformLikeWrite(account, [likeKey], false)) {
+              toast(global.i18n.t('unlike_success'))
+              return unlike
+            }
+          } else {
+            toast(global.i18n.t('op_failed_with_message', { message: removeResult.message }))
+          }
+        } else {
+          toast(global.i18n.t('song_info_not_found'))
+        }
       }
+    } catch (error: any) {
+      if (isCurrentPlaylistAccount(account))
+        toast(global.i18n.t('op_failed_with_message', { message: error.message }))
     }
-  } catch (error: any) {
-    toast(global.i18n.t('op_failed_with_message', { message: error.message }))
-  }
+  })
 }
 
 /**

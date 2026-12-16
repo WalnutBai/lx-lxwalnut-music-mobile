@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
 import {
   clearListDetail,
+  clearListDetailCache,
   getListDetail,
   getListDetailAll,
   setListDetail,
@@ -15,7 +16,9 @@ import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { getListMusics } from '@/core/list'
-import txUserApi from '@/utils/musicSdk/tx/user'
+import { useKgSubscribedPlaylists, useTxSubscribedPlaylists, useWySubscribedPlaylists } from '@/store/user/hook'
+import { isOwnFavoriteList } from '@/core/platformPlaylists'
+import { capturePlaylistAccount } from '@/core/platformPlaylistSession'
 import { log } from '@/utils/log'
 import { logListHead } from '@/utils/debugLog'
 import { toast } from '@/utils/tools'
@@ -47,7 +50,7 @@ export interface MusicListProps {
 }
 
 export interface MusicListType {
-  loadList: (source: LX.OnlineSource, listId: string, isRefresh?: boolean) => Promise<DetailInfo>
+  loadList: (source: LX.OnlineSource, listId: string, isRefresh?: boolean, reuseDetail?: boolean) => Promise<DetailInfo>
   loadLocalList: (musics: LX.Music.MusicInfoOnline[]) => DetailInfo
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
   scrollToTop: (animated?: boolean) => void
@@ -84,17 +87,30 @@ export default forwardRef<MusicListType, MusicListProps>(
     const playListOnPress =
       playListContext === 'leaderboard' ? clickLeaderboardAdd : clickPlaylistAdd
     const fetchPage = useCallback(
-      (page: number, isRefresh = false) =>
+      (page: number, isRefresh = false, reuseDetail = false) =>
         loader
           ? loader.getPage(page, isRefresh)
-          : getListDetail(info.id, info.source, page, isRefresh),
+          : getListDetail(info.id, info.source, page, isRefresh && !reuseDetail),
       [loader, info.id, info.source]
     )
     const fetchAll = useCallback(
       () => (loader ? loader.getAll() : getListDetailAll(info.source, info.id)),
       [loader, info.source, info.id]
     )
-    const [txIsUserCreated, setTxIsUserCreated] = useState(false)
+    const txPlaylists = useTxSubscribedPlaylists()
+    useWySubscribedPlaylists()
+    useKgSubscribedPlaylists()
+    useSettingValue(
+      info.source === 'wy' ? 'common.wy_cookie' : info.source === 'kg' ? 'common.kg_cookie' : 'common.tx_cookie'
+    )
+    const heartSource = info.source === 'wy' || info.source === 'tx' || info.source === 'kg' ? info.source : null
+    const favoriteRowsSource =
+      !useLocalData && heartSource && isOwnFavoriteList(capturePlaylistAccount(heartSource), `${heartSource}__${info.id}`)
+        ? heartSource
+        : undefined
+    const txId = 'tx__' + info.id.replace(/^tx__/, '')
+    const txIsUserCreated =
+      info.source === 'tx' && txPlaylists.some((p) => p.id === txId && !p.isCollected)
     const [kgIsUserCreated, setKgIsUserCreated] = useState(false)
     const fullListRef = useRef<LX.Music.MusicInfoOnline[]>([])
 
@@ -158,26 +174,6 @@ export default forwardRef<MusicListType, MusicListProps>(
         })
         .catch(() => {})
     }, [searchText, isFuzzySearch, filterList, isFullLoaded, ensureFullList])
-
-    useEffect(() => {
-      if (info.source === 'tx') {
-        txUserApi
-          .getUserPlaylists()
-          .then((playlists) => {
-            const targetPlaylist = playlists.find((p: any) => String(p.id) === String(info.id))
-            if (targetPlaylist && !targetPlaylist.isCollected) {
-              setTxIsUserCreated(true)
-            } else {
-              setTxIsUserCreated(false)
-            }
-          })
-          .catch(() => {
-            setTxIsUserCreated(false)
-          })
-      } else {
-        setTxIsUserCreated(false)
-      }
-    }, [info.source, info.id])
 
     useEffect(() => {
       if (info.source === 'kg') {
@@ -256,7 +252,7 @@ export default forwardRef<MusicListType, MusicListProps>(
     useImperativeHandle(
       ref,
       () => ({
-        async loadList(source, id, isRefresh = false) {
+        async loadList(source, id, isRefresh = false, reuseDetail = false) {
           const listDetailInfo = songlistState.listDetailInfo
 
           if (
@@ -286,13 +282,15 @@ export default forwardRef<MusicListType, MusicListProps>(
                   if (isUnmountedRef.current) return
                   const result = setListDetail(fresh, id, 1)
                   const list = result.list
-                  if (!list.length) return
+                  // A confirmed empty QQ playlist must replace songs from the cache.
+                  if (!list.length && (source !== 'tx' || fresh.total !== 0)) return
                   // While a search is active, do not replace the results: the search list
                   // recomputes itself from what is already loaded.
                   const filtered = searchText.trim() ? filterList(list, searchText) : list
                   requestAnimationFrame(() => {
                     fullListRef.current = list
                     listRef.current?.setList(filtered)
+                    if (!list.length) listRef.current?.setStatus('end')
                   })
                   console.log(
                     `[LIST][silent_refresh] ok source=${source} id=${id} count=${list.length}`
@@ -317,7 +315,7 @@ export default forwardRef<MusicListType, MusicListProps>(
           fullLoadedRef.current = false
           fullLoadRef.current = null
           setListDetailInfo(info.source, info.id)
-          return fetchPage(page, isRefresh)
+          return fetchPage(page, isRefresh, reuseDetail)
             .then((listDetail) => {
               const result = setListDetail(listDetail, id, page)
               const detailInfoResult = createDetailInfo(result.info)
@@ -559,6 +557,21 @@ export default forwardRef<MusicListType, MusicListProps>(
         })
     }
 
+    const handleFavoriteRemoved = useCallback((item: LX.Music.MusicInfoOnline) => {
+      if (isUnmountedRef.current) return
+      const list = fullListRef.current.filter((entry) => entry.id !== item.id)
+      if (list.length === fullListRef.current.length) return
+      fullListRef.current = list
+      clearListDetailCache(info.source, info.id)
+      const text = searchTextRef.current.trim()
+      listRef.current?.setList(text ? filterList(list, text, isFuzzySearch) : list)
+      const detail = songlistState.listDetailInfo
+      if (detail.source === info.source && detail.id === info.id) {
+        detail.list = list
+        detail.total = Math.max(0, detail.total - 1)
+      }
+    }, [info.id, info.source, isFuzzySearch])
+
     const handleListUpdate = useCallback((newList: LX.Music.MusicInfoOnline[]) => {
       if (isUnmountedRef.current) return
       songlistState.listDetailInfo.list = newList
@@ -572,6 +585,8 @@ export default forwardRef<MusicListType, MusicListProps>(
         onRefresh={handleRefresh}
         onLoadMore={handleLoadMore}
         onListUpdate={handleListUpdate}
+        onFavoriteRemoved={handleFavoriteRemoved}
+        favoriteRowsSource={favoriteRowsSource}
         listId={locateKey}
         locateListId={locateKey}
         isCreator={finalIsCreator}

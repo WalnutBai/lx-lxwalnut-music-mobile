@@ -502,7 +502,6 @@ declare namespace LX {
         | [
             listId: string | number,
             songMids: string[],
-            retryNum?: number,
             songMeta?: Record<string, { name: string; singer: string }>,
           ]
         | [cookie: string, listId: string | number, songInfo: any]
@@ -531,9 +530,6 @@ declare namespace LX {
       page?: number,
       limit?: number
     ): Promise<{ list: AnyMusicInfo[]; total?: number }>
-
-    /** Get playlist detail (tx) */
-    getPlaylistDetail?(disstid: string | number, retryNum?: number): Promise<SongListDetail>
 
     /** Subscribe/unsubscribe playlist */
     subPlaylist?(id: string | number, isSub: boolean, retryNum?: number): Promise<any>
@@ -579,7 +575,7 @@ declare namespace LX {
 
     /** Get favorited songs (tx) */
     getFavSongs?(
-      page?: number,
+      begin?: number,
       pageSize?: number,
       retryNum?: number
     ): Promise<{
@@ -587,9 +583,6 @@ declare namespace LX {
       total?: number
       hasMore?: boolean
     }>
-
-    /** Get "My Favorites" playlist ID (tx) */
-    getLikedListId?(): Promise<string>
 
     /** Get user UID (wy) */
     getUid?(cookie: string, retryNum?: number): Promise<string | number>
@@ -630,9 +623,6 @@ declare namespace LX {
 
     /** Get user-created playlists (tx) */
     getCreatedPlaylists?(retryNum?: number): Promise<UserPlaylistsResult>
-
-    /** Get "My Favorites" music (tx) */
-    getFavoritesMusic?(page?: number, pageSize?: number, retryNum?: number): Promise<any>
 
     /** Search songs by songmid (tx) */
     searchSong?(songmid: string): Promise<AnyMusicInfo | null>

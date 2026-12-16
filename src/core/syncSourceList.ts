@@ -35,7 +35,9 @@ const getSourceListId = (source: LX.OnlineSource, sourceListId: string) => {
   return match?.[1] || sourceListId
 }
 
-const fetchList = async (id: string, source: LX.OnlineSource, sourceListId: string) => {
+const fetchList = async (
+  id: string, source: LX.OnlineSource, sourceListId: string, reuseDetail: boolean
+) => {
   setFetchingListStatus(id, true)
 
   let promise
@@ -45,14 +47,18 @@ const fetchList = async (id: string, source: LX.OnlineSource, sourceListId: stri
       ? getBoardListAll(id, true)
       : Promise.reject(new Error('id not defined: ' + sourceListId))
   } else {
-    promise = getListDetailAll(source, getSourceListId(source, sourceListId), true)
+    promise = getListDetailAll(source, getSourceListId(source, sourceListId), !reuseDetail)
   }
   return promise.finally(() => {
     setFetchingListStatus(id, false)
   })
 }
 
-export default async (targetListInfo: LX.List.UserListInfo) => {
+export default async (
+  targetListInfo: LX.List.UserListInfo,
+  reuseDetail = false,
+  canApply = () => true
+) => {
   if (!targetListInfo.source || !targetListInfo.sourceListId) {
     throw new Error('收藏歌单缺少音源或源歌单ID')
   }
@@ -69,7 +75,8 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
       try {
         //
         //
-        const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
+        const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId, reuseDetail)
+        if (!canApply()) return
         await overwriteListMusics(targetListInfo.id, list)
         logListHead(
           'update_write_done',
@@ -80,7 +87,7 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
         setFetchingListStatus(targetListInfo.id, false)
       }
     } else {
-      const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
+      const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId, reuseDetail)
       await overwriteListMusics(targetListInfo.id, list)
       logListHead(
         'update_write_done',

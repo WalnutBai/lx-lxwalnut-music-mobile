@@ -2,7 +2,7 @@ import forge from 'node-forge'
 import { zzcSign } from './utils/crypto'
 import { httpFetch } from '@/utils/request'
 import { log, devLog } from '@/utils/log'
-import { mergeQQCookie, parseQQCookieCredential } from './qqCookie'
+import { mergeQQCookie, normalizeQQAccountId, parseQQCookieCredential } from './qqCookie'
 import { postQQAuth } from './qqAuthRequest'
 import type { QQRenewal } from './qqSession'
 export { parseQQCookieCredential } from './qqCookie'
@@ -17,6 +17,7 @@ interface QQCredential {
   musicid: string
   musickey: string
   loginType?: number
+  legacyLoginType?: number
   encryptUin?: string
   refreshKey?: string
 }
@@ -159,7 +160,7 @@ export const buildQQComm = (
   qq: credential.musicid ? String(credential.musicid) : undefined,
   authst: credential.musickey || undefined,
   tmeAppID: 'qqmusic',
-  tmeLoginType: credential.loginType,
+  tmeLoginType: credential.legacyLoginType ?? credential.loginType,
   QIMEI: qimei.q16,
   QIMEI36: qimei.q36,
   OpenUDID: device.openUdid,
@@ -326,8 +327,18 @@ export const qqCredentialToCookie = (credential: QQCredential) => {
 // or persistence; the session manager verifies that the result still belongs to this account.
 export const requestQQCredentialRenewal = async (cookie: string): Promise<QQRenewal> => {
   const credential = parseQQCookieCredential(cookie)
-  if (!credential) return { result: 'unknown' }
-  const { musicid, musickey, refreshKey, encryptUin, loginType, kind, webRefresh, get } = credential
+  if (!credential || credential.identityConflict) return { result: 'unknown' }
+  const {
+    musicid,
+    musickey,
+    refreshKey,
+    encryptUin,
+    loginType,
+    legacyLoginType,
+    kind,
+    webRefresh,
+    get,
+  } = credential
   if (!webRefresh && (kind !== 'phone' || !refreshKey)) return { result: 'unknown' }
   if (!/^\d+$/.test(musicid)) return { result: 'unknown' }
   const decimalId = musicid.replace(/^0+(?=\d)/, '')
@@ -377,7 +388,7 @@ export const requestQQCredentialRenewal = async (cookie: string): Promise<QQRene
         refresh_key: refreshKey,
         loginMode: 2,
       },
-      { tmeLoginType: loginType || 2, qq: musicid, authst: musickey },
+      { tmeLoginType: legacyLoginType || 2, qq: musicid, authst: musickey },
       true,
       cookie,
       decimalId
@@ -386,14 +397,24 @@ export const requestQQCredentialRenewal = async (cookie: string): Promise<QQRene
 
   const code = typeof envelope?.code === 'number' ? envelope.code : undefined
   const data = envelope?.data
-  const nextKey: string = typeof data?.musickey === 'string' ? data.musickey : ''
+  const nextKey: string = typeof data?.musickey === 'string' ? data.musickey.trim() : ''
   devLog(
     `ACCOUNT cookie_refresh platform=tx login=${kind} code=${code ?? 'unknown'} cost_ms=${Date.now() - start} result=${code === 0 && nextKey ? 'success' : 'failed'}`
   )
-  if (code !== 0 || !nextKey) return { result: code === 1000 ? 'rejected' : 'unknown' }
+  if (code !== 0 || !nextKey || /[;\u0000-\u001f\u007f]/.test(nextKey) ||
+      /^(?:0|null|undefined|false)$/i.test(nextKey)) {
+    return { result: code === 1000 ? 'rejected' : 'unknown' }
+  }
+  const returnedId = data.str_musicid ?? data.musicid
+  if (returnedId != null && (
+    (typeof returnedId !== 'string' && !Number.isSafeInteger(returnedId)) ||
+    normalizeQQAccountId(String(returnedId).trim()) !== decimalId
+  )) return { result: 'unknown' }
+  if (webRefresh && typeof data.openid === 'string' && data.openid &&
+      data.openid !== get('psrf_qqopenid')) return { result: 'unknown' }
 
   const createdAt = Number(data.musickeyCreateTime) || Math.floor(Date.now() / 1000)
-  const validFor = Number(data.keyExpiresIn)
+  const validFor = Number(data.keyExpiresIn ?? data.key_expires_in)
   const nonEmpty = (value: unknown) => (typeof value === 'string' ? value : '')
   const updated = mergeQQCookie(cookie, {
     qqmusic_key: nextKey,
@@ -402,6 +423,7 @@ export const requestQQCredentialRenewal = async (cookie: string): Promise<QQRene
     psrf_musickey_createtime: String(createdAt),
     psrf_musickey_expiresAt: validFor > 0 ? String(createdAt + validFor) : null,
     key_expires_in: null,
+    keyExpiresIn: null,
     ...(webRefresh
       ? {
           psrf_qqrefresh_token: nonEmpty(data.refresh_token),
@@ -410,7 +432,10 @@ export const requestQQCredentialRenewal = async (cookie: string): Promise<QQRene
           psrf_qqopenid: nonEmpty(data.openid),
           psrf_qqunionid: nonEmpty(data.unionid),
         }
-      : { refresh_key: nonEmpty(data.refresh_key) }),
+      : {
+          refresh_key: nonEmpty(data.refresh_key),
+          login_type: String(Number(data.loginType || legacyLoginType || 2) || 0),
+        }),
   })
   return { result: 'ok', cookie: updated }
 }

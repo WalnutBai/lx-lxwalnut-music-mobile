@@ -1,3 +1,5 @@
+import { useOnDemandPlatformPlaylists } from '@/store/user/hook'
+import { refreshPlatformLibrary } from '@/core/platformPlaylists'
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Animated as RNAnimated,
@@ -220,6 +222,10 @@ export default memo(
       kg: kgAccount,
     }
     const activeAccount = source === 'local' ? null : accountMap[source]
+    const accountVersion = useOnDemandPlatformPlaylists(source, {
+      active: isOnlinePlaylistNav(navActiveId),
+      includeExtras: true,
+    })
 
     const statFav = source === 'local' ? loveCount : platformData.favCount
     const statLists =
@@ -409,7 +415,15 @@ export default memo(
     const { rows: listData, refresh: refreshCurrentTab } = useMineListRows(manage)
 
     const [refreshing, setRefreshing] = useState(false)
+    const refreshTask = useRef<Promise<unknown> | null>(null)
+    useEffect(() => {
+      refreshTask.current = null
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
+      refreshTimerRef.current = null
+      setRefreshing(false)
+    }, [source, accountVersion])
     const handleRefresh = useCallback(() => {
+      if (refreshTask.current) return
       setRefreshing(true)
       const startedAt = Date.now()
       /*
@@ -418,8 +432,9 @@ export default memo(
         session kept showing "valid" until the app was restarted.
       */
       console.log(`[ACCOUNT] refresh_trigger platform=${source} (pull-to-refresh)`)
-      void Promise.all([
+      const task = Promise.all([
         source === 'local' ? Promise.resolve() : checkPlatformAccount(source),
+        source === 'local' ? Promise.resolve() : refreshPlatformLibrary(source),
         getListMusics(LIST_IDS.LOVE).then((musics) => {
           const count = musics.length
           if (loveCountCache !== count) {
@@ -441,13 +456,16 @@ export default memo(
           )
         })
         .finally(() => {
+          if (refreshTask.current !== task) return
           const remain = Math.max(0, 600 - (Date.now() - startedAt))
           if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
           refreshTimerRef.current = setTimeout(() => {
             refreshTimerRef.current = null
+            refreshTask.current = null
             setRefreshing(false)
           }, remain)
         })
+      refreshTask.current = task
       refreshCurrentTab()
       // keep `source` in the deps: otherwise refresh after a switch checks the old one
     }, [refreshCurrentTab, source])

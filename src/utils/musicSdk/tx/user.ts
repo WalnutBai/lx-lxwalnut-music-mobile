@@ -1,3 +1,4 @@
+import { getCachedOwnedPlaylist, type TxPlaylistInfo } from '@/store/user/state'
 /**
  * QQ Music user API module
  * Based on QQMusicApi-source project implementation
@@ -6,11 +7,15 @@
 
 import { httpFetch } from '../../request'
 import { zzcSign } from './utils/crypto'
-import { log as errorLog } from '@/utils/log'
 import { txLog } from '@/utils/log'
 import { extractAccountInfo } from '@/utils/accountInfo'
 import { buildQQComm, createQQDevice, getQQQimei, parseQQCookieCredential } from './login'
-import { getQQCookieValue as getCookieValue, QQAuthenticationError, readQQCookie } from './qqCookie'
+import {
+  getQQCookieValue as getCookieValue,
+  normalizeQQAccountId,
+  QQAuthenticationError,
+  readQQCookie,
+} from './qqCookie'
 import {
   captureQQSession,
   hasQQAuthenticationRejection,
@@ -21,6 +26,8 @@ import {
 import { postQQAuth } from './qqAuthRequest'
 import musicSearch from './musicSearch'
 import type { TxSearchFixInfo } from '@/utils/txSongMetaFix'
+import { rememberQQTrackId } from './qqTrackIdentity'
+import { parseQQDissPage } from './qqDiss'
 
 const TX_API_HOST = 'c.y.qq.com'
 /*
@@ -43,13 +50,20 @@ const pickSongCount = (source: any): number => {
   }
   return 0
 }
-const buildAuthComm = (cookie: string, base: Record<string, unknown> = {}) => {
+const buildAuthComm = (
+  cookie: string,
+  base: Record<string, unknown> = {},
+  loginSource?: ReturnType<typeof captureQQSession>['loginSource']
+) => {
   const credential = parseQQCookieCredential(cookie)
   const comm: Record<string, unknown> = { ct: 24, cv: 1800, ...base }
   if (credential) {
     comm.qq = String(credential.musicid)
     comm.authst = credential.musickey
-    comm.tmeLoginType = credential.loginType
+    const source = loginSource ?? credential.loginSource
+    comm.tmeLoginType = source === 'native'
+      ? credential.legacyLoginType
+      : credential.cookieLoginType ?? 0
   }
   return comm
 }
@@ -68,6 +82,16 @@ interface QQJsonResponse {
 }
 const receiveQQJson = (response: Promise<unknown>) => response as Promise<QQJsonResponse>
 
+const positiveWireId = (value: unknown) => {
+  if (typeof value !== 'number' && !(typeof value === 'string' && /^\d+$/.test(value))) return
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined
+}
+
+type PlaylistWriteMethod = 'AddSonglist' | 'DelSonglist'
+type PlaylistTarget = { dirId: number; tid: number }
+type WriteTrack = { mid: string; songId: number; fix?: TxSearchFixInfo }
+
 export default {
   /**
    * Extract uin from Cookie
@@ -78,17 +102,19 @@ export default {
   },
 
   async getUserInfo(
-    cookie = captureQQSession().cookie
+    cookie = captureQQSession().cookie,
+    mode: 'profile' | 'renewed-key' = 'profile'
   ): Promise<{ name: string; avatar: string; uin: string }> {
     const { kind, loginType, musicid, musickey, skey } = readQQCookie(cookie)
     if (!musicid || (!musickey && !skey)) throw new Error('QQ音乐凭证不完整')
 
-    if (musickey) {
+    if (musickey && (!skey || mode === 'renewed-key')) {
       const native = kind === 'phone'
+      // Upstream vip_login_base uses type 1 for MusicKey verification.
       const device = native ? createQQDevice() : undefined
       const comm = device
-        ? buildQQComm(device, await getQQQimei(device), { musicid, musickey, loginType })
-        : { ...buildAuthComm(cookie), uin: musicid, cv: 0, format: 'json' }
+        ? buildQQComm(device, await getQQQimei(device), { musicid, musickey, loginType: 1 })
+        : { ...buildAuthComm(cookie), uin: musicid, cv: 0, format: 'json', tmeLoginType: loginType }
       const payload = {
         comm,
         req_0: native
@@ -113,30 +139,61 @@ export default {
         statusCode !== 200 ||
         body?.code !== 0 ||
         body?.req_0?.code !== 0 ||
-        !ownInfo ||
-        typeof ownInfo !== 'object' ||
-        Array.isArray(ownInfo) ||
-        !Object.keys(ownInfo).length
+        (!native && (
+          !ownInfo ||
+          typeof ownInfo !== 'object' ||
+          Array.isArray(ownInfo) ||
+          !Object.keys(ownInfo).length
+        ))
       ) {
         throw new Error('QQ音乐用户信息验证失败')
       }
-      const info = extractAccountInfo(ownInfo)
-      const nickname = typeof ownInfo.nick === 'string' ? ownInfo.nick.trim() : info.name
-      const returnedId = typeof ownInfo.uin === 'string'
-        ? ownInfo.uin
-        : Number.isSafeInteger(ownInfo.uin) ? String(ownInfo.uin) : ''
+      const info = extractAccountInfo(ownInfo ?? {})
+      let nickname = typeof ownInfo?.nick === 'string' ? ownInfo.nick.trim() : info.name
+      let avatar = info.avatar
+      const suppliedId = ownInfo?.str_musicid ?? ownInfo?.uin ?? ownInfo?.musicid
+      const returnedId = typeof suppliedId === 'string' || Number.isSafeInteger(suppliedId)
+        ? normalizeQQAccountId(String(suppliedId).trim())
+        : ''
+      if (!native && suppliedId != null && !returnedId) throw new Error('QQ音乐用户信息验证失败')
       if (
         /^\d+$/.test(returnedId) &&
-        returnedId.replace(/^0+(?=\d)/, '') !== musicid &&
+        returnedId !== musicid &&
         kind !== 'wechat'
       ) {
         throw new QQAuthenticationError()
       }
       if (!native && !returnedId && !nickname) throw new Error('QQ音乐用户信息验证失败')
+      if (native && mode === 'profile' && (!nickname || !avatar)) {
+        try {
+          const homepage = {
+            comm,
+            req_0: {
+              module: 'music.UnifiedHomepage.UnifiedHomepageSrv',
+              method: 'GetHomepageHeader',
+              param: { uin: this.extractEuin(cookie) || musicid, IsQueryTabDetail: 1 },
+            },
+          }
+          const homepageSign = await zzcSign(JSON.stringify(homepage))
+          const response = await receiveQQJson(httpFetch(TX_MUSIC_U_FCG, {
+            method: 'post',
+            params: { sign: homepageSign, _: String(Date.now()) },
+            headers: { Cookie: cookie },
+            body: homepage,
+          }).promise)
+          const base = response.body?.req_0?.data?.Info?.BaseInfo
+          if (response.statusCode === 200 && response.body?.code === 0 && response.body?.req_0?.code === 0) {
+            if (typeof base?.Name === 'string' && base.Name.trim()) nickname = base.Name
+            if (typeof base?.Avatar === 'string' && base.Avatar.trim()) avatar = base.Avatar
+          }
+        } catch {
+          txLog?.warn('user_profile_fetch_failed method=GetHomepageHeader action=keep_default')
+        }
+      }
       return {
         name: nickname || `QQ音乐用户 ${musicid}`,
         avatar:
-          info.avatar ||
+          avatar ||
           (kind !== 'wechat' && /^\d+$/.test(musicid)
             ? `https://q1.qlogo.cn/g?b=qq&nk=${musicid}&s=640`
             : ''),
@@ -144,13 +201,24 @@ export default {
       }
     }
 
-    // Old skey-only imports still use their original profile endpoint.
+    // Preserve the original skey-first profile route, including mixed Web cookies.
     const { body, statusCode } = await receiveQQJson(
       httpFetch(`https://${TX_API_HOST}/rsc/fcgi-bin/fcg_get_profile_homepage.fcg`, {
-        headers: { Cookie: cookie, Referer: 'https://y.qq.com/' },
+        method: 'GET',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          Referer: 'https://y.qq.com/',
+          Cookie: cookie,
+          Accept: 'application/json',
+        },
         params: {
           g_tk: String(hash33(skey)),
           format: 'json',
+          inCharset: 'utf-8',
+          outCharset: 'utf-8',
+          notice: '0',
+          cid: '205360838',
+          needNewCode: '0',
           loginUin: musicid,
           hostUin: '0',
           userid: musicid,
@@ -160,10 +228,14 @@ export default {
     )
     if (statusCode === 200 && hasQQAuthenticationRejection(body)) throw new QQAuthenticationError()
     const info = extractAccountInfo(body)
-    if (statusCode !== 200 || body?.code !== 0 || (!info.name && !info.userId)) {
+    if (statusCode !== 200 || body?.code !== 0) {
       throw new Error('QQ音乐用户信息验证失败')
     }
-    return { name: info.name, avatar: info.avatar, uin: musicid }
+    return {
+      name: info.name || `QQ音乐用户 ${musicid}`,
+      avatar: info.avatar || (/^\d+$/.test(musicid) ? `https://q1.qlogo.cn/g?b=qq&nk=${musicid}&s=640` : ''),
+      uin: musicid,
+    }
   },
 
   /**
@@ -192,38 +264,53 @@ export default {
         throw new Error('Cookie中未找到uin')
       }
 
-      const bodyData = `hostUin=0&hostuin=${uin}&sin=0&size=200&g_tk=5381&loginUin=${uin}&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0`
-
-      const { body } = await withQQBusinessAuth(
-        snapshot,
-        true,
-        async (currentCookie) =>
-          receiveQQJson(
-            httpFetch(`https://${TX_API_HOST}/rsc/fcgi-bin/fcg_user_created_diss`, {
-              method: 'POST',
-              headers: {
-                'User-Agent':
-                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                Referer: 'https://y.qq.com/portal/profile.html',
-                Cookie: currentCookie,
-                'Content-Type': 'application/x-www-form-urlencoded',
-                Accept: 'application/json',
-              },
-              body: bodyData,
-            }).promise
-          ),
-        (response) => response.statusCode === 200 && hasQQAuthenticationRejection(response.body)
-      )
-
-      let dissList = body.data?.diss_list || body.data?.disslist
-
-      if (!dissList) {
-        if (body.data?.hostname) {
-          dissList = []
-        } else {
-          throw new Error('获取用户歌单失败')
-        }
+      const size = 200
+      const entries = new Map()
+      let offset = 0
+      for (;;) {
+        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
+        const bodyData =
+          'hostUin=0&hostuin=' +
+          uin +
+          '&sin=' +
+          offset +
+          '&size=' +
+          size +
+          '&g_tk=5381&loginUin=' +
+          uin +
+          '&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0'
+        const { body } = await withQQBusinessAuth(
+          captureQQSession(),
+          true,
+          async (currentCookie) =>
+            receiveQQJson(
+              httpFetch(`https://${TX_API_HOST}/rsc/fcgi-bin/fcg_user_created_diss`, {
+                method: 'POST',
+                headers: {
+                  'User-Agent':
+                    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                  Referer: 'https://y.qq.com/portal/profile.html',
+                  Cookie: currentCookie,
+                  'Content-Type': 'application/x-www-form-urlencoded',
+                  Accept: 'application/json',
+                },
+                body: bodyData,
+              }).promise
+            ),
+          (response) => response.statusCode === 200 && hasQQAuthenticationRejection(response.body)
+        )
+        const data = body?.data
+        const page =
+          data?.diss_list ?? data?.disslist ?? (data?.hostname && offset === 0 ? [] : null)
+        if (!Array.isArray(page)) throw new Error('获取用户歌单失败')
+        const before = entries.size
+        for (const diss of page) entries.set(String(diss.dissid || diss.tid || diss.id), diss)
+        offset += page.length
+        const total = Number(data?.total ?? data?.totalnum ?? 0)
+        if (!data?.hasmore && !(total > offset) && page.length < size) break
+        if (entries.size === before) throw new Error('获取完整 QQ 自建歌单失败')
       }
+      const dissList = [...entries.values()]
 
       const excludeDirids = [202, 205, 206]
       const filteredCreatedList = dissList.filter(
@@ -259,6 +346,7 @@ export default {
         !(error instanceof QQAuthenticationError)
       ) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
         return this.getUserPlaylists(retryNum + 1)
       } else {
         throw error
@@ -266,412 +354,189 @@ export default {
     }
   },
 
-  /**
-   * Get playlist detail (including song list)
-   */
-  async getPlaylistDetail(disstid: string, retryNum = 0): Promise<any> {
-    const maxRetries = 3
-    const retryDelay = 200
-    const snapshot = captureQQSession()
-    const cookie = snapshot.cookie
+  async resolveOwnedPlaylist(
+    snapshot: ReturnType<typeof captureQQSession>,
+    find: (entry: TxPlaylistInfo) => boolean
+  ): Promise<PlaylistTarget | undefined> {
+    if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
+    if (readQQCookie(snapshot.cookie).identityConflict) {
+      throw new Error('QQ音乐凭证中的账号标识冲突，请重新登录后再写入歌单')
+    }
+    const getTarget = (entry: TxPlaylistInfo | undefined) => {
+      const dirId = positiveWireId(entry?.dirid)
+      const tid = positiveWireId(entry?.tid ?? entry?.id)
+      return dirId && tid ? { dirId, tid } : undefined
+    }
+    const cached = getTarget(getCachedOwnedPlaylist(snapshot.accountVersion, find))
+    if (cached) return cached
+    const playlists = await this.getUserPlaylists()
+    if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
+    return getTarget(playlists.find((item: TxPlaylistInfo) => !item.isCollected && find(item)))
+  },
 
-    if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie')
+  async resolvePlaylistWriteTarget(
+    listId: string,
+    snapshot: ReturnType<typeof captureQQSession>
+  ): Promise<PlaylistTarget> {
+    const target = await this.resolveOwnedPlaylist(
+      snapshot,
+      (item) => String(item.id).replace(/^tx__/, '') === listId || String(item.tid) === listId
+    )
+    if (!target) throw new Error('无法确认此 QQ 歌单属于当前账号，未写入')
+    return target
+  },
+
+  async resolvePlaylistWriteTracks(
+    method: PlaylistWriteMethod,
+    songMids: string[],
+    snapshot: ReturnType<typeof captureQQSession>,
+    songMeta?: Record<string, { name: string; singer: string }>
+  ) {
+    const adding = method === 'AddSonglist'
+    const resolve = async (value: string): Promise<WriteTrack | undefined> => {
+      const mid = value.trim()
+      if (!mid) return
+      if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
+      if (/^\d+$/.test(mid)) {
+        const songId = positiveWireId(mid)
+        return songId ? { mid, songId } : undefined
+      }
+
+      let songId = positiveWireId(await this.getSongIdByMid(mid))
+      if (!songId && adding) {
+        await new Promise((resolve) => setTimeout(resolve, 600))
+        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
+        songId = positiveWireId(await this.getSongIdByMid(mid))
+      }
+      if (songId) return { mid, songId }
+      const meta = adding ? songMeta?.[mid] : undefined
+      if (!meta?.name) return
+      if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
+      const fix = await this.searchSongIdByName(meta.name, meta.singer)
+      songId = positiveWireId(fix?.songId)
+      if (fix && songId) return { mid, songId, fix }
     }
 
-    try {
-      const bodyData = `type=1&utf8=1&disstid=${disstid}&loginUin=0&hostUin=0&format=json&inCharset=utf8`
+    const resolved = adding ? await Promise.all(songMids.map(resolve)) : []
+    if (!adding) for (const mid of songMids) resolved.push(await resolve(mid))
+    const tracks: WriteTrack[] = []
+    const failedMids: string[] = []
+    resolved.forEach((track, index) => {
+      if (track) tracks.push(track)
+      else failedMids.push(songMids[index].trim())
+    })
+    return { tracks, failedMids }
+  },
 
-      const { body } = await withQQBusinessAuth(
-        snapshot,
-        true,
-        (currentCookie) =>
-          receiveQQJson(
-            httpFetch(`https://${TX_API_HOST}/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg`, {
-              method: 'POST',
-              headers: {
-                'User-Agent':
-                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                Referer: 'https://y.qq.com/n/yqq/playlist',
-                Cookie: currentCookie,
-                'Content-Type': 'application/x-www-form-urlencoded',
-                Accept: 'application/json',
-              },
-              body: bodyData,
-            }).promise
-          ),
-        (response) => response.statusCode === 200 && hasQQAuthenticationRejection(response.body)
-      )
+  async writePlaylistTracks(
+    method: PlaylistWriteMethod,
+    listId: string,
+    songMids: string[],
+    songMeta?: Record<string, { name: string; singer: string }>
+  ) {
+    const snapshot = captureQQSession()
+    if (!snapshot.cookie) throw new Error('未设置QQ音乐Cookie')
+    const target = await this.resolvePlaylistWriteTarget(listId, snapshot)
+    return this.writeResolvedPlaylistTracks(method, target, snapshot, songMids, songMeta)
+  },
 
-      if (!body.cdlist || !body.cdlist[0]) {
-        throw new Error('获取歌单详情失败')
-      }
+  async writeResolvedPlaylistTracks(
+    method: PlaylistWriteMethod,
+    target: PlaylistTarget,
+    snapshot: ReturnType<typeof captureQQSession>,
+    songMids: string[],
+    songMeta?: Record<string, { name: string; singer: string }>
+  ) {
+    const { tracks, failedMids } = await this.resolvePlaylistWriteTracks(
+      method,
+      songMids,
+      snapshot,
+      songMeta
+    )
+    const adding = method === 'AddSonglist'
+    const label = adding ? '添加歌曲' : '删除歌曲'
+    if (!tracks.length) {
+      txLog.warn(`playlist_write_failed method=${method} stage=track_resolution submitted=0 unresolved=${failedMids.length}`)
+      throw new Error(adding ? '没有有效的歌曲可以添加' : '没有有效的歌曲可以删除')
+    }
 
-      const playlist = body.cdlist[0]
-
-      return {
-        id: playlist.dissid || disstid,
-        name: playlist.dissname || playlist.title || '未知歌单',
-        cover: playlist.logo || playlist.cover || '',
-        desc: playlist.desc || '',
-        creator: {
-          name: playlist.nick || playlist.creator?.name || '',
-          avatar: playlist.creator?.avatar || '',
+    if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
+    const isLikedPlaylist = target.dirId === 201
+    const payload = {
+      comm: adding
+        ? { ct: 11, cv: 14090008, v: 14090008, chid: '10003505', tmeAppID: 'qqmusic' }
+        : { ct: 24, cv: 1800 },
+      req_0: {
+        module: 'music.musicasset.PlaylistDetailWrite',
+        method,
+        param: {
+          ...target,
+          bFmtUtf8: true,
+          v_songInfo: tracks.map(({ songId }) => ({ songId, songType: 13 })),
         },
-        songs: (playlist.songlist || []).map((song: any) => ({
-          id: song.songid || song.id,
-          name: song.title || song.songname || song.name || '',
-          artists: (song.singer || []).map((s: any) => ({
-            id: s.id || '',
-            name: s.name || '',
-          })),
-          album: {
-            id: song.albumid || song.album?.id || '',
-            name: song.albumname || song.album?.name || '',
-          },
-          strMediaMid: song.strMediaMid || song.media_mid || '',
-          songmid: song.songmid || song.mid || '',
-          interval: song.interval || 0,
-        })),
-      }
-    } catch (error: any) {
-      if (
-        retryNum < maxRetries &&
-        isCurrentQQAccount(snapshot) &&
-        !(error instanceof QQAuthenticationError)
+      },
+    }
+
+    let failure: Error | undefined
+    let failureDetails = ''
+    try {
+      const body = await this.sendSignedRequest(payload, snapshot)
+      const reply = body?.req_0
+      const data = reply?.data
+      const retCode = data?.retCode
+      const errorCodes = [body?.code, reply?.code, retCode]
+      const errorIndex = errorCodes.findIndex((code) => code != null && code !== 0)
+      const explicitError = errorCodes[errorIndex]
+      if (errorIndex !== -1) {
+        const safeCode = (code: unknown) => typeof code === 'number' && Number.isSafeInteger(code) ? code : '-'
+        failureDetails = ` layer=${['outer', 'inner', 'retCode'][errorIndex]} outer=${safeCode(body?.code)} inner=${safeCode(reply?.code)} retCode=${safeCode(retCode)}`
+        failure = explicitError === 1000 || explicitError === 1001
+          ? new QQAuthenticationError()
+          : new Error(`${label}失败，错误码: ${explicitError}`)
+      } else if (
+        errorCodes.some((code) => code !== 0) ||
+        (adding && positiveWireId(data?.result?.dirId) !== target.dirId)
       ) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelay))
-        return this.getPlaylistDetail(disstid, retryNum + 1)
-      } else {
-        throw error
+        failure = new Error(`${label}结果未确认；未自动重试`)
       }
+    } catch (error) {
+      failure = error instanceof QQAuthenticationError
+        ? error
+        : new Error(`${label}结果未确认；未自动重试`)
+    }
+    if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
+    if (failure) {
+      txLog.warn(
+        `playlist_write_failed method=${method} target=${isLikedPlaylist ? 'liked' : 'playlist'} submitted=${tracks.length} confirmed=0${failureDetails}`
+      )
+      throw failure
+    }
+
+    for (const track of tracks) rememberQQTrackId(track.fix?.songmid ?? track.mid, track.songId)
+    return {
+      isLikedPlaylist,
+      confirmed: tracks.length,
+      confirmedIds: tracks.map(({ songId }) => String(songId)),
+      failedMids,
+      fixedSongs: tracks.flatMap(({ mid, fix }) => fix ? [{ oldMid: mid, fix }] : []),
     }
   },
 
-  /**
-   * Add songs to playlist
-   * Using new zzc signed API
-   */
   async addSongToPlaylist(
     listId: string,
     songMids: string[],
-    retryNum = 0,
     songMeta?: Record<string, { name: string; singer: string }>
   ): Promise<any> {
-    const snapshot = captureQQSession()
-    const cookie = snapshot.cookie
-
-    if (!cookie) {
-      txLog.error(`playlist_add_failed stage=validate reason=auth_failed`)
-      throw new Error('未设置QQ音乐Cookie，请先在设置中配置QQ Cookie')
-    }
-
-    const invalidMids = songMids.filter((mid) => !mid)
-    if (invalidMids.length > 0) {
-      txLog.error(
-        `playlist_add_failed stage=validate reason=invalid_param invalidCount=${invalidMids.length}`
-      )
-      throw new Error('部分歌曲 mid 为空')
-    }
-
-    try {
-      const uin = this.extractUin(cookie)
-      if (!uin) {
-        txLog.error(`playlist_add_failed stage=extract_uin reason=parse_failed`)
-        throw new Error('Cookie中未找到uin，请检查Cookie是否正确')
-      }
-
-      let dirid = 0
-      let tid = parseInt(listId) || 0
-
-      try {
-        const playlists = await this.getUserPlaylists()
-        const targetPlaylist = playlists.find(
-          (p: any) => String(p.id) === String(listId) || String(p.tid) === String(listId)
-        )
-        if (targetPlaylist) {
-          dirid = targetPlaylist.dirid || 0
-          tid = targetPlaylist.tid || parseInt(listId) || 0
-        } else {
-          txLog.warn(
-            `playlist_resolve_failed listId=${listId} reason=not_found action=use_default_dirid`
-          )
-        }
-      } catch (err) {
-        txLog.warn(`user_playlists_request_failed reason=unknown action=use_default_dirid`)
-      }
-
-      const songInfo: { songId: number; songType: number }[] = []
-      const failedMids: string[] = []
-      const failedReasons: Record<string, string> = {}
-      const fixedSongs: Array<{ oldMid: string; fix: TxSearchFixInfo }> = []
-      const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-      let dumpBudget = 3
-
-      console.log(
-        `[TX][batch_add] start | listId=${listId} total=${songMids.length}` +
-          ` | mids=${JSON.stringify(songMids.slice(0, 20))}` +
-          ` | ck=${cookie ? '有' : '无'} | dirid=${dirid} tid=${tid}`
-      )
-
-      const resolveOne = async (
-        mid: string
-      ): Promise<{
-        mid: string
-        ok: boolean
-        songId?: number
-        fix?: TxSearchFixInfo
-        reason?: string
-      }> => {
-        try {
-          if (/^\d+$/.test(mid.trim())) {
-            return { mid, ok: true, songId: parseInt(mid) }
-          }
-          let songId = await this.getSongIdByMid(mid, dumpBudget > 0)
-          if (!songId) {
-            if (dumpBudget > 0) dumpBudget--
-            await sleep(600)
-            songId = await this.getSongIdByMid(mid, dumpBudget > 0)
-          }
-          if (songId) {
-            console.log(`[TX][batch_add] mid=${mid} get_song_id_succeeded | songId=${songId}`)
-            return { mid, ok: true, songId }
-          }
-          const meta = songMeta?.[mid]
-          let fix: TxSearchFixInfo | null = null
-          if (meta?.name) {
-            fix = await this.searchSongIdByName(meta.name, meta.singer)
-          }
-          if (fix) {
-            console.log(
-              `[TX][batch_add] mid=${mid} search_fallback_succeeded | songId=${fix.songId} name=${meta?.name}`
-            )
-            return { mid, ok: true, songId: fix.songId, fix }
-          }
-          const reason = meta?.name
-            ? 'mid无效且搜索兜底无精确匹配'
-            : 'getSongIdByMid返回空(重试后仍无效)'
-          console.log(
-            `[TX][batch_add] mid=${mid} final_failed | reason=${reason} name=${meta?.name ?? 'no_meta'}`
-          )
-          return { mid, ok: false, reason }
-        } catch (err: any) {
-          console.log(`[TX][batch_add] mid=${mid} get_song_detail_error: ${err.message}`)
-          return { mid, ok: false, reason: `error: ${err.message}` }
-        }
-      }
-
-      const results = await Promise.all(songMids.map((mid) => resolveOne(mid)))
-      for (const r of results) {
-        if (r.ok && r.songId) {
-          songInfo.push({ songId: r.songId, songType: 13 })
-          if (r.fix) fixedSongs.push({ oldMid: r.mid, fix: r.fix })
-        } else {
-          failedMids.push(r.mid)
-          failedReasons[r.mid] = r.reason ?? 'unknown'
-        }
-      }
-
-      if (songInfo.length === 0) {
-        console.error(
-          `[TX][batch_add] no_valid_song_to_add | input=${songMids.length}` +
-            ` | parsed=${songInfo.length} | failed=${failedMids.length}` +
-            ` | failedMids=${JSON.stringify(failedMids)}` +
-            ` | 失败原因=${JSON.stringify(failedReasons)}` +
-            ` | dirid=${dirid} tid=${tid}`
-        )
-        throw new Error('没有有效的歌曲可以添加')
-      }
-
-      if (failedMids.length > 0) {
-        txLog.warn(
-          `song_id_resolve_failed reason=empty_result failedCount=${failedMids.length} successCount=${songInfo.length} action=skip`
-        )
-      }
-
-      console.log(
-        `[TX_BATCH_ADD] event=resolve_done | total=${songMids.length} resolved=${songInfo.length} failed=${failedMids.length}` +
-          ` | failedMids=${JSON.stringify(failedMids)}`
-      )
-
-      const payload = {
-        comm: {
-          ct: 11,
-          cv: 14090008,
-          v: 14090008,
-          chid: '10003505',
-          tmeAppID: 'qqmusic',
-        },
-        req_0: {
-          module: 'music.musicasset.PlaylistDetailWrite',
-          method: 'AddSonglist',
-          param: {
-            dirId: dirid,
-            tid: tid,
-            bFmtUtf8: true,
-            v_songInfo: songInfo,
-          },
-        },
-      }
-
-      console.log(
-        `[TX_BATCH_ADD] event=write_request | dirid=${dirid} tid=${tid} songs=${songInfo.length} attempt=${retryNum + 1}`
-      )
-      const body = await this.sendSignedRequest(payload, snapshot)
-
-      const outerCode = body?.code
-      const retCode = body?.req_0?.data?.retCode
-      const resultDirId = body?.req_0?.data?.result?.dirId
-      console.log(
-        `[TX_BATCH_ADD] event=write_response | outerCode=${outerCode} retCode=${retCode} resultDirId=${resultDirId} submitted=${songInfo.length}`
-      )
-      if (outerCode === 1000 || retCode === 1000 || retCode === 1001) {
-        console.error(
-          `[TX_BATCH_ADD] event=write_rejected | reason=cookie_expired outerCode=${outerCode} retCode=${retCode}`
-        )
-        txLog.error(
-          `playlist_add_failed stage=api_response reason=cookie_expired outerCode=${outerCode} retCode=${retCode} listId=${listId}`
-        )
-        errorLog.error(
-          `ACCOUNT playlist_add_failed platform=tx reason=cookie_expired listId=${listId}`
-        )
-        throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
-      }
-
-      if (outerCode !== 0 && outerCode !== undefined) {
-        const errorMsg = `添加歌曲失败，服务端拒绝(外层code=${outerCode})`
-        console.error(
-          `[TX_BATCH_ADD] event=write_rejected | reason=outer_code outerCode=${outerCode} retCode=${retCode}`
-        )
-        txLog.error(
-          `playlist_add_failed stage=api_response reason=unknown code=${outerCode} retCode=${retCode} dirid=${dirid} listId=${listId} songMids=${JSON.stringify(songMids)}`
-        )
-        errorLog.error(`ACCOUNT playlist_add_failed platform=tx code=${outerCode} listId=${listId}`)
-        throw new Error(`${errorMsg}`)
-      }
-
-      if (retCode !== 0 && retCode !== undefined) {
-        const errorMsg = `添加歌曲失败，错误码: ${retCode}`
-        console.error(`[TX_BATCH_ADD] event=write_rejected | reason=ret_code retCode=${retCode}`)
-        txLog.error(
-          `playlist_add_failed stage=api_response reason=unknown code=${retCode} dirid=${dirid} listId=${listId} songMids=${JSON.stringify(songMids)}`
-        )
-        errorLog.error(`ACCOUNT playlist_add_failed platform=tx code=${retCode} listId=${listId}`)
-        throw new Error(`${errorMsg}`)
-      }
-
-      if (retCode === undefined) {
-        errorLog.error(
-          `ACCOUNT playlist_add_failed platform=tx stage=parse reason=parse_failed listId=${listId}`
-        )
-        throw new Error('添加歌曲失败')
-      }
-
-      if (!resultDirId) {
-        console.error(
-          `[TX_BATCH_ADD] event=write_rejected | reason=silent_reject_dirId_missing outerCode=${outerCode} retCode=${retCode}`
-        )
-        txLog.error(
-          `playlist_add_failed stage=verify reason=unknown outerCode=${outerCode} retCode=${retCode} dirId=${resultDirId} listId=${listId}`
-        )
-        errorLog.error(
-          `ACCOUNT playlist_add_failed platform=tx stage=verify reason=unknown listId=${listId}`
-        )
-        throw new Error('添加歌曲失败：服务器未确认写入，请稍后重试或重新登录')
-      }
-
-      console.log(
-        `[TX_BATCH_ADD] event=write_ok | dirid=${resultDirId} submitted=${songInfo.length} failed=${failedMids.length}`
-      )
-
-      return {
-        success: true,
-        message: '添加成功',
-        resolvedCount: songInfo.length,
-        failedCount: failedMids.length,
-        fixedSongs,
-      }
-    } catch (error: any) {
-      console.error(
-        `[TX_BATCH_ADD] event=batch_error | attempt=${retryNum + 1} err=${error?.message ?? 'unknown'}`
-      )
-      const isCookieExpired = /Cookie已过期|登录已过期|登录态失效/.test(error?.message || '')
-      if (isCookieExpired) {
-        errorLog.error(
-          `ACCOUNT playlist_add_failed platform=tx stage=cookie_expired reason=cookie_expired listId=${listId}`
-        )
-        throw error
-      }
-
-      txLog.error(
-        `playlist_add_failed stage=api_request reason=unknown listId=${listId} attempt=${retryNum + 1} maxAttempts=3`
-      )
-      errorLog.error(
-        `ACCOUNT playlist_add_failed platform=tx stage=api_request reason=unknown listId=${listId}`
-      )
-
-      throw error
-    }
-  },
-
-  /**
-   * Get "My Favorites" collected music
-   */
-  async getFavoritesMusic(page = 1, pageSize = 30, retryNum = 0): Promise<any> {
-    const maxRetries = 3
-    const retryDelay = 200
-    const snapshot = captureQQSession()
-    const cookie = snapshot.cookie
-
-    if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie')
-    }
-
-    try {
-      const uin = this.extractUin(cookie)
-      if (!uin) {
-        throw new Error('Cookie中未找到uin')
-      }
-
-      const playlists = await this.getUserPlaylists()
-      if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
-      const favoritesPlaylist = playlists.find((p: any) => p.isFavorites)
-
-      if (!favoritesPlaylist) {
-        return {
-          list: [],
-          total: 0,
-          page,
-          pageSize,
-          hasMore: false,
-        }
-      }
-
-      const detail = await this.getPlaylistDetail(favoritesPlaylist.id)
-      if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
-
-      const startIndex = (page - 1) * pageSize
-      const endIndex = startIndex + pageSize
-      const pagedList = detail.songs.slice(startIndex, endIndex)
-
-      return {
-        list: pagedList,
-        total: detail.songs.length,
-        page,
-        pageSize,
-        hasMore: endIndex < detail.songs.length,
-      }
-    } catch (error: any) {
-      if (
-        retryNum < maxRetries &&
-        isCurrentQQAccount(snapshot) &&
-        !(error instanceof QQAuthenticationError)
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelay))
-        return this.getFavoritesMusic(page, pageSize, retryNum + 1)
-      } else {
-        throw error
-      }
+    const result = await this.writePlaylistTracks('AddSonglist', listId, songMids, songMeta)
+    return {
+      success: true,
+      message: '添加成功',
+      isLikedPlaylist: result.isLikedPlaylist,
+      resolvedCount: result.confirmed,
+      confirmedIds: result.confirmedIds,
+      failedCount: result.failedMids.length,
+      failedMids: result.failedMids,
+      fixedSongs: result.fixedSongs,
     }
   },
 
@@ -695,11 +560,12 @@ export default {
       'music.musicasset.AlbumFavRead',
       'music.srfDissInfo.DissInfo',
     ].includes(module)
+    if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
     const response = await withQQBusinessAuth(
-      snapshot,
+      captureQQSession(),
       readOnly,
       async (cookie, requestedSession) => {
-        const signedPayload = { ...payload, comm: buildAuthComm(cookie, payload?.comm || {}) }
+        const signedPayload = { ...payload, comm: buildAuthComm(cookie, payload?.comm || {}, requestedSession.loginSource) }
         const sign = await zzcSign(JSON.stringify(signedPayload))
         if (!isCurrentQQSession(requestedSession)) throw new QQAuthenticationError()
         return receiveQQJson(
@@ -765,7 +631,9 @@ export default {
         throw new Error('获取用户自建歌单失败')
       }
 
-      const playlists = body.req_0?.data?.v_playlist || []
+      const data = body.req_0.data
+      if (!data) throw new Error('获取用户自建歌单失败')
+      const playlists = data.v_playlist || []
 
       const excludeDirids = [202, 205, 206]
       const filteredPlaylists = playlists.filter((p: any) => !excludeDirids.includes(p.dirId))
@@ -790,6 +658,7 @@ export default {
         !(error instanceof QQAuthenticationError)
       ) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
         return this.getCreatedPlaylists(retryNum + 1)
       }
       throw error
@@ -799,7 +668,7 @@ export default {
   /**
    * Get user's favorited songs (My Favorites)
    */
-  async getFavSongs(page = 1, pageSize = 30, retryNum = 0): Promise<any> {
+  async getFavSongs(begin = 0, pageSize = 30, retryNum = 0): Promise<any> {
     const maxRetries = 3
     const retryDelay = 200
     const snapshot = captureQQSession()
@@ -816,7 +685,7 @@ export default {
         disstid: 0,
         dirid: 201,
         tag: true,
-        song_begin: (page - 1) * pageSize,
+        song_begin: begin,
         song_num: pageSize,
         userinfo: true,
         orderlist: true,
@@ -842,8 +711,11 @@ export default {
       }
 
       const data = body.req_0?.data || {}
-      const songs = data.songlist || []
-      const total = pickSongCount(data.dirinfo)
+      if (data.retCode != null && data.retCode !== 0) throw new Error('获取收藏歌曲失败')
+      const dissPage = parseQQDissPage(data, begin, pickSongCount(data.dirinfo) || undefined)
+      if (!dissPage) throw new Error('获取收藏歌曲失败')
+      const { list: songs, total, hasMore } = dissPage
+      for (const song of songs) rememberQQTrackId(song.songmid || song.mid, song.id)
 
       return {
         list: songs.map((song: any) => ({
@@ -858,13 +730,11 @@ export default {
           source: 'tx',
         })),
         total,
-        page,
-        pageSize,
-        hasMore: page * pageSize < total,
+        hasMore,
         dirInfo: {
           id: data.dirinfo?.id,
           name: data.dirinfo?.title,
-          songCount: pickSongCount(data.dirinfo),
+          songCount: total ?? 0,
         },
       }
     } catch (error: any) {
@@ -874,7 +744,8 @@ export default {
         !(error instanceof QQAuthenticationError)
       ) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
-        return this.getFavSongs(page, pageSize, retryNum + 1)
+        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
+        return this.getFavSongs(begin, pageSize, retryNum + 1)
       }
       throw error
     }
@@ -920,7 +791,8 @@ export default {
         throw new Error('获取收藏歌单失败')
       }
 
-      const data = body.req_0?.data || {}
+      const data = body.req_0.data
+      if (!data) throw new Error('获取收藏歌单失败')
       const playlists = data.v_list || []
       const total = data.total || data.number || 0
 
@@ -942,7 +814,7 @@ export default {
         total,
         page,
         pageSize,
-        hasMore: data.hasmore === 1,
+        hasMore: data.hasmore === 1 || data.hasmore === true,
       }
     } catch (error: any) {
       if (
@@ -951,6 +823,7 @@ export default {
         !(error instanceof QQAuthenticationError)
       ) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
         return this.getFavPlaylists(page, pageSize, retryNum + 1)
       }
       throw error
@@ -962,115 +835,23 @@ export default {
    * @param listId Playlist ID
    * @param songMids Song mid list
    */
-  async removeSongFromPlaylist(listId: string, songMids: string[], retryNum = 0): Promise<any> {
-    const snapshot = captureQQSession()
-    const cookie = snapshot.cookie
-
-    if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie')
-    }
-
-    try {
-      const uin = this.extractUin(cookie)
-      if (!uin) {
-        throw new Error('Cookie中未找到uin')
-      }
-
-      let dirid = 0
-      let tid = parseInt(listId) || 0
-
-      try {
-        const playlists = await this.getUserPlaylists()
-        const targetPlaylist = playlists.find(
-          (p: any) => String(p.id) === String(listId) || String(p.tid) === String(listId)
-        )
-        if (targetPlaylist) {
-          dirid = targetPlaylist.dirid || 0
-          tid = targetPlaylist.tid || parseInt(listId) || 0
-        }
-      } catch (err) {
-        txLog.warn(`user_playlists_request_failed reason=unknown action=use_default_dirid`)
-      }
-
-      const songInfo: { songId: number; songType: number }[] = []
-      const failedMids: string[] = []
-
-      for (const mid of songMids) {
-        try {
-          if (/^\d+$/.test(mid.trim())) {
-            const parsedId = parseInt(mid)
-            songInfo.push({ songId: parsedId, songType: 13 })
-          } else {
-            const songId = await this.getSongIdByMid(mid)
-            if (songId) {
-              songInfo.push({ songId, songType: 13 })
-            } else {
-              failedMids.push(mid)
-            }
-          }
-        } catch (err: any) {
-          txLog.error(`song_detail_fetch_failed musicId=${mid} stage=api_request reason=unknown`)
-          failedMids.push(mid)
-        }
-      }
-
-      if (songInfo.length === 0) {
-        throw new Error('没有有效的歌曲可以删除')
-      }
-
-      const payload = {
-        comm: { ct: 24, cv: 1800 },
-        req_0: {
-          module: 'music.musicasset.PlaylistDetailWrite',
-          method: 'DelSonglist',
-          param: {
-            dirId: dirid,
-            tid: tid,
-            bFmtUtf8: true,
-            v_songInfo: songInfo,
-          },
-        },
-      }
-
-      const body = await this.sendSignedRequest(payload, snapshot)
-
-      const outerCode = body?.code
-      const retCode = body?.req_0?.data?.retCode
-      if (outerCode === 1000 || retCode === 1000 || retCode === 1001) {
-        throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
-      }
-      if (outerCode !== 0 && outerCode !== undefined) {
-        txLog.error(
-          `playlist_remove_failed stage=api_response reason=unknown code=${outerCode} retCode=${retCode} dirid=${dirid} listId=${listId} songMids=${JSON.stringify(songMids)}`
-        )
-        throw new Error(`删除歌曲失败，服务端拒绝(外层code=${outerCode})`)
-      }
-      if (retCode !== 0) {
-        throw new Error(`删除歌曲失败，错误码: ${retCode}`)
-      }
-
-      return {
-        success: true,
-        message: '删除成功',
-        removedCount: songInfo.length,
-        failedCount: failedMids.length,
-      }
-    } catch (error: any) {
-      txLog.error(
-        `playlist_remove_failed stage=api_request reason=unknown listId=${listId} attempt=${retryNum + 1} maxAttempts=3`
-      )
-      errorLog.error(
-        `ACCOUNT playlist_remove_failed platform=tx stage=api_request reason=unknown listId=${listId}`
-      )
-
-      throw error
+  async removeSongFromPlaylist(listId: string, songMids: string[]): Promise<any> {
+    const result = await this.writePlaylistTracks('DelSonglist', listId, songMids)
+    return {
+      success: true,
+      message: '删除成功',
+      removedCount: result.confirmed,
+      isLikedPlaylist: result.isLikedPlaylist,
+      confirmedIds: result.confirmedIds,
+      failedCount: result.failedMids.length,
+      failedMids: result.failedMids,
     }
   },
 
   /**
    * Delete playlist
    */
-  async deletePlaylist(dirid: number, retryNum = 0): Promise<any> {
+  async deletePlaylist(dirid: number): Promise<any> {
     const snapshot = captureQQSession()
     const cookie = snapshot.cookie
 
@@ -1110,14 +891,8 @@ export default {
         message: '删除成功',
         dirid: body?.req_0?.data?.dirid,
       }
-    } catch (error: any) {
-      txLog.error(
-        `playlist_delete_failed stage=api_request reason=unknown dirid=${dirid} attempt=${retryNum + 1} maxAttempts=3`
-      )
-      errorLog.error(
-        `ACCOUNT playlist_delete_failed platform=tx stage=api_request reason=unknown dirid=${dirid}`
-      )
-
+    } catch (error) {
+      txLog.error(`playlist_delete_failed stage=api_request dirid=${dirid}`)
       throw error
     }
   },
@@ -1126,7 +901,7 @@ export default {
    * Create playlist
    * @param name Playlist name
    */
-  async createPlaylist(name: string, retryNum = 0): Promise<any> {
+  async createPlaylist(name: string): Promise<any> {
     const snapshot = captureQQSession()
     const cookie = snapshot.cookie
 
@@ -1162,27 +937,9 @@ export default {
         dirid: newDirid,
         name: name,
       }
-    } catch (error: any) {
-      txLog.error(
-        `playlist_create_failed stage=api_request reason=unknown name="${name}" attempt=${retryNum + 1} maxAttempts=3`
-      )
-      errorLog.error(`ACCOUNT playlist_create_failed platform=tx stage=api_request reason=unknown`)
-
+    } catch (error) {
+      txLog.error(`playlist_create_failed stage=api_request`)
       throw error
-    }
-  },
-
-  /**
-   * Get "My Favorites" playlist ID
-   */
-  async getLikedListId(): Promise<string | null> {
-    try {
-      const playlists = await this.getUserPlaylists()
-      const likedList = playlists.find((p: any) => p.dirid === 201 || p.isFavorites)
-      return likedList ? String(likedList.id || likedList.tid) : null
-    } catch (error: any) {
-      txLog.error(`user_liked_list_fetch_failed stage=api_request reason=unknown`)
-      return null
     }
   },
 
@@ -1207,21 +964,13 @@ export default {
           .map((s: string) => normalize(s))
         return resultSingers.some((s: string) => s && localSinger.includes(s))
       })
-      if (hit) return hit
-      const candidates = (result?.list ?? [])
-        .slice(0, 3)
-        .map((s: any) => `${s.name}-${s.singer}-${s.songId}`)
-      console.log(
-        `[TX][batch_add] search_fallback_no_exact_match | keyword=${keyword} candidates=${JSON.stringify(candidates)}`
-      )
-      return null
-    } catch (err: any) {
-      console.log(`[TX][batch_add] search_fallback_error | name=${name} err=${err?.message}`)
+      return hit ?? null
+    } catch {
       return null
     }
   },
 
-  async getSongIdByMid(songmid: string, dumpDetail = false): Promise<number | null> {
+  async getSongIdByMid(songmid: string): Promise<number | null> {
     try {
       const requestObj = httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
         method: 'post',
@@ -1238,32 +987,14 @@ export default {
         },
       })
       const { body } = await requestObj.promise
-      if (!body || body.code !== 0 || body.req?.code !== 0) {
-        console.log(
-          `[TX][batch_add] get_song_id_by_mid_api_error | mid=${songmid} | code=${body?.code} reqCode=${body?.req?.code}`
-        )
-        return null
-      }
+      if (!body || body.code !== 0 || body.req?.code !== 0) return null
       const trackInfo = body.req?.data?.track_info
-      if (!trackInfo) {
-        console.log(`[TX][batch_add] get_song_id_by_mid no_track_info | mid=${songmid}`)
-        return null
-      }
-      const songId = trackInfo.id
-      if (!songId || songId === 0) {
-        if (dumpDetail) {
-          console.log(
-            `[TX][batch_add] id_zero_detail_snapshot | mid=${songmid} | trackInfo=${JSON.stringify(trackInfo)}`
-          )
-        }
-        console.log(
-          `[TX][batch_add] get_song_id_by_mid songId_invalid | mid=${songmid} | songId=${songId}`
-        )
-        return null
-      }
-      return songId
-    } catch (error: any) {
-      console.log(`[TX][batch_add] get_song_id_by_mid error | mid=${songmid} | ${error.message}`)
+      if (!trackInfo) return null
+      const id = positiveWireId(trackInfo.id)
+      if (!id || ((trackInfo.songmid || trackInfo.mid) && (trackInfo.songmid || trackInfo.mid) !== songmid)) return null
+      rememberQQTrackId(songmid, id)
+      return id
+    } catch {
       return null
     }
   },
@@ -1275,22 +1006,18 @@ export default {
    */
   async likeSong(songMid: string, like: boolean): Promise<boolean> {
     const snapshot = captureQQSession()
-    const likedListId = await this.getLikedListId()
-    if (!isCurrentQQSession(snapshot)) throw new QQAuthenticationError()
-    if (!likedListId) {
-      throw new Error('未找到"我喜欢"歌单')
-    }
-
-    if (like) {
-      await this.addSongToPlaylist(likedListId, [songMid])
-    } else {
-      await this.removeSongFromPlaylist(likedListId, [songMid])
-    }
+    if (!snapshot.cookie) throw new Error('未设置QQ音乐Cookie')
+    const target = await this.resolveOwnedPlaylist(
+      snapshot,
+      (entry) => positiveWireId(entry.dirid) === 201
+    )
+    if (!target) throw new Error('未找到"我喜欢"歌单')
+    await this.writeResolvedPlaylistTracks(like ? 'AddSonglist' : 'DelSonglist', target, snapshot, [songMid])
 
     return true
   },
 
-  async favAlbum(albumId: number | string, isFav: boolean, retryNum = 0): Promise<any> {
+  async favAlbum(albumId: number | string, isFav: boolean): Promise<any> {
     const snapshot = captureQQSession()
     const cookie = snapshot.cookie
 
@@ -1327,7 +1054,7 @@ export default {
       if (outerCode !== undefined && outerCode !== 0) {
         throw new Error(`收藏专辑失败，服务端拒绝(外层code=${outerCode})`)
       }
-      if (innerCode !== undefined && innerCode !== 0) {
+      if (innerCode !== 0) {
         throw new Error(`收藏专辑失败(错误码: ${innerCode})`)
       }
       if (result !== undefined && result !== 0) {
@@ -1338,14 +1065,8 @@ export default {
       }
 
       return { success: true, message: isFav ? '收藏成功' : '取消收藏成功' }
-    } catch (error: any) {
-      txLog.error(
-        `album_fav_failed stage=api_request reason=unknown albumId=${numericId} isFav=${isFav} attempt=${retryNum + 1} maxAttempts=3`
-      )
-      errorLog.error(
-        `ACCOUNT album_fav_failed platform=tx stage=api_request reason=unknown albumId=${numericId}`
-      )
-
+    } catch (error) {
+      txLog.error(`album_fav_failed stage=api_request albumId=${numericId} isFav=${isFav}`)
       throw error
     }
   },
@@ -1413,7 +1134,7 @@ export default {
         total,
         page,
         pageSize: num,
-        hasMore: data.hasmore === 1,
+        hasMore: data.hasmore === 1 || data.hasmore === true,
       }
     } catch (error: any) {
       if (
@@ -1422,13 +1143,14 @@ export default {
         !(error instanceof QQAuthenticationError)
       ) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
         return this.getFavAlbums(page, num, retryNum + 1)
       }
       throw error
     }
   },
 
-  async favPlaylist(playlistId: number | string, isFav: boolean, retryNum = 0): Promise<any> {
+  async favPlaylist(playlistId: number | string, isFav: boolean): Promise<any> {
     const snapshot = captureQQSession()
     const cookie = snapshot.cookie
 
@@ -1469,7 +1191,7 @@ export default {
       if (outerCode !== undefined && outerCode !== 0) {
         throw new Error(`${isFav ? '收藏' : '取消收藏'}歌单失败，服务端拒绝(外层code=${outerCode})`)
       }
-      if (innerCode !== undefined && innerCode !== 0) {
+      if (innerCode !== 0) {
         throw new Error(`${isFav ? '收藏' : '取消收藏'}歌单失败(错误码: ${innerCode})`)
       }
       if (result !== undefined && result !== 0) {
@@ -1480,14 +1202,8 @@ export default {
       }
 
       return { success: true, message: isFav ? '收藏成功' : '已取消收藏' }
-    } catch (error: any) {
-      txLog.error(
-        `playlist_fav_failed stage=api_request reason=unknown playlistId=${numericId} isFav=${isFav} attempt=${retryNum + 1} maxAttempts=3`
-      )
-      errorLog.error(
-        `ACCOUNT playlist_fav_failed platform=tx stage=api_request reason=unknown playlistId=${numericId}`
-      )
-
+    } catch (error) {
+      txLog.error(`playlist_fav_failed stage=api_request playlistId=${numericId} isFav=${isFav}`)
       throw error
     }
   },
@@ -1497,7 +1213,9 @@ export default {
     const maxPages = 20
     let allAlbums: any[] = []
     let page = 1
+    const snapshot = captureQQSession()
     while (page <= maxPages) {
+      if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
       const result = await this.getFavAlbums(page, limit)
       const list = result?.list || []
       allAlbums = allAlbums.concat(list)

@@ -2,22 +2,11 @@ import playerState from '@/store/player/state'
 import { prefetch } from '@/components/common/ImageBackground'
 import { setBgPic } from '@/core/common'
 import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
-import wyUserApi from '@/utils/musicSdk/wy/user'
-import { refreshQQUserData } from './qqUserData'
-import {
-  setWyFollowedArtists,
-  setWyLikedSongs,
-  setWySubscribedAlbums,
-  setWySubscribedPlaylists,
-  setWyUid,
-  setWyVipType,
-  setKgLikedSongs,
-  setKgSubscribedPlaylists,
-} from '@/store/user/action'
-import { getUserPlaylists, getPlaylistSongs } from '@/utils/musicSdk/kg/utils/api'
-import { toast } from '@/utils/tools'
+import { initPlatformUserData } from '@/core/platformPlaylists'
 import listState from '@/store/list/state'
 import syncSourceList, { getSourceListIdentity } from '@/core/syncSourceList'
+import { isSamePlaylistDetail } from '@/core/songlist'
+import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import { log } from '@/utils/log'
 import musicRecognition from '@/utils/nativeModules/musicRecognition'
 
@@ -64,121 +53,6 @@ export default async (setting: LX.AppSetting) => {
     } else setBgPic(null)
   }
 
-  const handleWyCookieUpdate = (
-    keys: Array<keyof LX.AppSetting>,
-    setting: Partial<LX.AppSetting>
-  ) => {
-    if (!keys.includes('common.wy_cookie')) return
-    const cookie = setting['common.wy_cookie']
-    if (cookie) {
-      wyUserApi
-        .getUid(cookie)
-        .then((uid) =>
-          Promise.all([
-            Promise.resolve(uid),
-            wyUserApi.getLikedSongList(uid, cookie),
-            wyUserApi.getAllSublist(),
-            wyUserApi.getAllSubAlbumList(),
-            wyUserApi.getUserPlaylists(uid, cookie),
-          ])
-        )
-        .then(([uid, likedIds, followedArtists, subscribedAlbums, subscribedPlaylists]) => {
-          setWyUid(uid)
-          setWyLikedSongs(likedIds)
-          setWyFollowedArtists(followedArtists)
-          setWySubscribedAlbums(subscribedAlbums)
-          setWySubscribedPlaylists(subscribedPlaylists)
-        })
-        .catch((err: any) => {
-          log.error(
-            `APP user_data_init_failed platform=wy stage=fetch reason=${err?.message ?? 'unknown'}`
-          )
-        })
-    } else {
-      setWyUid('')
-      setWyVipType(0)
-      setWyLikedSongs([])
-      setWyFollowedArtists([])
-      setWySubscribedAlbums([])
-      setWySubscribedPlaylists([])
-    }
-  }
-
-  const handleTxCookieUpdate = (keys: Array<keyof LX.AppSetting>) => {
-    if (keys.includes('common.tx_cookie')) refreshQQUserData()
-  }
-
-  const handleKgCookieUpdate = async (
-    keys: Array<keyof LX.AppSetting>,
-    setting: Partial<LX.AppSetting>
-  ) => {
-    if (!keys.includes('common.kg_cookie')) return
-    const cookie = setting['common.kg_cookie']
-    void musicRecognition.setRecognitionCookie('kg', cookie || '').catch(() => {})
-    if (cookie) {
-      try {
-        const playlistsResult = await getUserPlaylists(cookie)
-        if (!playlistsResult.success || !playlistsResult.data) {
-          return
-        }
-        const allPlaylists = [
-          ...playlistsResult.data.createdList,
-          ...playlistsResult.data.collectedList,
-        ]
-        setKgSubscribedPlaylists(
-          allPlaylists.map((playlist) => ({
-            id: playlist.id || `kg_${playlist.listid}`,
-            listid: playlist.listid,
-            name: playlist.name,
-            cover: playlist.cover,
-            songCount: playlist.songCount,
-            desc: playlist.desc,
-            isCollected: playlist.isCollected || false,
-          }))
-        )
-
-        const favoritesPlaylist = playlistsResult.data.createdList.find((playlist) =>
-          Boolean(playlist.isFavorites)
-        )
-        if (!favoritesPlaylist) {
-          setKgLikedSongs([])
-          return
-        }
-
-        const allLikedIds: string[] = []
-        let page = 1
-        const pageSize = 500
-        let hasMore = true
-
-        while (hasMore) {
-          const songsResult = await getPlaylistSongs(cookie, favoritesPlaylist.id, page, pageSize)
-          if (songsResult.success && songsResult.data?.list?.length) {
-            for (const song of songsResult.data.list) {
-              const songId = song.hash || song.songmid || song.audio_id
-              if (songId) {
-                allLikedIds.push(String(songId))
-              }
-            }
-            hasMore = songsResult.data.list.length === pageSize
-            page++
-          } else {
-            hasMore = false
-          }
-        }
-
-        setKgLikedSongs(allLikedIds)
-        console.log(
-          `REFRESH_PLATFORM_DATA platform=kg event=liked_songs_loaded count=${allLikedIds.length}`
-        )
-      } catch (err: any) {
-        toast(`酷狗数据获取失败: ${err.message}`)
-      }
-    } else {
-      setKgLikedSongs([])
-      setKgSubscribedPlaylists([])
-    }
-  }
-
   let hideNavigationBar = setting['common.hideNavigationBar'] === true
   let hideStatusBar = setting['common.hideStatusBar'] === true
   const applySystemBars = () => setSystemBarsVisibility(hideNavigationBar, hideStatusBar)
@@ -199,29 +73,57 @@ export default async (setting: LX.AppSetting) => {
   handlePicUpdate()
   global.state_event.on('playerMusicInfoChanged', handlePicUpdate)
   global.state_event.on('configUpdated', handleConfigUpdate)
-  global.state_event.on('configUpdated', handleWyCookieUpdate)
-  global.state_event.on('configUpdated', handleTxCookieUpdate)
-  global.state_event.on('configUpdated', handleKgCookieUpdate)
+  initPlatformUserData()
   global.state_event.on('configUpdated', handleSystemBarsUpdate)
+  global.state_event.on(
+    'configUpdated',
+    (keys: Array<keyof LX.AppSetting>, settings: Partial<LX.AppSetting>) => {
+      if (keys.includes('common.kg_cookie'))
+        void musicRecognition
+          .setRecognitionCookie('kg', settings['common.kg_cookie'] || '')
+          .catch(() => {})
+    }
+  )
 
-  const refreshingPlaylists = new Set<string>()
+  const refreshingPlaylists = new Map<string, { next?: () => Promise<void> }>()
   const handlePlaylistUpdated = ({ source, listId }: { source: string; listId: string }) => {
-    if (!['wy', 'tx', 'kg'].includes(source)) return
+    if (source !== 'wy' && source !== 'tx' && source !== 'kg') return
     const target = listState.userList.find(
       (list) =>
         list.source === source &&
         getSourceListIdentity(source, list.sourceListId || '') ===
           getSourceListIdentity(source, listId)
     )
-    if (!target || refreshingPlaylists.has(target.id)) return
-    refreshingPlaylists.add(target.id)
-    void syncSourceList(target)
-      .catch((error: unknown) => {
-        log.error(
-          `APP playlist_sync_failed stage=sync id=${target.id} source=${source} reason=${error instanceof Error ? error.message : String(error)}`
-        )
-      })
-      .finally(() => refreshingPlaylists.delete(target.id))
+    if (!target) return
+    const account = capturePlaylistAccount(source)
+    const current = refreshingPlaylists.get(target.id)
+    const state: { next?: () => Promise<void> } = current ?? {}
+    state.next = async () => {
+      const canApply = () => !state.next && isCurrentPlaylistAccount(account)
+      if (!canApply()) return
+      try {
+        const reuseDetail = isSamePlaylistDetail(source, target.sourceListId || '', listId)
+        await syncSourceList(target, reuseDetail, canApply)
+      } catch (error: unknown) {
+        if (canApply())
+          log.error(
+            `APP playlist_sync_failed stage=sync id=${target.id} source=${source} reason=${error instanceof Error ? error.message : String(error)}`
+          )
+      }
+    }
+    if (current) return
+    refreshingPlaylists.set(target.id, state)
+    void (async () => {
+      try {
+        while (state.next) {
+          const run = state.next
+          state.next = undefined
+          await run()
+        }
+      } finally {
+        refreshingPlaylists.delete(target.id)
+      }
+    })()
   }
   global.app_event.on('playlist_updated', handlePlaylistUpdated)
 }
