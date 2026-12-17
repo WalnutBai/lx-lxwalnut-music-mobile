@@ -598,7 +598,7 @@ export const getRowInfo = (type: RowInfoType = 'full'): RowInfo => {
     }
   }
 
-  const win = windowSizeTools.getSize()
+  const win = Dimensions.get('window')
   let isMultiRow = isHorizontalMode(win.width, win.height)
   if (type == 'medium' && win.width / win.height < 1.8) isMultiRow = false
   return {
