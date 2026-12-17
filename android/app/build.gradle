@@ -178,7 +178,7 @@ android {
 
     namespace "com.lxwalnut.music.mobile"
     defaultConfig {
-        applicationId "com.lxwalnut.music.mobile"
+        applicationId "com.lxwalnut.music.mobile.chiaki"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode verCode
