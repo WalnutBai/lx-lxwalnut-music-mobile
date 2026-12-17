@@ -326,7 +326,7 @@ declare namespace LX {
 
     // --- tx specific ---
     /** New playlist detail (tx) */
-    getListDetailNew?(id: string | number, retryNum?: number): Promise<SongListDetail>
+    getListDetailNew?(id: string | number): Promise<SongListDetail>
   }
 
   /**

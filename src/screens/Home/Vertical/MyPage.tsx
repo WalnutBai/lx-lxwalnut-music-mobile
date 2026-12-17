@@ -237,6 +237,9 @@ export default memo(
     const [platformSheetOpen, setPlatformSheetOpen] = useState(false)
 
     const navActiveId = useNavActiveId()
+    const [onlineDetail, setOnlineDetail] = useState<OpenableOnlinePlaylist | null>(null)
+    const currentOnlineDetail = onlineDetail?.isCurrent?.() === false ? null : onlineDetail
+    const mineActive = isOnlinePlaylistNav(navActiveId) && !currentOnlineDetail && !mylistOpen
     useEffect(() => {
       setPlatformSheetOpen(false)
     }, [navActiveId])
@@ -254,7 +257,11 @@ export default memo(
       void preloadDailyRecommendation('tx').catch(() => {})
     }, [source, qqAccountKey, day])
     const wyAccount = usePlatformAccount('wy', wyCookie)
-    const txAccount = usePlatformAccount('tx', txCookie)
+    const txAccount = usePlatformAccount(
+      'tx',
+      txCookie,
+      mineActive && (source === 'tx' || platformSheetOpen)
+    )
     const kgAccount = usePlatformAccount('kg', kgCookie)
     const accountMap: Record<Exclude<MyPageSource, 'local'>, PlatformAccountView> = {
       wy: wyAccount,
@@ -393,8 +400,6 @@ export default memo(
       onOpenPlaylist(LIST_IDS.DEFAULT)
     }
 
-    const [onlineDetail, setOnlineDetail] = useState<OpenableOnlinePlaylist | null>(null)
-
     const openOnlinePlaylist = useCallback((info: OpenableOnlinePlaylist) => {
       if (info.isCurrent?.() === false) return
       openedOnlineLists.set(onlineListKeyOf(info), info)
@@ -403,8 +408,6 @@ export default memo(
     const closeOnlineDetail = () => {
       setOnlineDetail(null)
     }
-    const currentOnlineDetail = onlineDetail?.isCurrent?.() === false ? null : onlineDetail
-    const mineActive = isOnlinePlaylistNav(navActiveId) && !currentOnlineDetail && !mylistOpen
     const accountVersion = useOnDemandPlatformPlaylists(source, {
       active: mineActive,
       refreshDirectory: true,

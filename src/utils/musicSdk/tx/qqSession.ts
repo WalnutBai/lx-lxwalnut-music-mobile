@@ -45,7 +45,12 @@ export const createQQSession = <Profile>(dependencies: {
   writeCookie: (cookie: string) => void
   verify: (cookie: string, mode: 'profile' | 'renewed-key') => Promise<Profile>
   renew: (cookie: string, kind: QQLoginKind) => Promise<QQRenewal>
-  setStatus: (snapshot: QQSessionSnapshot, status: QQSessionStatus, profile?: Profile) => void
+  setStatus: (
+    snapshot: QQSessionSnapshot,
+    status: QQSessionStatus,
+    profile?: Profile,
+    previousCookie?: string
+  ) => void
   now?: () => number
 }) => {
   const now = dependencies.now ?? Date.now
@@ -78,8 +83,13 @@ export const createQQSession = <Profile>(dependencies: {
 
   const isCurrent = (snapshot: QQSessionSnapshot) => observe() === snapshot
   const skipped = (reason: string): QQRefreshResult => ({ success: false, skipped: true, reason })
-  const report = (snapshot: QQSessionSnapshot, status: QQSessionStatus, profile?: Profile) => {
-    if (isCurrent(snapshot)) dependencies.setStatus(snapshot, status, profile)
+  const report = (
+    snapshot: QQSessionSnapshot,
+    status: QQSessionStatus,
+    profile?: Profile,
+    previousCookie?: string
+  ) => {
+    if (isCurrent(snapshot)) dependencies.setStatus(snapshot, status, profile, previousCookie)
   }
 
   const run = (trigger: QQCheckTrigger, snapshot = observe()): Promise<QQRefreshResult> => {
@@ -97,8 +107,11 @@ export const createQQSession = <Profile>(dependencies: {
       canRenew &&
       now() >= retryAt &&
       (retryAt > 0 || qqRenewalDue(snapshot.cookie, now(), lastRenewedAt))
-    // A no-op timer tick must not consume a simultaneous startup or manual validation.
-    if ((trigger === 'foreground' || trigger === 'hourly') && !due) {
+    const autoWebCheck =
+      credential?.webRefresh &&
+      (trigger === 'startup' || trigger === 'foreground' || trigger === 'hourly')
+    // A no-op automatic check must not consume a simultaneous explicit validation.
+    if (!due && (autoWebCheck || trigger === 'foreground' || trigger === 'hourly')) {
       return Promise.resolve(skipped('not_due'))
     }
 
@@ -116,7 +129,7 @@ export const createQQSession = <Profile>(dependencies: {
         }
 
         if (trigger === 'manual' && !canRenew) return skipped('no_refresh_key')
-        report(snapshot, 'checking')
+        if (!autoWebCheck) report(snapshot, 'checking')
 
         const verify = async (
           cookie: string,
@@ -166,7 +179,8 @@ export const createQQSession = <Profile>(dependencies: {
                 report(
                   committed,
                   result.status,
-                  result.status === 'valid' ? result.profile : undefined
+                  result.status === 'valid' ? result.profile : undefined,
+                  result.status === 'error' ? snapshot.cookie : undefined
                 )
                 return { success: true, rotated, version: committed.version }
               }
@@ -177,7 +191,12 @@ export const createQQSession = <Profile>(dependencies: {
           lastFailure = renewed.result === 'rejected' ? 'rejected' : 'unknown'
         }
 
-        checked ??= await verify(snapshot.cookie)
+        if (autoWebCheck && renewed?.result === 'unknown') return skipped('unknown')
+        checked ??= await verify(
+          snapshot.cookie,
+          autoWebCheck && renewed?.result === 'rejected' ? 'renewed-key' : 'profile'
+        )
+        if (autoWebCheck && checked.status === 'error') return skipped('unknown')
         if (!isCurrent(snapshot)) return skipped('stale')
         const status =
           checked.status === 'expired' && canRenew && lastFailure !== 'rejected'

@@ -1,5 +1,4 @@
 import {
-  arePlatformLikesReady,
   commitPlatformLikeWrite,
   ensurePlatformLikes,
   isOwnFavoriteList,
@@ -74,12 +73,7 @@ const flush = async (heart: PendingHeart) => {
   try {
     if (!isCurrentPlaylistAccount(account)) return
     if (heart.desired === heart.confirmed) return
-    if (
-      !heart.ownFavorites &&
-      !arePlatformLikesReady(account) &&
-      !(await ensurePlatformLikes(account))
-    )
-      return
+    if (!heart.ownFavorites && !(await ensurePlatformLikes(account))) return
     if (!isCurrentPlaylistAccount(account)) return
     heart.songId ||=
       getQQLikedSongKey(music) ||

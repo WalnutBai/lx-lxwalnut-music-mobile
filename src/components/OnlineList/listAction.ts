@@ -1,6 +1,5 @@
 import { publishPlaylistTrackChanges } from '@/core/playlistTrackChanges'
 import {
-  arePlatformLikesReady,
   isOwnFavoriteList,
   commitPlatformLikeWrite,
   ensurePlatformLikes,
@@ -429,8 +428,7 @@ export const handleLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, listI
   return withPendingHeart(account, musicInfo, async () => {
     try {
       const unlike = isOwnFavoriteList(account, listId)
-      if (!unlike && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account)))
-        return
+      if (!unlike && !(await ensurePlatformLikes(account))) return
       if (!isCurrentPlaylistAccount(account)) return
       const like = !unlike && !userState.wy_liked_song_ids.has(String(songId))
       await wyApi.likeSong(songId, like, account)
@@ -476,8 +474,7 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, lis
   return withPendingHeart(account, musicInfo, async () => {
     try {
       const unlike = isOwnFavoriteList(account, listId)
-      if (!unlike && !arePlatformLikesReady(account) && !(await ensurePlatformLikes(account)))
-        return
+      if (!unlike && !(await ensurePlatformLikes(account))) return
       if (!isCurrentPlaylistAccount(account)) return
       const currentCookie = capturePlaylistAccount('kg').cookie
       const like = !unlike && !userState.kg_liked_song_ids.has(likeKey)

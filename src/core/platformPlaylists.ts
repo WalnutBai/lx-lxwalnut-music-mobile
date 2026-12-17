@@ -271,7 +271,7 @@ export const ensurePlatformPlaylists = (
   return refreshPlatformPlaylists(source, account, false, true)
 }
 
-export const refreshPlatformFavoriteSongs = (account: PlaylistAccount, ensureIdentity = false) => {
+export const refreshPlatformFavoriteSongs = (account: PlaylistAccount) => {
   if (!isCurrentPlaylistAccount(account)) return Promise.resolve()
   const { source, version } = account
   const initial = !isLoaded(account, 'likes') ? getInitialLikes(account) : undefined
@@ -283,7 +283,7 @@ export const refreshPlatformFavoriteSongs = (account: PlaylistAccount, ensureIde
     async (isFresh) => {
       const ids: string[] = []
       if (source === 'wy') {
-        if (!ensureIdentity || !isLoaded(account, 'identity')) await refreshWyIdentity(account)
+        await refreshWyIdentity(account)
         if (!isFresh()) return []
         return wyUser.getLikedSongList(userState.wy_uid, capturePlaylistAccount(source).cookie)
       }
@@ -381,7 +381,6 @@ export const refreshPlatformAlbums = (
     () => isCurrentPlaylistAccount(account),
     () => (source === 'wy' ? wyUser.getAllSubAlbumList(account) : txUser.getAllFavAlbums()),
     (albums) => {
-      markLoaded(account, 'albums')
       if (source === 'wy') setWySubscribedAlbums(albums)
       else setTxSubscribedAlbums(albums)
     },
@@ -397,7 +396,6 @@ export const refreshPlatformArtists = (account = capturePlaylistAccount('wy')) =
     () => isCurrentPlaylistAccount(account),
     () => wyUser.getAllSublist(account),
     (artists) => {
-      markLoaded(account, 'artists')
       const counts = new Map(userState.wy_followed_artists.map((a) => [String(a.id), a.songNum]))
       setWyFollowedArtists(
         artists.map((artist: (typeof userState.wy_followed_artists)[number]) => {
@@ -421,21 +419,6 @@ export const refreshPlatformLibrary = (source: PlaylistPlatform, startup = false
     refreshPlatformAlbums(source, account),
   ]
   if (source === 'wy') requests.push(refreshPlatformArtists(account))
-  return Promise.all(requests).then(() => {})
-}
-
-export const ensurePlatformLibrary = (source: PlaylistPlatform) => {
-  const account = capturePlaylistAccount(source)
-  if (!account.cookie) return Promise.resolve()
-  const playlists = ensurePlatformPlaylists(source, false, account)
-  const ensureLikes = () => {
-    if (!isLoaded(account, 'likes')) return refreshPlatformFavoriteSongs(account, true)
-  }
-  if (source === 'kg') return playlists.then(ensureLikes)
-  const requests = [playlists, ensureLikes()]
-  if (!isLoaded(account, 'albums')) requests.push(refreshPlatformAlbums(source, account))
-  if (source === 'wy' && !isLoaded(account, 'artists'))
-    requests.push(refreshPlatformArtists(account))
   return Promise.all(requests).then(() => {})
 }
 

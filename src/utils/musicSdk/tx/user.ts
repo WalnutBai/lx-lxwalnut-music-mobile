@@ -87,6 +87,33 @@ const positiveWireId = (value: unknown) => {
   return Number.isSafeInteger(id) && id > 0 ? id : undefined
 }
 
+type QQReadSnapshot = ReturnType<typeof captureQQSession>
+const QQ_READ_MAX_ATTEMPTS = 4
+const QQ_READ_RETRY_DELAY = 200
+const retryQQRead = async <T>(
+  retryNum: number,
+  read: (snapshot: QQReadSnapshot, attempt: number) => Promise<T>
+): Promise<T> => {
+  const account = captureQQSession()
+  let snapshot = account
+  for (let attempt = retryNum + 1; ; attempt++) {
+    if (!snapshot.cookie) throw new Error('未设置QQ音乐Cookie')
+    try {
+      return await read(snapshot, attempt)
+    } catch (error) {
+      if (
+        !(attempt < QQ_READ_MAX_ATTEMPTS) ||
+        !isCurrentQQAccount(account) ||
+        error instanceof QQAuthenticationError
+      )
+        throw error
+      await new Promise((resolve) => setTimeout(resolve, QQ_READ_RETRY_DELAY))
+      if (!isCurrentQQAccount(account)) throw new QQAuthenticationError()
+      snapshot = captureQQSession()
+    }
+  }
+}
+
 type PlaylistWriteMethod = 'AddSonglist' | 'DelSonglist'
 type PlaylistTarget = { dirId: number; tid: number }
 type WriteTrack = { mid: string; songId: number; fix?: TxSearchFixInfo }
@@ -247,22 +274,18 @@ export default {
    * Including self-created playlists and "My Favorites" collection
    */
   async getUserPlaylists(retryNum = 0): Promise<any> {
-    const maxRetries = 3
-    const retryDelay = 200
-    const snapshot = captureQQSession()
-    const cookie = snapshot.cookie
+    let signed = false
+    return retryQQRead(retryNum, async (snapshot, attempt) => {
+      const { cookie } = snapshot
+      if (!signed) {
+        signed = Boolean(
+          parseQQCookieCredential(cookie) &&
+            !getCookieValue(cookie, 'skey') &&
+            !getCookieValue(cookie, 'p_skey')
+        )
+      }
+      if (signed) return this.getCreatedPlaylistsAttempt(snapshot, attempt)
 
-    if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie')
-    }
-
-    const musickeyCred = parseQQCookieCredential(cookie)
-    const hasSkey = Boolean(getCookieValue(cookie, 'skey') || getCookieValue(cookie, 'p_skey'))
-    if (musickeyCred && !hasSkey) {
-      return this.getCreatedPlaylists(retryNum)
-    }
-
-    try {
       const uin = this.extractUin(cookie)
       if (!uin) {
         throw new Error('Cookie中未找到uin')
@@ -343,19 +366,7 @@ export default {
       })
 
       return createdPlaylists
-    } catch (error: any) {
-      if (
-        retryNum < maxRetries &&
-        isCurrentQQAccount(snapshot) &&
-        !(error instanceof QQAuthenticationError)
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelay))
-        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
-        return this.getUserPlaylists(retryNum + 1)
-      } else {
-        throw error
-      }
-    }
+    })
   },
 
   async resolveOwnedPlaylist(
@@ -606,89 +617,66 @@ export default {
    * Get user-created playlists (using new API)
    */
   async getCreatedPlaylists(retryNum = 0): Promise<any> {
-    const maxRetries = 3
-    const retryDelay = 200
-    const snapshot = captureQQSession()
-    const cookie = snapshot.cookie
+    return retryQQRead(retryNum, (snapshot, attempt) =>
+      this.getCreatedPlaylistsAttempt(snapshot, attempt)
+    )
+  },
 
-    if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie')
+  async getCreatedPlaylistsAttempt(snapshot: QQReadSnapshot, attempt: number): Promise<any> {
+    const { cookie } = snapshot
+    const uin = this.extractUin(cookie)
+    if (!uin) {
+      txLog.warn(
+        `user_playlists_request_failed stage=extract_uin reason=parse_failed hasUin=${cookie.includes('uin=')} hasQqmusicUin=${cookie.includes('qqmusic_uin=')} attempt=${attempt} maxAttempts=${QQ_READ_MAX_ATTEMPTS}`
+      )
+      throw new Error('Cookie中未找到uin')
+    }
+    const payload = {
+      comm: { ct: 24, cv: 1800 },
+      req_0: {
+        module: 'music.musicasset.PlaylistBaseRead',
+        method: 'GetPlaylistByUin',
+        param: { uin: String(uin) },
+      },
     }
 
-    try {
-      const uin = this.extractUin(cookie)
-      if (!uin) {
-        txLog.warn(
-          `user_playlists_request_failed stage=extract_uin reason=parse_failed hasUin=${cookie.includes('uin=')} hasQqmusicUin=${cookie.includes('qqmusic_uin=')} attempt=${retryNum + 1} maxAttempts=3`
-        )
-        throw new Error('Cookie中未找到uin')
-      }
-      const payload = {
-        comm: { ct: 24, cv: 1800 },
-        req_0: {
-          module: 'music.musicasset.PlaylistBaseRead',
-          method: 'GetPlaylistByUin',
-          param: { uin: String(uin) },
-        },
-      }
+    const body = await this.sendSignedRequest(payload, snapshot)
 
-      const body = await this.sendSignedRequest(payload, snapshot)
-
-      if (body.code !== 0 || body.req_0?.code !== 0) {
-        txLog.warn(
-          `user_playlists_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
-        )
-        throw new Error('获取用户自建歌单失败')
-      }
-
-      const data = body.req_0.data
-      if (!data) throw new Error('获取用户自建歌单失败')
-      const playlists = data.v_playlist || []
-
-      const excludeDirids = [202, 205, 206]
-      const filteredPlaylists = playlists.filter((p: any) => !excludeDirids.includes(p.dirId))
-
-      return filteredPlaylists.map((p: any) => ({
-        id: String(p.tid),
-        tid: p.tid,
-        dirid: p.dirId,
-        name: p.dirName,
-        cover: p.picUrl || p.bigpicUrl || '',
-        songCount: pickSongCount(p),
-        desc: p.desc || '',
-        isFavorites: p.dirId === 201,
-        isCollected: false,
-        createTime: p.createTime,
-        updateTime: p.updateTime,
-      }))
-    } catch (error: any) {
-      if (
-        retryNum < maxRetries &&
-        isCurrentQQAccount(snapshot) &&
-        !(error instanceof QQAuthenticationError)
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelay))
-        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
-        return this.getCreatedPlaylists(retryNum + 1)
-      }
-      throw error
+    if (body.code !== 0 || body.req_0?.code !== 0) {
+      txLog.warn(
+        `user_playlists_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} reason=unknown attempt=${attempt} maxAttempts=${QQ_READ_MAX_ATTEMPTS}`
+      )
+      throw new Error('获取用户自建歌单失败')
     }
+
+    const data = body.req_0.data
+    if (!data) throw new Error('获取用户自建歌单失败')
+    const playlists = data.v_playlist || []
+
+    const excludeDirids = [202, 205, 206]
+    const filteredPlaylists = playlists.filter((p: any) => !excludeDirids.includes(p.dirId))
+
+    return filteredPlaylists.map((p: any) => ({
+      id: String(p.tid),
+      tid: p.tid,
+      dirid: p.dirId,
+      name: p.dirName,
+      cover: p.picUrl || p.bigpicUrl || '',
+      songCount: pickSongCount(p),
+      desc: p.desc || '',
+      isFavorites: p.dirId === 201,
+      isCollected: false,
+      createTime: p.createTime,
+      updateTime: p.updateTime,
+    }))
   },
 
   /**
    * Get user's favorited songs (My Favorites)
    */
   async getFavSongs(begin = 0, pageSize = 30, retryNum = 0): Promise<any> {
-    const maxRetries = 3
-    const retryDelay = 200
-    const snapshot = captureQQSession()
-    const cookie = snapshot.cookie
-
-    if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie')
-    }
-
-    try {
+    return retryQQRead(retryNum, async (snapshot, attempt) => {
+      const { cookie } = snapshot
       const euin = this.extractEuin(cookie)
 
       const param: Record<string, unknown> = {
@@ -715,7 +703,7 @@ export default {
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
         txLog.warn(
-          `user_fav_songs_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
+          `user_fav_songs_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${attempt} maxAttempts=${QQ_READ_MAX_ATTEMPTS}`
         )
         throw new Error('获取收藏歌曲失败')
       }
@@ -747,34 +735,15 @@ export default {
           songCount: total ?? 0,
         },
       }
-    } catch (error: any) {
-      if (
-        retryNum < maxRetries &&
-        isCurrentQQAccount(snapshot) &&
-        !(error instanceof QQAuthenticationError)
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelay))
-        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
-        return this.getFavSongs(begin, pageSize, retryNum + 1)
-      }
-      throw error
-    }
+    })
   },
 
   /**
    * Get user's collected playlists
    */
   async getFavPlaylists(page = 1, pageSize = 30, retryNum = 0): Promise<any> {
-    const maxRetries = 3
-    const retryDelay = 200
-    const snapshot = captureQQSession()
-    const cookie = snapshot.cookie
-
-    if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie')
-    }
-
-    try {
+    return retryQQRead(retryNum, async (snapshot, attempt) => {
+      const { cookie } = snapshot
       const euin = this.extractEuin(cookie)
 
       const param: Record<string, unknown> = {
@@ -796,7 +765,7 @@ export default {
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
         txLog.warn(
-          `user_fav_playlists_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
+          `user_fav_playlists_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${attempt} maxAttempts=${QQ_READ_MAX_ATTEMPTS}`
         )
         throw new Error('获取收藏歌单失败')
       }
@@ -826,18 +795,7 @@ export default {
         pageSize,
         hasMore: data.hasmore === 1 || data.hasmore === true,
       }
-    } catch (error: any) {
-      if (
-        retryNum < maxRetries &&
-        isCurrentQQAccount(snapshot) &&
-        !(error instanceof QQAuthenticationError)
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelay))
-        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
-        return this.getFavPlaylists(page, pageSize, retryNum + 1)
-      }
-      throw error
-    }
+    })
   },
 
   /**
@@ -1088,16 +1046,8 @@ export default {
   },
 
   async getFavAlbums(page = 1, num = 30, retryNum = 0): Promise<any> {
-    const maxRetries = 3
-    const retryDelay = 200
-    const snapshot = captureQQSession()
-    const cookie = snapshot.cookie
-
-    if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie')
-    }
-
-    try {
+    return retryQQRead(retryNum, async (snapshot, attempt) => {
+      const { cookie } = snapshot
       const euin = this.extractEuin(cookie)
 
       const param: Record<string, unknown> = {
@@ -1119,7 +1069,7 @@ export default {
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
         txLog.warn(
-          `user_fav_albums_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
+          `user_fav_albums_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${attempt} maxAttempts=${QQ_READ_MAX_ATTEMPTS}`
         )
         throw new Error('获取收藏专辑失败')
       }
@@ -1152,18 +1102,7 @@ export default {
         pageSize: num,
         hasMore: data.hasmore === 1 || data.hasmore === true,
       }
-    } catch (error: any) {
-      if (
-        retryNum < maxRetries &&
-        isCurrentQQAccount(snapshot) &&
-        !(error instanceof QQAuthenticationError)
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelay))
-        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
-        return this.getFavAlbums(page, num, retryNum + 1)
-      }
-      throw error
-    }
+    })
   },
 
   async favPlaylist(playlistId: number | string, isFav: boolean): Promise<any> {

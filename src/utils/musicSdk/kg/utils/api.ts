@@ -1056,7 +1056,7 @@ export async function addSongToPlaylist(
   listid: number,
   songInfo: { name: string; hash: string; album_id?: number; mixsongid?: number },
   onLog?: LogCallback
-): Promise<{ success: boolean; message: string }> {
+): Promise<{ success: boolean; message: string; song?: Record<string, unknown> | null }> {
   const log = (msg: string) => emitErrorLog(msg, onLog)
 
   const cookieObj = cookieToJson(cookie)
@@ -1129,7 +1129,23 @@ export async function addSongToPlaylist(
 
     const result = response.data
     if (result.status === 1 || result.error_code === 0) {
-      const addedSong = result.data?.info?.[0] || null
+      const info: unknown = result.data?.info
+      const row: unknown = Array.isArray(info) && info.length === 1 ? info[0] : null
+      const song =
+        row && typeof row === 'object' && !Array.isArray(row)
+          ? (row as Record<string, unknown>)
+          : null
+      const fileId =
+        typeof song?.fileid === 'number' || typeof song?.fileid === 'string'
+          ? Number(song.fileid)
+          : 0
+      const requestedHash =
+        typeof songInfo.hash === 'string' ? songInfo.hash.trim().toLowerCase() : ''
+      const matchingHash =
+        requestedHash !== '' &&
+        typeof song?.hash === 'string' &&
+        song.hash.trim().toLowerCase() === requestedHash
+      const addedSong = Number.isSafeInteger(fileId) && fileId > 0 && matchingHash ? song : null
       return { success: true, message: '添加成功', song: addedSong }
     } else {
       log(

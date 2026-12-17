@@ -102,25 +102,33 @@ export const parseQQCookieCredential = (cookie: string) => {
 }
 
 export const QQ_CHECK_INTERVAL = 60 * 60 * 1000
-export const QQ_RENEW_AGE = 24 * QQ_CHECK_INTERVAL
+const QQ_DAY = 24 * QQ_CHECK_INTERVAL
+export const QQ_RENEW_AGE = 2 * QQ_DAY
 export const QQ_RETRY_BACKOFF = 30 * 60 * 1000
 
 const cookieEpochSeconds = (text: string) => (/^\d+$/.test(text) ? Number(text) : 0)
 
 export const qqRenewalDue = (cookie: string, now: number, lastRenewedAt?: number) => {
-  const { get } = readQQCookie(cookie)
-  const created = Math.max(
-    cookieEpochSeconds(get('psrf_musickey_createtime')) * 1000,
-    lastRenewedAt ?? 0
-  )
+  const { get, webRefresh } = readQQCookie(cookie)
+  const issuedAt = cookieEpochSeconds(get('psrf_musickey_createtime')) * 1000
+  const created = Math.max(issuedAt, lastRenewedAt ?? 0)
   const lifetime = cookieEpochSeconds(get('key_expires_in') || get('keyExpiresIn'))
   const expires =
     cookieEpochSeconds(get('psrf_musickey_expiresat')) * 1000 ||
     (created && lifetime ? created + lifetime * 1000 : 0)
+  if (webRefresh && expires > 0) {
+    const validFor = expires - (issuedAt || created)
+    // A key issued with a lifetime of one day or less must not be immediately due again.
+    const lead =
+      (issuedAt || created) && validFor > 0 && validFor <= QQ_DAY
+        ? Math.min(QQ_CHECK_INTERVAL, validFor / 5)
+        : QQ_DAY
+    return now >= expires - lead
+  }
   if (created && expires > created) {
     return now >= expires - Math.min(QQ_CHECK_INTERVAL, (expires - created) / 5)
   }
-  return !created || now - created >= QQ_RENEW_AGE
+  return !created || now - created >= (webRefresh ? QQ_RENEW_AGE : QQ_DAY)
 }
 
 export class QQAuthenticationError extends Error {

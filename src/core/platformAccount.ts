@@ -250,14 +250,18 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
     return { name: profile.name, avatar: profile.avatar, userId: profile.uin }
   },
   renew: requestQQCredentialRenewal,
-  setStatus(snapshot, status, profile) {
+  setStatus(snapshot, status, profile, previousCookie) {
     if (status === 'loggedOut') delete records.tx
     else {
       const hash = toMD5(snapshot.cookie)
+      const record = records.tx
+      const existing =
+        record?.cookieHash === (previousCookie ? toMD5(previousCookie) : hash) ? record : undefined
+      if (status === 'checking' && existing?.status === 'valid') return
       records.tx = {
         cookieHash: hash,
-        status,
-        profile: profile ?? (records.tx?.cookieHash === hash ? records.tx.profile : null),
+        status: previousCookie && existing?.status === 'valid' ? 'valid' : status,
+        profile: profile ?? existing?.profile ?? null,
       }
     }
     if (status !== 'checking') void saveRecords()
@@ -331,17 +335,40 @@ export const initPlatformAccounts = async () => {
   ])
 }
 
-export const usePlatformAccount = (platform: PlatformAccountId, cookie: string) => {
-  const [view, setView] = useState(() => getPlatformAccountView(platform, cookie))
+export const usePlatformAccount = (
+  platform: PlatformAccountId,
+  cookie: string,
+  visible = false
+) => {
+  const [, setRevision] = useState(0)
 
   useEffect(() => {
-    const update = () => setView(getPlatformAccountView(platform, cookie))
+    const update = () => setRevision((revision) => revision + 1)
     listeners.add(update)
     update()
     return () => {
       listeners.delete(update)
     }
-  }, [cookie, platform])
+  }, [])
 
-  return view
+  useEffect(() => {
+    if (platform !== 'tx' || !visible || !cookie) return
+    let active = true
+    void loadRecords().then(async () => {
+      if (!active || getCookie(platform) !== normalizeQQCookie(cookie)) return
+      const view = getPlatformAccountView(platform, cookie)
+      if (
+        view.status === 'expired' ||
+        view.status === 'incomplete' ||
+        (view.status !== 'error' && (view.profile?.name || view.profile?.avatar))
+      )
+        return
+      await checkPlatformAccount(platform)
+    })
+    return () => {
+      active = false
+    }
+  }, [cookie, platform, visible])
+
+  return getPlatformAccountView(platform, cookie)
 }
