@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import settingState from '@/store/setting/state'
 import settingActions from '@/store/setting/action'
+import { carLog as fileCarLog } from '@/utils/log'
 import {
   getDisplayEnvironment,
   getUiMode,
@@ -121,8 +122,14 @@ const DISCONNECT_REASONS = new Set([
 const HARD_DISCONNECT_REASONS = new Set(['usb_detached', 'exit_car_mode'])
 
 const CAR_LOG_TAG = '[CarModeCast]'
+/**
+ * 车机投屏诊断日志同时输出到控制台与应用日志文件。
+ * 日志文件可在「数据管理 → 日志」开启总开关与「车机投屏诊断日志」后查看 / 复制，
+ * 便于反馈投屏时屏幕不适配（例如误判为平板横屏、未进入车机模式）的问题。
+ */
 const carLog = (...args: unknown[]): void => {
   console.log(CAR_LOG_TAG, ...args)
+  fileCarLog.info(...args)
 }
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -261,6 +268,23 @@ export const detectLandscapeEnvironment = async (): Promise<DisplayEnvironment> 
   }
   lx.isCarMode = isCarCastEnvironment()
   lx.isLandscapeEnvironment = isLandscapeEnvironment()
+  // 屏幕适配诊断：附带 RN 窗口/物理屏尺寸与布局判定所用尺寸，
+  // 用于区分「车机模式横屏」与「平板/普通横屏」两种布局（截图对比所示问题）。
+  let screenDiag: Record<string, unknown> = {}
+  try {
+    const { Dimensions } = require('react-native') as typeof import('react-native')
+    const win = Dimensions.get('window')
+    const screen = Dimensions.get('screen')
+    const { windowSizeTools } = require('@/utils/windowSizeTools') as typeof import('@/utils/windowSizeTools')
+    const uiSize = windowSizeTools.getSize()
+    screenDiag = {
+      win: `${Math.round(win.width)}x${Math.round(win.height)}`,
+      screen: `${Math.round(screen.width)}x${Math.round(screen.height)}`,
+      winLandscape: win.width / win.height > 1.2,
+      ui: `${Math.round(uiSize.width)}x${Math.round(uiSize.height)}`,
+      uiLandscape: uiSize.width / uiSize.height > 1.2,
+    }
+  } catch {}
   carLog('env', {
     uiMode: environment.uiMode,
     car: environment.carMode,
@@ -279,9 +303,16 @@ export const detectLandscapeEnvironment = async (): Promise<DisplayEnvironment> 
     usbConnected: environment.usbConnected,
     usbPlugged: environment.usbPlugged,
     usbPersisted: environment.usbPersisted,
+    swDp: environment.smallestScreenWidthDp,
+    wDp: environment.widthDp,
+    hDp: environment.heightDp,
     carCastEnv: isCarCastEnvironment(),
     landscapeEnv: isLandscapeEnvironment(),
     sessionActive: session.active,
+    manualLock: settingState.setting['common.lockLandscape'],
+    settingCarMode: settingState.setting['common.isCarMode'],
+    autoOn: settingState.setting['common.autoLandscapeOnCar'] !== false,
+    screenDiag,
   })
   return environment
 }
@@ -390,7 +421,13 @@ const enterAutoCarMode = async (): Promise<void> => {
     'common.isCarMode': true,
   })
   lx.isCarMode = true
-  carLog('ENTERED auto car mode', session.saved)
+  carLog('ENTERED auto car mode', {
+    saved: session.saved,
+    enteredAt: new Date().toISOString(),
+    uiMode: environment.uiMode,
+    usbConnected: isUsbCarConnected(),
+    displayed: `${setting['common.isCarMode']}/${setting['common.lockLandscape']}`,
+  })
   applyLandscapeOrientation()
   applyRnnOrientationToAll()
   // 进入会话时立即尝试把 UI 尺寸切到横屏（若 window 尚未变为外接横屏，
@@ -437,7 +474,14 @@ const exitAutoCarMode = async (reason: string): Promise<void> => {
   // 关键：无条件释放自锁的横屏，让系统决定方向（断开 -> 竖屏）。
   releaseOrientationToSystem()
   applyRnnOrientationToAll()
-  carLog('EXIT DONE, orientation returned to system', reason)
+  carLog('EXIT DONE, orientation returned to system', {
+    reason,
+    exitedAt: new Date().toISOString(),
+    isCarModeNow: settingState.setting['common.isCarMode'],
+    lockLandscapeNow: settingState.setting['common.lockLandscape'],
+    uiMode: environment.uiMode,
+    usbConnected: isUsbCarConnected(),
+  })
 }
 
 /**
@@ -549,9 +593,14 @@ const doReconcileCarMode = async (reason: string): Promise<void> => {
     isCarEnv,
     autoOn,
     manualLock: setting['common.lockLandscape'],
+    settingCarMode: setting['common.isCarMode'],
     sessionActive: session.active,
     userTookOverDuringCast,
     suppressed: Date.now() < autoEnterSuppressedUntil,
+    postExitGuard,
+    carTrusted: carModeSignalTrusted,
+    carCastEnv: isCarCastEnvironment(),
+    landscapeEnv: isLandscapeEnvironment(),
   })
 
   if (!session.active) {
@@ -704,7 +753,7 @@ export const reconcileCastCarMode = async (reason: string): Promise<void> => {
 const syncCarModeWindowSize = (): void => {
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { Dimensions } = require('react-native') as typeof import('react-native')
+    const { Dimensions, PixelRatio } = require('react-native') as typeof import('react-native')
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { windowSizeTools } = require('@/utils/windowSizeTools') as typeof import('@/utils/windowSizeTools')
     const win = Dimensions.get('window')
@@ -713,14 +762,88 @@ const syncCarModeWindowSize = (): void => {
     if (!uiSize.width || !uiSize.height) return
     const winHorizontal = win.width / win.height > 1.2
     const uiHorizontal = uiSize.width / uiSize.height > 1.2
-    if (winHorizontal === uiHorizontal) return
-    // 幂等：以 RN 真实窗口为准。投屏建立时把 UI 拉到横屏；断开后 window
-    // 回到竖屏，同样会把 UI 拉回竖屏。普通手机旋转时两者本就一致，不触发。
+
+    // 原生 Configuration 是投屏显示尺寸的权威来源。CarLife+ 投屏切换时
+    // RN Dimensions 可能继续停留在手机竖屏（实测 win 360x766 而原生
+    // 724x373），此时必须以原生尺寸同步 UI，否则车机横屏会显示成竖屏布局。
+    // 仅在车机会话中生效，避免普通手机旋转时的短暂方向差误触发。
+    const nativeW = environment.widthDp
+    const nativeH = environment.heightDp
+    const nativeUsable = session.active && nativeW > 0 && nativeH > 0
+    const nativeHorizontal = nativeUsable && nativeW / nativeH > 1.2
+    const nativeMismatch = nativeUsable && nativeHorizontal !== winHorizontal
+
+    // 车机会话中，CarLife+ 切换虚拟屏时 RN window 与原生 configuration 都会
+    // 短暂回到手机竖屏（实测 714x428 -> 360x766 持续约 6 秒后恢复）。此时若
+    // 按竖屏读数把 UI 基准拉回竖屏，车机横屏上会出现“显示比例放大/布局错乱”，
+    // 且要等原生横屏事件到达才恢复。只要仍在车机会话中、设置了车机模式、
+    // 且 UI 已是横屏基准，任何竖屏读数（来自 win 或 native）都视为瞬态抖动，
+    // 保持当前横屏基准不变。断开投屏时 session 退出，锁定自然解除，UI 正常回竖屏。
+    const carSessionLock =
+      session.active && settingState.setting['common.isCarMode'] && uiHorizontal
+    if (carSessionLock && (!winHorizontal || !nativeHorizontal)) {
+      carLog('ignore transient portrait reading during car session', {
+        window: `${Math.round(win.width)}x${Math.round(win.height)}`,
+        ui: `${Math.round(uiSize.width)}x${Math.round(uiSize.height)}`,
+        native: `${Math.round(nativeW)}x${Math.round(nativeH)}`,
+        winHorizontal,
+        nativeHorizontal,
+      })
+      return
+    }
+
+    // CarLife+ 投屏会改变 density：RN screen 被缩到 427x256，而真实窗口是
+    // 714x428。windowSizeTools 若以 screen 初始化，横竖方向虽一致，UI 仍
+    // 会按缩水尺寸布局（卡片数/侧栏错乱）。因此除方向校正外，尺寸严重
+    // 不符（>25%）时同样按真实窗口纠正。普通手机 screen 与 window 差 <5%，
+    // 不会误触发。
+    let targetW = win.width
+    let targetH = win.height
+    if (nativeMismatch) {
+      // 与 windowSizeTools.init 保持同一基准：原生窗口的横竖/宽高比保留，
+      // 但最短边归一到手机基准（screen 短边，缩水时回退 360），
+      // 否则原生投屏窗口短边偏大（如 428）会把字体/图标放大约 20%。
+      const screen = Dimensions.get('screen')
+      const screenShort = Math.min(screen.width, screen.height)
+      const baseShort = screenShort >= 300 ? screenShort : 360
+      const nativeShort = Math.min(nativeW, nativeH)
+      const k = nativeShort > 0 ? baseShort / nativeShort : 1
+      targetW = nativeW * k
+      targetH = nativeH * k
+    }
+    const sizeMismatch =
+      Math.abs(targetW - uiSize.width) > targetW * 0.25 ||
+      Math.abs(targetH - uiSize.height) > targetH * 0.25
+    if (!nativeMismatch && winHorizontal === uiHorizontal && !sizeMismatch) return
+    // 幂等：以 RN 真实窗口为准（原生方向冲突时以原生为准）。投屏建立时把
+    // UI 拉到横屏；断开后 window 回到竖屏，同样会把 UI 拉回竖屏。
     // 不额外加车机会话条件，否则断开后信号消失反而无法回切竖屏。
-    windowSizeTools.setWindowSize(win.width, win.height)
+    windowSizeTools.setWindowSize(targetW, targetH)
+    let screenStr = ''
+    try {
+      const screen = Dimensions.get('screen')
+      screenStr = `${Math.round(screen.width)}x${Math.round(screen.height)}`
+    } catch {}
     carLog('sync window size to cast window', {
+      reason: nativeMismatch
+        ? 'native_orientation_mismatch'
+        : winHorizontal !== uiHorizontal
+          ? 'orientation'
+          : 'size_mismatch',
       window: `${Math.round(win.width)}x${Math.round(win.height)}`,
+      target: `${Math.round(targetW)}x${Math.round(targetH)}`,
+      screen: screenStr,
+      scale: win.scale,
       prevUi: `${Math.round(uiSize.width)}x${Math.round(uiSize.height)}`,
+      nowUi: `${Math.round(windowSizeTools.getSize().width)}x${Math.round(windowSizeTools.getSize().height)}`,
+      winLandscape: winHorizontal,
+      uiLandscape: uiHorizontal,
+      nativeWdp: environment.widthDp,
+      nativeHdp: environment.heightDp,
+      pixelRatio: PixelRatio.get(),
+      fontScale: PixelRatio.getFontScale(),
+      isCarMode: lx.isCarMode,
+      sessionActive: session.active,
     })
   } catch (err) {
     carLog('sync window size failed', err instanceof Error ? err.message : err)
@@ -808,6 +931,10 @@ export const initCarModeWatch = async (): Promise<void> => {
 
   try {
     const offNative = onDisplayEnvironmentChange((event) => {
+      carLog('native display event', {
+        reason: event.reason || 'unknown',
+        at: new Date().toISOString(),
+      })
       void reconcileCastCarMode('native:' + (event.reason || 'unknown'))
     })
     void offNative
