@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
@@ -7,6 +8,7 @@ import ts from 'typescript'
 
 const require = createRequire(import.meta.url)
 const {
+  fingerprintQQMusicKey,
   mergeQQCookie,
   normalizeQQCookie,
   parseQQCookieCredential,
@@ -17,9 +19,18 @@ const {
 } = require('../../.tmp/autotest/src/utils/musicSdk/tx/qqCookie.js')
 const { createQQSession } = require('../../.tmp/autotest/src/utils/musicSdk/tx/qqSession.js')
 const playlistRequestModule = require('../../.tmp/autotest/src/core/platformPlaylistRequests.js')
+const manualCookieReplacement = require('../../.tmp/autotest/src/core/manualCookieReplacement.js')
 const qqTrackIdentity = require('../../.tmp/autotest/src/utils/musicSdk/tx/qqTrackIdentity.js')
 
 const NOW = 1700000000000
+const expectedKeyId = (key) => createHash('sha256').update(key).digest('hex').slice(0, 12)
+
+test('QQ diagnostic fingerprints contain no raw MusicKey and tolerate malformed input', () => {
+  assert.equal(fingerprintQQMusicKey('fake-old'), expectedKeyId('fake-old'))
+  assert.notEqual(fingerprintQQMusicKey('fake-old'), fingerprintQQMusicKey('fake-new'))
+  assert.equal(fingerprintQQMusicKey(''), '-')
+  assert.equal(fingerprintQQMusicKey('\ud800'), '-')
+})
 const payload = (id = '12345', key = 'fake-old', created = NOW - QQ_RENEW_AGE) =>
   `uin=${id}; qm_keyst=${key}; psrf_qqopenid=fake-open; psrf_qqaccess_token=fake-access; psrf_qqrefresh_token=fake-refresh; psrf_musickey_createtime=${created / 1000}`
 const pause = () => {
@@ -403,12 +414,26 @@ const load = (path, mocks, globals = {}, extra = '') => {
   return exports
 }
 
-const accountViewFixture = ({ verify, cached, renewal, original = payload('12345', 'fake-old', Date.now()) }) => {
+const accountViewFixture = ({
+  verify,
+  verifyWy,
+  cached,
+  renewal,
+  original = payload('12345', 'fake-old', Date.now()),
+  originalWy = '',
+}) => {
   const candidate = mergeQQCookie(original, { qm_keyst: 'fake-new' })
-  const setting = { 'common.tx_cookie': original, 'common.tx_cookie_source': 'web' }
+  const setting = { 'common.tx_cookie': original, 'common.tx_cookie_source': 'web', 'common.wy_cookie': originalWy }
   const effects = []
   const checks = []
+  const logs = []
+  const configListeners = new Set()
+  const updateSetting = (diff) => {
+    Object.assign(setting, diff)
+    for (const listener of configListeners) listener(Object.keys(diff))
+  }
   const api = load('src/core/platformAccount.ts', {
+    './manualCookieReplacement': manualCookieReplacement,
     '@/core/platformPlaylistSession': {},
     '@react-native-async-storage/async-storage': {
       getItem: async () => cached ? JSON.stringify({ tx: { cookieHash: original, status: 'valid', profile: cached } }) : null,
@@ -417,8 +442,8 @@ const accountViewFixture = ({ verify, cached, renewal, original = payload('12345
     react: { useState: () => [0, () => {}], useEffect: (effect) => effects.push(effect) },
     'react-native': {},
     '@/store/setting/state': { setting },
-    '@/utils/cookie': {},
-    '@/utils/musicSdk/wy/user': {},
+    '@/utils/cookie': load('src/utils/cookie.ts', {}),
+    '@/utils/musicSdk/wy/user': { getUserInfo: verifyWy },
     '@/utils/musicSdk/tx/login': { requestQQCredentialRenewal: renewal ?? (async () => ({ result: 'ok', cookie: candidate })) },
     '@/utils/musicSdk/tx/qqCookie': txCookieModule,
     '@/utils/musicSdk/tx/qqSession': { createQQSession },
@@ -432,20 +457,196 @@ const accountViewFixture = ({ verify, cached, renewal, original = payload('12345
     },
     '@/utils/musicSdk/kg/user': {},
     '@/utils/tools': { toMD5: (value) => value },
-    '@/core/common': { updateSetting: (diff) => Object.assign(setting, diff) },
-    '@/utils/log': { devLog() {} },
+    '@/core/common': { updateSetting },
+    '@/utils/log': { txLog: { info: (...args) => logs.push(args.join(' ')) } },
+  }, {
+    global: {
+      state_event: {
+        on: (_event, listener) => configListeners.add(listener),
+        off: (_event, listener) => configListeners.delete(listener),
+      },
+    },
   })
   return {
-    api, candidate, checks, original,
+    api, candidate, checks, logs, original,
     show(cookie = setting['common.tx_cookie'], visible = true) {
       effects.length = 0
       const view = api.usePlatformAccount('tx', cookie, visible)
       for (const effect of effects) effect()
       return view
     },
-    switchTo(cookie) { setting['common.tx_cookie'] = cookie },
+    switchTo(cookie) { updateSetting({ 'common.tx_cookie': cookie }) },
+    saved() { return setting['common.tx_cookie'] },
+    savedWy() { return setting['common.wy_cookie'] },
   }
 }
+
+test('manual QQ verifies once and installs only the newly verified account', async () => {
+  const reply = pause()
+  const q = accountViewFixture({ verify: (_cookie, mode) => {
+    assert.equal(mode, 'manual')
+    return reply.promise
+  } })
+  const candidate = payload('98765', 'fake-manual')
+  const request = q.api.replaceManualPlatformCookie('tx', candidate)
+  assert.equal(q.api.replaceManualPlatformCookie('tx', candidate), undefined)
+  assert.equal(q.saved(), q.original)
+  reply.resolve({ name: 'New account', avatar: '', uin: '98765' })
+  assert.equal(await request, 'saved')
+  assert.equal(q.saved(), candidate)
+  assert.equal(q.show(candidate, false).profile.userId, '98765')
+  assert.equal(q.checks.length, 1)
+})
+
+test('manual NetEase leaves old Cookie untouched until verification, then schedules native sync before completion', async () => {
+  const reply = pause()
+  const newCookie = 'MUSIC_U=fake-new'
+  const previous = 'MUSIC_U=fake-old'
+  const q = accountViewFixture({ originalWy: previous, verifyWy: async (cookie, isolated) => {
+    assert.equal(cookie, newCookie)
+    assert.equal(isolated, true)
+    return reply.promise
+  } })
+  const nativeSync = []
+  const result = q.api.replaceManualPlatformCookie('wy', newCookie, (cookie) => {
+    assert.equal(q.savedWy(), newCookie)
+    nativeSync.push(cookie)
+  })
+  assert.equal(q.savedWy(), previous)
+  assert.equal(nativeSync.length, 0)
+  reply.resolve({ name: 'Verified NetEase', userId: '2' })
+  assert.equal(await result, 'saved')
+  assert.deepEqual(nativeSync, [newCookie])
+  assert.equal(q.savedWy(), newCookie)
+})
+
+for (const oldValid of [true, false]) {
+  test(`manual NetEase verifies and saves the newest pasted pair when the older pair is ${oldValid ? 'valid' : 'invalid'}`, async () => {
+    const previous = 'MUSIC_U=current; __csrf=current'
+    const older = 'MUSIC_U=older; __csrf=older; os=android'
+    const newest = 'MUSIC_U=newest; __csrf=newest; os=android'
+    const pasted = older + '; MUSIC_U=newest; __csrf=newest'
+    const checks = []
+    const installed = []
+    const q = accountViewFixture({ originalWy: previous, verifyWy: async (cookie, isolated) => {
+      checks.push([cookie, isolated])
+      if (cookie !== newest && !(oldValid && cookie === older)) throw new Error('Cookie 无效')
+      return { name: 'Verified NetEase', userId: '2' }
+    } })
+
+    assert.equal(await q.api.replaceManualPlatformCookie('wy', pasted, (cookie) => installed.push(cookie)), 'saved')
+    assert.deepEqual(checks, [[newest, true]])
+    assert.equal(q.savedWy(), newest)
+    assert.deepEqual(installed, [newest])
+  })
+}
+
+test('invalid or unavailable manual QQ results do not replace existing login', async () => {
+  for (const [failure, result] of [[new QQAuthenticationError(), 'invalid'], [new Error('offline'), 'unavailable']]) {
+    const q = accountViewFixture({ verify: async () => { throw failure } })
+    assert.equal(await q.api.replaceManualPlatformCookie('tx', payload('98765', 'fake-new')), result)
+    assert.equal(q.saved(), q.original)
+  }
+})
+
+test('manual verification cannot restore credentials after logout and switch-back', async () => {
+  const lookup = pause()
+  const q = accountViewFixture({ verify: () => lookup.promise })
+  const request = q.api.replaceManualPlatformCookie('tx', payload('98765', 'fake-new'))
+  q.switchTo('')
+  q.switchTo(q.original)
+  lookup.resolve({ name: 'Stale result', avatar: '', uin: '98765' })
+  assert.equal(await request, 'stale')
+  assert.equal(q.saved(), q.original)
+})
+
+test('logout with no prior Cookie cancels pending manual first login without any setting change', async () => {
+  const lookup = pause()
+  const q = accountViewFixture({ original: '', verify: () => lookup.promise })
+  const request = q.api.replaceManualPlatformCookie('tx', payload('98765', 'fake-new'))
+  q.api.cancelManualCookieReplacement('tx')
+  lookup.resolve({ name: 'Stale result', avatar: '', uin: '98765' })
+  assert.equal(await request, 'stale')
+  assert.equal(q.saved(), '')
+  const myPage = readFileSync(new URL('../../src/screens/Home/Vertical/MyPage.tsx', import.meta.url), 'utf8')
+  const qqWebLogin = readFileSync(new URL('../../src/components/QQWebLoginModal.tsx', import.meta.url), 'utf8')
+  assert.match(myPage, /cancelManualCookieReplacement\(item.id\)\s*updateSetting\(\{ \[cookieKey\]: '' \}/)
+  assert.match(qqWebLogin, /const handleLogout = async \(\) => \{\s*cancelManualCookieReplacement\('tx'\)/)
+})
+
+test('isolated QQ verification forwards the candidate and unmodified signed body to the native boundary', async () => {
+  const wire = []
+  const { fetchIsolatedProfile } = load('src/utils/request.js', {
+    'react-native-background-timer': {},
+    './message': {},
+    './musicSdk/options': {},
+    pako: {},
+    'react-native': { NativeModules: { UtilsModule: {
+      verifyManualCookieRequest: async (...args) => {
+        wire.push(args)
+        return { statusCode: 200, text: '{"code":1000}' }
+      },
+    } } },
+    '@/store/setting/state': { setting: { 'common.tx_cookie': 'uin=555; qm_keyst=fake-active' } },
+    '@/utils/cookie': {},
+    './musicSdk/tx/qqCookie': txCookieModule,
+    '@/utils/log': {},
+  })
+  const { postQQAuth } = load('src/utils/musicSdk/tx/qqAuthRequest.ts', {
+    '../../request': { fetchIsolatedProfile },
+    'rn-fetch-blob': { config: () => assert.fail('shared transport must not run') },
+  })
+  const candidate = 'uin=90071992547409931234; qm_keyst=fake-candidate'
+  const body = '{"comm":{"uin":90071992547409931234}}'
+  const response = await postQQAuth(candidate, body, '?sign=fake', true)
+  assert.equal(response.body.code, 1000)
+  assert.equal(wire.length, 1)
+  assert.equal(wire[0][0], 'https://u.y.qq.com/cgi-bin/musicu.fcg?sign=fake')
+  assert.equal(wire[0][2].Cookie, candidate)
+  assert.equal(wire[0][3], body)
+})
+
+test('NetEase isolated profile checks the pasted Cookie without triggering renewal', async () => {
+  const requests = []
+  let response = { statusCode: 200, body: { code: 200, account: { id: 321 } } }
+  const { default: user } = load('src/utils/musicSdk/wy/user.js', {
+    '@/core/platformPlaylistSession': {},
+    '@/utils/cookie': {},
+    '../../request': {
+      httpFetch: () => assert.fail('shared transport must not run'),
+      fetchIsolatedProfile: async (...args) => { requests.push(args); return response },
+    },
+    './utils/crypto': { weapi: (value) => value },
+    './utils': {},
+    '@/utils/data': {},
+    '@/utils/tools': {},
+    '@/utils/log': {},
+    '@/utils/wyRenewal': {},
+    '@/store/setting/state': {},
+    '@/store/user/action': {},
+    '@/utils/accountInfo': { extractAccountInfo: () => ({ name: 'Verified profile' }) },
+  })
+  user.refreshLoginToken = () => assert.fail('manual Cookie does not launch routine renewal')
+  const candidate = 'MUSIC_U=fake-new; __csrf=fake-csrf'
+  assert.equal((await user.getUserInfo(candidate, true)).userId, '321')
+  assert.equal(requests[0][1].headers.cookie, candidate)
+  assert.equal(requests[0][1].form.csrf_token, 'fake-csrf')
+  response = { statusCode: 200, body: { code: 200, account: null } }
+  await assert.rejects(user.getUserInfo(candidate, true), /过期|无效/)
+  response = { statusCode: 503 }
+  await assert.rejects(user.getUserInfo(candidate, true), /HTTP 503/)
+})
+
+test('the QQ account check log correlates the before and verified after keys without secrets', async () => {
+  const q = accountViewFixture({ verify: async () => ({ name: 'Test Name', avatar: 'fake-avatar', uin: '12345' }) })
+  await q.api.renewCurrentQQAccount()
+  assert.equal(q.logs.length, 1)
+  const row = q.logs[0]
+  assert.match(row, /qq_check_result trigger=manual status=valid result=renewed/)
+  assert.ok(row.includes('old_key=' + expectedKeyId('fake-old')))
+  assert.ok(row.includes('active_key=' + expectedKeyId('fake-new')))
+  assert.doesNotMatch(row, /fake-(old|new|refresh)|12345/)
+})
 
 test('same-account renewal retains the cached QQ profile on transient failure, but switching never shows the old profile', async () => {
   const cached = { name: 'Test Name', avatar: 'fake-avatar' }
@@ -735,7 +936,7 @@ test('web renewal uses the verified QQ request format and merges sparse or 72-ho
     'node-forge': {},
     './utils/crypto': {},
     '@/utils/request': {},
-    '@/utils/log': { log: {}, devLog: (value) => logs.push(value) },
+    '@/utils/log': { log: {}, txLog: { info: (...args) => logs.push(args.join(' ')) } },
     './qqCookie': txCookieModule,
     './qqTrackIdentity': qqTrackIdentity,
     './qqAuthRequest': {
@@ -802,7 +1003,10 @@ test('web renewal uses the verified QQ request format and merges sparse or 72-ho
   assert.equal(renewed.get('keyExpiresIn'), '')
   assert.equal(renewed.get('key_expires_in'), '')
   assert.equal(qqRenewalDue(snakeCase.cookie, NOW + 258000 * 1000), true)
-  assert.ok(!logs.join('\n').includes('fake-new'))
+  assert.match(logs[0], /qq_refresh_reply status=key_received login=qq code=0/)
+  assert.ok(logs[0].includes('old_key=' + expectedKeyId('fake-old')))
+  assert.ok(logs[0].includes('received_key=' + expectedKeyId('fake-new')))
+  assert.doesNotMatch(logs.join('\n'), /fake-(old|new|refresh|access)/)
   responseCode = 2001
   assert.equal((await requestQQCredentialRenewal(original)).result, 'rejected')
   responseCode = 0
@@ -850,6 +1054,7 @@ test('web auth transport rejects redirects and does not log server or network se
   let requested
   let statusCode = 302
   const { postQQAuth } = load('src/utils/musicSdk/tx/qqAuthRequest.ts', {
+    '../../request': {},
     'rn-fetch-blob': {
       config: (options) => ({
         fetch: async (...args) => {
@@ -1247,6 +1452,40 @@ for (const [source, cookie, expectedType, loginSource] of [
   assert.equal(playlists.find((p) => !p.isFavorites).name, 'Created')
   assert.equal(liked.list[0].mid, '42')
   if (liked.list[0].songmid) assert.equal(qqTrackIdentity.getQQLikedSongKey({ songmid: liked.list[0].songmid }), '42')
+})
+
+test('QQ songlist write log records confirmed and rejected replies against the actual request key only', async () => {
+  const q = harness()
+  const logs = []
+  let code = 0
+  const { default: user } = load('src/utils/musicSdk/tx/user.ts', {
+    '../../request': { httpFetch: (_url, { body }) => {
+      assert.equal(body.comm.authst, 'fake-old')
+      return { promise: Promise.resolve({ statusCode: 200, body: {
+        code: 0, req_0: { code, data: { retCode: 0, result: { dirId: 44 } } },
+      } }) }
+    } },
+    './utils/crypto': { zzcSign: async () => 'fake-sign' },
+    '@/utils/log': { txLog: { info: (...args) => logs.push(args.join(' ')), warn() {} } },
+    '@/utils/accountInfo': {},
+    './qqDiss': {},
+    './qqAuthRequest': {},
+    './login': { parseQQCookieCredential },
+    './qqCookie': txCookieModule,
+    './qqSessionAccess': businessAccess(q),
+    './qqTrackIdentity': qqTrackIdentity,
+    './musicSearch': {},
+  })
+  const req = { req_0: { method: 'AddSonglist', module: 'music.musicasset.PlaylistDetailWrite', param: { dirId: 44 } } }
+  await user.sendSignedRequest(req)
+  code = 80105
+  await user.sendSignedRequest(req)
+  await user.sendSignedRequest({ req_0: { method: 'GetPlaylistByUin', module: 'music.musicasset.PlaylistBaseRead' } })
+  assert.equal(logs.length, 2)
+  assert.match(logs[0], /method=AddSonglist status=confirmed http=200 outer=0 inner=0 ret=0/)
+  assert.match(logs[1], /method=AddSonglist status=failed http=200 outer=0 inner=80105 ret=0/)
+  assert.ok(logs.every((line) => line.includes('key=' + expectedKeyId('fake-old'))))
+  assert.doesNotMatch(logs.join('\n'), /fake-(old|refresh|access)/)
 })
 
 const loadQQReadRetry = (q, request, delay = (resume) => resume()) => {

@@ -46,6 +46,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import {
   usePlatformAccount,
   checkPlatformAccount,
+  cancelManualCookieReplacement,
   type PlatformAccountView,
   type PlatformCookieStatus,
 } from '@/core/platformAccount'
@@ -1245,6 +1246,8 @@ export default memo(
                                     : item.id === 'tx'
                                       ? 'common.tx_cookie'
                                       : 'common.kg_cookie'
+                                if (item.id === 'wy' || item.id === 'tx')
+                                  cancelManualCookieReplacement(item.id)
                                 updateSetting({ [cookieKey]: '' } as any)
                                 toast(t('logout_success'))
                               }}

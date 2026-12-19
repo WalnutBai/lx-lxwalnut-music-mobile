@@ -1,8 +1,13 @@
 import forge from 'node-forge'
 import { zzcSign } from './utils/crypto'
 import { httpFetch } from '@/utils/request'
-import { log, devLog } from '@/utils/log'
-import { mergeQQCookie, normalizeQQAccountId, parseQQCookieCredential } from './qqCookie'
+import { log, devLog, txLog } from '@/utils/log'
+import {
+  fingerprintQQMusicKey,
+  mergeQQCookie,
+  normalizeQQAccountId,
+  parseQQCookieCredential,
+} from './qqCookie'
 import { postQQAuth } from './qqAuthRequest'
 import type { QQRenewal } from './qqSession'
 export { parseQQCookieCredential } from './qqCookie'
@@ -401,8 +406,9 @@ export const requestQQCredentialRenewal = async (cookie: string): Promise<QQRene
   const code = typeof envelope?.code === 'number' ? envelope.code : undefined
   const data = envelope?.data
   const nextKey: string = typeof data?.musickey === 'string' ? data.musickey.trim() : ''
-  devLog(
-    `ACCOUNT cookie_refresh platform=tx login=${kind} code=${code ?? 'unknown'} cost_ms=${Date.now() - start} result=${code === 0 && nextKey ? 'success' : 'failed'}`
+  txLog?.info?.(
+    'qq_refresh_reply',
+    `status=${code === 0 && nextKey ? 'key_received' : code != null && code !== 0 ? 'rejected' : 'unknown'} login=${kind} code=${code ?? '-'} old_key=${fingerprintQQMusicKey(musickey)} received_key=${fingerprintQQMusicKey(nextKey)} elapsed_ms=${Date.now() - start}`
   )
   if (
     code !== 0 ||

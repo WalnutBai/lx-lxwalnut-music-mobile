@@ -269,6 +269,18 @@ const handleRequestData = async (
   return finalOptions
 }
 
+export const fetchIsolatedProfile = async (url, options, rawBody = '') => {
+  const { NativeModules } = await import('react-native')
+  const request = await handleRequestData(url, options)
+  const { statusCode, text } = await NativeModules.UtilsModule.verifyManualCookieRequest(
+    request.url,
+    request.method.toUpperCase(),
+    request.headers,
+    request.body ?? rawBody
+  )
+  return { statusCode, body: statusCode === 200 ? JSON.parse(text) : undefined }
+}
+
 // https://stackoverflow.com/a/64945178
 const blobToBuffer = (blob) => {
   return new Promise((resolve, reject) => {

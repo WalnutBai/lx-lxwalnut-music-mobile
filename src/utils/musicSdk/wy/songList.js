@@ -2,7 +2,7 @@ import { weapi, linuxapi } from './utils/crypto'
 import { httpFetch } from '../../request'
 import { formatPlayTime, sizeFormate, dateFormat, formatPlayCount } from '../../index'
 import musicDetailApi from './musicDetail'
-import { eapiRequest } from './utils/index'
+import { eapiRequest, readCookieField } from './utils/index'
 import { formatSingerName } from '../utils'
 import settingState from '@/store/setting/state'
 import { sanitizeCookieWithLog } from '@/utils/cookie'
@@ -92,6 +92,7 @@ export default {
     */
     const effectiveCookie =
       cookie || sanitizeCookieWithLog(settingState.setting['common.wy_cookie'], 'wy/list')
+    const csrfToken = readCookieField(effectiveCookie, '__csrf') || readCookieField(effectiveCookie, '_csrf')
     // Diagnostic: did this playlist open carry a login cookie? (Logcat filter `[WY][list]`)
     console.log(
       `[WY][list] detail_start id=${id} page=${page} cookie=${cookie ? `yes(len=${String(cookie).length})` : 'none'} try=${tryNum}`
@@ -117,7 +118,7 @@ export default {
           id,
           n: this.limit_song,
           s: 8,
-          csrf_token: '',
+          csrf_token: csrfToken,
         }),
       })
 

@@ -1,3 +1,5 @@
+import forge from 'node-forge'
+
 export type QQLoginKind = 'qq' | 'wechat' | 'phone'
 
 type CookieField = { name: string; value: string }
@@ -95,6 +97,9 @@ export const readQQCookie = (raw: string) => {
     get,
   }
 }
+
+export const fingerprintQQMusicKey = (key: string) =>
+  /^[!-~]+$/.test(key) ? forge.md.sha256.create().update(key).digest().toHex().slice(0, 12) : '-'
 
 export const parseQQCookieCredential = (cookie: string) => {
   const credential = readQQCookie(cookie)

@@ -3,10 +3,10 @@ import {
   capturePlaylistAccount,
   isCurrentPlaylistAccount,
 } from '@/core/platformPlaylistSession'
-import { sanitizeCookie } from '@/utils/cookie'
+import { normalizeWyCookie, sanitizeCookie } from '@/utils/cookie'
 import { httpFetch } from '../../request'
 import { weapi, eapi } from './utils/crypto'
-import { buildEapiHeader, forceOsxCookie } from './utils'
+import { buildEapiHeader, forceOsxCookie, readCookieField } from './utils'
 import { getWyUidCache, saveWyUidCache } from '@/utils/data'
 import { toMD5 } from '@/utils/tools'
 import { log } from '@/utils/log'
@@ -14,6 +14,7 @@ import { requestWyRenewal } from '@/utils/wyRenewal'
 import settingState from '@/store/setting/state'
 import { setWyVipType } from '@/store/user/action'
 import { extractAccountInfo } from '@/utils/accountInfo'
+import { fetchIsolatedProfile } from '../../request'
 
 let lastTokenRefreshAt = 0
 let wyLastAttemptAt = 0
@@ -43,10 +44,11 @@ const writeWithSession = async (account, send) => {
 }
 
 export default {
-  async getUserInfo(cookie) {
+  async getUserInfo(cookie, isolated = false) {
     if (!cookie) throw new Error('Cookie is required to get user info')
     const csrfToken = (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1]
-    const { body, statusCode } = await httpFetch('https://music.163.com/weapi/nuser/account/get', {
+    const url = 'https://music.163.com/weapi/nuser/account/get'
+    const options = {
       method: 'post',
       headers: {
         'User-Agent':
@@ -56,8 +58,14 @@ export default {
         cookie,
       },
       form: weapi({ csrf_token: csrfToken || '' }),
-    }).promise
-    if (statusCode !== 200) {
+    }
+    const { body, statusCode } = await (isolated
+      ? fetchIsolatedProfile(url, options)
+      : httpFetch(url, options).promise)
+    if (isolated && (statusCode === 401 || body?.code === 301 || (body?.code === 200 && body.account === null))) {
+      throw new Error('登录已过期或Cookie无效')
+    }
+    if (statusCode !== 200 || (isolated && !body?.account?.id)) {
       throw new Error(`网易账号接口请求失败（HTTP ${statusCode}），请稍后重试`)
     }
     if (!body?.account) {
@@ -72,7 +80,7 @@ export default {
       throw new Error(`网易账号接口返回异常（code=${body?.code}），请稍后重试`)
     }
     const info = extractAccountInfo(body)
-    void this.refreshLoginToken(cookie)
+    if (!isolated) void this.refreshLoginToken(cookie)
     return {
       name: info.name || '网易云音乐用户',
       avatar: info.avatar,
@@ -83,8 +91,9 @@ export default {
   async refreshLoginToken(cookie, force = false) {
     if (!cookie) return { success: false, reason: 'no cookie' }
     const account = capturePlaylistAccount('wy')
-    if (sanitizeCookie(account.cookie) !== sanitizeCookie(cookie))
-      return { success: false, reason: 'stale' }
+    const currentCookie = sanitizeCookie(account.cookie)
+    if (currentCookie !== sanitizeCookie(cookie)) return { success: false, reason: 'stale' }
+    cookie = currentCookie
     const REFRESH_INTERVAL = 1 * 60 * 60 * 1000
     if (!force && Date.now() - lastTokenRefreshAt < REFRESH_INTERVAL) {
       return { success: true, skipped: true }
@@ -116,15 +125,18 @@ export default {
       }
 
       const newCookie = result.musicU
-        ? cookie + '; MUSIC_U=' + result.musicU + (result.csrf ? '; __csrf=' + result.csrf : '')
-        : cookie
-      if (
-        result.musicU &&
-        !applyWyPlaylistSessionRotation(account, newCookie, () => {
-          global.app_event.emit('wy-cookie-set', newCookie)
-        })
-      )
-        return { success: false, reason: 'stale' }
+        ? normalizeWyCookie(account.cookie, { MUSIC_U: result.musicU, __csrf: result.csrf })
+        : account.cookie
+      if (result.musicU) {
+        if (readCookieField(newCookie, 'MUSIC_U') !== result.musicU)
+          return { success: false, reason: 'invalid renewed cookie' }
+        if (
+          !applyWyPlaylistSessionRotation(account, newCookie, () => {
+            global.app_event.emit('wy-cookie-set', newCookie)
+          })
+        )
+          return { success: false, reason: 'stale' }
+      }
       lastRefreshCookie = newCookie
       lastTokenRefreshAt = Date.now()
       if (!refreshTimer) {

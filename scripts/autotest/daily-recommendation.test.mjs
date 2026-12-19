@@ -26,7 +26,7 @@ const load = (file, dependencies = {}, globals = {}) => {
   return module.exports
 }
 
-const parse = load('src/utils/musicSdk/tx/qqCookie.ts')
+const parse = load('src/utils/musicSdk/tx/qqCookie.ts', { 'node-forge': {} })
 const { sanitizeCookie } = load('src/utils/cookie.ts')
 const deferred = () => {
   let resolve

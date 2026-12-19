@@ -5,12 +5,13 @@ import { getCachedOwnedPlaylist, type TxPlaylistInfo } from '@/store/user/state'
  * Used to fetch user playlists, collected playlists, collected music, etc.
  */
 
-import { httpFetch } from '../../request'
+import { fetchIsolatedProfile, httpFetch } from '../../request'
 import { zzcSign } from './utils/crypto'
 import { txLog } from '@/utils/log'
 import { extractAccountInfo } from '@/utils/accountInfo'
 import { buildQQComm, createQQDevice, getQQQimei, parseQQCookieCredential } from './login'
 import {
+  fingerprintQQMusicKey,
   getQQCookieValue as getCookieValue,
   normalizeQQAccountId,
   QQAuthenticationError,
@@ -129,12 +130,15 @@ export default {
 
   async getUserInfo(
     cookie = captureQQSession().cookie,
-    mode: 'profile' | 'renewed-key' = 'profile'
+    mode: 'profile' | 'renewed-key' | 'manual' = 'profile'
   ): Promise<{ name: string; avatar: string; uin: string }> {
-    const { kind, loginType, musicid, musickey, skey } = readQQCookie(cookie)
-    if (!musicid || (!musickey && !skey)) throw new Error('QQ音乐凭证不完整')
+    const { kind, loginType, musicid, musickey, skey, identityConflict } = readQQCookie(cookie)
+    if (!musicid || (!musickey && !skey) || (mode === 'manual' && identityConflict)) {
+      if (mode === 'manual') throw new QQAuthenticationError()
+      throw new Error('QQ音乐凭证不完整')
+    }
 
-    if (musickey && (!skey || mode === 'renewed-key')) {
+    if (musickey && (!skey || mode !== 'profile')) {
       const native = kind === 'phone'
       // Upstream vip_login_base uses type 1 for MusicKey verification.
       const device = native ? createQQDevice() : undefined
@@ -156,8 +160,11 @@ export default {
       }
       const sign = native ? await zzcSign(requestBody) : undefined
       const query = sign ? `?sign=${encodeURIComponent(sign)}&_=${Date.now()}` : ''
-      const { body, statusCode } = await postQQAuth(cookie, requestBody, query)
-      if (statusCode === 200 && hasQQAuthenticationRejection(body))
+      const { body, statusCode } = await postQQAuth(cookie, requestBody, query, mode === 'manual')
+      if (
+        (statusCode === 200 && hasQQAuthenticationRejection(body)) ||
+        (mode === 'manual' && statusCode === 401)
+      )
         throw new QQAuthenticationError()
       const data = body?.req_0?.data
       const ownInfo = native ? data : data?.info
@@ -165,7 +172,7 @@ export default {
         statusCode !== 200 ||
         body?.code !== 0 ||
         body?.req_0?.code !== 0 ||
-        (!native &&
+        ((!native || mode === 'manual') &&
           (!ownInfo ||
             typeof ownInfo !== 'object' ||
             Array.isArray(ownInfo) ||
@@ -185,7 +192,8 @@ export default {
       if (/^\d+$/.test(returnedId) && returnedId !== musicid && kind !== 'wechat') {
         throw new QQAuthenticationError()
       }
-      if (!native && !returnedId && !nickname) throw new Error('QQ音乐用户信息验证失败')
+      if ((!native || mode === 'manual') && !returnedId && !nickname)
+        throw new Error('QQ音乐用户信息验证失败')
       if (native && mode === 'profile' && (!nickname || !avatar)) {
         try {
           const homepage = {
@@ -230,34 +238,44 @@ export default {
     }
 
     // Preserve the original skey-first profile route, including mixed Web cookies.
+    const url = `https://${TX_API_HOST}/rsc/fcgi-bin/fcg_get_profile_homepage.fcg`
+    const options = {
+      method: 'GET',
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        Referer: 'https://y.qq.com/',
+        Cookie: cookie,
+        Accept: 'application/json',
+      },
+      params: {
+        g_tk: String(hash33(skey)),
+        format: 'json',
+        inCharset: 'utf-8',
+        outCharset: 'utf-8',
+        notice: '0',
+        cid: '205360838',
+        needNewCode: '0',
+        loginUin: musicid,
+        hostUin: '0',
+        userid: musicid,
+        reqfrom: '1',
+      },
+    }
     const { body, statusCode } = await receiveQQJson(
-      httpFetch(`https://${TX_API_HOST}/rsc/fcgi-bin/fcg_get_profile_homepage.fcg`, {
-        method: 'GET',
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          Referer: 'https://y.qq.com/',
-          Cookie: cookie,
-          Accept: 'application/json',
-        },
-        params: {
-          g_tk: String(hash33(skey)),
-          format: 'json',
-          inCharset: 'utf-8',
-          outCharset: 'utf-8',
-          notice: '0',
-          cid: '205360838',
-          needNewCode: '0',
-          loginUin: musicid,
-          hostUin: '0',
-          userid: musicid,
-          reqfrom: '1',
-        },
-      }).promise
+      mode === 'manual' ? fetchIsolatedProfile(url, options) : httpFetch(url, options).promise
     )
-    if (statusCode === 200 && hasQQAuthenticationRejection(body)) throw new QQAuthenticationError()
+    if (
+      (statusCode === 200 && hasQQAuthenticationRejection(body)) ||
+      (mode === 'manual' && statusCode === 401)
+    )
+      throw new QQAuthenticationError()
     const info = extractAccountInfo(body)
-    if (statusCode !== 200 || body?.code !== 0) {
+    if (
+      statusCode !== 200 ||
+      body?.code !== 0 ||
+      (mode === 'manual' && !info.userId && !info.name)
+    ) {
       throw new Error('QQ音乐用户信息验证失败')
     }
     return {
@@ -578,6 +596,11 @@ export default {
       'music.musicasset.AlbumFavRead',
       'music.srfDissInfo.DissInfo',
     ].includes(module)
+    const playlistWrite = [
+      'music.musicasset.PlaylistBaseWrite',
+      'music.musicasset.PlaylistDetailWrite',
+      'music.musicasset.PlaylistFavWrite',
+    ].includes(module)
     if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
     const response = await withQQBusinessAuth(
       captureQQSession(),
@@ -589,6 +612,33 @@ export default {
         }
         const sign = await zzcSign(JSON.stringify(signedPayload))
         if (!isCurrentQQSession(requestedSession)) throw new QQAuthenticationError()
+        const writeReply = (http: number | '-', body?: any) => {
+          if (!playlistWrite) return
+          const data = body?.req_0?.data
+          const code = (value: unknown) =>
+            typeof value === 'number' && Number.isSafeInteger(value) ? value : '-'
+          const outer = code(body?.code)
+          const inner = code(body?.req_0?.code)
+          const ret = code(data?.retCode)
+          const favResult = code(data?.result)
+          const failed =
+            (http !== '-' && http !== 200) ||
+            [outer, inner, ret, favResult].some((value) => value !== '-' && value !== 0)
+          const dirId = positiveWireId(payload.req_0.param?.dirId)
+          const confirmed =
+            http === 200 &&
+            inner === 0 &&
+            (outer === 0 || (outer === '-' && module !== 'music.musicasset.PlaylistDetailWrite')) &&
+            (module === 'music.musicasset.PlaylistFavWrite'
+              ? (data?.result == null || favResult === 0) && !data?.v_failedPlaylistId?.length
+              : ret === 0 &&
+                (method !== 'AddSonglist' ||
+                  (Boolean(dirId) && positiveWireId(data?.result?.dirId) === dirId)))
+          txLog.info?.(
+            'qq_playlist_write_reply',
+            `method=${method} status=${failed ? 'failed' : confirmed ? 'confirmed' : 'unknown'} http=${http} outer=${outer} inner=${inner} ret=${ret} result_code=${favResult} key=${fingerprintQQMusicKey(String(signedPayload.comm.authst ?? ''))}`
+          )
+        }
         return receiveQQJson(
           httpFetch(`${TX_MUSIC_U_FCG}?sign=${sign}`, {
             method: 'POST',
@@ -599,6 +649,15 @@ export default {
             },
             body: signedPayload,
           }).promise
+        ).then(
+          (reply) => {
+            writeReply(reply.statusCode, reply.body)
+            return reply
+          },
+          (error: unknown) => {
+            writeReply('-')
+            throw error
+          }
         )
       },
       (response) => response.statusCode === 200 && hasQQAuthenticationRejection(response.body)

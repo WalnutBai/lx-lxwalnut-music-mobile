@@ -12,6 +12,7 @@ import settingState from '@/store/setting/state'
 import { migrateMetaData, migrateListData } from './migrate'
 import { exitApp, tipDialog } from '@/utils/tools'
 import { compareVer } from '@/utils'
+import { normalizeWyCookie } from '@/utils/cookie'
 
 const primitiveType = ['string', 'boolean', 'number']
 const checkPrimitiveType = (val: any): boolean => val === null || primitiveType.includes(typeof val)
@@ -56,7 +57,11 @@ const mergeSetting = (
     const targetSettingKeys = Object.keys(targetSetting)
 
     const processKey = (key: keyof LX.AppSetting) => {
-      const targetValue: any = targetSetting[key]
+      const rawValue = targetSetting[key]
+      const targetValue: any =
+        key === 'common.wy_cookie' && typeof rawValue === 'string'
+          ? normalizeWyCookie(rawValue)
+          : rawValue
       const isPrimitive = checkPrimitiveType(targetValue)
       let shouldSkip = false
 
