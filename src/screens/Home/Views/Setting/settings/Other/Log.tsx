@@ -29,6 +29,7 @@ export default memo(() => {
   const isEnableSyncLog = useSettingValue('common.isEnableSyncLog')
   const isEnableXiaoaiLog = useSettingValue('common.isEnableXiaoaiLog')
   const isEnablePluginLog = useSettingValue('common.isEnablePluginLog')
+  const isEnableCarLog = useSettingValue('common.isEnableCarLog')
   const isEnableAudioFxLog = useSettingValue('player.isEnableAudioFxLog')
   const isEnableSoundSetting = useSettingValue('player.isEnableSoundSetting')
   const [maxLogLines, setMaxLogLines] = useState(DEFAULT_MAX_LOG_LINES)
@@ -130,6 +131,8 @@ export default memo(() => {
     updateSetting({ 'common.isEnableXiaoaiLog': enable })
   const handleSetEnablePluginLog = (enable: boolean) =>
     updateSetting({ 'common.isEnablePluginLog': enable })
+  const handleSetEnableCarLog = (enable: boolean) =>
+    updateSetting({ 'common.isEnableCarLog': enable })
   const handleSetEnableAudioFxLog = (enable: boolean) =>
     updateSetting({ 'player.isEnableAudioFxLog': enable })
 
@@ -183,6 +186,12 @@ export default memo(() => {
             check={isEnablePluginLog}
             label={t('setting_other_log_plugin_log')}
             onChange={handleSetEnablePluginLog}
+            disabled={!isEnableLog}
+          />
+          <CheckBoxItem
+            check={isEnableCarLog}
+            label={t('setting_other_log_car_log')}
+            onChange={handleSetEnableCarLog}
             disabled={!isEnableLog}
           />
           {isEnableSoundSetting ? (

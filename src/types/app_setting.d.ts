@@ -128,6 +128,7 @@ declare global {
       'common.isEnableSyncLog': boolean
       'common.isEnableXiaoaiLog': boolean
       'common.isEnablePluginLog': boolean
+      'common.isEnableCarLog': boolean
       'player.isEnableAudioFxLog': boolean
 
       'common.navStatus': Partial<Record<SidebarToggleId, boolean>>

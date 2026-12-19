@@ -562,6 +562,7 @@
   "setting_other_log_search_log": "搜尋匹配日誌",
   "setting_other_log_xiaoai_log": "小愛控制日誌",
   "setting_other_log_plugin_log": "使用者插件日誌",
+  "setting_other_log_car_log": "車機投放診斷日誌",
   "setting_other_log_enable_all": "啟用日誌",
   "setting_other_log_tip_truncated": "日誌條目過多，僅顯示最新的 {num} 條，建議清空後重新查看。",
   "setting_other_log_max_lines": "日誌顯示閾值（條）：",

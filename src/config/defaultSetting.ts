@@ -58,6 +58,7 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableSyncLog': false,
   'common.isEnableXiaoaiLog': false,
   'common.isEnablePluginLog': false,
+  'common.isEnableCarLog': false,
   'debug.showRelaySetting': false,
   'debug.showPlaybackIdentity': false,
   'debug.showCkRefresh': false,
