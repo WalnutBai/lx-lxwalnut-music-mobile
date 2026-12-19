@@ -87,6 +87,7 @@ declare global {
       'common.wy_cookie': string
       'common.wy_serpapi_key': string
       'common.tx_cookie': string
+      'common.tx_cookie_source': '' | 'web' | 'native'
       'common.kg_cookie': string
       'common.xiaomusic_did': string
       'common.xiaomusic_last_url': string

@@ -2,16 +2,17 @@ import { httpFetch } from '../../request'
 import settingState from '@/store/setting/state'
 import { formatPlayTime, sizeFormate } from '../../index'
 import { formatSingerName } from '@/utils/musicSdk/utils'
-import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
-import { stringMd5 } from 'react-native-quick-md5'
+import { QQAuthenticationError, readQQCookie } from './qqCookie'
+import {
+  captureQQSession,
+  hasQQAuthenticationRejection,
+  isCurrentQQAccount,
+  isCurrentQQSession,
+  withQQBusinessAuth,
+} from './qqSessionAccess'
 import songList from './songList'
 import { zzcSign } from './utils/crypto'
-import {
-  parseQQCookieCredential,
-  buildQQComm,
-  getQQAuthContext,
-  qqCredentialToCookie,
-} from './login'
+import { parseQQCookieCredential, buildQQComm, getQQAuthContext } from './login'
 import { txLog } from '@/utils/log'
 
 const buildComm = () => {
@@ -24,8 +25,7 @@ const buildComm = () => {
 const isMusickeyOnly = (cookie) => {
   const credential = parseQQCookieCredential(cookie)
   if (!credential) return false
-  const hasSkey = /(?:^|;)\s*(skey|p_skey)=/.test(cookie || '')
-  return !hasSkey
+  return !readQQCookie(cookie).skey
 }
 
 const DAILY_PLAYLIST_TITLE_RE = /每日\s*30\s*首/
@@ -35,37 +35,41 @@ const getTodayKey = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-const dailyCacheKey = (cookie) =>
-  `${getTodayKey()}|${cookie ? `${cookie.length}:${cookie.slice(0, 8)}` : ''}`
+const dailyCacheKey = (snapshot) => `${getTodayKey()}|${snapshot.accountVersion}`
 
-const signedCgi = async (module, method, param, extraComm = {}) => {
-  const cookie = settingState.setting['common.tx_cookie'] || ''
-  const credential = parseQQCookieCredential(cookie)
-  const { device, qimei } = await getQQAuthContext()
-  const payload = {
-    comm: { ...buildQQComm(device, qimei, credential || undefined), ...extraComm },
-    req_0: { module, method, param },
-  }
-  const sign = await zzcSign(JSON.stringify(payload))
-  let credentialCookie = ''
-  if (credential) {
-    credentialCookie = qqCredentialToCookie(credential)
-  } else if (cookie) {
-    credentialCookie = cookie
-  }
-  const { body, statusCode } = await httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
-    method: 'post',
-    params: { sign, _: String(Date.now()) },
-    headers: credentialCookie ? { Cookie: credentialCookie } : {},
-    body: payload,
-  }).promise
-  if (statusCode !== 200 || (body?.code !== undefined && body.code !== 0) || body?.req_0?.code) {
-    txLog.error(
-      `daily_rec_request_failed module=${module} method=${method} stage=api_response statusCode=${statusCode} outerCode=${body?.code ?? 'none'} innerCode=${body?.req_0?.code ?? 'none'} param=${JSON.stringify(param)} reason=${statusCode !== 200 ? (statusCode >= 500 ? 'http_status_5xx' : 'http_status_4xx') : 'unknown'} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
-    )
-  }
-  return { body, statusCode }
-}
+const rejected = (response) =>
+  response.statusCode === 200 && hasQQAuthenticationRejection(response.body)
+const qqRead = (url, options = {}) =>
+  withQQBusinessAuth(
+    captureQQSession(),
+    true,
+    (cookie) =>
+      httpFetch(url, { ...options, headers: { ...options.headers, Cookie: cookie } }).promise,
+    rejected
+  )
+
+const signedCgi = (module, method, param, extraComm = {}) =>
+  withQQBusinessAuth(
+    captureQQSession(),
+    true,
+    async (cookie, snapshot) => {
+      const credential = parseQQCookieCredential(cookie)
+      const { device, qimei } = await getQQAuthContext()
+      const payload = {
+        comm: { ...buildQQComm(device, qimei, credential || undefined), ...extraComm },
+        req_0: { module, method, param },
+      }
+      const sign = await zzcSign(JSON.stringify(payload))
+      if (!isCurrentQQSession(snapshot)) throw new QQAuthenticationError()
+      return httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+        method: 'post',
+        params: { sign, _: String(Date.now()) },
+        headers: { Cookie: cookie },
+        body: payload,
+      }).promise
+    },
+    rejected
+  )
 
 const transformSong = (item, index) => {
   try {
@@ -172,22 +176,17 @@ export default {
           },
         }
         const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-        ;({ body, statusCode } = await httpFetch(url, {
+        ;({ body, statusCode } = await qqRead(url, {
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             Referer: 'https://y.qq.com/',
             Cookie: cookie || '',
           },
-        }).promise)
+        }))
       }
 
       if (statusCode !== 200) throw new Error(`HTTP错误: ${statusCode}`)
-      if (body.code === 1000 || body.req_0?.code === 1000) {
-        if (cookie)
-          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
-        throw new Error('QQ音乐Cookie已过期，请重新获取')
-      }
       if (body.code !== 0) throw new Error(`API错误: code=${body.code}`)
       if (body.req_0?.code) throw new Error(`接口返回错误: req_code=${body.req_0.code}`)
 
@@ -243,6 +242,7 @@ export default {
 
       return { list: transformSongList(tracks), source: 'tx' }
     } catch (error) {
+      if (error instanceof QQAuthenticationError) throw error
       if (
         error.message &&
         (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期'))
@@ -278,23 +278,17 @@ export default {
 
       const cookie = settingState.setting['common.tx_cookie']
 
-      const { body, statusCode } = await httpFetch(url, {
+      const { body, statusCode } = await qqRead(url, {
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
           Referer: 'https://y.qq.com/',
           Cookie: cookie || '',
         },
-      }).promise
+      })
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
-      }
-
-      if (body.code === 1000 || body.req_0?.code === 1000) {
-        if (cookie)
-          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
-        throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
       if (body.code !== 0) {
@@ -330,6 +324,7 @@ export default {
 
       return { list: playlists, source: 'tx' }
     } catch (error) {
+      if (error instanceof QQAuthenticationError) throw error
       return this.getHomeFeed(page, direction, sNum, vCache, retryNum + 1)
     }
   },
@@ -365,21 +360,15 @@ export default {
           },
         }
         const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-        ;({ body, statusCode } = await httpFetch(url, {
+        ;({ body, statusCode } = await qqRead(url, {
           headers: {
             Cookie: cookie || '',
           },
-        }).promise)
+        }))
       }
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
-      }
-
-      if (body.code === 1000 || body.req_0?.code === 1000) {
-        if (cookie)
-          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
-        throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
       if (body.code !== 0) {
@@ -403,6 +392,7 @@ export default {
 
       return { list: transformSongList(tracks), source: 'tx' }
     } catch (error) {
+      if (error instanceof QQAuthenticationError) throw error
       const message = String(error?.message ?? '')
       if (
         message.includes('登录状态已过期') ||
@@ -433,55 +423,52 @@ export default {
           },
         }
         const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-        ;({ body } = await httpFetch(url, {
+        ;({ body } = await qqRead(url, {
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             Referer: 'https://y.qq.com/',
             Cookie: cookie || '',
           },
-        }).promise)
+        }))
       }
 
-      if (!body || body.code !== 0) return ''
+      if (body?.code !== 0 || body.req_0?.code) throw new Error('获取QQ每日推荐失败')
 
-      /*
-        A matching shelf card may expose the playlist id in several places
-        (`id`, `dissid`, or nested extra info). Collect every candidate so the
-        caller can pick the one that actually resolves to a full playlist.
-      */
-      const ids = []
-      const pushId = (value) => {
+      const explicitIds = new Set()
+      const cardIds = new Set()
+      const pushId = (ids, value) => {
         const id = String(value ?? '').trim()
-        if (/^\d{6,}$/.test(id) && !ids.includes(id)) ids.push(id)
+        if (/^\d{6,}$/.test(id)) ids.add(id)
       }
       const shelves = body.req_0?.data?.v_shelf || []
       for (const shelf of shelves) {
         for (const niche of shelf.v_niche || []) {
           for (const card of niche.v_card || []) {
             if (!DAILY_PLAYLIST_TITLE_RE.test(String(card?.title || ''))) continue
-            pushId(card.id)
-            pushId(card.dissid)
-            pushId(card.extra?.dissid)
-            pushId(card.extra?.id)
-            pushId(card.jump_info?.dissid)
+            pushId(explicitIds, card.dissid)
+            pushId(explicitIds, card.extra?.dissid)
+            pushId(explicitIds, card.jump_info?.dissid)
+            pushId(cardIds, card.id)
+            pushId(cardIds, card.extra?.id)
           }
         }
       }
-      return ids
+      return [...new Set([...explicitIds, ...cardIds])]
     } catch (error) {
       txLog.warn(`daily_rec_playlist_not_found reason=unknown action=fallback_to_alternative`)
-      return []
+      throw error
     }
   },
 
-  async getDaily30Songs() {
-    const cacheKey = dailyCacheKey(settingState.setting['common.tx_cookie'] || '')
+  async getDaily30Songs(loadCandidates = () => this.findDailyPlaylistCardId()) {
+    const snapshot = captureQQSession()
+    const cacheKey = dailyCacheKey(snapshot)
     if (dailyCache.key === cacheKey && dailyCache.list.length) {
       return dailyCache.list
     }
 
-    const playlistIds = await this.findDailyPlaylistCardId()
+    const playlistIds = await loadCandidates()
     if (!playlistIds.length) throw new Error('推荐流中没有找到「每日30首」歌单')
 
     /*
@@ -509,6 +496,7 @@ export default {
     if (!songs.length) throw new Error('「每日30首」歌单为空')
 
     console.log(`[TX][daily_rec] playlist_id=${usedId} count=${songs.length}`)
+    if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
     dailyCache.key = cacheKey
     dailyCache.list = songs
     return songs
@@ -541,19 +529,22 @@ export default {
     return { list: collected.slice(0, 30), source: 'tx' }
   },
 
-  async getDailyRecommend(retryNum = 0) {
+  /** @param {() => Promise<string[]>} [loadCandidates] */
+  async getDailyRecommend(retryNum = 0, loadCandidates) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
+    const snapshot = captureQQSession()
     const cookie = settingState.setting['common.tx_cookie']
     if (!cookie) throw new Error('未设置QQ音乐Cookie')
 
     try {
-      const list = await this.getDaily30Songs()
+      const list = await this.getDaily30Songs(loadCandidates)
       return { list, source: 'tx' }
     } catch (error) {
       txLog.warn(`daily_rec_fallback reason=unknown action=fallback_to_alternative`)
     }
 
+    if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
     if (!isMusickeyOnly(cookie)) {
       try {
         const pageResult = await httpFetch('https://c.y.qq.com/node/musicmac/v6/index.html', {
@@ -582,6 +573,7 @@ export default {
           throw new Error('未找到今日私享歌单')
         }
 
+        if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
         const detail = await songList.getListDetail(playlistId, 1)
         const songs = detail?.list ?? []
 
@@ -596,6 +588,7 @@ export default {
       }
     }
 
+    if (!isCurrentQQAccount(snapshot)) throw new QQAuthenticationError()
     return this.composeDailyRecommend()
   },
 
@@ -629,21 +622,15 @@ export default {
           },
         }
         const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-        ;({ body, statusCode } = await httpFetch(url, {
+        ;({ body, statusCode } = await qqRead(url, {
           headers: {
             Cookie: cookie || '',
           },
-        }).promise)
+        }))
       }
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
-      }
-
-      if (body.code === 1000 || body.req_0?.code === 1000) {
-        if (cookie)
-          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
-        throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
       if (body.code !== 0) {
@@ -676,6 +663,7 @@ export default {
         baseSongIds: reqData?.BaseSongIds || [],
       }
     } catch (error) {
+      if (error instanceof QQAuthenticationError) throw error
       const message = String(error?.message ?? '')
       if (
         message.includes('登录状态已过期') ||
@@ -706,17 +694,10 @@ export default {
 
       const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
 
-      const { body, statusCode } = await httpFetch(url).promise
+      const { body, statusCode } = await qqRead(url)
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
-      }
-
-      if (body.code === 1000 || body.req_0?.code === 1000) {
-        const cookie = settingState.setting['common.tx_cookie']
-        if (cookie)
-          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
-        throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
       if (body.code !== 0) {
@@ -769,6 +750,7 @@ export default {
         msg: data.Msg || '',
       }
     } catch (error) {
+      if (error instanceof QQAuthenticationError) throw error
       if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
         return Promise.reject(error)
       }
@@ -791,17 +773,10 @@ export default {
 
       const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
 
-      const { body, statusCode } = await httpFetch(url).promise
+      const { body, statusCode } = await qqRead(url)
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
-      }
-
-      if (body.code === 1000 || body.req_0?.code === 1000) {
-        const cookie = settingState.setting['common.tx_cookie']
-        if (cookie)
-          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
-        throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
       if (body.code !== 0) {
@@ -827,6 +802,7 @@ export default {
         songTags: reqData?.songTagInfoList || [],
       }
     } catch (error) {
+      if (error instanceof QQAuthenticationError) throw error
       if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
         return Promise.reject(error)
       }
@@ -853,20 +829,14 @@ export default {
 
       const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
 
-      const { body, statusCode } = await httpFetch(url, {
+      const { body, statusCode } = await qqRead(url, {
         headers: {
           Cookie: cookie || '',
         },
-      }).promise
+      })
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
-      }
-
-      if (body.code === 1000 || body.req_0?.code === 1000) {
-        if (cookie)
-          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
-        throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
       if (body.code !== 0) {
@@ -899,6 +869,7 @@ export default {
 
       return transformSongList(songlist)
     } catch (error) {
+      if (error instanceof QQAuthenticationError) throw error
       return this.getSimilarSongs(songMid, limit, retryNum + 1)
     }
   },

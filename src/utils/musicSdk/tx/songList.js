@@ -5,76 +5,113 @@ import { decodeName, formatPlayTime, dateFormat, formatPlayCount } from '../../i
 import { formatSingerName, pickAuthorAvatar } from '../utils'
 import { getBatchMusicQualityInfo } from './quality_detail'
 
-import settingState from '@/store/setting/state'
-import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
-import { stringMd5 } from 'react-native-quick-md5'
+import { parseQQDissPage } from './qqDiss'
+import { QQAuthenticationError } from './qqCookie'
+import {
+  captureQQSession,
+  hasQQAuthenticationRejection,
+  isCurrentQQAccount,
+  withQQBusinessAuth,
+} from './qqSessionAccess'
 import { log } from '@/utils/log'
 
-const fetchDissPage = async ({ id, begin, num, signed, cookie }) => {
-  const param = {
-    disstid: parseInt(id),
-    dirid: 0,
-    tag: begin === 0,
-    song_begin: begin,
-    song_num: num,
-    userinfo: begin === 0,
-    orderlist: begin === 0,
-    onlysonglist: begin !== 0,
-  }
-  if (signed) {
-    const body = await txUser.sendSignedRequest({
-      comm: { ct: 24, cv: 1800 },
-      req_0: { module: 'music.srfDissInfo.DissInfo', method: 'CgiGetDiss', param },
-    })
-    return body?.req_0?.data
-  }
+const assertAccount = (session) => {
+  if (!isCurrentQQAccount(session)) throw new QQAuthenticationError()
+}
+
+const requestDiss = async ({ id, begin, num, signed, session, cookie }) => {
+  assertAccount(session)
   const payload = {
     comm: { ct: 24, cv: 1800 },
-    req_0: { module: 'music.srfDissInfo.DissInfo', method: 'CgiGetDiss', param },
+    req_0: {
+      module: 'music.srfDissInfo.DissInfo',
+      method: 'CgiGetDiss',
+      param: {
+        disstid: parseInt(id),
+        dirid: 0,
+        tag: begin === 0,
+        song_begin: begin,
+        song_num: num,
+        userinfo: begin === 0,
+        orderlist: begin === 0,
+        onlysonglist: begin !== 0,
+      },
+    },
   }
+  if (signed) return txUser.sendSignedRequest(payload, session)
+
   const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
   const { body } = await httpFetch(url, {
     headers: {
       'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       Referer: 'https://y.qq.com/',
-      Cookie: cookie || '',
+      Cookie: cookie ?? captureQQSession().cookie,
     },
   }).promise
-  return body?.req_0?.data
+  assertAccount(session)
+  return body
 }
 
-/**
- * The diss API sometimes answers with fewer songs than `total_song_num`.
- * Page through `song_begin` until everything is collected.
- */
-const collectAllDissSongs = async (firstData, { id, signed, cookie }) => {
-  const data = firstData
-  let songs = data?.songlist || []
-  let total = data?.total_song_num ?? data?.songnum ?? songs.length
-  let guard = 0
-  while (songs.length < total && guard++ < 10) {
-    const more = await fetchDissPage({
-      id,
-      begin: songs.length,
-      num: 100,
-      signed,
-      cookie,
-    }).catch(() => null)
-    const moreSongs = more?.songlist || []
-    if (!moreSongs.length) break
-    songs = songs.concat(moreSongs)
-    total = more?.total_song_num ?? more?.songnum ?? total
+const fetchDissPage = async (options) => {
+  const body = await requestDiss(options)
+  return body?.code === 0 && body.req_0?.code === 0 ? body.req_0.data : undefined
+}
+
+const pageFingerprint = (songs) => {
+  const ids = songs.map((song) => song?.mid ?? song?.songmid ?? song?.id ?? song?.songid)
+  return ids.length && ids.every((id) => id != null) ? JSON.stringify(ids) : ''
+}
+
+/** A partial or moving snapshot must not replace a complete local playlist. */
+const collectAllDissSongs = async (data, { id, signed, session, fetchPage }) => {
+  assertAccount(session)
+  const first = parseQQDissPage(data, 0)
+  let songs = first?.list ?? []
+  let total = first?.total
+  let moreAvailable = first?.hasMore
+  const seen = new Set()
+  const firstPage = pageFingerprint(songs)
+  if (firstPage) seen.add(firstPage)
+  let pages = 0
+
+  while (moreAvailable || (total !== undefined && songs.length < total)) {
+    if (++pages > 1000) throw new Error('获取QQ歌单详情失败：超过分页上限')
+    const pageData = await (fetchPage
+      ? fetchPage(songs.length)
+      : fetchDissPage({ id, begin: songs.length, num: 100, signed, session }))
+    assertAccount(session)
+    const page = parseQQDissPage(pageData, songs.length)
+    if (!page?.list.length) {
+      throw new Error('获取QQ歌单详情失败：分页不完整')
+    }
+    const pageTotal = page.total
+    if (total !== undefined && pageTotal !== undefined && pageTotal !== total) {
+      throw new Error('获取QQ歌单详情失败：读取时歌单发生变化')
+    }
+    const fingerprint = pageFingerprint(page.list)
+    if (fingerprint && seen.has(fingerprint)) {
+      throw new Error('获取QQ歌单详情失败：服务端重复返回同一页')
+    }
+    if (fingerprint) seen.add(fingerprint)
+    songs = songs.concat(page.list)
+    total ??= pageTotal
+    moreAvailable = page.hasMore
   }
-  if (songs.length !== (data?.songlist || []).length) {
-    console.log('[TX][diss_paging]', {
-      id: String(id),
-      firstPage: (data?.songlist || []).length,
-      total,
-      collected: songs.length,
-    })
+  if (total !== undefined && songs.length !== total) {
+    throw new Error('获取QQ歌单详情失败：曲目总数不一致')
   }
-  return { data, songs }
+  return { data, songs, total: total ?? songs.length }
+}
+
+const isEmptyDiss = (data) => {
+  const page = parseQQDissPage(data, 0)
+  return (
+    page?.total === 0 &&
+    page.list.length === 0 &&
+    !page.hasMore &&
+    (data.retCode == null || data.retCode === 0)
+  )
 }
 
 export default {
@@ -271,160 +308,58 @@ export default {
     }
     return id
   },
-  async getListDetailNew(id, tryNum = 0) {
-    const cookie = settingState.setting['common.tx_cookie']
+  async getListDetailNew(id, session = captureQQSession()) {
+    assertAccount(session)
+    const { cookie } = captureQQSession()
     const credential = parseQQCookieCredential(cookie)
     const hasSkey = /(?:^|;)\s*(?:skey|p_skey)=/.test(cookie)
-    console.log('[DEBUG-QQ-PLAYLIST] request-start', {
-      id: String(id),
-      retry: tryNum,
-      hasCookie: Boolean(cookie),
-      authType: credential && !hasSkey ? 'musickey' : 'skey',
-    })
-    if (tryNum > 2) return this.getListDetail2(id)
 
     id = await this.getListId(id)
-    if (credential && !hasSkey) {
-      const body = await txUser.sendSignedRequest({
-        comm: { ct: 24, cv: 1800 },
-        req_0: {
-          module: 'music.srfDissInfo.DissInfo',
-          method: 'CgiGetDiss',
-          param: {
-            disstid: parseInt(id),
-            dirid: 0,
-            tag: true,
-            song_begin: 0,
-            song_num: 999999,
-            userinfo: true,
-            orderlist: true,
-            onlysonglist: false,
-          },
-        },
-      })
-      const collected = await collectAllDissSongs(body?.req_0?.data, {
-        id,
-        signed: true,
-        cookie,
-      })
-      const data = collected.data
-      const songs = collected.songs
-      console.log('[DEBUG-QQ-PLAYLIST] musickey-response', {
-        id: String(id),
-        outerCode: body?.code,
-        reqCode: body?.req_0?.code,
-        rawSongCount: songs.length,
-        totalSongNum: data?.total_song_num ?? data?.songnum ?? null,
-      })
-      if (body?.code !== 0 || body?.req_0?.code !== 0 || !songs.length) {
+    const signed = Boolean(credential && !hasSkey)
+    const body = await requestDiss({
+      id,
+      begin: 0,
+      num: 999999,
+      signed,
+      session,
+      cookie: cookie || '',
+    })
+    const { data, songs, total } = await collectAllDissSongs(body?.req_0?.data, {
+      id,
+      signed,
+      session,
+    })
+    if (signed) {
+      if (body?.code !== 0 || body?.req_0?.code !== 0 || (!songs.length && !isEmptyDiss(data))) {
         throw new Error('QQ手机号歌单接口未返回歌曲')
       }
-      const dirInfo = data.dirinfo || data.dissinfo || {}
-      const list = await this.filterListDetailNew(songs)
-      return {
-        list,
-        page: 1,
-        limit: songs.length + 1,
-        total: data.total_song_num ?? data.songnum ?? songs.length,
-        source: 'tx',
-        info: {
-          name: dirInfo.title || dirInfo.dissname || '',
-          img: dirInfo.picurl || dirInfo.logo || '',
-          desc: decodeName(dirInfo.desc ?? '').replace(/<br>/g, '\n'),
-          author: dirInfo.creator?.nick || dirInfo.host_nick || '',
-          authorAvatar: pickAuthorAvatar('tx', dirInfo, [
-            'creator.headurl',
-            'creator.head_pic',
-            'creator.headpic',
-            'creator.avatar',
-            'creator_info.headurl',
-            'creator_info.head_pic',
-          ]),
-          play_count: formatPlayCount(dirInfo.listennum || 0),
-        },
+    } else {
+      if (body?.code === 1000) {
+        throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
-    }
-
-    const payload = {
-      comm: { ct: 24, cv: 1800 },
-      req_0: {
-        module: 'music.srfDissInfo.DissInfo',
-        method: 'CgiGetDiss',
-        param: {
-          disstid: parseInt(id),
-          dirid: 0,
-          tag: true,
-          song_begin: 0,
-          song_num: 999999,
-          userinfo: true,
-          orderlist: true,
-          onlysonglist: false,
-        },
-        module: 'music.srfDissInfo.DissInfo',
-      },
-    }
-
-    const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-    const { body } = await httpFetch(url, {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        Referer: 'https://y.qq.com/',
-        Cookie: cookie || '',
-      },
-    }).promise
-
-    const collected = await collectAllDissSongs(body?.req_0?.data, {
-      id,
-      signed: false,
-      cookie,
-    })
-    const data = collected.data
-    const songs = collected.songs
-    console.log('[DEBUG-QQ-PLAYLIST] response', {
-      id: String(id),
-      outerCode: body?.code,
-      reqCode: body?.req_0?.code,
-      retCode: data?.retCode,
-      rawSongCount: songs.length,
-      totalSongNum: data?.total_song_num ?? data?.songnum ?? null,
-      hasDirInfo: Boolean(data?.dirinfo || data?.dissinfo),
-    })
-    if (body?.code === 1000) {
-      throw new Error('QQ音乐Cookie已过期，请重新获取')
-    }
-    if (
-      !body?.req_0 ||
-      (data?.retCode !== undefined && data.retCode !== 0) ||
-      !data?.songlist ||
-      songs.length === 0
-    ) {
-      console.log('[DEBUG-QQ-PLAYLIST] fallback-legacy', {
-        id: String(id),
-        reason: songs.length === 0 ? 'empty-songlist' : 'invalid-response',
-        totalSongNum: data?.total_song_num ?? data?.songnum ?? null,
-      })
-      try {
-        return await this.getListDetail2(id)
-      } catch (error) {
-        error.qqLegacyAttempted = true
-        throw error
+      if (
+        !body?.req_0 ||
+        (data?.retCode !== undefined && data.retCode !== 0) ||
+        !data?.songlist ||
+        (!songs.length && !(body.code === 0 && body.req_0.code === 0 && isEmptyDiss(data)))
+      ) {
+        try {
+          return await this.getListDetail2(id, 0, session)
+        } catch (error) {
+          error.qqLegacyAttempted = true
+          throw error
+        }
       }
     }
 
     const dirInfo = data.dirinfo || data.dissinfo || {}
-    const list = await this.filterListDetailNew(songs)
-    console.log('[DEBUG-QQ-PLAYLIST] filtered', {
-      id: String(id),
-      rawSongCount: songs.length,
-      filteredSongCount: list.length,
-      droppedCount: songs.length - list.length,
-    })
+    const list = songs.length ? await this.filterListDetailNew(songs) : []
+    assertAccount(session)
     return {
       list,
       page: 1,
       limit: songs.length + 1,
-      total: data.total_song_num ?? data.songnum ?? songs.length,
+      total,
       source: 'tx',
       info: {
         name: dirInfo.title || dirInfo.dissname || '',
@@ -443,68 +378,74 @@ export default {
       },
     }
   },
-  async getListDetail2(id, tryNum = 0) {
+  async getListDetail2(id, tryNum = 0, session = captureQQSession()) {
+    assertAccount(session)
     if (tryNum > 2) return Promise.reject(new Error('获取QQ歌单详情失败'))
-    const cookie = settingState.setting['common.tx_cookie']
-    console.log('[DEBUG-QQ-PLAYLIST] legacy-request', {
-      id: String(id),
-      retry: tryNum,
-      hasCookie: Boolean(cookie),
-    })
-    const requestObj = httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
-      method: 'post',
-      headers: {
-        Origin: 'https://y.qq.com',
-        Referer: `https://y.qq.com/n/yqq/playsquare/${id}.html`,
-        Cookie: cookie || '',
-      },
-      body: {
-        comm: {
-          cv: 4747474,
-          ct: 24,
-          format: 'json',
-          inCharset: 'utf-8',
-          outCharset: 'utf-8',
-          platform: 'yqq.json',
-          needNewCode: 1,
-          uin: 0,
+    const fetchPage = async (begin) => {
+      assertAccount(session)
+      const { body } = await httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+        method: 'post',
+        headers: {
+          Origin: 'https://y.qq.com',
+          Referer: `https://y.qq.com/n/yqq/playsquare/${id}.html`,
+          Cookie: captureQQSession().cookie || '',
         },
-        req_1: {
-          module: 'music.srfDissInfo.aiDissInfo',
-          method: 'uniform_get_Dissinfo',
-          param: {
-            disstid: parseInt(id),
-            userinfo: 1,
-            tag: 1,
-            orderlist: 1,
-            song_begin: 0,
-            song_num: this.limit_song,
-            onlysonglist: 0,
-            enc_host_uin: '',
+        body: {
+          comm: {
+            cv: 4747474,
+            ct: 24,
+            format: 'json',
+            inCharset: 'utf-8',
+            outCharset: 'utf-8',
+            platform: 'yqq.json',
+            needNewCode: 1,
+            uin: 0,
+          },
+          req_1: {
+            module: 'music.srfDissInfo.aiDissInfo',
+            method: 'uniform_get_Dissinfo',
+            param: {
+              disstid: parseInt(id),
+              userinfo: 1,
+              tag: 1,
+              orderlist: 1,
+              song_begin: begin,
+              song_num: begin === 0 ? this.limit_song : 100,
+              onlysonglist: 0,
+              enc_host_uin: '',
+            },
           },
         },
+      }).promise
+      assertAccount(session)
+      return body
+    }
+    const body = await fetchPage(0)
+    if (body?.code !== this.successCode) return this.getListDetail2(id, tryNum + 1, session)
+    if (body.req_1?.code !== this.successCode) throw new Error('获取QQ歌单详情失败')
+    const {
+      data: result,
+      songs,
+      total,
+    } = await collectAllDissSongs(body.req_1.data, {
+      id,
+      session,
+      fetchPage: async (begin) => {
+        const next = await fetchPage(begin)
+        return next?.code === this.successCode && next.req_1?.code === this.successCode
+          ? next.req_1.data
+          : undefined
       },
     })
-    const { body } = await requestObj.promise
-    const result = body?.req_1?.data
-    const songs = result?.songlist ?? []
-    console.log('[DEBUG-QQ-PLAYLIST] legacy-response', {
-      id: String(id),
-      outerCode: body?.code,
-      reqCode: body?.req_1?.code,
-      rawSongCount: songs.length,
-      totalSongNum: result?.total_song_num ?? result?.songnum ?? null,
-    })
-    if (body?.code !== this.successCode) return this.getListDetail2(id, tryNum + 1)
-    if (body.req_1?.code !== this.successCode || !songs.length) {
-      throw new Error('获取QQ歌单详情失败')
-    }
+    if (!songs.length && !isEmptyDiss(result)) throw new Error('获取QQ歌单详情失败')
     const dirInfo = result.dirinfo || result.dissinfo || {}
+    const list = songs.length ? await this.filterListDetail(songs) : []
+    assertAccount(session)
     return {
-      list: await this.filterListDetail(songs),
+      list,
       page: 1,
       limit: this.limit_song,
-      total: result.total_song_num ?? result.songnum ?? songs.length,
+      total,
       source: 'tx',
       info: {
         name: dirInfo.title || dirInfo.dissname || '',
@@ -568,7 +509,8 @@ export default {
     return result
   },
 
-  async getListDetail(id, tryNum = 0) {
+  async getListDetail(id, tryNum = 0, session = captureQQSession()) {
+    assertAccount(session)
     if (tryNum > 2) {
       return Promise.reject(new Error('获取QQ歌单详情失败'))
     }
@@ -576,75 +518,51 @@ export default {
     id = await this.getListId(id)
 
     if (id === '99') {
-      try {
-        const cookie = settingState.setting['common.tx_cookie']
-        const payload = {
-          comm: { cv: 1602, ct: 20 },
-          req_0: {
-            module: 'music.radioProxy.MbTrackRadioSvr',
-            method: 'get_radio_track',
-            param: { id: 99, num: 30, from: 0, scene: 0, song_ids: [] },
-          },
-        }
-        const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
+      const payload = {
+        comm: { cv: 1602, ct: 20 },
+        req_0: {
+          module: 'music.radioProxy.MbTrackRadioSvr',
+          method: 'get_radio_track',
+          param: { id: 99, num: 30, from: 0, scene: 0, song_ids: [] },
+        },
+      }
+      const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
 
-        const { body } = await httpFetch(url, {
-          headers: {
-            Cookie: cookie || '',
-          },
-        }).promise
+      const { body } = await withQQBusinessAuth(
+        captureQQSession(),
+        true,
+        (cookie) =>
+          httpFetch(url, {
+            headers: { Cookie: cookie },
+          }).promise,
+        (response) => response.statusCode === 200 && hasQQAuthenticationRejection(response.body)
+      )
 
-        if (body?.code === 1000 || body?.req_0?.code === 1000) {
-          if (cookie)
-            markCookieExpired(
-              'tx',
-              stringMd5(cookie),
-              'QQ音乐 Cookie 已过期或未设置，请前往设置更新'
-            )
-          throw new Error('QQ音乐Cookie已过期，请重新获取')
-        }
+      const tracks = body?.req_0?.data?.tracks || []
+      if (!tracks.length) throw new Error('QQ音乐未返回推荐歌曲')
 
-        const tracks = body?.req_0?.data?.tracks || []
-        if (tracks.length === 0) {
-          if (cookie)
-            markCookieExpired(
-              'tx',
-              stringMd5(cookie),
-              'QQ音乐 Cookie 已过期或未设置，请前往设置更新'
-            )
-          throw new Error('QQ音乐Cookie已过期，请重新获取')
-        }
-
-        const list = await this.filterListDetailNew(tracks)
-        return {
-          list,
-          page: 1,
-          limit: list.length + 1,
-          total: list.length,
-          source: 'tx',
-          info: {
-            name: '猜你喜欢',
-            img: 'https://y.gtimg.cn/mediastyle/y/img/cover_qzone_130.jpg',
-            desc: '根据你的喜好推荐的歌曲',
-            author: '',
-            play_count: '',
-          },
-        }
-      } catch (error) {
-        if (
-          error.message &&
-          (error.message.includes('Cookie已过期') || error.message.includes('登录状态已过期'))
-        ) {
-          throw error
-        }
-        throw error
+      const list = await this.filterListDetailNew(tracks)
+      assertAccount(session)
+      return {
+        list,
+        page: 1,
+        limit: list.length + 1,
+        total: list.length,
+        source: 'tx',
+        info: {
+          name: '猜你喜欢',
+          img: 'https://y.gtimg.cn/mediastyle/y/img/cover_qzone_130.jpg',
+          desc: '根据你的喜好推荐的歌曲',
+          author: '',
+          play_count: '',
+        },
       }
     }
 
     try {
-      const result = await this.getListDetailNew(id)
-      return result
+      return await this.getListDetailNew(id, session)
     } catch (error) {
+      if (error instanceof QQAuthenticationError) throw error
       if (
         error.message &&
         (error.message.includes('Cookie已过期') ||
@@ -653,7 +571,7 @@ export default {
       ) {
         throw error
       }
-      return this.getListDetail(id, tryNum + 1)
+      return this.getListDetail(id, tryNum + 1, session)
     }
   },
   async filterListDetail(rawList) {

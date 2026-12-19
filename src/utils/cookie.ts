@@ -22,16 +22,15 @@ const KEY_PATTERN = /^[A-Za-z0-9_\-.]+$/
 const MAX_KEY_LEN = 64
 const MAX_VALUE_LEN = 8192
 
+const splitCookie = (raw: string): string[] =>
+  raw.replace(/^\s*cookie\s*:\s*/i, '').split(/[\r\n\t\u2028\u2029；;&]+/)
+
 export const sanitizeCookie = (raw?: string | null): string => {
   if (!raw) return ''
-  let text = String(raw)
-  text = text.replace(/^\s*cookie\s*:\s*/i, '')
-  // Normalize every separator to a semicolon: newline, tab, full-width semicolon, `&`, U+2028/9.
-  text = text.replace(/[\r\n\t\u2028\u2029；;&]+/g, ';')
 
   const seen = new Set<string>()
   const parts: string[] = []
-  for (const segment of text.split(';')) {
+  for (const segment of splitCookie(String(raw))) {
     const item = segment.trim()
     if (!item) continue
     const eq = item.indexOf('=')
@@ -47,6 +46,41 @@ export const sanitizeCookie = (raw?: string | null): string => {
     parts.push(`${key}=${value}`)
   }
   return parts.join('; ')
+}
+
+type WyCookieFields = { MUSIC_U?: string; __csrf?: string }
+
+export const normalizeWyCookie = (raw: string, updates?: WyCookieFields): string => {
+  const fields = splitCookie(raw).map((field) => field.trim())
+  const first = new Map<string, number>()
+  let changed = false
+  for (const [index, field] of fields.entries()) {
+    const match = /^(MUSIC_U|__csrf)\s*=\s*(.*)$/.exec(field)
+    if (!match) continue
+    const [, key, value] = match
+    const previous = first.get(key)
+    if (previous === undefined) {
+      first.set(key, index)
+      continue
+    }
+    // Older builds appended each renewal; a later nonempty value supersedes the first.
+    if (value && value.length <= MAX_VALUE_LEN && !/\s/.test(value)) {
+      fields[previous] = `${key}=${value}`
+    }
+    fields[index] = ''
+    changed = true
+  }
+
+  for (const key of ['MUSIC_U', '__csrf'] as const) {
+    const value = updates?.[key]
+    if (!value || value.length > MAX_VALUE_LEN || /[\s;；&]/.test(value)) continue
+    const index = first.get(key)
+    const field = `${key}=${value}`
+    if (index === undefined) fields.push(field)
+    else fields[index] = field
+    changed = true
+  }
+  return changed ? fields.filter(Boolean).join('; ') : raw
 }
 
 /**

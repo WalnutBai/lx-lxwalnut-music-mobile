@@ -4,6 +4,7 @@ import { bHh } from './musicSdk/options'
 import { deflateRaw } from 'pako'
 import settingState from '@/store/setting/state'
 import { sanitizeCookieWithLog } from '@/utils/cookie'
+import { normalizeQQCookie } from './musicSdk/tx/qqCookie'
 import { log } from '@/utils/log'
 
 // Report HTTP failures without console.error.
@@ -83,11 +84,13 @@ const formatBusinessFail = (body) => {
 export const httpFetch = (url, options = { method: 'get' }) => {
   const method = String(options.method || 'get').toUpperCase()
   const startedAt = Date.now()
-  const requestObj = fetchData(url, options)
+  const sensitive = options.sensitive || isQQMusicUrl(url)
+  const requestObj = fetchData(url, { ...options, sensitive })
   return {
     promise: requestObj.request.then(
       (resp) => {
         const costMs = Date.now() - startedAt
+        if (sensitive) return resp
         if (resp.statusCode !== 200) {
           reportHttpError(
             `[HTTP ${method} ${url}] failed event=http_status_invalid status=${resp.statusCode} status_text=${
@@ -104,6 +107,7 @@ export const httpFetch = (url, options = { method: 'get' }) => {
         return resp
       },
       (err) => {
+        if (sensitive) return Promise.reject(new Error(requestMsg.notConnectNetwork))
         reportHttpError(
           `[HTTP ${method} ${url}] failed event=request_error cost_ms=${
             Date.now() - startedAt
@@ -165,6 +169,8 @@ const handleDeflateRaw = (data) =>
   })
 
 const regx = /(?:\d\w)+/g
+const isQQMusicUrl = (url) =>
+  /^https:\/\/(?:[a-z0-9-]+\.)*y\.qq\.com(?::443)?(?=[/?#]|$)/i.test(url)
 
 const handleRequestData = async (
   url,
@@ -182,12 +188,16 @@ const handleRequestData = async (
     tolerates it, playlist and song-detail requests do not, which surfaces as
     "cookie valid but the playlist will not open").
   */
-  if (url.includes('music.163.com')) {
+  if (isQQMusicUrl(url)) {
+    const cookieKeys = Object.keys(headers).filter((key) => key.toLowerCase() === 'cookie')
+    const cookie = cookieKeys.length
+      ? headers[cookieKeys[cookieKeys.length - 1]]
+      : settingState.setting['common.tx_cookie']
+    for (const key of cookieKeys) delete headers[key]
+    headers.Cookie = normalizeQQCookie(cookie)
+  } else if (url.includes('music.163.com')) {
     if (!headers.cookie)
       headers.cookie = sanitizeCookieWithLog(settingState.setting['common.wy_cookie'], 'wy')
-  } else if (url.includes('y.qq.com')) {
-    if (!headers.cookie)
-      headers.cookie = sanitizeCookieWithLog(settingState.setting['common.tx_cookie'], 'tx')
   }
   options.cache = cache
 
@@ -232,6 +242,7 @@ const handleRequestData = async (
   if (headers['Content-Type'] === 'application/json' && options.body) {
     options.body = JSON.stringify(options.body)
   }
+  delete options.sensitive
   if (headers[bHh]) {
     let s = Buffer.from(bHh, 'hex').toString()
     s = s.replace(s.substr(-1), '')
@@ -256,6 +267,18 @@ const handleRequestData = async (
   }
 
   return finalOptions
+}
+
+export const fetchIsolatedProfile = async (url, options, rawBody = '') => {
+  const { NativeModules } = await import('react-native')
+  const request = await handleRequestData(url, options)
+  const { statusCode, text } = await NativeModules.UtilsModule.verifyManualCookieRequest(
+    request.url,
+    request.method.toUpperCase(),
+    request.headers,
+    request.body ?? rawBody
+  )
+  return { statusCode, body: statusCode === 200 ? JSON.parse(text) : undefined }
 }
 
 // https://stackoverflow.com/a/64945178
@@ -330,13 +353,10 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
             if (parsedBody?.code === 301 && url.includes('music.163.com')) {
               throw new Error('登录状态已过期')
             }
-            if (parsedBody?.code === 1000 && url.includes('y.qq.com')) {
-              throw new Error('登录状态已过期')
-            }
             resp.body = parsedBody
           } catch (error) {
             if (error.message.startsWith('登录状态已过期')) throw error
-            if (!options.skipBusinessCheck) {
+            if (!options.skipBusinessCheck && !options.sensitive && !isQQMusicUrl(url)) {
               reportHttpError(
                 `[HTTP ${url}] failed event=response_not_json parse_error=${
                   error?.message

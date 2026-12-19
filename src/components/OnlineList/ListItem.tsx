@@ -133,6 +133,8 @@ export default memo(
     rowInfo,
     playingId,
     listId,
+    onLike,
+    likedInFavorites = false,
     showCover = true,
     hideMenu = false,
     hideLike = false,
@@ -154,6 +156,8 @@ export default memo(
     rowInfo: RowInfo
     playingId?: string | null
     listId?: string
+    onLike?: (item: LX.Music.MusicInfoOnline) => void
+    likedInFavorites?: boolean
     showCover?: boolean
     hideMenu?: boolean
     hideLike?: boolean
@@ -173,14 +177,7 @@ export default memo(
     const isPlaying = playingId === item.id
     const isSelected = selected
     const isWyLiked = useIsWyLiked(meta.songId ?? item.id)
-    const txSongId = meta.id
-    const isNumericId = txSongId && /^\d+$/.test(String(txSongId))
-    const txSongMid = isNumericId
-      ? String(txSongId)
-      : meta.songmid ||
-        meta.strMediaMid ||
-        (typeof item.id === 'string' && item.id.startsWith('tx_') ? item.id.slice(3) : item.id)
-    const isTxLiked = useIsTxLiked(txSongMid)
+    const isTxLiked = useIsTxLiked(item, item.source === 'tx' && likedInFavorites)
     const isKgLiked = useIsKgLiked(meta.hash || meta.songId || item.id)
 
     const moreButtonRef = useRef<TouchableOpacity>(null)
@@ -199,15 +196,12 @@ export default memo(
 
     const showLikeButton = item.source === 'wy' || item.source === 'tx' || item.source === 'kg'
     const isLiked =
-      item.source === 'wy'
-        ? isWyLiked
-        : item.source === 'tx'
-          ? isTxLiked
-          : item.source === 'kg'
-            ? isKgLiked
-            : false
+      item.source === 'tx'
+        ? isTxLiked
+        : likedInFavorites || (item.source === 'wy' ? isWyLiked : item.source === 'kg' && isKgLiked)
 
     const handleLike = () => {
+      if (onLike) return onLike(item)
       if (item.source === 'wy') {
         handleLikeMusic(item)
       } else if (item.source === 'tx') {
@@ -337,6 +331,8 @@ export default memo(
       prevProps.index === nextProps.index &&
       prevProps.showSource === nextProps.showSource &&
       prevProps.listId === nextProps.listId &&
+      prevProps.onLike === nextProps.onLike &&
+      prevProps.likedInFavorites === nextProps.likedInFavorites &&
       prevProps.playingId === nextProps.playingId &&
       prevProps.hideMenu === nextProps.hideMenu &&
       prevProps.hideLike === nextProps.hideLike &&

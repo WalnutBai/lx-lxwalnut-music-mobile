@@ -13,6 +13,17 @@ import { useI18n } from '@/lang'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useMyList } from '@/store/list/hook'
 import { getListMusics } from '@/core/list'
+import {
+  commitPlaylistWrite,
+  createPlatformPlaylist,
+  playlistPlatformName,
+  deletePlatformPlaylist,
+} from '@/core/platformPlaylists'
+import {
+  capturePlaylistAccount,
+  isCurrentPlaylistAccount,
+  type PlaylistAccount,
+} from '@/core/platformPlaylistSession'
 import listState from '@/store/list/state'
 import { LIST_IDS } from '@/config/constant'
 import { getUserListOrigin, type MyListCategory } from '@/screens/Home/Views/Mylist/listCategory'
@@ -21,18 +32,7 @@ import Menu, { type Menus, type MenuType, type Position } from '@/components/com
 import { createStyle, toast } from '@/utils/tools'
 import Input from '@/components/common/Input'
 import wyApi from '@/utils/musicSdk/wy/user'
-import txUserApi from '@/utils/musicSdk/tx/user'
-import {
-  subscribePlaylist as kgCreatePlaylist,
-  unsubscribePlaylist as kgDeletePlaylist,
-  getUserPlaylists as kgGetUserPlaylists,
-} from '@/utils/musicSdk/kg/utils/api'
-import {
-  addWySubscribedPlaylist,
-  setTxSubscribedPlaylists,
-  setKgSubscribedPlaylists,
-} from '@/store/user/action'
-import settingState from '@/store/setting/state'
+import { updateWySubscribedPlaylist } from '@/store/user/action'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
@@ -299,24 +299,27 @@ export const usePlaylistManage = ({
     [t]
   )
 
-  const [onlineMenu, setOnlineMenu] = useState<{ item: ListRow; pos: Position } | null>(null)
+  const [onlineMenu, setOnlineMenu] = useState<{
+    item: ListRow
+    pos: Position
+    account: PlaylistAccount
+  } | null>(null)
   const [nameDialog, setNameDialog] = useState<{
     mode: 'create' | 'rename'
     item?: ListRow
+    account: PlaylistAccount
   } | null>(null)
   const [nameText, setNameText] = useState('')
 
-  const getCookie = useCallback(() => {
-    if (source === 'wy') return settingState.setting['common.wy_cookie']
-    if (source === 'tx') return settingState.setting['common.tx_cookie']
-    if (source === 'kg') return settingState.setting['common.kg_cookie']
-    return ''
-  }, [source])
-
   const runOnlineAction = useCallback(
-    async (action: 'create' | 'rename' | 'delete' | 'unfav', item?: ListRow, rawName?: string) => {
-      if (source === 'local') return
-      const cookie = getCookie()
+    async (
+      action: 'create' | 'rename' | 'delete' | 'unfav',
+      account: PlaylistAccount,
+      item?: ListRow,
+      rawName?: string
+    ) => {
+      if (source !== account.source || !isCurrentPlaylistAccount(account)) return
+      const { cookie } = capturePlaylistAccount(source)
       if (!cookie) {
         toast(t('platform_login_first'))
         return
@@ -326,120 +329,61 @@ export const usePlaylistManage = ({
       try {
         if (action === 'create') {
           if (!name) return
-          if (source === 'wy') {
-            const created = await wyApi.createPlaylist(name)
-            if (created?.id) {
-              addWySubscribedPlaylist({
-                id: created.id,
-                userId: created.userId,
-                name: created.name,
-                coverImgUrl: created.coverImgUrl,
-                trackCount: created.trackCount,
-              })
-            }
-          } else if (source === 'tx') {
-            const result = await txUserApi.createPlaylist(name)
-            if (result?.success === false) throw new Error(t('create_failed'))
-            const playlists = await txUserApi.getUserPlaylists()
-            setTxSubscribedPlaylists(
-              playlists.map((p: any) => ({
-                id: `tx__${p.id}`,
-                name: p.name,
-                cover: p.cover,
-                songCount: p.songCount,
-                creator: { nickname: t('tx_music_name') },
-                dirid: p.dirid,
-                tid: p.tid,
-                desc: p.desc,
-                isFavorites: p.isFavorites,
-                isCollected: p.isCollected,
-              }))
-            )
-          } else {
-            const userid = Number(/(?:^|;\s*)(?:userid|KugooID)=([^;]+)/.exec(cookie)?.[1] ?? 0)
-            if (!userid) throw new Error(t('kg_cookie_missing_userid'))
-            const result = await kgCreatePlaylist(cookie, {
-              name,
-              list_create_userid: userid,
-              list_create_listid: Date.now(),
-              type: 0,
-            })
-            if (!result.success) throw new Error(result.message)
-            const kgResult = await kgGetUserPlaylists(cookie)
-            if (kgResult.success && kgResult.data) {
-              setKgSubscribedPlaylists(
-                [...(kgResult.data.createdList ?? []), ...(kgResult.data.collectedList ?? [])].map(
-                  (p: any) => ({
-                    id: p.id || `kg_${p.listid}`,
-                    listid: p.listid,
-                    name: p.name,
-                    cover: p.cover,
-                    songCount: p.songCount,
-                    desc: p.desc,
-                    isCollected: p.isCollected || false,
-                  })
-                )
-              )
-            }
-          }
-          toast(t('playlist_created'))
+          const created = await createPlatformPlaylist(account, name, () => {
+            toast(t('list_update_error', { name: t(playlistPlatformName[source]) }))
+          })
+          if (created) toast(t('playlist_created'))
           return
         }
 
-        if (!info) return
-        const numericId = (value?: string | number) =>
-          Number(String(value ?? '').replace(/^[a-z]+__/, ''))
+        if (!info || info.source !== source) return
+        const id = String(info.id).replace(/^tx__/, '')
         if (action === 'rename') {
-          if (source !== 'wy') {
-            toast(t('platform_rename_unsupported'))
-            return
-          }
-          if (!name) return
-          await wyApi.updatePlaylist(numericId(info.id), name)
-          toast(t('playlist_renamed'))
-        } else if (action === 'delete') {
-          if (source === 'wy') await wyApi.deletePlaylist(numericId(info.id))
-          else if (source === 'tx') {
-            const dirid = Number(info.dirid)
-            if (!Number.isFinite(dirid) || dirid <= 0) throw new Error(t('missing_dirid'))
-            await txUserApi.deletePlaylist(dirid)
-          } else await kgDeletePlaylist(cookie, Number(info.listid))
-          toast(t('playlist_deleted'))
-        } else {
-          if (source === 'wy') await wyApi.subPlaylist(numericId(info.id), false)
-          else if (source === 'tx') await txUserApi.favPlaylist(numericId(info.id), false)
-          else await kgDeletePlaylist(cookie, Number(info.listid))
-          toast(t('music_uncollect_success'))
+          if (source !== 'wy' || !name) return
+          const result = await wyApi.updatePlaylist(id, name, info.desc || '', account)
+          const response = result['/api/playlist/update/name']
+          if (response?.code !== 200) throw new Error(response?.message || '歌单名称更新失败')
+          if (commitPlaylistWrite(account, () => updateWySubscribedPlaylist(id, { name })))
+            toast(t('playlist_renamed'))
+          return
         }
-      } catch (err: any) {
-        toast(t('op_failed_colon', { message: err?.message ?? err }))
+        const collected = action === 'unfav'
+        if (await deletePlatformPlaylist(account, info, collected))
+          toast(t(collected ? 'music_uncollect_success' : 'playlist_deleted'))
+      } catch (err: unknown) {
+        if (isCurrentPlaylistAccount(account))
+          toast(t('op_failed_colon', { message: err instanceof Error ? err.message : String(err) }))
       }
     },
-    [source, getCookie]
+    [source, t]
   )
 
   const handleCreate = useCallback(() => {
     if (source !== 'local') {
       setNameText('')
-      setNameDialog({ mode: 'create' })
+      setNameDialog({ mode: 'create', account: capturePlaylistAccount(source) })
       return
     }
     toolsRef.current?.showCreate(listState.userList.length)
   }, [source])
 
-  const handleShowMenu = useCallback((item: ListRow, position: Position) => {
-    if (item.listInfo) {
-      toolsRef.current?.showMenu({ listInfo: item.listInfo, index: item.userIndex }, position)
-      return
-    }
-    setOnlineMenu({ item, pos: position })
-  }, [])
+  const handleShowMenu = useCallback(
+    (item: ListRow, position: Position) => {
+      if (item.listInfo) {
+        toolsRef.current?.showMenu({ listInfo: item.listInfo, index: item.userIndex }, position)
+        return
+      }
+      if (source !== 'local')
+        setOnlineMenu({ item, pos: position, account: capturePlaylistAccount(source) })
+    },
+    [source]
+  )
 
   const closeOnlineMenu = useCallback(() => setOnlineMenu(null), [])
   const closeNameDialog = useCallback(() => setNameDialog(null), [])
-  const openRenameDialog = useCallback((item: ListRow) => {
+  const openRenameDialog = useCallback((item: ListRow, account: PlaylistAccount) => {
     setNameText(item.name)
-    setNameDialog({ mode: 'rename', item })
+    setNameDialog({ mode: 'rename', item, account })
   }, [])
 
   return {
@@ -1040,8 +984,8 @@ export const PlatformPlaylistDialogs = memo(({ state }: { state: PlaylistManageS
           onPress={(menu) => {
             const row = onlineMenu.item
             closeOnlineMenu()
-            if (menu.action === 'rename') openRenameDialog(row)
-            else void runOnlineAction(menu.action as 'delete' | 'unfav', row)
+            if (menu.action === 'rename') openRenameDialog(row, onlineMenu.account)
+            else void runOnlineAction(menu.action as 'delete' | 'unfav', onlineMenu.account, row)
           }}
         />
       ) : null}
@@ -1103,6 +1047,7 @@ export const PlatformPlaylistDialogs = memo(({ state }: { state: PlaylistManageS
                     closeNameDialog()
                     void runOnlineAction(
                       dialog.mode === 'create' ? 'create' : 'rename',
+                      dialog.account,
                       dialog.item,
                       text
                     )

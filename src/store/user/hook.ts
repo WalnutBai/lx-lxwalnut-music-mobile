@@ -1,5 +1,32 @@
 import { useEffect, useState } from 'react'
 import state from './state'
+import { capturePlaylistAccount } from '@/core/platformPlaylistSession'
+import { ensurePlatformPlaylists, refreshPlatformPlaylists } from '@/core/platformPlaylists'
+import { type PlaylistPlatform } from '@/core/platformPlaylistRequests'
+import { useSettingValue } from '@/store/setting/hook'
+import { log } from '@/utils/log'
+import { resolveQQTrack, type QQTrackInput } from '@/utils/musicSdk/tx/qqTrackIdentity'
+import { getQQHeartDisplay } from '@/core/qqHeart'
+
+export const useOnDemandPlatformPlaylists = (
+  source: PlaylistPlatform | 'local',
+  { active = true, createdOnly = false, refreshDirectory = false } = {}
+) => {
+  useSettingValue('common.wy_cookie')
+  useSettingValue('common.tx_cookie')
+  useSettingValue('common.kg_cookie')
+  const version = source === 'local' ? -1 : capturePlaylistAccount(source).version
+  useEffect(() => {
+    if (!active || source === 'local') return
+    const request = refreshDirectory
+      ? refreshPlatformPlaylists(source, undefined, false, true)
+      : ensurePlatformPlaylists(source, createdOnly)
+    void request.catch((error: unknown) => {
+      log.warn('LIBRARY playlist_refresh_failed platform=' + source + ' reason=' + String(error))
+    })
+  }, [source, version, active, createdOnly, refreshDirectory])
+  return version
+}
 
 type LikedPlatform = 'wy' | 'tx' | 'kg'
 
@@ -72,13 +99,14 @@ export const useIsWyLiked = (songId: string | number) => {
   return isLiked
 }
 
-export const useIsTxLiked = (songMid: string | number) => {
-  const strId = String(songMid)
-  const [isLiked, setIsLiked] = useState(() => state.tx_liked_song_ids.has(strId))
+export const useIsTxLiked = (track?: QQTrackInput | null, inOwnFavorites = false) => {
+  const { songId, songMid } = resolveQQTrack(track)
+  const isTrackLiked = () => getQQHeartDisplay({ songId, songmid: songMid }, inOwnFavorites)
+  const [isLiked, setIsLiked] = useState(isTrackLiked)
 
   useEffect(() => {
     const handleUpdate = () => {
-      const newLikedStatus = state.tx_liked_song_ids.has(strId)
+      const newLikedStatus = isTrackLiked()
       setIsLiked((currentStatus) =>
         currentStatus === newLikedStatus ? currentStatus : newLikedStatus
       )
@@ -88,7 +116,7 @@ export const useIsTxLiked = (songMid: string | number) => {
     return () => {
       global.state_event.off('txLikedListChanged', handleUpdate)
     }
-  }, [strId])
+  }, [songId, songMid, inOwnFavorites])
 
   return isLiked
 }

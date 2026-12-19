@@ -32,6 +32,7 @@ const defaultSetting: LX.AppSetting = {
   'common.wy_cookie': '',
   'common.wy_serpapi_key': '',
   'common.tx_cookie': '',
+  'common.tx_cookie_source': '',
   'common.kg_cookie': '',
   'common.xiaomusic_last_url': '',
   'common.xiaomusic_last_time': 0,

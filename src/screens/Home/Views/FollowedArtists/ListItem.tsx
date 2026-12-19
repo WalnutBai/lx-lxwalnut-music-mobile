@@ -1,3 +1,5 @@
+import { commitPlatformWrite } from '@/core/platformPlaylists'
+import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import { memo } from 'react'
 import { View, TouchableOpacity, type GestureResponderEvent } from 'react-native'
 import Image from '@/components/common/Image'
@@ -22,9 +24,11 @@ export default memo(
     const handleFollow = (event: GestureResponderEvent) => {
       event.stopPropagation()
       const newFollowState = !isFollowed
+      const account = capturePlaylistAccount('wy')
       wyApi
-        .followSinger(String(artist.id), newFollowState)
+        .followSinger(String(artist.id), newFollowState, account)
         .then(() => {
+          if (!commitPlatformWrite(account, 'artists')) return
           toast(newFollowState ? '关注成功' : '取消关注成功')
           if (newFollowState) {
             const artistInfoForStore: FollowedArtistInfo = {
@@ -41,7 +45,7 @@ export default memo(
           }
         })
         .catch((err: any) => {
-          toast(`操作失败: ${err.message}`)
+          if (isCurrentPlaylistAccount(account)) toast(`操作失败: ${err.message}`)
         })
     }
 

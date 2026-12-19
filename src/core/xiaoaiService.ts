@@ -23,6 +23,12 @@ import settingActions from '@/store/setting/action'
 import listState from '@/store/list/state'
 import userState from '@/store/user/state'
 import { getListMusics } from '@/core/list'
+import {
+  getDailyRecommendation,
+  getRecommendationDayKey,
+  getRecommendationSessionKey,
+  preloadDailyRecommendation,
+} from '@/core/dailyRecommendation'
 import BackgroundTimer from 'react-native-background-timer'
 import {
   startXiaoAiService,
@@ -356,24 +362,22 @@ async function handleDailyRecommend(platform: string): Promise<void> {
 
   let songs: LX.Music.MusicInfoOnline[] = []
   try {
-    if (source === 'tx') {
-      const cookie = settingState.setting['common.tx_cookie']
-      if (!cookie) throw new Error('未设置QQ音乐Cookie')
-      const result = await musicSdk[source].dailyRec.getDailyRecommend()
-      songs = result?.list ?? []
-    } else if (source === 'wy') {
-      const cookie = settingState.setting['common.wy_cookie']
-      if (!cookie) throw new Error('未设置网易云Cookie')
-      const result = await musicSdk[source].dailyRec.getList(cookie)
-      songs = result?.list ?? []
-    } else if (source === 'kg') {
-      const cookie = settingState.setting['common.kg_cookie']
-      if (!cookie) throw new Error('未设置酷狗Cookie')
-      const result = await musicSdk[source].dailyRec.getRecommendSongs()
-      songs = result ?? []
-    } else {
+    if (source !== 'tx' && source !== 'wy' && source !== 'kg') {
       emitLog('error', `${sourceName} 暂不支持每日推荐`)
       return
+    }
+    if (source === 'tx') {
+      const account = getRecommendationSessionKey('tx')
+      if (!account) throw new Error('未设置QQ音乐Cookie')
+      const day = getRecommendationDayKey()
+      const result = await musicSdk.tx.dailyRec.getDailyRecommend(
+        0,
+        async () => (await preloadDailyRecommendation('tx')).playlistIds
+      )
+      if (account !== getRecommendationSessionKey('tx') || day !== getRecommendationDayKey()) return
+      songs = result?.list ?? []
+    } else {
+      songs = (await getDailyRecommendation(source)).songs
     }
   } catch (err: any) {
     emitLog('error', `获取${sourceName}每日推荐失败: ${err?.message}`)

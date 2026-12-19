@@ -15,17 +15,8 @@ import {
   useWyUid,
   useTxSubscribedPlaylists,
   useKgSubscribedPlaylists,
+  useOnDemandPlatformPlaylists,
 } from '@/store/user/hook.ts'
-import {
-  setTxSubscribedPlaylists,
-  setKgSubscribedPlaylists,
-  setWySubscribedPlaylists,
-} from '@/store/user/action'
-import wyUserApi from '@/utils/musicSdk/wy/user'
-import txUserApi from '@/utils/musicSdk/tx/user'
-import { getUserPlaylists as getKgUserPlaylists } from '@/utils/musicSdk/kg/utils/api'
-import settingState from '@/store/setting/state'
-import { log } from '@/utils/log'
 
 export const ListHead = ({ count }: { count: number }) => {
   const { ak, s } = useAk()
@@ -88,93 +79,17 @@ export default ({
   const txPlaylists = useTxSubscribedPlaylists()
   const kgPlaylists = useKgSubscribedPlaylists()
   const uid = useWyUid()
-  const [isRefreshing, setIsRefreshing] = useState(false)
   const [creating, setCreating] = useState(false)
   const [localCovers, setLocalCovers] = useState<Record<string, string>>({})
   const coverTriedRef = useRef<Set<string>>(new Set())
-
-  const refreshOnlinePlaylists = useCallback(
-    async (type: 'wy' | 'tx' | 'kg') => {
-      if (isRefreshing) return
-      setIsRefreshing(true)
-      try {
-        if (type === 'wy') {
-          const cookie = settingState.setting['common.wy_cookie']
-          if (!cookie) return
-          const wyUid = await wyUserApi.getUid(cookie)
-          if (!wyUid) return
-          const playlists = await wyUserApi.getUserPlaylists(wyUid, cookie)
-          const formatted = playlists.map((p: any) => ({
-            id: p.id,
-            userId: p.userId || p.creator?.userId,
-            name: p.name,
-            coverImgUrl: p.coverImgUrl || p.picUrl || '',
-            trackCount: p.trackCount || 0,
-            description: p.description || '',
-            creator: p.creator,
-          }))
-          setWySubscribedPlaylists(formatted)
-        } else if (type === 'tx') {
-          const cookie = settingState.setting['common.tx_cookie']
-          if (!cookie) return
-          const playlists = await txUserApi.getUserPlaylists()
-          const formatted = playlists.map((p: any) => ({
-            id: `tx__${p.id}`,
-            name: p.name,
-            cover: p.cover,
-            songCount: p.songCount,
-            creator: { nickname: 'QQ音乐' },
-            dirid: p.dirid,
-            tid: p.tid,
-            desc: p.desc,
-            isFavorites: p.isFavorites,
-            isCollected: p.isCollected,
-          }))
-          setTxSubscribedPlaylists(formatted)
-        } else if (type === 'kg') {
-          const cookie = settingState.setting['common.kg_cookie']
-          if (!cookie) return
-          const result = await getKgUserPlaylists(cookie)
-          if (result.success && result.data) {
-            const allPlaylists = [
-              ...(result.data.createdList || []),
-              ...(result.data.collectedList || []),
-            ]
-            const formatted = allPlaylists.map((p: any) => ({
-              id: p.id || `kg_${p.listid}`,
-              listid: p.listid,
-              name: p.name,
-              cover: p.cover,
-              songCount: p.songCount,
-              desc: p.desc,
-              isCollected: p.isCollected || false,
-            }))
-            setKgSubscribedPlaylists(formatted)
-          }
-        }
-      } catch (err: any) {
-        log.warn(
-          `LIBRARY playlist_refresh_failed platform=${type} reason=${err?.message ?? 'unknown'} action=keep_old`
-        )
-      } finally {
-        setIsRefreshing(false)
-      }
-    },
-    [isRefreshing]
-  )
-
-  useEffect(() => {
-    if (playlistType !== 'local') {
-      void refreshOnlinePlaylists(playlistType)
-    }
-  }, [playlistType])
+  useOnDemandPlatformPlaylists(playlistType, { createdOnly: true })
 
   const allList = useMemo(() => {
     if (playlistType === 'wy') {
       return onlinePlaylists.filter((p) => String(p.userId) === String(uid))
     }
     if (playlistType === 'tx') {
-      return txPlaylists
+      return txPlaylists.filter((p) => !p.isCollected)
     }
     if (playlistType === 'kg') {
       return kgPlaylists

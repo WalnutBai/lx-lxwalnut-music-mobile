@@ -86,19 +86,7 @@ export default memo(() => {
   const wySongId = (musicInfo?.source === 'wy' && musicInfo.meta?.songId) || ''
   const isWyLiked = useIsWyLiked(wySongId)
 
-  const txLikeKey = (() => {
-    if (musicInfo?.source !== 'tx') return ''
-    const rawSongMid =
-      (musicInfo.meta as any)?.songmid || (musicInfo.meta as any)?.strMediaMid || musicInfo.id
-    const songMid =
-      typeof rawSongMid === 'string' && rawSongMid.startsWith('tx_')
-        ? rawSongMid.slice(3)
-        : rawSongMid
-    const songId = (musicInfo.meta as any)?.id
-    const isNumericId = songId && /^\d+$/.test(String(songId))
-    return isNumericId ? String(songId) : songMid
-  })()
-  const isTxLiked = useIsTxLiked(txLikeKey)
+  const isTxLiked = useIsTxLiked(musicInfo)
 
   const kgSongId =
     (musicInfo?.source === 'kg' && ((musicInfo.meta as any)?.hash || musicInfo.meta?.songId)) || ''

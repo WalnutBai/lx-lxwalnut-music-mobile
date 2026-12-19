@@ -4,11 +4,17 @@ import settingState from '@/store/setting/state'
 import { isOnlinePlatformVisible } from '@/core/onlineVisibility'
 import { getData, getDataMultiple, saveData } from '@/plugins/storage'
 import { getListDetail } from '@/core/leaderboard'
-import CryptoJS from 'crypto-js'
 import type { ListInfoItem } from '@/store/songlist/state'
 import txDailyRec from '@/utils/musicSdk/tx/dailyRec'
 import wyDailyRec from '@/utils/musicSdk/wy/dailyRec'
 import kgDailyRec from '@/utils/musicSdk/kg/dailyRec'
+import {
+  getDailyRecommendation,
+  getQQDailyCandidatesSnapshot,
+  getRecommendationAccountKey,
+  getRecommendationDayKey,
+  preloadDailyRecommendation,
+} from '@/core/dailyRecommendation'
 import wyHomeFeed from '@/utils/musicSdk/wy/homeFeed'
 import { fetchBoardCovers, type BoardSourceId } from './boardCovers'
 import type { StylizedSelection } from './stylizedRec'
@@ -55,6 +61,7 @@ export interface FeatureCard {
   cover: string
   background: string
   playlist?: ListInfoItem
+  qqDaily?: true
   /**
    * Recommendation stream source: tapping the card puts the songs already
    * fetched straight into the play queue (no detail page), and the queue can
@@ -119,6 +126,7 @@ export interface AlbumCard {
 export interface HomeFeedSnapshot {
   source: FeedSource
   savedAt: number
+  dailyDay?: string
   loginMark?: string
   featureCards: FeatureCard[]
   playlists: ListInfoItem[]
@@ -148,6 +156,7 @@ export const emptyFeed = (source: FeedSource): HomeFeedSnapshot => ({
 
 export const hasContent = (f: HomeFeedSnapshot): boolean =>
   f.featureCards.length > 0 ||
+  (f.source === 'tx' && !!getQQDailyCandidatesSnapshot()?.playlistIds.length) ||
   f.playlists.length > 0 ||
   f.boards.length > 0 ||
   f.newSongs.length > 0 ||
@@ -163,13 +172,22 @@ const loadedMark = new Map<FeedSource, string>()
 const cookieOf = (source: FeedSource): string =>
   (settingState.setting as any)[`common.${source}_cookie`] || ''
 
-const loginMarkOf = (source: FeedSource): string => {
-  const cookie = cookieOf(source)
-  return cookie ? CryptoJS.MD5(cookie).toString().slice(0, 16) : ''
-}
+const hasDaily = (source: FeedSource): source is 'tx' | 'wy' | 'kg' =>
+  source === 'tx' || source === 'wy' || source === 'kg'
 
-export const cachedFeed = (source: FeedSource): HomeFeedSnapshot | undefined => memory.get(source)
-export const isLoaded = (source: FeedSource): boolean => loadedMark.has(source)
+const loginMarkOf = (source: FeedSource): string =>
+  hasDaily(source) ? getRecommendationAccountKey(source) : ''
+
+const isDailyCard = (card: FeatureCard) => card.label === '每日推荐'
+const currentDay = getRecommendationDayKey
+
+export const cachedFeed = (source: FeedSource): HomeFeedSnapshot | undefined => {
+  const feed = memory.get(source)
+  return feed && (feed.loginMark ?? '') === loginMarkOf(source) ? feed : undefined
+}
+export const isLoaded = (source: FeedSource): boolean =>
+  loadedMark.get(source) === loginMarkOf(source) &&
+  (!hasDaily(source) || memory.get(source)?.dailyDay === currentDay())
 export const loadedMarkOf = (source: FeedSource): string => loadedMark.get(source) ?? ''
 export const currentLoginMark = (source: FeedSource): string => loginMarkOf(source)
 
@@ -188,7 +206,7 @@ export const invalidate = (source?: FeedSource): void => {
 }
 
 const KEY_PREFIX = 'v20__home_feed__'
-const SNAPSHOT_VERSION = 19
+const SNAPSHOT_VERSION = 20
 
 type StoredSnapshot = HomeFeedSnapshot & { v: number }
 
@@ -196,13 +214,16 @@ const feedFromStored = (
   source: FeedSource,
   raw: StoredSnapshot | null | undefined
 ): HomeFeedSnapshot | null => {
-  if (!raw) return null
+  if (!raw || (raw.loginMark ?? '') !== loginMarkOf(source)) return null
   if (raw.v !== SNAPSHOT_VERSION) {
     console.warn(
       `[UI][home_feed] snapshot_version_mismatch v${raw.v} != v${SNAPSHOT_VERSION}, load with available fields`
     )
   }
   const feed: HomeFeedSnapshot = { ...emptyFeed(source), ...raw, source, failures: undefined }
+  if (source === 'tx' || (hasDaily(source) && feed.dailyDay !== currentDay())) {
+    feed.featureCards = feed.featureCards.filter((card) => !isDailyCard(card))
+  }
   return hasContent(feed) ? feed : null
 }
 
@@ -215,7 +236,7 @@ const readDisk = async (source: FeedSource): Promise<HomeFeedSnapshot | null> =>
 }
 
 export const loadForFirstFrame = async (source: FeedSource): Promise<HomeFeedSnapshot | null> => {
-  const mem = memory.get(source)
+  const mem = cachedFeed(source)
   if (mem) return mem
   return readDisk(source)
 }
@@ -238,7 +259,7 @@ export const preloadHomeFeeds = async (only?: FeedSource): Promise<void> => {
     )) as unknown as Array<[string, StoredSnapshot | null]>
     rows.forEach(([, raw], index) => {
       const feed = feedFromStored(pending[index].id, raw)
-      if (feed) memory.set(pending[index].id, feed)
+      if (feed && !memory.has(feed.source)) memory.set(feed.source, feed)
     })
   } catch {
     // No snapshot is not an error: the page simply fetches on its own.
@@ -247,7 +268,9 @@ export const preloadHomeFeeds = async (only?: FeedSource): Promise<void> => {
 
 const mergeFeed = (prev: HomeFeedSnapshot, next: HomeFeedSnapshot): HomeFeedSnapshot => ({
   ...next,
-  featureCards: next.featureCards.length ? next.featureCards : prev.featureCards,
+  featureCards: next.featureCards.length
+    ? next.featureCards
+    : prev.featureCards.filter((card) => !isDailyCard(card)),
   playlists: next.playlists.length ? next.playlists : prev.playlists,
   boards: next.boards.length ? next.boards : prev.boards,
   newSongs: next.newSongs.length ? next.newSongs : prev.newSongs,
@@ -282,6 +305,7 @@ const blockSignature = (key: (typeof BLOCK_KEYS)[number], list: any[]): string =
           card?.id,
           card?.label,
           card?.stylized ? 1 : 0,
+          card?.qqDaily ? 1 : 0,
           (card?.songs ?? []).map((song) => String(song?.id ?? '')).join(','),
         ].join('#')
       )
@@ -324,13 +348,23 @@ export const applyFeedUpdate = (
     updated ??= { ...prev }
     updated.failures = next.failures
   }
+  if (prev.dailyDay !== next.dailyDay) {
+    updated ??= { ...prev }
+    updated.dailyDay = next.dailyDay
+  }
   return updated ?? prev
 }
 
 export const saveFeed = (feed: HomeFeedSnapshot): HomeFeedSnapshot => {
   const prev = memory.get(feed.source)
+  if ((feed.loginMark ?? '') !== loginMarkOf(feed.source))
+    return cachedFeed(feed.source) ?? emptyFeed(feed.source)
   const sameAccount = prev != null && (prev.loginMark ?? '') === (feed.loginMark ?? '')
-  const stored = prev && sameAccount ? mergeFeed(prev, feed) : feed
+  const snapshot =
+    feed.source === 'tx' && feed.featureCards.some(isDailyCard)
+      ? { ...feed, featureCards: feed.featureCards.filter((card) => !isDailyCard(card)) }
+      : feed
+  const stored = prev && sameAccount ? mergeFeed(prev, snapshot) : snapshot
   markLoaded(stored.source, stored)
   void saveData(KEY_PREFIX + stored.source, { ...stored, v: SNAPSHOT_VERSION }).catch(() => {})
   return stored
@@ -582,19 +616,46 @@ const fetchNewSongs = async (source: FeedSource): Promise<OnlineSong[]> => {
   return []
 }
 
-const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => {
+const fetchDailyCard = async (
+  source: 'wy' | 'kg',
+  options: { force?: boolean } = {}
+): Promise<FeatureCard | undefined> => {
+  const load = async () => (await preloadDailyRecommendation(source, options)).songs
+  const account = getRecommendationAccountKey(source)
+  let daily = source === 'kg' ? await settle('kg 每日推荐', load, [] as OnlineSong[]) : await load()
+  if (source === 'kg' && daily.length < 5) {
+    if (account !== getRecommendationAccountKey(source)) return
+    daily = await settle(
+      'kg 每日推荐(兜底)',
+      async () => asSongList(await kgDailyRec.getEverydayRecommend()),
+      [] as OnlineSong[]
+    )
+  }
+  if (!daily.length) return
+  const songs = uniqByKey(daily, songKey)
+  return {
+    id: `${source}:每日推荐`,
+    label: '每日推荐',
+    songs,
+    cover: firstCover(songs),
+    background: FEATURE_CARD_BG.daily,
+  }
+}
+
+const fetchFeatureCards = async (
+  source: FeedSource,
+  forceDaily: boolean
+): Promise<FeatureCard[]> => {
   const cookie = (settingState.setting as any)[`common.${source}_cookie`] || ''
   const cards: FeatureCard[] = []
 
   if (source === 'tx') {
-    const [daily, guess, radar, newSong] = await Promise.all([
-      cookie
-        ? settle(
-            'tx 每日推荐 30 首',
-            async () => ((await txDailyRec.getDailyRecommend())?.list ?? []) as OnlineSong[],
-            [] as OnlineSong[]
-          )
-        : Promise.resolve([] as OnlineSong[]),
+    const [, guess, radar, newSong] = await Promise.all([
+      settle(
+        'tx 每日推荐',
+        () => preloadDailyRecommendation('tx', { force: forceDaily }),
+        undefined
+      ),
       settle(
         'tx 猜你喜欢',
         async () => (await txDailyRec.getGuessRecommend()).list ?? [],
@@ -637,7 +698,6 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
         streamContext,
       })
     }
-    push('每日推荐', daily, FEATURE_CARD_BG.daily)
     push('猜你喜欢', guess, FEATURE_CARD_BG.txGuess, 'guess')
     push('雷达推荐', radar, FEATURE_CARD_BG.txRadar, 'radar')
     // 2026-11-05 user: QQ "recommend new songs" also became a stream (one tap -> queue + load-more)
@@ -648,49 +708,20 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
   if (source === 'wy') {
     const daily = await settle(
       'wy 每日推荐',
-      async () => (await wyDailyRec.getList(cookie))?.list ?? [],
-      [] as OnlineSong[]
+      () => fetchDailyCard('wy', { force: forceDaily }),
+      undefined
     )
-    const list = uniqByKey(daily, songKey)
-    if (cookie && list.length)
-      cards.push({
-        id: `${source}:每日推荐`,
-        label: '每日推荐',
-        songs: list,
-        cover: firstCover(list),
-        background: FEATURE_CARD_BG.daily,
-      })
-    return cards
+    return daily ? [daily] : []
   }
 
   if (source === 'kg') {
-    /*
-      The personalized daily recommendation list is the one exposed by `getRecommendSongs`
-      (same call the My-page daily entry already uses). `getEverydayRecommend`
-      can answer with a single unrelated song for some accounts, so it is only
-      a last-resort fallback.
-    */
-    let daily = await settle(
+    const daily = await settle(
       'kg 每日推荐',
-      async () => asSongList(await kgDailyRec.getRecommendSongs()),
-      [] as OnlineSong[]
+      () => fetchDailyCard('kg', { force: forceDaily }),
+      undefined
     )
-    if (daily.length < 5) {
-      daily = await settle(
-        'kg 每日推荐(兜底)',
-        async () => asSongList(await kgDailyRec.getEverydayRecommend()),
-        [] as OnlineSong[]
-      )
-    }
-    const list = uniqByKey(daily, songKey)
-    if (list.length)
-      cards.push({
-        id: `${source}:每日推荐`,
-        label: '每日推荐',
-        songs: list,
-        cover: firstCover(list),
-        background: FEATURE_CARD_BG.daily,
-      })
+    if (daily) cards.push(daily)
+    const list = daily?.songs ?? []
     const seedAudioId = list[0]?.meta?.songId ? String(list[0].meta.songId) : ''
     const extra = await settle(
       'kg recommendCards',
@@ -904,19 +935,103 @@ const fetchNeteaseExtraCards = async (
   return cards
 }
 
-const inflightFeed = new Map<FeedSource, Promise<HomeFeedSnapshot>>()
+const inflightFeed = new Map<
+  FeedSource,
+  { revision: number; day: string; task: Promise<HomeFeedSnapshot> }
+>()
+const revisions = new Map<FeedSource, number>()
+const accountMarks = new Map<FeedSource, string>()
 
-export const fetchFeed = (source: FeedSource): Promise<HomeFeedSnapshot> => {
+// The revision also rejects replies from before an A → B → A switch.
+const observeAccount = (source: FeedSource) => {
+  const mark = loginMarkOf(source)
+  const prev = accountMarks.get(source)
+  if (prev !== undefined && prev !== mark) {
+    revisions.set(source, (revisions.get(source) ?? 0) + 1)
+    memory.delete(source)
+    invalidate(source)
+  }
+  accountMarks.set(source, mark)
+  return { mark, revision: revisions.get(source) ?? 0 }
+}
+
+export const fetchFeed = (source: FeedSource, force = false): Promise<HomeFeedSnapshot> => {
+  const { mark, revision } = observeAccount(source)
+  const day = hasDaily(source) ? currentDay() : ''
   const running = inflightFeed.get(source)
-  if (running) return running
-  const task: Promise<HomeFeedSnapshot> = buildFeed(source).finally(() => {
-    if (inflightFeed.get(source) === task) inflightFeed.delete(source)
+  if (running?.revision === revision && running.day === day) return running.task
+  const previous = memory.get(source)
+  if (!force && previous && isLoaded(source)) return Promise.resolve(previous)
+
+  const dailyOnly =
+    !force && previous?.loginMark === mark && loadedMark.get(source) === mark && hasDaily(source)
+  const task = (async () => {
+    const feed = dailyOnly
+      ? await refreshDailyCard(previous, day)
+      : await buildFeed(source, mark, day, force)
+    if (observeAccount(source).revision !== revision || (hasDaily(source) && currentDay() !== day))
+      return emptyFeed(source)
+    return dailyOnly || hasContent(feed) ? saveFeed(feed) : feed
+  })().finally(() => {
+    if (inflightFeed.get(source)?.task === task) inflightFeed.delete(source)
   })
-  inflightFeed.set(source, task)
+  inflightFeed.set(source, { revision, day, task })
   return task
 }
 
-const buildFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> => {
+const refreshDailyCard = async (feed: HomeFeedSnapshot, day: string): Promise<HomeFeedSnapshot> => {
+  const { source } = feed
+  if (source === 'tx') {
+    await settle('tx 每日推荐', () => preloadDailyRecommendation('tx'), undefined)
+    return { ...feed, dailyDay: day }
+  }
+  if (source !== 'wy' && source !== 'kg') return feed
+  const card = await settle(`${source} 每日推荐`, () => fetchDailyCard(source), undefined)
+  const other = feed.featureCards.filter((item) => !isDailyCard(item))
+  return { ...feed, dailyDay: day, featureCards: card ? [card, ...other] : other }
+}
+
+const accountSettingKeys = {
+  'common.tx_cookie': 'tx',
+  'common.wy_cookie': 'wy',
+  'common.kg_cookie': 'kg',
+} as const
+let startedHomePreload = false
+
+export const startHomeFeedPreload = (selected: FeedSource): void => {
+  if (startedHomePreload) return
+  startedHomePreload = true
+  for (const source of RICH_SOURCES) observeAccount(source)
+
+  global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>) => {
+    for (const key of keys) {
+      const source = accountSettingKeys[key as keyof typeof accountSettingKeys]
+      if (!source) continue
+      const previous = accountMarks.get(source)
+      if (previous === observeAccount(source).mark) continue
+      if (visibleFeedSources().some(({ id }) => id === source))
+        void fetchFeed(source).catch(() => {})
+    }
+  })
+
+  // Queue the network work after the launch call stack; only disk hydration is awaited by init.
+  void Promise.resolve().then(async () => {
+    await fetchFeed(selected).catch(() => {})
+    const remaining = visibleFeedSources()
+      .map(({ id }) => id)
+      .filter(hasDaily)
+    for (const source of remaining) {
+      if (source !== selected) await fetchFeed(source).catch(() => {})
+    }
+  })
+}
+
+const buildFeed = async (
+  source: FeedSource,
+  loginMark: string,
+  day: string,
+  forceDaily: boolean
+): Promise<HomeFeedSnapshot> => {
   const feed = emptyFeed(source)
   const failureStart = recentFailures.length
   const cookie = (settingState.setting as any)[`common.${source}_cookie`] || ''
@@ -931,7 +1046,7 @@ const buildFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> => {
     mvs,
     newAlbums,
   ] = await Promise.all([
-    fetchFeatureCards(source),
+    fetchFeatureCards(source, forceDaily),
     fetchPlazaPlaylists(source),
     fetchBoards(source),
     fetchNewSongs(source),
@@ -945,7 +1060,7 @@ const buildFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> => {
     source === 'kg'
       ? settle(
           'kg 歌曲推荐',
-          async () => asSongList(await kgDailyRec.getRecommendSongs()),
+          async () => (await preloadDailyRecommendation('kg', { force: forceDaily })).songs,
           [] as OnlineSong[]
         )
       : Promise.resolve([] as OnlineSong[]),
@@ -978,7 +1093,8 @@ const buildFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> => {
   feed.failures = collectFailures(
     recentFailures.slice(failureStart).filter((label) => label.includes(source))
   )
-  feed.loginMark = loginMarkOf(source)
+  feed.loginMark = loginMark
+  feed.dailyDay = day
   feed.savedAt = Date.now()
   return feed
 }
@@ -986,7 +1102,7 @@ const buildFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> => {
 export const fetchWyDailySongs = async (): Promise<OnlineSong[]> => {
   const cookie = cookieOf('wy')
   if (!cookie) return []
-  const songs = ((await wyDailyRec.getList(cookie))?.list ?? []) as OnlineSong[]
+  const { songs } = await getDailyRecommendation('wy', { force: true })
   return uniqByKey(normalizeSongs(songs), songKey)
 }
 

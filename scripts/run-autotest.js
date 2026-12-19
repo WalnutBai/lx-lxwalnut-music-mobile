@@ -17,4 +17,9 @@ execFileSync(process.execPath, [tscBin, '-p', 'scripts/autotest/tsconfig.json'],
 })
 
 console.log('[autotest] 2/2 运行用例 …')
-execFileSync(process.execPath, ['--test', 'scripts/autotest'], { stdio: 'inherit', cwd: root })
+const testDir = 'scripts/autotest'
+const tests = fs.readdirSync(path.join(root, testDir))
+  .filter((file) => file.endsWith('.test.mjs'))
+  .sort()
+  .map((file) => path.join(testDir, file))
+execFileSync(process.execPath, ['--test', ...tests], { stdio: 'inherit', cwd: root })

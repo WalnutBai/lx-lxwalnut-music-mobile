@@ -1,3 +1,9 @@
+import { commitPlaylistWrite } from '@/core/platformPlaylists'
+import {
+  capturePlaylistAccount,
+  isCurrentPlaylistAccount,
+  type PlaylistAccount,
+} from '@/core/platformPlaylistSession'
 import { useRef, useImperativeHandle, forwardRef, useState, useCallback } from 'react'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Text from '@/components/common/Text'
@@ -26,9 +32,11 @@ export default forwardRef<PlaylistEditModalType, {}>((props, ref) => {
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const theme = useTheme()
+  const accountRef = useRef<PlaylistAccount | null>(null)
 
   useImperativeHandle(ref, () => ({
     show(info) {
+      accountRef.current = capturePlaylistAccount('wy')
       setPlaylistInfo(info)
       setName(info.name)
       setDesc(info.desc)
@@ -44,7 +52,8 @@ export default forwardRef<PlaylistEditModalType, {}>((props, ref) => {
   }))
 
   const handleConfirm = useCallback(() => {
-    if (!playlistInfo) return
+    const account = accountRef.current
+    if (!playlistInfo || !account || !isCurrentPlaylistAccount(account)) return
     const finalName = name.trim()
     if (!finalName) {
       toast('歌单名不能为空')
@@ -52,8 +61,9 @@ export default forwardRef<PlaylistEditModalType, {}>((props, ref) => {
     }
 
     wyApi
-      .updatePlaylist(playlistInfo.id, finalName, desc)
+      .updatePlaylist(playlistInfo.id, finalName, desc, account)
       .then((result) => {
+        if (!isCurrentPlaylistAccount(account)) return
         const nameResult = result['/api/playlist/update/name']
         const descResult = result['/api/playlist/desc/update']
 
@@ -64,7 +74,7 @@ export default forwardRef<PlaylistEditModalType, {}>((props, ref) => {
           const updates: Partial<SubscribedPlaylistInfo> = {}
           if (isNameSuccess) updates.name = finalName
           if (isDescSuccess) updates.description = desc
-          updateWySubscribedPlaylist(playlistInfo.id, updates)
+          commitPlaylistWrite(account, () => updateWySubscribedPlaylist(playlistInfo.id, updates))
           alertRef.current?.setVisible(false)
         }
 

@@ -297,6 +297,7 @@ export const createLog = (source: LogSource, tag = DEFAULT_TAG): LogWriter => ({
 })
 
 export const log = createLog(LOG_SOURCE.APP)
+export const txLog = createLog(LOG_SOURCE.ACCOUNT, 'tx')
 
 export const crashLog = (...msgs: unknown[]) => {
   logTools.writeLog(

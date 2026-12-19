@@ -1,3 +1,5 @@
+import { commitPlatformWrite } from '@/core/platformPlaylists'
+import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import Header, { type AlbumArtistItem, type AlbumDetailInfo } from './Header'
@@ -230,9 +232,11 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
         return
       }
       const newSubState = !isTxSubscribed
+      const account = capturePlaylistAccount('tx')
       txUserApi
         .favAlbum(numericId, newSubState)
         .then(() => {
+          if (!commitPlatformWrite(account, 'albums')) return
           toast(newSubState ? '收藏成功' : '取消收藏成功')
           if (newSubState) {
             const albumInfoForStore: SubscribedAlbumInfo = {
@@ -249,7 +253,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
           }
         })
         .catch((err: any) => {
-          toast(`操作失败: ${err.message}`)
+          if (isCurrentPlaylistAccount(account)) toast(`操作失败: ${err.message}`)
         })
       return
     }
@@ -259,9 +263,11 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
       return
     }
     const newSubState = !isSubscribed
+    const account = capturePlaylistAccount('wy')
     wyUserApi
-      .subAlbum(String(albumInfo.id), newSubState)
+      .subAlbum(String(albumInfo.id), newSubState, account)
       .then(() => {
+        if (!commitPlatformWrite(account, 'albums')) return
         toast(newSubState ? '收藏成功' : '取消收藏成功')
         if (newSubState) {
           const albumInfoForStore: SubscribedAlbumInfo = {
@@ -278,7 +284,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
         }
       })
       .catch((err: any) => {
-        toast(`操作失败: ${err.message}`)
+        if (isCurrentPlaylistAccount(account)) toast(`操作失败: ${err.message}`)
       })
   }, [source, albumInfo, txNumericAlbumId, isTxSubscribed, isSubscribed])
 

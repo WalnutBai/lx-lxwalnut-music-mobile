@@ -2,10 +2,10 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Keyboard, RefreshControl, View } from 'react-native'
 import ListItem from './ListItem'
 import PlaylistEditModal, { type PlaylistEditModalType } from './PlaylistEditModal'
-import wyApi from '@/utils/musicSdk/wy/user'
 import { useWySubscribedPlaylists, useWyUid } from '@/store/user/hook'
 import { type SubscribedPlaylistInfo } from '@/store/user/state'
-import { setWySubscribedPlaylists, removeWySubscribedPlaylist } from '@/store/user/action'
+import { refreshPlatformPlaylists, deletePlatformPlaylist } from '@/core/platformPlaylists'
+import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import { toast, confirmDialog } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -77,34 +77,23 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     return scoped.filter((playlist) => String(playlist.id) !== String(hiddenPlaylistId))
   }, [mode, uid, hiddenPlaylistId, playlists])
 
+  const accountVersion = capturePlaylistAccount('wy').version
   const refreshPlaylists = useCallback(() => {
-    if (!cookie || !uid) {
-      setLoading(false)
-      setWySubscribedPlaylists([])
-      return
-    }
     setLoading(true)
-    wyApi
-      .getUserPlaylists(uid, cookie)
-      .then(setWySubscribedPlaylists)
+    void refreshPlatformPlaylists('wy')
       .catch((err: unknown) =>
-        toast(`刷新歌单失败: ${err instanceof Error ? err.message : String(err)}`)
+        toast('刷新歌单失败: ' + (err instanceof Error ? err.message : String(err)))
       )
       .finally(() => setLoading(false))
-  }, [cookie, uid])
+  }, [])
 
   useEffect(() => {
-    if (!cookie || !uid) {
-      setLoading(false)
-      setWySubscribedPlaylists([])
-      return
-    }
-    if (playlists.length) {
+    if (!cookie) {
       setLoading(false)
       return
     }
     refreshPlaylists()
-  }, [cookie, uid, playlists.length, refreshPlaylists])
+  }, [accountVersion, refreshPlaylists])
 
   useEffect(
     () =>
@@ -136,52 +125,46 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     requestAnimationFrame(() => menuRef.current?.show(position))
   }, [])
 
-  const handleMenuAction = useCallback(
-    ({ action }: { action: string }) => {
-      setMenuVisible(false)
-      const item = selectedItemRef.current
-      if (!item) return
-      if (action === 'unsub') {
-        confirmDialog({
-          message: `确定要取消收藏歌单"${item.name}"吗？`,
-          confirmButtonText: '取消收藏',
-        }).then(async (confirmed) => {
-          if (!confirmed) return
-          try {
-            await wyApi.subPlaylist(item.id, false)
-            toast('已取消收藏')
-            refreshPlaylists()
-          } catch (err: unknown) {
-            toast(`取消收藏失败: ${err instanceof Error ? err.message : String(err)}`)
-          }
-        })
-        return
-      }
-      if (action === 'edit') {
-        playlistEditModalRef.current?.show({
-          id: String(item.id),
-          name: item.name,
-          desc: item.description || '',
-        })
-        return
-      }
-      if (action !== 'delete') return
+  const handleMenuAction = useCallback(({ action }: { action: string }) => {
+    setMenuVisible(false)
+    const item = selectedItemRef.current
+    if (!item) return
+    const account = capturePlaylistAccount('wy')
+    if (action === 'unsub') {
       confirmDialog({
-        message: `确定要删除歌单"${item.name}"吗？`,
-        confirmButtonText: '删除',
+        message: `确定要取消收藏歌单"${item.name}"吗？`,
+        confirmButtonText: '取消收藏',
       }).then(async (confirmed) => {
-        if (!confirmed) return
+        if (!confirmed || !isCurrentPlaylistAccount(account)) return
         try {
-          await wyApi.deletePlaylist(item.id)
-          removeWySubscribedPlaylist(item.id)
-          toast('删除成功')
+          if (await deletePlatformPlaylist(account, item, true)) toast('已取消收藏')
         } catch (err: unknown) {
-          toast(`删除失败: ${err instanceof Error ? err.message : String(err)}`)
+          toast(`取消收藏失败: ${err instanceof Error ? err.message : String(err)}`)
         }
       })
-    },
-    [refreshPlaylists]
-  )
+      return
+    }
+    if (action === 'edit') {
+      playlistEditModalRef.current?.show({
+        id: String(item.id),
+        name: item.name,
+        desc: item.description || '',
+      })
+      return
+    }
+    if (action !== 'delete') return
+    confirmDialog({
+      message: `确定要删除歌单"${item.name}"吗？`,
+      confirmButtonText: '删除',
+    }).then(async (confirmed) => {
+      if (!confirmed || !isCurrentPlaylistAccount(account)) return
+      try {
+        if (await deletePlatformPlaylist(account, item, false)) toast('删除成功')
+      } catch (err: unknown) {
+        toast(`删除失败: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    })
+  }, [])
 
   const [detailScrollInfo, setDetailScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
 

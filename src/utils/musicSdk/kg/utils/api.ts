@@ -13,6 +13,7 @@ import {
 import { formatPlayTime } from '@/utils/common'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { extractAccountInfo, normalizeAccountAvatar } from '@/utils/accountInfo'
+import { generateDeviceId, generateMid } from './shared'
 
 const KG_CONFIG = {
   appid: '1005',
@@ -41,24 +42,6 @@ const emitErrorLog = (msg: string, onLog?: LogCallback) => {
 
 function md5(str: string): string {
   return stringMd5(str)
-}
-
-function randomString(length: number = 16): string {
-  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-  let result = ''
-  for (let i = 0; i < length; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length))
-  }
-  return result
-}
-
-function generateDeviceId(): string {
-  return randomString(24)
-}
-
-function generateMid(): string {
-  const guid = randomString(32)
-  return md5(guid)
 }
 
 export function signAndroidParams(
@@ -685,109 +668,119 @@ export async function getUserPlaylists(
     if (cookieObj.dfid) defaultParams.dfid = cookieObj.dfid
     if (cookieObj.mid) defaultParams.mid = cookieObj.mid
 
-    const dataMap = {
-      userid,
-      token,
-      total_ver: 979,
-      type: 2,
-      page: 1,
-      pagesize: 100,
+    const rows = new Map()
+    const pageSize = 100
+    for (let page = 1; ; page++) {
+      const dataMap = {
+        userid,
+        token,
+        total_ver: 979,
+        type: 2,
+        page,
+        pagesize: pageSize,
+      }
+
+      const dataStr = JSON.stringify(dataMap)
+      const queryParams = { ...defaultParams, plat: 1, userid: Number(userid), token }
+      const signature = signAndroidParams(queryParams, dataStr, log)
+
+      const response = await axios({
+        baseURL: 'https://gateway.kugou.com',
+        url: '/v7/get_all_list',
+        method: 'POST',
+        data: dataMap,
+        params: { ...queryParams, signature },
+        headers: {
+          ...headers,
+          dfid: cookieObj.dfid || headers.dfid,
+          mid: cookieObj.mid || headers.mid,
+          'x-router': 'cloudlist.service.kugou.com',
+          Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
+          'Content-Type': undefined,
+        },
+        timeout: 10000,
+      })
+
+      const result = response.data
+      const total = result?.data?.list_count
+      const pageRows = result?.data?.info ?? (total === 0 ? [] : null)
+      if (result?.status !== 1 || !Array.isArray(pageRows)) {
+        log('获取失败: error_code=' + result?.error_code)
+        return { success: false, message: '获取失败(' + result?.error_code + ')' }
+      }
+      const before = rows.size
+      for (const item of pageRows) rows.set(String(item.global_collection_id || item.listid), item)
+      if (Number(total) > 0 ? rows.size >= Number(total) : pageRows.length < pageSize) break
+      if (before === rows.size) return { success: false, message: '获取完整酷狗歌单失败' }
     }
-
-    const dataStr = JSON.stringify(dataMap)
-    const queryParams = { ...defaultParams, plat: 1, userid: Number(userid), token }
-    const signature = signAndroidParams(queryParams, dataStr, log)
-
-    const response = await axios({
-      baseURL: 'https://gateway.kugou.com',
-      url: '/v7/get_all_list',
-      method: 'POST',
-      data: dataMap,
-      params: { ...queryParams, signature },
-      headers: {
-        ...headers,
-        dfid: cookieObj.dfid || headers.dfid,
-        mid: cookieObj.mid || headers.mid,
-        'x-router': 'cloudlist.service.kugou.com',
-        Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
-        'Content-Type': undefined,
-      },
-      timeout: 10000,
-    })
-
-    const result = response.data
-    if (result.status === 1 && result.data) {
-      const myUserId = Number(userid)
-      /*
-        First positive candidate wins: `??` would stop at a present-but-zero field and lose the
-        real count behind it, which is exactly the case this fallback has to survive.
-        `songcount` is tried before `count` on purpose: the other KuGou modules read the song
-        count from `songcount` (songList.js:194, artist.js:21), so a bare `count` on this payload
-        is most likely a different quantity (a user report of "30 songs shows 1" matches exactly
-        that: `count` was truthy and small while the real total sat elsewhere).
-      */
-      const pickCount = (item: any): number => {
-        for (const key of [
-          'songcount',
-          'song_count',
-          'songCount',
-          'songNum',
-          'songnum',
-          'music_num',
-          'count',
-        ]) {
-          const value = Number(item?.[key])
-          if (Number.isFinite(value) && value > 0) return value
-        }
-        return 0
+    const myUserId = Number(userid)
+    /*
+      First positive candidate wins: `??` would stop at a present-but-zero field and lose the
+      real count behind it, which is exactly the case this fallback has to survive.
+      `songcount` is tried before `count` on purpose: the other KuGou modules read the song
+      count from `songcount` (songList.js:194, artist.js:21), so a bare `count` on this payload
+      is most likely a different quantity (a user report of "30 songs shows 1" matches exactly
+      that: `count` was truthy and small while the real total sat elsewhere).
+    */
+    const pickCount = (item: any): number => {
+      for (const key of [
+        'songcount',
+        'song_count',
+        'songCount',
+        'songNum',
+        'songnum',
+        'music_num',
+        'count',
+      ]) {
+        const value = Number(item?.[key])
+        if (Number.isFinite(value) && value > 0) return value
       }
-      const allList = (result.data.info || []).map((item: any) => {
-        let cover = item.pic || ''
-        if (cover && cover.includes('{size}')) {
-          cover = cover.replace('{size}', '400')
-        }
-        const isFavorites = item.is_def === 2
-        const isCollected = item.list_create_userid !== myUserId || item.type === 1
-        return {
-          id: item.global_collection_id || String(item.listid),
-          listid: item.listid,
-          name: item.name || '',
-          cover,
-          songCount: pickCount(item),
-          desc: item.intro || '',
-          isFavorites,
-          isDef: item.is_def || 0,
-          isCollected,
-        }
-      })
-      const createdList = allList.filter((p: any) => !p.isCollected)
-      const collectedList = allList.filter((p: any) => p.isCollected)
-      createdList.sort((a: any, b: any) => {
-        if (a.isDef === 2) return -1
-        if (b.isDef === 2) return 1
-        if (a.isDef === 1) return -1
-        if (b.isDef === 1) return 1
-        return 0
-      })
-      const emptyCoverPlaylists = createdList.filter((p: any) => !p.cover && p.songCount > 0)
-      for (const playlist of emptyCoverPlaylists) {
-        try {
-          const songsResult = await getPlaylistSongs(cookie, playlist.id, 1, 1)
-          if (songsResult.success && songsResult.data?.list?.length) {
-            const firstSong = songsResult.data.list[0]
-            playlist.cover = firstSong.img || ''
-          }
-        } catch (e) {
-          log(`获取歌单\"${playlist.name}\"封面失败: ${e}`)
-        }
+      return 0
+    }
+    const allList = [...rows.values()].map((item: any) => {
+      let cover = item.pic || ''
+      if (cover && cover.includes('{size}')) {
+        cover = cover.replace('{size}', '400')
       }
+      const isFavorites = item.is_def === 2
+      const isCollected = item.list_create_userid !== myUserId || item.type === 1
       return {
-        success: true,
-        data: { createdList, collectedList, total: result.data.list_count || allList.length },
+        id: item.global_collection_id || String(item.listid),
+        listid: item.listid,
+        name: item.name || '',
+        cover,
+        songCount: pickCount(item),
+        desc: item.intro || '',
+        isFavorites,
+        isDef: item.is_def || 0,
+        isCollected,
       }
-    } else {
-      log(`获取失败: error_code=${result.error_code}`)
-      return { success: false, message: `获取失败(${result.error_code})` }
+    })
+    const createdList = allList.filter((p: any) => !p.isCollected)
+    const collectedList = allList.filter((p: any) => p.isCollected)
+    createdList.sort((a: any, b: any) => {
+      if (a.isDef === 2) return -1
+      if (b.isDef === 2) return 1
+      if (a.isDef === 1) return -1
+      if (b.isDef === 1) return 1
+      return 0
+    })
+    const emptyCoverPlaylists = createdList.filter((p: any) => !p.cover && p.songCount > 0)
+    for (const playlist of emptyCoverPlaylists) {
+      try {
+        const songsResult = await getPlaylistSongs(cookie, playlist.id, 1, 1)
+        if (songsResult.success && songsResult.data?.list?.length) {
+          const firstSong = songsResult.data.list[0]
+          playlist.cover = firstSong.img || ''
+        }
+      } catch (e) {
+        log(`获取歌单\"${playlist.name}\"封面失败: ${e}`)
+      }
+    }
+    return {
+      success: true,
+      data: { createdList, collectedList, total: allList.length },
+      message: '获取成功',
     }
   } catch (error: any) {
     const errorMsg = error.response?.data
@@ -1063,7 +1056,7 @@ export async function addSongToPlaylist(
   listid: number,
   songInfo: { name: string; hash: string; album_id?: number; mixsongid?: number },
   onLog?: LogCallback
-): Promise<{ success: boolean; message: string }> {
+): Promise<{ success: boolean; message: string; song?: Record<string, unknown> | null }> {
   const log = (msg: string) => emitErrorLog(msg, onLog)
 
   const cookieObj = cookieToJson(cookie)
@@ -1136,7 +1129,23 @@ export async function addSongToPlaylist(
 
     const result = response.data
     if (result.status === 1 || result.error_code === 0) {
-      const addedSong = result.data?.info?.[0] || null
+      const info: unknown = result.data?.info
+      const row: unknown = Array.isArray(info) && info.length === 1 ? info[0] : null
+      const song =
+        row && typeof row === 'object' && !Array.isArray(row)
+          ? (row as Record<string, unknown>)
+          : null
+      const fileId =
+        typeof song?.fileid === 'number' || typeof song?.fileid === 'string'
+          ? Number(song.fileid)
+          : 0
+      const requestedHash =
+        typeof songInfo.hash === 'string' ? songInfo.hash.trim().toLowerCase() : ''
+      const matchingHash =
+        requestedHash !== '' &&
+        typeof song?.hash === 'string' &&
+        song.hash.trim().toLowerCase() === requestedHash
+      const addedSong = Number.isSafeInteger(fileId) && fileId > 0 && matchingHash ? song : null
       return { success: true, message: '添加成功', song: addedSong }
     } else {
       log(
@@ -1158,7 +1167,7 @@ export async function addSongsToPlaylist(
   listid: number,
   songsInfo: Array<{ name: string; hash: string; album_id?: number; mixsongid?: number }>,
   onLog?: LogCallback
-): Promise<{ success: boolean; message: string; addedCount: number }> {
+): Promise<{ success: boolean; message: string; addedCount: number | null }> {
   const log = (msg: string) => emitErrorLog(msg, onLog)
 
   const cookieObj = cookieToJson(cookie)
@@ -1233,7 +1242,7 @@ export async function addSongsToPlaylist(
 
     const result = response.data
     if (result.status === 1 || result.error_code === 0) {
-      const addedCount = result.data?.info?.length || songsInfo.length
+      const addedCount = Array.isArray(result.data?.info) ? result.data.info.length : null
       return { success: true, message: '添加成功', addedCount }
     } else {
       log(
