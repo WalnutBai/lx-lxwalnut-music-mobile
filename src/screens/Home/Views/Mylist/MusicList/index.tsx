@@ -339,7 +339,7 @@ export default ({ onBack, insetTop }: MusicListProps) => {
       if (!ids.includes(currentList.id)) return
       void getListMusics(currentList.id).then((list) => {
         if (cancelled) return
-        const castedList = list as LX.Music.MusicInfoOnline[]
+        const castedList = [...list] as LX.Music.MusicInfoOnline[]
         logListHead(
           'local copy event updated',
           castedList,

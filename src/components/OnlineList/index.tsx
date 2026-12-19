@@ -45,6 +45,7 @@ import { updateWySubscribedPlaylistTrackCount } from '@/store/user/action.ts'
 import { publishPlaylistTrackChanges } from '@/core/playlistTrackChanges'
 import commonState from '@/store/common/state'
 import songlistState from '@/store/songlist/state'
+import listState from '@/store/list/state'
 import { useSettingValue } from '@/store/setting/hook.ts'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
 import { SelectionUiContext, type SelectionUi } from '@/components/Selection/SelectionContext'
@@ -281,6 +282,16 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       }
     }
 
+    const canMove = useLocalData && !!listId && listState.allList.some(({ id }) => id === listId)
+    const openMoveModal = (musicInfo: LX.Music.MusicInfoOnline, selectedList: LX.Music.MusicInfoOnline[]) => {
+      if (!useLocalData || !listId || !listState.allList.some(({ id }) => id === listId)) return
+      if (selectedList.length) {
+        listMusicMultiAddRef.current?.show({ selectedList, listId, isMove: true })
+      } else {
+        listMusicAddRef.current?.show({ musicInfo, listId, isMove: true })
+      }
+    }
+
     const handleShowArtist = (info: SelectInfo) => {
       const componentId =
         componentId_raw ?? commonState.componentIds[commonState.componentIds.length - 1]?.id!
@@ -512,6 +523,14 @@ export default forwardRef<OnlineListType, OnlineListProps>(
         },
       },
       {
+        key: 'move',
+        label: t('move_to'),
+        hidden: !hasSelection || !canMove,
+        onPress: () => {
+          if (hasSelection) openMoveModal(selectedListForActions[0], selectedListForActions)
+        },
+      },
+      {
         key: 'download',
         label: t('download'),
         hidden: !hasSelection,
@@ -618,6 +637,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
               handleShare(info.musicInfo)
             }}
             onAdd={handleAddMusic}
+            onMove={canMove ? (info) => openMoveModal(info.musicInfo, info.selectedList) : undefined}
             onRemove={handleRemoveMusic}
             onArtistDetail={handleShowArtist}
             onAlbumDetail={handleShowAlbum}

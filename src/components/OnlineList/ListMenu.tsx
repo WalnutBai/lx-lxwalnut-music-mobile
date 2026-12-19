@@ -19,6 +19,7 @@ export interface ListMenuProps {
   onPlay: (selectInfo: SelectInfo) => void
   onPlayLater: (selectInfo: SelectInfo) => void
   onAdd: (selectInfo: SelectInfo) => void
+  onMove?: (selectInfo: SelectInfo) => void
   onDownload: (selectInfo: SelectInfo) => void
   onCopyName: (selectInfo: SelectInfo) => void
   onLike: (selectInfo: SelectInfo) => void
@@ -86,6 +87,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
     menu.push({ action: 'download', label: t('download') })
     menu.push({ action: 'add', label: t('add_to') })
+    if (props.onMove) menu.push({ action: 'move', label: t('move_to') })
     if (props.onChangePosition) menu.push({ action: 'changePosition', label: t('change_position') })
     if (props.onToggleSource) menu.push({ action: 'toggleSource', label: t('toggle_source') })
     if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') })
@@ -139,6 +141,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     selectInfo,
     menuSetting,
     props.isCreator,
+    props.onMove,
     props.onChangePosition,
     props.onToggleSource,
   ])
@@ -158,6 +161,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'add':
         props.onAdd(selectInfo)
+        break
+      case 'move':
+        props.onMove?.(selectInfo)
         break
       case 'changePosition':
         props.onChangePosition?.(selectInfo)

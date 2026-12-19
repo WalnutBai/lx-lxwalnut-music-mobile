@@ -16,7 +16,7 @@ interface Props {
   atTop: boolean
   onToggleAtTop: () => void
   multi: boolean
-  onToggleMulti?: () => void
+  onToggleMulti: () => void
   selectedCount: number
   onClose: () => void
   onConfirm: () => void
@@ -123,7 +123,7 @@ const AddMusicPanelV2 = ({
         }}
       >
         {pill(atTop ? '添加到开头' : '添加到结尾', false, onToggleAtTop)}
-        {onToggleMulti ? pill('多选', multi, onToggleMulti) : null}
+        {pill('多选', multi, onToggleMulti)}
       </View>
 
       <View style={{ flex: 1, minHeight: 0, marginTop: s(SHEET.cardGap / 2) }}>{body}</View>

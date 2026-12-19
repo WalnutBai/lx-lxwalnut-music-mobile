@@ -1,6 +1,10 @@
 import { commitPlatformTracksWrite, isOwnFavoriteList } from '@/core/platformPlaylists'
-import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import {
+  capturePlaylistAccount,
+  isCurrentPlaylistAccount,
+  type PlaylistAccount,
+} from '@/core/platformPlaylistSession'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
@@ -12,8 +16,9 @@ import Text from '@/components/common/Text'
 import settingAction from '@/store/setting/action'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
 import { useI18n } from '@/lang'
-import { addListMusics, moveListMusics } from '@/core/list'
+import { addListMusics, removeListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
+import listState from '@/store/list/state'
 import { useSettingValue } from '@/store/setting/hook'
 import { getPlaylistType, savePlaylistType } from '@/utils/data'
 import wyApi from '@/utils/musicSdk/wy/user'
@@ -34,6 +39,13 @@ const PLATFORM_OPTIONS = [
   { id: 'tx', label: 'QQ歌单' },
   { id: 'kg', label: '酷狗歌单' },
 ]
+
+type PlaylistType = 'local' | PlaylistAccount['source']
+type Target = {
+  list: LX.List.MyListInfo
+  platform: PlaylistType
+  account: PlaylistAccount | null
+}
 
 const POSITION_OPTIONS = [
   { id: 'top', label: '顶部' },
@@ -57,27 +69,71 @@ export interface MusicMultiAddModalType {
 export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ onAdded }, ref) => {
   const t = useI18n()
   const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
-  const [targetList, setTargetList] = useState<LX.List.MyListInfo | null>(null)
+  const [target, setTarget] = useState<Target | null>(null)
+  const targetRef = useRef<Target | null>(null)
   const addMusicLocationType = useSettingValue('list.addMusicLocationType')
   const [selectInfo, setSelectInfo] = useState<SelectInfo>(initSelectInfo)
-  const [playlistType, setPlaylistType] = useState<'local' | 'wy' | 'tx' | 'kg'>('local')
+  const selectInfoRef = useRef<SelectInfo>(initSelectInfo)
+  const [playlistType, setPlaylistType] = useState<PlaylistType>('local')
+  const playlistTypeRef = useRef<PlaylistType>('local')
+  const selectedTabRef = useRef(false)
+  const [, setAccountRevision] = useState(0)
+  const account = playlistType === 'local' ? null : capturePlaylistAccount(playlistType)
   const { ak, s } = useAk()
   const wyUid = useWyUid()
 
-  useEffect(() => {
-    getPlaylistType().then((v) => setPlaylistType(v as 'local' | 'wy' | 'tx' | 'kg'))
+  const clearTarget = useCallback(() => {
+    targetRef.current = null
+    setTarget(null)
   }, [])
 
-  const handlePlaylistTypeChange = (type: 'local' | 'wy' | 'tx') => {
-    setPlaylistType(type)
+  const switchPlaylistType = useCallback(
+    (type: PlaylistType) => {
+      if (type === playlistTypeRef.current) return
+      playlistTypeRef.current = type
+      clearTarget()
+      setPlaylistType(type)
+    },
+    [clearTarget]
+  )
+
+  useEffect(() => {
+    let active = true
+    void getPlaylistType().then((type) => {
+      if (!active || selectedTabRef.current || !PLATFORM_OPTIONS.some(({ id }) => id === type))
+        return
+      switchPlaylistType(type as PlaylistType)
+    })
+    const handleAccountChange = (keys: Array<keyof LX.AppSetting>) => {
+      const platform = playlistTypeRef.current
+      if (platform === 'local') return
+      if (
+        !keys.includes(`common.${platform}_cookie`) &&
+        !(platform === 'tx' && keys.includes('common.tx_cookie_source'))
+      )
+        return
+      const selectedAccount = targetRef.current?.account
+      if (selectedAccount && !isCurrentPlaylistAccount(selectedAccount)) clearTarget()
+      setAccountRevision((revision) => revision + 1)
+    }
+    global.state_event.on('configUpdated', handleAccountChange)
+    return () => {
+      active = false
+      global.state_event.off('configUpdated', handleAccountChange)
+    }
+  }, [clearTarget, switchPlaylistType])
+
+  const handlePlaylistTypeChange = (type: PlaylistType) => {
+    selectedTabRef.current = true
+    switchPlaylistType(type)
     void savePlaylistType(type)
   }
 
   useImperativeHandle(ref, () => ({
-    show(selectInfo) {
-      setSelectInfo(selectInfo)
-
-      setTargetList(null)
+    show(info) {
+      selectInfoRef.current = info
+      setSelectInfo(info)
+      clearTarget()
       requestAnimationFrame(() => {
         sheetRef.current?.setVisible(true)
       })
@@ -85,23 +141,39 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
   }))
 
   const handleHide = () => {
-    requestAnimationFrame(() => {
-      setTargetList(null)
-      setSelectInfo({ ...selectInfo, selectedList: [] })
-    })
+    if (selectInfoRef.current !== selectInfo) return
+    selectInfoRef.current = initSelectInfo
+    clearTarget()
+    setSelectInfo(initSelectInfo)
   }
 
-  const handleSelect = (listInfo: LX.List.MyListInfo) => {
-    const { selectedList, listId: fromListId } = selectInfo
+  const handleSelect = (selected: Target) => {
+    if (
+      targetRef.current !== selected ||
+      playlistTypeRef.current !== selected.platform ||
+      selectInfoRef.current !== selectInfo ||
+      (selected.account && !isCurrentPlaylistAccount(selected.account))
+    )
+      return
+    const { list: listInfo, account } = selected
+    const { selectedList, listId: fromListId, isMove } = selectInfo
+    if (!selectedList.length) return
+
+    if (
+      selected.platform === 'local' &&
+      (!listState.allList.some(({ id }) => id === listInfo.id) ||
+        (isMove &&
+          (fromListId === listInfo.id || !listState.allList.some(({ id }) => id === fromListId))))
+    ) {
+      clearTarget()
+      toast(t(isMove ? 'list_edit_action_tip_move_failed' : 'list_edit_action_tip_add_failed'))
+      return
+    }
+
+    clearTarget()
     sheetRef.current?.setVisible(false)
 
-    if (playlistType === 'wy') {
-      const account = capturePlaylistAccount('wy')
-      if (!selectedList.length) {
-        log.error('LIBRARY song_add_failed platform=wy stage=validate reason=invalid_param')
-        return
-      }
-
+    if (account?.source === 'wy') {
       const invalidSongs = selectedList.filter((m) => {
         const songId = m.meta.songId
         return !songId || !/^\d+$/.test(String(songId))
@@ -163,13 +235,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
       return
     }
 
-    if (playlistType === 'tx') {
-      const account = capturePlaylistAccount('tx')
-      if (!selectedList.length) {
-        log.error('LIBRARY song_add_failed platform=tx stage=validate reason=invalid_param')
-        return
-      }
-
+    if (account?.source === 'tx') {
       const nonTxSongs = selectedList.filter((m) => m.source !== 'tx')
       if (nonTxSongs.length > 0) {
         log.error(
@@ -266,14 +332,8 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         })
       return
     }
-    if (playlistType === 'kg') {
-      const account = capturePlaylistAccount('kg')
-      if (!selectedList.length) {
-        log.error('LIBRARY song_add_failed platform=kg stage=validate reason=invalid_param')
-        return
-      }
-
-      const cookie = settingState.setting['common.kg_cookie'] || ''
+    if (account?.source === 'kg') {
+      const cookie = account.cookie
       if (!cookie) {
         toast('请先在设置中登录酷狗账号')
         return
@@ -363,11 +423,13 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
     const toListId = listInfo.id
     const addMusicLocationType = settingState.setting['list.addMusicLocationType']
     const musics = [...selectInfo.selectedList]
-    const doMove = selectInfo.isMove && !!fromListId && fromListId !== toListId
-    const action = doMove
-      ? moveListMusics(fromListId, toListId, musics, addMusicLocationType)
-      : addListMusics(toListId, musics, addMusicLocationType)
-    void action
+    const doMove = isMove && !!fromListId
+    void addListMusics(toListId, musics, addMusicLocationType)
+      .then(async () => {
+        if (!doMove) return
+        if (!listState.allList.some(({ id }) => id === toListId)) throw new Error('目标歌单已删除')
+        await removeListMusics(fromListId, musics.map(({ id }) => id))
+      })
       .then(() => {
         onAdded?.()
         toast(
@@ -396,7 +458,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
               options={PLATFORM_OPTIONS}
               activeId={playlistType}
               onSelect={(id) => {
-                handlePlaylistTypeChange(id as 'local' | 'wy' | 'tx')
+                handlePlaylistTypeChange(id as PlaylistType)
               }}
               size="lg"
               stretch
@@ -404,16 +466,24 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
           }
           onClose={handleClose}
           onConfirm={() => {
-            if (targetList) handleSelect(targetList)
+            if (target) handleSelect(target)
           }}
-          confirmDisabled={targetList == null}
+          confirmDisabled={target == null}
         >
           <List
             listId={selectInfo.listId}
             playlistType={playlistType}
-            selectedId={targetList ? String(targetList.id) : undefined}
-            onPress={(info) => {
-              setTargetList(info)
+            selectedId={target ? String(target.list.id) : undefined}
+            onPress={(list) => {
+              if (
+                playlistTypeRef.current !== playlistType ||
+                selectInfoRef.current !== selectInfo ||
+                (account && !isCurrentPlaylistAccount(account))
+              )
+                return
+              const selected = { list, platform: playlistType, account }
+              targetRef.current = selected
+              setTarget(selected)
             }}
           />
           <View

@@ -56,6 +56,7 @@ const modalFixture = (source, {
   kgResponse,
   failLocalRemove = false,
   switchDuringAdd = false,
+  replies = {},
 } = {}) => {
   const actions = []
   let currentVersion = 1
@@ -68,17 +69,24 @@ const modalFixture = (source, {
     wy: { id: '17' },
     tx: { id: 'tx__17' },
     kg: { id: 'kg__collection-id', listid: 17 },
+    local: { id: 'local-target-17' },
   }[source]
   const add = async (...args) => {
     actions.push(['add', ...args])
     if (switchDuringAdd) currentVersion++
-    return addResult ?? { success: true, confirmedIds: ['42'], isLikedPlaylist: true, song: { fileid: 1, hash: 'fake-hash' } }
+    return replies[args[0]] ?? addResult ?? { success: true, confirmedIds: ['42'], isLikedPlaylist: true, song: { fileid: 1, hash: 'fake-hash' } }
   }
 
   const isCurrentPlaylistAccount = (account) => account.version === currentVersion
   const jsx = (type, props) => ({ type, props })
   const List = () => {}
-  const states = [false, [], { musicInfo, listId: fromListId, isMove }, source, 0]
+  const states = []
+  const refs = []
+  const listeners = new Set()
+  const ref = { current: null }
+  let stateIndex = 0
+  let refIndex = 0
+  let mounted = false
   const mocks = {
     '@/core/platformPlaylists': {
       isOwnFavoriteList: (_account, id) => id === source + '__17',
@@ -90,16 +98,23 @@ const modalFixture = (source, {
       },
     },
     '@/core/platformPlaylistSession': {
-      capturePlaylistAccount: () => ({ source, cookie: kgResponse ? 'userid=9; token=test' : 'fake-cookie', version: currentVersion }),
+      capturePlaylistAccount: (source) => ({ source, cookie: kgResponse ? 'userid=9; token=test' : 'fake-cookie', version: currentVersion }),
       isCurrentPlaylistAccount,
     },
     react: {
       forwardRef: (render) => render,
-      useState: () => [states.shift(), () => {}],
-      useRef: () => ({ current: { setVisible() {} } }),
-      useEffect: () => {},
+      useState: (initial) => {
+        const i = stateIndex++
+        if (!(i in states)) states[i] = typeof initial === 'function' ? initial() : initial
+        return [states[i], (value) => states[i] = typeof value === 'function' ? value(states[i]) : value]
+      },
+      useRef: (initial) => {
+        const i = refIndex++
+        return refs[i] ??= { current: initial }
+      },
+      useEffect: (effect) => { if (!mounted) effect() },
       useMemo: (create) => create(),
-      useImperativeHandle: () => {},
+      useImperativeHandle: (ref, create) => { ref.current = create() },
     },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     '@/components/common/AnimatedSlideUpPanel': 'AnimatedSlideUpPanel',
@@ -137,14 +152,18 @@ const modalFixture = (source, {
         : (cookie, id, song) => add(cookie, id, song.hash),
     },
     '@/core/list': {
+      addListMusics: async (id) => {
+        actions.push(['add-local', id])
+        if (replies[id] === false) throw new Error('local write failed')
+      },
       removeListMusics: async (id, [songId]) => {
         actions.push(['remove-local', id, songId])
         if (failLocalRemove) throw new Error('local storage offline')
       },
     },
-    '@/store/setting/state': {},
+    '@/store/list/state': { allList: [{ id: 'local-source-list' }, { id: 'local-target-17' }, { id: 'local-target-18' }] },
     '@/lang': { useI18n: () => (key, data) => key + (data ? ':' + data.message : '') },
-    '@/utils/data': {},
+    '@/utils/data': { getPlaylistType: () => Promise.resolve('local'), savePlaylistType() {} },
     'react-native': { Text: 'Text', View: 'View' },
     '@/store/user/action.ts': {
       updateWySubscribedPlaylistTrackCount: (id, count) => actions.push(['count', id, count]),
@@ -163,17 +182,43 @@ const modalFixture = (source, {
   runInNewContext(outputText, {
     Error,
     exports,
+    requestAnimationFrame: (callback) => callback(),
+    global: { state_event: {
+      on: (event, listener) => { assert.equal(event, 'configUpdated'); listeners.add(listener) },
+      off: (_event, listener) => listeners.delete(listener),
+    } },
     require: (name) => {
       assert.ok(Object.hasOwn(mocks, name), 'Missing mock ' + name)
       return mocks[name]
     },
   })
-  const tree = exports.default({ onAdded: () => actions.push(['onAdded']) })
-  const panel = tree.props.children
-  assert.equal(panel.type, 'AddMusicPanelV2')
-  assert.equal(typeof panel.props.onToggleMulti, isMove ? 'undefined' : 'function')
-  const list = panel.props.children('')
-  return { actions, musicInfo, fromListId, choose: () => list.props.onPress(listInfo) }
+  const render = () => {
+    stateIndex = 0
+    refIndex = 0
+    const tree = exports.default({ onAdded: () => actions.push(['onAdded']) }, ref)
+    mounted = true
+    return tree.props.children
+  }
+  const selectPlatform = (next) => {
+    const button = render().props.tabs.props.children[
+      ['local', 'wy', 'tx', 'kg'].indexOf(next)
+    ]
+    button.props.onPress()
+  }
+  render()
+  ref.current.show({ musicInfo, listId: fromListId, isMove })
+  if (source !== 'local') selectPlatform(source)
+  const choose = (target = listInfo) => render().props.children('').props.onPress(target)
+  return {
+    actions, musicInfo, fromListId, choose, selectPlatform,
+    panel: () => render().props,
+    toggleMulti: () => render().props.onToggleMulti(),
+    confirm: () => render().props.onConfirm(),
+    switchAccount: () => {
+      currentVersion++
+      for (const listener of listeners) listener(['common.tx_cookie'])
+    },
+  }
 }
 
 test('single add and move share the same confirmed write and matching event on each platform', async () => {
@@ -206,6 +251,7 @@ test('a failed source removal keeps the target change and reports the partial su
     ['commit', true, 'fake-hash', true],
     ['publish', 'kg', '17', true],
     ['remove-local', f.fromListId, f.musicInfo.id],
+    ['onAdded'],
     ['toast', 'list_edit_action_tip_add_success，remove_failed_colon:local storage offline'],
   ])
 })
@@ -290,4 +336,76 @@ test('KG plain add with a numeric fallback ID retains provider success', async (
   assert.equal(requests, 1)
   assert.equal(result.success, true)
   assert.equal(result.song, null)
+})
+
+
+test('multi-target local move verifies all additions before one source removal', async () => {
+  const f = modalFixture('local')
+  f.toggleMulti()
+  f.choose({ id: 'local-target-17' })
+  f.choose({ id: 'local-target-18' })
+  assert.equal(f.panel().selectedCount, 2)
+  await f.confirm()
+  assert.deepEqual(f.actions, [
+    ['add-local', 'local-target-17'], ['add-local', 'local-target-18'],
+    ['remove-local', f.fromListId, f.musicInfo.id],
+    ['onAdded'], ['toast', 'list_edit_action_tip_move_success'],
+  ])
+})
+
+test('multi-target online move preserves the local original on partial or total failure', async () => {
+  for (const allFail of [false, true]) {
+    const failed = { success: false, message: '目标拒绝添加' }
+    const f = modalFixture('tx', { replies: allFail ? { 17: failed, 18: failed } : { 18: failed } })
+    f.toggleMulti()
+    f.choose({ id: 'tx__17' })
+    f.choose({ id: 'tx__18' })
+    await f.confirm()
+    assert.equal(f.actions.filter(([kind]) => kind === 'add').length, 2)
+    assert.equal(f.actions.filter(([kind]) => kind === 'publish').length, allFail ? 0 : 1)
+    assert.equal(f.actions.filter(([kind]) => kind === 'onAdded').length, allFail ? 0 : 1)
+    assert.ok(!f.actions.some(([kind]) => kind === 'remove-local'))
+    assert.deepEqual(f.actions.filter(([kind]) => kind === 'toast'), [
+      ['toast', allFail ? '目标拒绝添加' : '已添加到 1/2 个歌单，原曲保留'],
+    ])
+  }
+})
+
+test('single-song multi-selection drops stale targets on platform switch and account switch', async () => {
+  const f = modalFixture('tx')
+  f.toggleMulti()
+  f.choose({ id: 'tx__17' })
+  assert.equal(f.panel().selectedCount, 1)
+  f.selectPlatform('local')
+  assert.equal(f.panel().selectedCount, 0)
+  await f.confirm()
+  f.selectPlatform('tx')
+  f.choose({ id: 'tx__18' })
+  assert.equal(f.panel().selectedCount, 1)
+  f.switchAccount()
+  assert.equal(f.panel().selectedCount, 0)
+  await f.confirm()
+  assert.deepEqual(f.actions, [])
+})
+
+
+test('multi-target online move waits for the last confirmation before deleting once', async () => {
+  let resolveLast
+  const last = new Promise((resolve) => { resolveLast = resolve })
+  const f = modalFixture('tx', { replies: { 18: last } })
+  f.toggleMulti()
+  f.choose({ id: 'tx__17' })
+  f.choose({ id: 'tx__18' })
+  const pending = f.confirm()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(f.actions.filter(([kind]) => kind === 'publish').length, 1)
+  assert.equal(f.actions.filter(([kind]) => kind === 'remove-local').length, 0)
+  resolveLast({ success: true, confirmedIds: ['42'], isLikedPlaylist: true })
+  await pending
+  assert.deepEqual(f.actions.slice(-4), [
+    ['publish', 'tx', '18', true],
+    ['remove-local', f.fromListId, f.musicInfo.id],
+    ['onAdded'],
+    ['toast', 'list_edit_action_tip_move_success'],
+  ])
 })

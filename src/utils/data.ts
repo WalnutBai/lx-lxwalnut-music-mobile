@@ -764,13 +764,14 @@ export const getDailyRecCache = async (): Promise<DailyRecCache | null> => {
 }
 
 const playlistTypeKey = storageDataPrefix.playlistType
-let playlistType: 'local' | 'wy' | 'tx'
+type PlaylistType = 'local' | 'wy' | 'tx' | 'kg'
+let playlistType: PlaylistType | undefined
 
-export const getPlaylistType = async (): Promise<string> => {
-  playlistType ??= (await getData<'local' | 'wy' | 'tx'>(playlistTypeKey)) ?? 'local'
+export const getPlaylistType = async (): Promise<PlaylistType> => {
+  playlistType ??= (await getData<PlaylistType>(playlistTypeKey)) ?? 'local'
   return playlistType
 }
-export const savePlaylistType = async (type: 'local' | 'wy' | 'tx') => {
+export const savePlaylistType = async (type: PlaylistType) => {
   playlistType = type
   await saveData(playlistTypeKey, type)
 }
