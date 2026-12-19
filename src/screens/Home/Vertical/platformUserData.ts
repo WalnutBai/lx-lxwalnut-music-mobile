@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
-import { getListDetail } from '@/core/songlist'
+import { useMemo } from 'react'
 import { useSettingValue } from '@/store/setting/hook'
 import {
   useKgSubscribedPlaylists,
@@ -43,8 +42,10 @@ export interface PlatformUserData {
 
 const toSongCount = (playlist: any): number => {
   for (const key of ['trackCount', 'songCount']) {
-    const value = Number(playlist?.[key])
-    if (Number.isFinite(value) && value > 0) return value
+    const raw = playlist?.[key]
+    if (raw == null || (typeof raw === 'string' && !raw.trim())) continue
+    const value = Number(raw)
+    if (Number.isFinite(value) && value >= 0) return value
   }
   return 0
 }
@@ -124,7 +125,7 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
   const txCookie = useSettingValue('common.tx_cookie')
   const kgCookie = useSettingValue('common.kg_cookie')
 
-  const result = useMemo(() => {
+  return useMemo(() => {
     const activeCookie =
       source === 'wy' ? wyCookie : source === 'tx' ? txCookie : source === 'kg' ? kgCookie : ''
     if (source !== 'local' && !activeCookie) {
@@ -171,34 +172,4 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
     }
     return { favCount: 0, favorites: null, created: [], collected: [] }
   }, [source, wyPlaylists, wyUid, txPlaylists, kgPlaylists, wyCookie, txCookie, kgCookie])
-
-  const [favCover, setFavCover] = useState('')
-  const favInfo = result.favorites?.info
-  useEffect(() => {
-    setFavCover('')
-    if (!favInfo?.id || source === 'local') return
-    let cancelled = false
-    getListDetail(favInfo.id, source, 1)
-      .then((detail) => {
-        if (cancelled) return
-        const pic = detail?.list?.[0]?.meta?.picUrl
-        if (pic) setFavCover(pic)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [favInfo?.id, source])
-
-  return useMemo(() => {
-    if (!result.favorites || !favCover) return result
-    return {
-      ...result,
-      favorites: {
-        ...result.favorites,
-        cover: favCover,
-        info: { ...result.favorites.info, img: favCover },
-      },
-    }
-  }, [result, favCover])
 }

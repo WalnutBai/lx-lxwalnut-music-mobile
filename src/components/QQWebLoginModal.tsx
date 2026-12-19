@@ -10,19 +10,12 @@ import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import CookieManager from '@react-native-cookies/cookies'
 import { clearCookiesByDomains } from '@/utils/cookies'
+import { cancelManualCookieReplacement } from '@/core/platformAccount'
+import { normalizeQQCookie, readQQCookie } from '@/utils/musicSdk/tx/qqCookie'
 
 const LOGIN_URL = 'https://y.qq.com/n/ryqq/login'
 
 const QQ_COOKIE_DOMAINS = ['https://y.qq.com', 'https://ptlogin2.qq.com']
-
-const QQ_SESSION_FIELDS = ['qqmusic_key', 'qm_keyst', 'p_skey', 'skey']
-
-const hasQQSession = (cookie: string) => {
-  if (!cookie) return false
-  const hasUin = /(?:^|;\s*)(?:uin|qqmusic_uin|wxuin)=/.test(cookie)
-  const hasKey = QQ_SESSION_FIELDS.some((field) => new RegExp(`(?:^|;\\s*)${field}=`).test(cookie))
-  return hasUin && hasKey
-}
 
 export interface QQWebLoginModalType {
   show: () => void
@@ -61,9 +54,11 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
     }
     try {
       const cookies = await CookieManager.get(LOGIN_URL, true)
-      const cookieString = Object.values(cookies)
-        .map((c) => `${c.name}=${c.value}`)
-        .join('; ')
+      const cookieString = normalizeQQCookie(
+        Object.values(cookies)
+          .map((c) => `${c.name}=${c.value}`)
+          .join('; ')
+      )
       if (!cookieString || cookieString.length < 10) {
         log.warn(
           'ACCOUNT cookie_empty_detected platform=tx stage=extract reason=empty_result action=manual_retry_required'
@@ -71,29 +66,31 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         toast('未获取到Cookie，请确认QQ登录已完成后重试')
         return
       }
-      if (!hasQQSession(cookieString)) {
+      const { musicid, musickey, skey } = readQQCookie(cookieString)
+      if (!musicid || (!musickey && !skey)) {
         log.warn(
           'ACCOUNT cookie_rejected platform=tx stage=validate reason=invalid_param action=keep_old_cookie'
         )
         toast('未检测到 QQ 登录态，请等登录完全完成（约 3 秒）后再点获取Cookie', 'long')
         return
       }
-      global.app_event.emit('tx-cookie-set', cookieString)
+      global.app_event.emit('tx-cookie-set', cookieString, 'web')
       toast('Cookie获取成功！')
       handleClose()
-    } catch (err) {
-      log.error('ACCOUNT cookie_read_failed platform=tx stage=extract reason=unknown', err)
+    } catch {
+      log.error('ACCOUNT cookie_read_failed platform=tx stage=extract reason=unknown')
       toast('Cookie获取失败，请手动输入')
     }
   }
   const handleLogout = async () => {
+    cancelManualCookieReplacement('tx')
     try {
       await clearCookiesByDomains(QQ_COOKIE_DOMAINS)
       global.app_event.emit('tx-cookie-set', '')
       toast('已退出登录')
       if (webViewRef.current) webViewRef.current.reload()
-    } catch (err) {
-      log.error('ACCOUNT logout_failed platform=tx stage=clear_cookie reason=unknown', err)
+    } catch {
+      log.error('ACCOUNT logout_failed platform=tx stage=clear_cookie reason=unknown')
       toast('退出登录失败')
     }
   }

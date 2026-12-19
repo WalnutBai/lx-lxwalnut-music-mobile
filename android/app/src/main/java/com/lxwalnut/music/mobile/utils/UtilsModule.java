@@ -37,6 +37,8 @@ import androidx.core.os.LocaleListCompat;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
+import com.facebook.react.bridge.ReadableMap;
+import com.facebook.react.bridge.ReadableMapKeySetIterator;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.UiThreadUtil;
@@ -48,6 +50,7 @@ import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -65,10 +68,90 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.CookieJar;
+import okhttp3.HttpUrl;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
 
 import com.lxwalnut.music.mobile.XiaoAiForegroundService;
 
 public class UtilsModule extends ReactContextBaseJavaModule {
+  private static final OkHttpClient manualProfileClient = new OkHttpClient.Builder()
+      .cookieJar(CookieJar.NO_COOKIES)
+      .followRedirects(false)
+      .followSslRedirects(false)
+      .retryOnConnectionFailure(false)
+      .callTimeout(15, TimeUnit.SECONDS)
+      .build();
+
+  @ReactMethod
+  public void verifyManualCookieRequest(String url, String method, ReadableMap headers, String body, Promise promise) {
+    HttpUrl target = HttpUrl.parse(url);
+    if (target == null || !target.isHttps() || target.port() != 443
+        || !target.username().isEmpty() || !target.password().isEmpty()) {
+      promise.reject("PROFILE_REQUEST_FAILED", "Account profile request failed");
+      return;
+    }
+    String endpoint = target.host() + target.encodedPath();
+    boolean allowed = (method.equals("POST") && (endpoint.equals("u.y.qq.com/cgi-bin/musicu.fcg")
+        || endpoint.equals("music.163.com/weapi/nuser/account/get")))
+        || (method.equals("GET") && endpoint.equals("c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg"));
+    if (!allowed) {
+      promise.reject("PROFILE_REQUEST_FAILED", "Account profile request failed");
+      return;
+    }
+    try {
+      Request.Builder request = new Request.Builder().url(target);
+      ReadableMapKeySetIterator keys = headers.keySetIterator();
+      while (keys.hasNextKey()) {
+        String key = keys.nextKey();
+        switch (key.toLowerCase(Locale.ROOT)) {
+          case "cookie":
+          case "origin":
+          case "referer":
+          case "user-agent":
+          case "accept":
+          case "content-type":
+            request.header(key, headers.getString(key));
+            break;
+        }
+      }
+      if (method.equals("POST")) request.post(RequestBody.create(null, body));
+      manualProfileClient.newCall(request.build()).enqueue(new Callback() {
+        @Override
+        public void onFailure(Call call, IOException error) {
+          promise.reject("PROFILE_REQUEST_FAILED", "Account profile request failed");
+        }
+
+        @Override
+        public void onResponse(Call call, Response response) {
+          try (Response closeable = response) {
+            int limit = 256 * 1024;
+            byte[] bytes = response.peekBody(limit + 1).bytes();
+            if (bytes.length > limit) throw new IOException();
+            WritableMap result = Arguments.createMap();
+            result.putInt("statusCode", response.code());
+            result.putString("text", new String(bytes, StandardCharsets.UTF_8));
+            promise.resolve(result);
+          } catch (IOException error) {
+            promise.reject("PROFILE_REQUEST_FAILED", "Account profile request failed");
+          }
+        }
+      });
+    } catch (RuntimeException error) {
+      // Header errors may contain credential values.
+      promise.reject("PROFILE_REQUEST_FAILED", "Account profile request failed");
+    }
+  }
+
+
   private static volatile boolean navigationBarHidden = false;
   private static volatile boolean statusBarHidden = false;
   private static volatile int lastReportedBottomInsetPx = -1;

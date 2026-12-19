@@ -1,3 +1,4 @@
+import type { PlaylistTrackChanges } from '@/core/playlistTrackChanges'
 import Event from './Event'
 import { type Source as SonglistSource } from '@/store/songlist/state'
 import { type SearchType } from '@/store/search/state'
@@ -269,8 +270,12 @@ class AppEvent extends Event {
   showVideoPlayer(request: string | MvPlaybackRequest) {
     this.emit('showVideoPlayer', request)
   }
-  playlist_updated(data: { source: string; listId: string }) {
+  playlist_updated(data: PlaylistTrackChanges) {
     this.emit('playlist_updated', data)
+  }
+
+  playlist_tracks_committed(source: PlaylistTrackChanges['source'], accountVersion: number) {
+    this.emit('playlist_tracks_committed', source, accountVersion)
   }
 
   showPlaylist() {

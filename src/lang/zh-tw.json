@@ -1252,6 +1252,7 @@
   "songlist_fetch_failed_retry": "取得歌單失敗，請稍後重試",
   "cookie_status_logged_out": "未登入",
   "cookie_status_unchecked": "Cookie待檢查",
+  "cookie_status_incomplete": "Cookie 憑證不完整",
   "cookie_status_checking": "正在檢查Cookie…",
   "cookie_status_valid": "Cookie有效",
   "cookie_status_expired": "Cookie已過期",
