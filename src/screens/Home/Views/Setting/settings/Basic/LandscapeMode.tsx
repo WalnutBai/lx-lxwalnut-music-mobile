@@ -53,13 +53,11 @@ export default memo(({ last = false }: { last?: boolean }) => {
     <>
       <AkRow
         label={t('setting_basic_lock_landscape')}
-        labelEn="LANDSCAPE"
         active
         right={<AkSeg options={options} activeId={activeKey} onSelect={handleSelect} />}
       />
       <AkRow
         label={t('setting_basic_auto_landscape_on_car')}
-        labelEn="AUTO CAR"
         last={last}
         right={<AkSwitch value={autoLandscapeOn} onChange={handleAutoChange} />}
       />

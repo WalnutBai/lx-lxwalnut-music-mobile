@@ -13,5 +13,6 @@ export default memo(() => (
     max={RADIUS_MAX}
     step={1}
     fallback={RADIUS_MIN}
+    suffix="px"
   />
 ))

@@ -15,7 +15,7 @@ import { useStatus } from '@/store/sync/hook'
 import Text from '@/components/common/Text'
 import { SYNC_CODE } from '@/plugins/sync/constants'
 import AkRow from '../../prts/AkRow'
-import AkCheck from '../../prts/AkCheck'
+import AkSwitch from '../../prts/AkSwitch'
 import { useAk } from '../../prts/useAk'
 import AkField from './AkField'
 
@@ -163,7 +163,7 @@ export default memo(({ host, setHost }: { host: string; setHost: (host: string) 
         disabled={!host}
         active={isEnableSync}
         right={
-          <AkCheck value={isEnableSync} onChange={handleSetEnableSync} disabled={!host} />
+          <AkSwitch value={isEnableSync} onChange={handleSetEnableSync} disabled={!host} />
         }
       />
       <View style={{ paddingHorizontal: s(12), paddingTop: s(6), paddingBottom: s(4) }}>

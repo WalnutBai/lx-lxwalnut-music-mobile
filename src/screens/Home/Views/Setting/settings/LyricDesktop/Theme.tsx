@@ -40,8 +40,6 @@ export default memo(({ last = false }: { last?: boolean }) => {
         paddingLeft: s(12),
         paddingRight: s(12),
         paddingVertical: s(10),
-        borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-        borderBottomColor: ak.borderSubtle,
       }}
     >
       <View style={{ flex: 1, minWidth: 0 }}>

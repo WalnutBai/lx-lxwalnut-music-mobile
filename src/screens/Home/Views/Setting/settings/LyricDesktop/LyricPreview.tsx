@@ -83,6 +83,7 @@ export default memo(() => {
       style={{
         marginBottom: s(10),
         padding: s(11),
+        borderRadius: s(11),
         backgroundColor: ak.tile,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: ak.border,
@@ -105,19 +106,6 @@ export default memo(() => {
           {t('setting_lyric_desktop_preview_title')}
         </Text>
         <View style={{ flexGrow: 1 }} />
-        <Text
-          size={8}
-          color={ak.fgSubtle}
-          numberOfLines={1}
-          style={{
-            fontFamily: 'monospace',
-            fontWeight: '700',
-            letterSpacing: s(8) * 0.16,
-            textTransform: 'uppercase',
-          }}
-        >
-          live
-        </Text>
       </View>
 
       <View
@@ -127,6 +115,7 @@ export default memo(() => {
           paddingTop: s(10),
           paddingBottom: s(20),
           backgroundColor: ak.surface3,
+          borderRadius: s(8),
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: ak.border,
           overflow: 'hidden',
@@ -212,7 +201,7 @@ export default memo(() => {
                     letterSpacing: s(7) * 0.14,
                   }}
                 >
-                  LOCK
+                  锁定
                 </Text>
               </View>
             ) : null}
@@ -312,7 +301,7 @@ export default memo(() => {
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: s(9) }}>
-        <Chip label="SIZE" value={String(fontSize)} />
+        <Chip label="尺寸" value={String(fontSize)} />
         <View
           style={{
             width: StyleSheet.hairlineWidth,
@@ -321,7 +310,7 @@ export default memo(() => {
             marginHorizontal: s(8),
           }}
         />
-        <Chip label="ALPHA" value={`${alpha}%`} />
+        <Chip label="透明度" value={`${alpha}%`} />
         <View
           style={{
             width: StyleSheet.hairlineWidth,
@@ -330,7 +319,7 @@ export default memo(() => {
             marginHorizontal: s(8),
           }}
         />
-        <Chip label="LINES" value={String(single ? 1 : maxLineNum)} />
+        <Chip label="行数" value={String(single ? 1 : maxLineNum)} />
         <View
           style={{
             width: StyleSheet.hairlineWidth,
@@ -339,7 +328,7 @@ export default memo(() => {
             marginHorizontal: s(8),
           }}
         />
-        <Chip label="W" value={`${width}%`} />
+        <Chip label="宽度" value={`${width}%`} />
       </View>
     </View>
   )

@@ -6,6 +6,7 @@ import initPlayProgress from './playProgress'
 import initPlayStats from './playStats'
 import initPreloadNextMusic from './preloadNextMusic'
 import initLyric from './lyric'
+import { attachPlaybackService } from '@/plugins/player/service'
 
 export default async (setting: LX.AppSetting) => {
   await initPlayer(setting)
@@ -16,4 +17,5 @@ export default async (setting: LX.AppSetting) => {
   initPlayProgress()
   initPlayStats()
   initPreloadNextMusic()
+  await attachPlaybackService()
 }

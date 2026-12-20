@@ -27,7 +27,6 @@ export default memo(() => {
       <EnterBlock>
         <Section
           title={t('setting_basic_group_general')}
-          titleEn="GENERAL"
           index="01"
           count={6}
           sectionId="setting_basic_general"
@@ -43,7 +42,6 @@ export default memo(() => {
       <EnterBlock>
         <Section
           title={t('setting_basic_group_interface')}
-          titleEn="INTERFACE"
           index="02"
           count={7}
           sectionId="setting_basic_interface"

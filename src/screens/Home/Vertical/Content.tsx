@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Dimensions,
-  InteractionManager,
-  useWindowDimensions,
-  View,
-  type LayoutChangeEvent,
-} from 'react-native'
+import { Dimensions, InteractionManager, View, type LayoutChangeEvent } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 import DrawerNav from './DrawerNav'
 import Main from './Main'
 import { useSettingValue } from '@/store/setting/hook'

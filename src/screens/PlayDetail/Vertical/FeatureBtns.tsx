@@ -40,7 +40,7 @@ import FileInfoModal, {
 } from '@/screens/Home/Views/LocalMusic/components/FileInfoModal'
 import type { LocalSong } from '@/screens/Home/Views/LocalMusic/types'
 import { openMvFromMusicInfo } from '@/core/mv'
-import { useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 
 const BTN_SIZE = scaleSizeW(42)
 

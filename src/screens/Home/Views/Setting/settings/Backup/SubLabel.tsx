@@ -10,7 +10,7 @@ interface Props {
   count?: string
 }
 
-export default memo(({ title, titleEn, count }: Props) => {
+export default memo(({ title, count }: Props) => {
   const { ak, s } = useAk()
 
   return (
@@ -27,11 +27,6 @@ export default memo(({ title, titleEn, count }: Props) => {
       <Text size={10.5} color={ak.fgSecondary} numberOfLines={1} style={{ fontWeight: '800' }}>
         {title}
       </Text>
-      {titleEn ? (
-        <Text size={8} color={ak.fgSubtle} numberOfLines={1} style={{ fontFamily: 'monospace' }}>
-          {titleEn}
-        </Text>
-      ) : null}
       <View style={{ flex: 1, height: 1, backgroundColor: ak.borderSubtle }} />
       {count ? (
         <Text size={9} color={ak.fgSubtle} style={{ fontFamily: 'monospace' }}>

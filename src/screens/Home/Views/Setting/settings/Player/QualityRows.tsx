@@ -1,5 +1,5 @@
 import { memo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
@@ -10,7 +10,6 @@ import AkRow from '@/screens/Home/Views/Setting/prts/AkRow'
 import AkGrid from '@/screens/Home/Views/Setting/prts/AkGrid'
 import AkGridCell from '@/screens/Home/Views/Setting/prts/AkGridCell'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
-import DrillRow from '../Basic/DrillRow'
 import IsEnableAudioPreload from './IsEnableAudioPreload'
 import IsEnableCacheValidation from './IsEnableCacheValidation'
 import PlayerSwitch from './PlayerSwitch'
@@ -31,8 +30,6 @@ const QUALITY_LIST = [...QUALITY_RANK].reverse().map((id) => ({
   label: QUALITY_TEXT[id] ?? id.toUpperCase(),
 }))
 
-const QUALITY_TOTAL = QUALITY_LIST.length
-
 const QUALITY_MODES = [
   { id: 'global', label: '全局' },
   { id: 'platform', label: '单平台' },
@@ -44,17 +41,8 @@ const PLATFORMS = [
   { id: 'tx', labelKey: 'source_real_tx' },
   { id: 'wy', labelKey: 'source_wy' },
   { id: 'mg', labelKey: 'source_mg' },
+  { id: 'qs', labelKey: 'source_qs' },
 ] as const
-
-const textOf = (quality?: string) => {
-  if (!quality) return '--'
-  return QUALITY_TEXT[quality] ?? quality.toUpperCase()
-}
-
-const orderOf = (quality?: string) => {
-  const index = QUALITY_LIST.findIndex((item) => item.id === quality)
-  return index < 0 ? 0 : index + 1
-}
 
 const ROW_COUNT_GLOBAL = 6
 const ROW_COUNT_PLATFORM = 10
@@ -70,14 +58,11 @@ export default memo(() => {
   const mode = useSettingValue('player.playQualityMode')
   const playQuality = useSettingValue('player.playQuality')
   const bySource = useSettingValue('player.playQualityBySource')
-  const [openKey, setOpenKey] = useState<string | null>(null)
+  const [activeSource, setActiveSource] = useState<string | null>(null)
   const isPlatform = mode === 'platform'
+  const activePlatform = PLATFORMS.find((item) => item.id === activeSource) ?? PLATFORMS[0]
 
-  const toggle = (key: string) => {
-    setOpenKey((prev) => (prev === key ? null : key))
-  }
-
-  const pick = (source: LX.OnlineSource | null, quality: LX.Quality) => {
+  const pick = (source: LX.OnlineSource | 'qs' | null, quality: LX.Quality) => {
     if (source) {
       updateSetting({
         'player.playQualityBySource': { ...(bySource ?? {}), [source]: quality },
@@ -85,10 +70,9 @@ export default memo(() => {
     } else {
       updateSetting({ 'player.playQuality': quality })
     }
-    setOpenKey(null)
   }
 
-  const grid = (source: LX.OnlineSource | null, current: string) => (
+  const grid = (source: LX.OnlineSource | 'qs' | null, current: string) => (
     <AkGrid style={{ width: '100%' }}>
       {QUALITY_LIST.map((item, index) => (
         <AkGridCell
@@ -108,7 +92,6 @@ export default memo(() => {
     <>
       <AkRow
         label={t('setting_quality_mode_play')}
-        labelEn="mode"
         right={
           <AkSeg
             options={QUALITY_MODES.map((item) => ({ id: item.id, label: item.label }))}
@@ -117,55 +100,39 @@ export default memo(() => {
               updateSetting({
                 'player.playQualityMode': id as LX.AppSetting['player.playQualityMode'],
               })
-              setOpenKey(null)
             }}
           />
         }
       />
-      <DrillRow
-        label={t('setting_quality_global')}
-        labelEn="quality"
-        value={textOf(playQuality)}
-        count={orderOf(playQuality)}
-        total={QUALITY_TOTAL}
-        expanded={openKey === 'global'}
-        onToggle={() => {
-          toggle('global')
-        }}
-      >
-        {grid(null, playQuality)}
-      </DrillRow>
-      {isPlatform
-        ? PLATFORMS.map((item, index) => {
-            const current = bySource?.[item.id] ?? playQuality
-            return (
-              <DrillRow
-                key={item.id}
-                label={t(item.labelKey)}
-                labelEn={item.id}
-                value={textOf(current)}
-                count={orderOf(current)}
-                total={QUALITY_TOTAL}
-                expanded={openKey === item.id}
-                last={index === PLATFORMS.length - 1}
-                onToggle={() => {
-                  toggle(item.id)
-                }}
-              >
-                {grid(item.id, current)}
-              </DrillRow>
-            )
-          })
-        : null}
-      <View
-        style={{
-          height: s(7),
-          justifyContent: 'center',
-          backgroundColor: ak.tile,
-        }}
-      >
-        <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: ak.border }} />
-      </View>
+      {isPlatform ? (
+        <>
+          <View style={{ paddingTop: s(8), paddingBottom: s(4) }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ flexGrow: 1 }}
+            >
+              <View style={{ paddingHorizontal: s(12) }}>
+                <AkSeg
+                  size="sm"
+                  options={PLATFORMS.map((item) => ({ id: item.id, label: t(item.labelKey) }))}
+                  activeId={activePlatform.id}
+                  onSelect={setActiveSource}
+                  plain
+                  fontSize={13.5}
+                />
+              </View>
+            </ScrollView>
+          </View>
+          {grid(
+            activePlatform.id,
+            bySource?.[activePlatform.id] ?? playQuality
+          )}
+        </>
+      ) : (
+        grid(null, playQuality)
+      )}
+      <View style={{ height: s(7) }} />
       <IsEnableAudioPreload />
       <IsEnableCacheValidation />
       <PlayerSwitch

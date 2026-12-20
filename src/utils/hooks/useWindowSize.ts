@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 
 export default () => {
   const { width, height } = useWindowDimensions()

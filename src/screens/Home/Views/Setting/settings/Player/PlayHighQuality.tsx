@@ -14,7 +14,7 @@ export default memo(() => {
   const showRelaySetting = useSettingValue('debug.showRelaySetting')
 
   return (
-    <SubTitle title={t('setting_play_quality_priority')} titleEn="Quality">
+    <SubTitle title={t('setting_play_quality_priority')}>
       <View style={{ gap: s(8) }}>
         <QualityBySource kind="play" />
         {showRelaySetting ? <RelayBySource /> : null}

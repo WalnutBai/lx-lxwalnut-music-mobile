@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import useOrientation from '@/hooks/useOrientation'
@@ -20,9 +20,32 @@ import {
   endPlayDetailProfileSync,
 } from '@/core/playDetailProfile'
 import usePlainBlurBackground from './usePlainBlurBackground'
+import {
+  WindowMetricsProvider,
+  getOrientationWindowMetrics,
+  isSameWindowMetrics,
+  type WindowMetrics,
+} from '@/utils/windowMetrics'
 
 export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useOrientation() === 'horizontal'
+  const verticalMetrics = getOrientationWindowMetrics('vertical')
+  const horizontalMetrics = getOrientationWindowMetrics('horizontal')
+  const verticalMetricsRef = useRef<WindowMetrics>(verticalMetrics)
+  const horizontalMetricsRef = useRef<WindowMetrics>(horizontalMetrics)
+  const [, refreshMetrics] = useReducer((count: number) => count + 1, 0)
+  useEffect(() => {
+    let changed = false
+    if (!isSameWindowMetrics(verticalMetricsRef.current, verticalMetrics)) {
+      verticalMetricsRef.current = verticalMetrics
+      changed = true
+    } else verticalMetricsRef.current = verticalMetrics
+    if (!isSameWindowMetrics(horizontalMetricsRef.current, horizontalMetrics)) {
+      horizontalMetricsRef.current = horizontalMetrics
+      changed = true
+    } else horizontalMetricsRef.current = horizontalMetrics
+    if (changed) refreshMetrics()
+  }, [verticalMetrics, horizontalMetrics])
   const style = useSettingValue('playDetail.style.newUI')
   const profiles = useSettingValue('playDetail.profiles')
   const bgDynamic = useSettingValue('playDetail.bgDynamic' as keyof LX.AppSetting) as
@@ -30,22 +53,6 @@ export default ({ componentId }: { componentId: string }) => {
     | undefined
   const plainBlurBackground = usePlainBlurBackground()
   const forceDynamicBg = bgDynamic !== false && !plainBlurBackground
-
-  const [mountedDirs, setMountedDirs] = useState(() => ({
-    vertical: !isHorizontalMode,
-    horizontal: isHorizontalMode,
-  }))
-  useEffect(() => {
-    setMountedDirs((prev) =>
-      isHorizontalMode
-        ? prev.horizontal
-          ? prev
-          : { ...prev, horizontal: true }
-        : prev.vertical
-          ? prev
-          : { ...prev, vertical: true }
-    )
-  }, [isHorizontalMode])
 
   const applyProfile = useCallback(() => {
     const activation = activatePlayDetailProfile(style, isHorizontalMode, profiles, componentId)
@@ -89,23 +96,38 @@ export default ({ componentId }: { componentId: string }) => {
       <StatusBar />
       <View style={styles.stack}>
         <OverlayHostProvider>
-          {mountedDirs.vertical ? (
+          <WindowMetricsProvider value={verticalMetricsRef.current}>
             <View
-              style={[styles.layer, isHorizontalMode ? styles.layerHidden : null]}
               pointerEvents={isHorizontalMode ? 'none' : 'auto'}
+              style={[
+                styles.layer,
+                {
+                  width: verticalMetricsRef.current.width,
+                  height: verticalMetricsRef.current.height,
+                  opacity: isHorizontalMode ? 0 : 1,
+                  zIndex: isHorizontalMode ? 0 : 1,
+                },
+              ]}
             >
               <Vertical key="play-detail-vertical" componentId={componentId} />
             </View>
-          ) : null}
-          {mountedDirs.horizontal ? (
+          </WindowMetricsProvider>
+          <WindowMetricsProvider value={horizontalMetricsRef.current}>
             <View
-              style={[styles.layer, isHorizontalMode ? null : styles.layerHidden]}
               pointerEvents={isHorizontalMode ? 'auto' : 'none'}
+              style={[
+                styles.layer,
+                {
+                  width: horizontalMetricsRef.current.width,
+                  height: horizontalMetricsRef.current.height,
+                  opacity: isHorizontalMode ? 1 : 0,
+                  zIndex: isHorizontalMode ? 1 : 0,
+                },
+              ]}
             >
               <Horizontal key="play-detail-horizontal" componentId={componentId} />
             </View>
-          ) : null}
-          {}
+          </WindowMetricsProvider>
           <EqualizerPopup />
         </OverlayHostProvider>
       </View>
@@ -122,11 +144,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     left: 0,
-    right: 0,
-    bottom: 0,
-  },
-
-  layerHidden: {
-    opacity: 0,
+    overflow: 'hidden',
   },
 })

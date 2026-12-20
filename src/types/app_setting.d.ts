@@ -183,7 +183,7 @@ declare global {
 
       'player.playQuality': LX.Quality
       'player.playQualityMode': 'global' | 'platform'
-      'player.playQualityBySource': Partial<Record<LX.OnlineSource, LX.Quality>>
+      'player.playQualityBySource': Partial<Record<LX.OnlineSource | 'qs', LX.Quality>>
       'player.relayEnabled': boolean
       'player.relayBySource': Partial<Record<LX.OnlineSource, LX.OnlineSource | 'none'>>
       'download.quality': LX.Quality
@@ -247,7 +247,7 @@ declare global {
       'player.debugInjectFakeUrl': boolean
 
       'player.debugLyricOverlay': boolean
-      'debug.showRelaySetting': boolean
+      'debug.showRelaySetting': boolean
       'debug.showCkRefresh': boolean
 
       'debug.showLiquidGlass': boolean
@@ -389,7 +389,7 @@ declare global {
 
       'sync.enable': boolean
       'sync.webdav.autoSync': boolean
-      'sync.webdav.autoSyncFrequency': 'realtime' | 'startup' | 'daily' | 'weekly'
+      'sync.webdav.autoSyncFrequency': 'off' | 'realtime' | 'startup' | 'daily' | 'weekly'
       'sync.webdav.lastAutoSyncDay': string
       'sync.webdav.lastAutoSyncWeek': string
       'sync.webdav.syncLists': boolean

@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useState } from 'react'
+import { View } from 'react-native'
 import {
   confirmDialog,
   resetIgnoringBatteryOptimizationCheck,
@@ -11,8 +12,10 @@ import { sizeFormate } from '@/utils'
 import { clearLyric, clearMusicUrl, clearOtherSource, getMetaCache } from '@/utils/data'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
-import AkGridCell, { AkGrid } from '../../prts/AkGridCell'
+import ClassicSubTitle from '../../components/ClassicSubTitle'
+import AkButton from '../../prts/AkButton'
 import { useAk } from '../../prts/useAk'
+import MaxCache from './MaxCache'
 
 type CacheInfo = {
   resourceSize: string
@@ -48,7 +51,7 @@ const reloadCacheInfo = () => {
 
 export default memo(() => {
   const t = useI18n()
-  const { ak } = useAk()
+  const { ak, s } = useAk()
   const [resourceCleaning, setResourceCleaning] = useState(false)
   const [otherSourceCleaning, setOtherSourceCleaning] = useState(false)
   const [lyricCleaning, setLyricCleaning] = useState(false)
@@ -113,61 +116,70 @@ export default memo(() => {
 
   const loadingText = t('setting_other_cache_getting')
 
+  const renderRow = (
+    label: string,
+    value: string,
+    cleaning: boolean,
+    disabled: boolean,
+    onClear: () => void
+  ) => (
+    <View
+      key={label}
+      style={{
+        minHeight: s(40),
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingLeft: s(16),
+        paddingRight: s(12),
+        paddingVertical: s(5),
+      }}
+    >
+      <Text size={14} color={ak.fg} numberOfLines={1} style={{ flex: 1 }}>
+        {label}
+      </Text>
+      <Text size={14} color={ak.fg} numberOfLines={1} style={{ width: s(104), textAlign: 'right', paddingRight: s(12) }}>
+        {value}
+      </Text>
+      <View style={{ width: s(72), alignItems: 'flex-end' }}>
+        <AkButton size="sm" disabled={cleaning || disabled} onPress={onClear}>
+          {cleaning ? '清除中' : '清除'}
+        </AkButton>
+      </View>
+    </View>
+  )
+
   return (
-    <>
-      <AkGrid>
-        <AkGridCell
-          label={t('setting__other_resource_cache_clear')}
-          labelEn="cache"
-          danger
-          disabled={!cacheInfo}
-          onPress={clearResources}
-          right={
-            <Text
-              size={10.5}
-              color={ak.danger}
-              numberOfLines={1}
-              style={{ fontFamily: 'monospace', fontWeight: '700' }}
-            >
-              {cacheInfo?.resourceSize ?? loadingText}
-            </Text>
+    <ClassicSubTitle title={t('setting__other_cache_manage')}>
+      <View>
+        {renderRow(
+          t('setting__other_resource_cache_clear'),
+          cacheInfo?.resourceSize ?? loadingText,
+          resourceCleaning,
+          !cacheInfo,
+          () => {
+            void clearResources()
           }
-        />
-        <AkGridCell
-          label={t('setting__other_other_source_cache_clear')}
-          labelEn="source"
-          danger
-          disabled={!cacheInfo?.otherSourceKeys.length}
-          onPress={clearOtherSourceCache}
-          right={
-            <Text
-              size={10.5}
-              color={ak.danger}
-              numberOfLines={1}
-              style={{ fontFamily: 'monospace', fontWeight: '700' }}
-            >
-              {cacheInfo ? `${cacheInfo.otherSourceKeys.length} 项` : loadingText}
-            </Text>
+        )}
+        {renderRow(
+          t('setting__other_other_source_cache_clear'),
+          cacheInfo ? `${cacheInfo.otherSourceKeys.length} 项` : loadingText,
+          otherSourceCleaning,
+          !cacheInfo?.otherSourceKeys.length,
+          () => {
+            void clearOtherSourceCache()
           }
-        />
-        <AkGridCell
-          label={t('setting__other_lyric_cache_clear')}
-          labelEn="lyric"
-          danger
-          disabled={!cacheInfo?.lyricKeys.length}
-          onPress={clearLyricCache}
-          right={
-            <Text
-              size={10.5}
-              color={ak.danger}
-              numberOfLines={1}
-              style={{ fontFamily: 'monospace', fontWeight: '700' }}
-            >
-              {cacheInfo ? `${cacheInfo.lyricKeys.length} 项` : loadingText}
-            </Text>
+        )}
+        {renderRow(
+          t('setting__other_lyric_cache_clear'),
+          cacheInfo ? `${cacheInfo.lyricKeys.length} 项` : loadingText,
+          lyricCleaning,
+          !cacheInfo?.lyricKeys.length,
+          () => {
+            void clearLyricCache()
           }
-        />
-      </AkGrid>
-    </>
+        )}
+        <MaxCache />
+      </View>
+    </ClassicSubTitle>
   )
 })

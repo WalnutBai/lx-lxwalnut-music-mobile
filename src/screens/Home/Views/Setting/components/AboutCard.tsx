@@ -15,7 +15,7 @@ interface Props {
 }
 
 export default memo(
-  ({ label, labelEn, desc, right, disabled = false, last = false, onPress }: Props) => {
+  ({ label, desc, right, disabled = false, last = false, onPress }: Props) => {
     const { ak, s } = useAk()
 
     const content = (
@@ -27,8 +27,6 @@ export default memo(
           paddingLeft: s(14),
           paddingRight: s(12),
           paddingVertical: s(6),
-          borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-          borderBottomColor: ak.borderSubtle,
           opacity: disabled ? 0.55 : 1,
         }}
       >
@@ -37,11 +35,6 @@ export default memo(
             <Text size={14} color={ak.fg} numberOfLines={1} style={{ fontWeight: '600' }}>
               {label}
             </Text>
-            {labelEn ? (
-              <Text size={8.5} color={ak.fgSubtle} numberOfLines={1} style={{ fontFamily: 'monospace' }}>
-                {labelEn}
-              </Text>
-            ) : null}
           </View>
           {desc ? (
             <Text size={11} color={ak.fgMuted} numberOfLines={1} style={{ marginTop: s(2) }}>

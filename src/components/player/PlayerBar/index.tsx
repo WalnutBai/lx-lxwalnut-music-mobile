@@ -94,6 +94,7 @@ export default memo(
     const musicInfo = usePlayerMusicInfo()
     const longPressedRef = useRef(false)
     const [measuredHeight, setMeasuredHeight] = useState(0)
+    const measuredHeightRef = useRef(0)
     const playlistRef = useRef<PlayerPlaylistType>(null)
     const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
     const bottomPlayerBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity')
@@ -311,7 +312,9 @@ export default memo(
 
     const handlePlayerBarLayout = useCallback(
       (e: LayoutChangeEvent) => {
-        const height = e.nativeEvent.layout.height
+        const height = Math.round(e.nativeEvent.layout.height)
+        if (height === measuredHeightRef.current) return
+        measuredHeightRef.current = height
         setMeasuredHeight(height)
         setMeasuredPlayerBarHeight(isFixedBottomPlayer ? 0 : height)
       },

@@ -40,6 +40,7 @@ const FoldMark = memo(({ open }: { open: boolean }) => {
       style={{
         width: box,
         height: box,
+        borderRadius: box / 2,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: open ? ak.accent : ak.border,
         backgroundColor: open ? ak.accent : 'transparent',

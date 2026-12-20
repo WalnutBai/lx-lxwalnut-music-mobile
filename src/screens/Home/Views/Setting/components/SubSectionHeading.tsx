@@ -11,7 +11,7 @@ interface Props {
   right?: React.ReactNode
 }
 
-export default memo(({ title, titleEn, right }: Props) => {
+export default memo(({ title, right }: Props) => {
   const { ak, s } = useAk()
 
   return (
@@ -34,21 +34,6 @@ export default memo(({ title, titleEn, right }: Props) => {
         >
           {title}
         </Text>
-        {titleEn ? (
-          <Text
-            size={10}
-            color={ak.fgMuted}
-            numberOfLines={1}
-            style={{
-              marginTop: s(2),
-              letterSpacing: s(10) * 0.14,
-              textTransform: 'uppercase',
-              fontWeight: '700',
-            }}
-          >
-            {titleEn}
-          </Text>
-        ) : null}
       </View>
       {right}
     </View>

@@ -13,7 +13,6 @@ import Text from '@/components/common/Text'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
-import SubTitle from '../../components/SubTitle'
 import { useAk } from '../../prts/useAk'
 import IsEnableFailureStrategy from './IsEnableFailureStrategy'
 import { AK_MONO } from './mono'
@@ -167,8 +166,6 @@ const StrategyItem = memo(
             alignItems: 'center',
             paddingHorizontal: s(12),
             paddingVertical: s(11),
-            borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth,
-            borderBottomColor: ak.borderSubtle,
             backgroundColor: isDragSource ? ak.accentSubtle : 'transparent',
             zIndex,
           },
@@ -358,18 +355,14 @@ export default memo(() => {
   }, [resetAllAnims])
 
   return (
-    <SubTitle
-      title={t('setting_play_failure_strategy')}
-      titleEn="Priority"
-      collapsible
-      sectionId="setting_player_failure_strategy"
-    >
-      <View style={{ paddingBottom: s(12) }}>
-        <IsEnableFailureStrategy last />
+    <View style={{ paddingBottom: s(12) }}>
+      <IsEnableFailureStrategy last />
         <View
           style={{
             marginTop: s(8),
             marginHorizontal: s(12),
+            borderRadius: s(11),
+            overflow: 'hidden',
             borderWidth: StyleSheet.hairlineWidth,
             borderColor: ak.border,
             backgroundColor: ak.surface2,
@@ -399,7 +392,6 @@ export default memo(() => {
             )
           })}
         </View>
-      </View>
-    </SubTitle>
+    </View>
   )
 })

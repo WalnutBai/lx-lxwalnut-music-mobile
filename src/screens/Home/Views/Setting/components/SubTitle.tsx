@@ -1,12 +1,10 @@
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 
 import { View, Pressable } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import settingAction from '@/store/setting/action'
 import { useAk } from '../prts/useAk'
-import { AK_DUR } from '../prts/tokens'
 
 interface Props {
   title: string
@@ -19,23 +17,18 @@ interface Props {
 
 const FoldMark = memo(({ expanded, color }: { expanded: boolean; color: string }) => {
   const { s } = useAk()
-  const v = useSharedValue(expanded ? 0 : 1)
-
-  useEffect(() => {
-    v.value = withTiming(expanded ? 0 : 1, { duration: AK_DUR.fast })
-  }, [expanded, v])
-
-  const vertical = useAnimatedStyle(() => ({ transform: [{ scaleY: v.value }] }))
 
   return (
     <View style={{ width: s(10), height: s(10), alignItems: 'center', justifyContent: 'center' }}>
       <View style={{ position: 'absolute', width: s(10), height: s(2), backgroundColor: color }} />
-      <Animated.View style={[{ width: s(10), height: s(2), backgroundColor: color }, vertical]} />
+      {expanded ? null : (
+        <View style={{ position: 'absolute', width: s(2), height: s(10), backgroundColor: color }} />
+      )}
     </View>
   )
 })
 
-export default memo(({ title, titleEn, children, collapsible = false, sectionId, right }: Props) => {
+export default memo(({ title, children, collapsible = false, sectionId, right }: Props) => {
   const { ak, s } = useAk()
   const expandedStatus = useSettingValue('common.sectionExpandedStatus')
   const [expanded, setExpanded] = useState(() =>
@@ -60,8 +53,8 @@ export default memo(({ title, titleEn, children, collapsible = false, sectionId,
         marginRight: s(12),
         paddingLeft: s(10),
         paddingRight: collapsible ? s(2) : 0,
-        marginTop: s(16),
-        marginBottom: s(8),
+        marginTop: s(8),
+        marginBottom: s(4),
       }}
     >
       <View style={{ flex: 1 }}>
@@ -73,21 +66,6 @@ export default memo(({ title, titleEn, children, collapsible = false, sectionId,
         >
           {title}
         </Text>
-        {titleEn ? (
-          <Text
-            size={10}
-            color={ak.fgMuted}
-            numberOfLines={1}
-            style={{
-              marginTop: s(2),
-              letterSpacing: s(10) * 0.14,
-              textTransform: 'uppercase',
-              fontWeight: '700',
-            }}
-          >
-            {titleEn}
-          </Text>
-        ) : null}
       </View>
       {right}
       {collapsible ? (

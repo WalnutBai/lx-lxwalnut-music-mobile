@@ -8,19 +8,16 @@ import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
-import AkRow from '../../prts/AkRow'
 import AkSwitch from '../../prts/AkSwitch'
 import AkButton from '../../prts/AkButton'
 import { useAk } from '../../prts/useAk'
-import SubLabel from '../Backup/SubLabel'
-import CheckGrid, { type CheckGridItem } from '../Backup/CheckGrid'
 import AkField from '../Sync/AkField'
 
 const DEFAULT_MAX_LOG_LINES = 200
 
 export default memo(() => {
   const t = useI18n()
-  const { s } = useAk()
+  const { ak, s } = useAk()
   const alertRef = useRef<LogConfirmAlertType>(null)
   const [logLines, setLogLines] = useState<string[]>([])
   const [isTruncated, setIsTruncated] = useState(false)
@@ -122,7 +119,7 @@ export default memo(() => {
     }
   }, [])
 
-  const logItems: CheckGridItem[] = [
+  const logItems = [
     {
       key: 'account',
       label: t('setting_other_log_account_log'),
@@ -179,36 +176,72 @@ export default memo(() => {
       : []
   )
 
+  const renderSwitchRow = (
+    key: string,
+    label: string,
+    value: boolean,
+    disabled: boolean,
+    onChange: (check: boolean) => void
+  ) => (
+    <View
+      key={key}
+      style={{
+        minHeight: s(34),
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingLeft: s(16),
+        paddingRight: s(12),
+      }}
+    >
+      <Text size={15} color={ak.fg} numberOfLines={1} style={{ flex: 1, paddingRight: s(8) }}>
+        {label}
+      </Text>
+      <AkSwitch value={value} onChange={onChange} disabled={disabled} />
+    </View>
+  )
+
   return (
     <>
-      <AkRow
-        label={t('setting_other_log_clean_all')}
-        labelEn="log"
-        danger
-        onPress={() => { void handleCleanLog() }}
-        right={
-          <AkButton size="sm" onPress={() => { void handleCleanLog() }}>
+      {renderSwitchRow(
+          'enableLog',
+          t('setting_other_log_enable_all'),
+          isEnableLog,
+          false,
+          handleSetEnableLog
+        )}
+        {logItems.map((item) =>
+          renderSwitchRow(item.key, item.label, item.value, Boolean(item.disabled), item.onChange)
+        )}
+        <View
+          style={{
+            minHeight: s(30),
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingLeft: s(16),
+            paddingRight: s(12),
+          }}
+        >
+          <Text size={14} color={ak.fg} numberOfLines={1} style={{ flex: 1 }}>
+            {t('setting_other_log_clean_all')}
+          </Text>
+          <AkButton
+            size="sm"
+            variant="danger"
+            onPress={() => {
+              void handleCleanLog()
+            }}
+          >
             {t('setting_other_log_btn_clean')}
           </AkButton>
-        }
-      />
-
-      <SubLabel title={t('setting_other_log')} titleEn="logging" />
-      <AkRow
-        label={t('setting_other_log_enable_all')}
-        labelEn="enable"
-        active={isEnableLog}
-        onPress={() => handleSetEnableLog(!isEnableLog)}
-        right={<AkSwitch value={isEnableLog} onChange={handleSetEnableLog} />}
-      />
-      <CheckGrid items={logItems} />
-      <AkRow
-        label={t('setting_other_log_max_lines')}
-        right={
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        </View>
+        <View style={{ paddingLeft: s(16), paddingRight: s(12), paddingTop: s(4), paddingBottom: s(2) }}>
+          <Text size={14} color={ak.fg} numberOfLines={1}>
+            {t('setting_other_log_max_lines')}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: s(6) }}>
             <AkField
               inline
-              width={84}
+              width={160}
               value={String(maxLogLines)}
               onCommit={commitMaxLines}
               keyboardType="number-pad"
@@ -218,8 +251,7 @@ export default memo(() => {
               {t('setting_other_log_btn_show')}
             </AkButton>
           </View>
-        }
-      />
+        </View>
 
       <LogConfirmAlert
         ref={alertRef}

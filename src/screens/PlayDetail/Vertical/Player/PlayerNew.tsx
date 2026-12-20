@@ -6,7 +6,7 @@ import FeatureBtns from '../FeatureBtns'
 import TransitionGuardView from '../../components/TransitionGuardView'
 import { createStyle } from '@/utils/tools'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
-import { useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 import { scaleSizeW } from '@/utils/pixelRatio'
 
 const PlayerNew = memo(({ componentId }: { componentId: string }) => {

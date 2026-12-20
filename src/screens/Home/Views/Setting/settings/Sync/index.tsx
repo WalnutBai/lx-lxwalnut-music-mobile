@@ -1,37 +1,25 @@
-﻿import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+﻿import { memo, useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
-import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { toast } from '@/utils/tools'
-import { dateFormat } from '@/utils/common'
 import { getSyncHost } from '@/utils/data'
 import { testConnection, resetClient } from '@/utils/webdav'
 import { manualDownloadBackup, manualUploadBackup } from '@/core/sync/webdavSync'
 import { EnterBlock } from '@/components/common/EnterAnim'
 import Section from '../../components/Section'
-import AkSwitch from '../../prts/AkSwitch'
+import AkButton from '../../prts/AkButton'
 import { useAk } from '../../prts/useAk'
-import AkGridCell, { AkGrid } from '../../prts/AkGridCell'
-import ProgressRow from './ProgressRow'
-import SubLabel from '../Backup/SubLabel'
-import CheckGrid, { type CheckGridItem } from '../Backup/CheckGrid'
 import AkField from './AkField'
-import FrequencyPicker from './FrequencyPicker'
+import FrequencySlider from './FrequencySlider'
 import IsEnable from './IsEnable'
 import History from './History'
-
-const FREQUENCY_OPTIONS = [
-  { id: 'realtime', label: '实时更新' },
-  { id: 'startup', label: '每次启动更新' },
-  { id: 'daily', label: '每天更新一次' },
-  { id: 'weekly', label: '每周更新一次' },
-] as const
+import CheckGrid, { type CheckGridItem } from '../Backup/CheckGrid'
 
 export default memo(() => {
   const t = useI18n()
-  const { ak, s } = useAk()
+  const { s } = useAk()
   const isAutoSync = useSettingValue('sync.webdav.autoSync')
   const autoSyncFrequency = useSettingValue('sync.webdav.autoSyncFrequency')
   const isSyncLists = useSettingValue('sync.webdav.syncLists')
@@ -45,7 +33,6 @@ export default memo(() => {
   const webdavUsername = useSettingValue('sync.webdav.username')
   const webdavPassword = useSettingValue('sync.webdav.password')
   const webdavPath = useSettingValue('sync.webdav.path')
-  const lastSyncTime = useSettingValue('sync.webdav.lastSyncTimeLists')
 
   const [isTesting, setIsTesting] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
@@ -56,20 +43,7 @@ export default memo(() => {
     void getSyncHost().then(setHost)
   }, [])
 
-  const frequencyLabel = useMemo(
-    () => FREQUENCY_OPTIONS.find((item) => item.id === autoSyncFrequency)?.label ?? '',
-    [autoSyncFrequency]
-  )
-
-  const lastSyncShort = useMemo(
-    () => (lastSyncTime ? dateFormat(lastSyncTime, 'Y-M-D h:m').slice(5) : '从未'),
-    [lastSyncTime]
-  )
-
-  const serverHost = useMemo(() => {
-    if (!webdavUrl) return ''
-    return webdavUrl.replace(/^https?:\/\//, '').split('/')[0]
-  }, [webdavUrl])
+  const effectiveFrequency = isAutoSync ? autoSyncFrequency : 'off'
 
   const setSyncOption = (key: keyof LX.AppSetting) => (enable: boolean) => {
     updateSetting({ [key]: enable })
@@ -167,64 +141,8 @@ export default memo(() => {
 
   return (
     <EnterBlock>
-      <Section title={t('setting_sync')} titleEn="sync" index="02" count={4} sectionId="data_sync">
-        <AkGrid>
-          <AkGridCell
-            label={t('setting_sync_webdav_auto')}
-            labelEn="auto"
-            active={isAutoSync}
-            right={
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text
-                  size={10}
-                  color={ak.fgMuted}
-                  numberOfLines={1}
-                  style={{ marginRight: s(8), flexShrink: 1 }}
-                >
-                  {frequencyLabel}
-                </Text>
-                <AkSwitch value={isAutoSync} onChange={setSyncOption('sync.webdav.autoSync')} />
-              </View>
-            }
-          />
-          <AkGridCell
-            label={t('setting_sync_webdav_test')}
-            labelEn="ping"
-            active={!!serverHost}
-            disabled={isTesting}
-            onPress={handleTestConnection}
-            right={
-              <Text
-                size={10}
-                color={ak.accent}
-                numberOfLines={1}
-                style={{ fontFamily: 'monospace' }}
-              >
-                {isTesting ? '...' : serverHost || t('setting_data_test_short')}
-              </Text>
-            }
-          />
-        </AkGrid>
-
-        <ProgressRow
-          label={t('setting_data_upload_now')}
-          labelEn="upload"
-          info={`${t('setting_data_last')} ${lastSyncShort}`}
-          running={isUploading}
-          actionLabel={t('setting_sync_webdav_upload')}
-          onPress={handleUpload}
-        />
-        <ProgressRow
-          label={t('setting_data_download_now')}
-          labelEn="download"
-          info={webdavPath || '/LX_Music/'}
-          running={isDownloading}
-          actionLabel={t('setting_sync_webdav_download')}
-          onPress={handleDownload}
-        />
-
-        <SubLabel title={t('setting_sync_webdav')} titleEn="server" />
-        <View style={{ paddingHorizontal: s(12), paddingTop: s(10), paddingBottom: s(4) }}>
+      <Section title={t('setting_sync')} index="02" count={4} sectionId="data_sync">
+        <View style={{ paddingHorizontal: s(12), paddingTop: s(2), paddingBottom: s(4) }}>
           <AkField
             label={t('setting_sync_webdav_url')}
             value={webdavUrl}
@@ -262,25 +180,62 @@ export default memo(() => {
             icon="folder"
             keyboardType="url"
           />
-          <FrequencyPicker
+          <View style={{ flexDirection: 'row', gap: s(8), marginTop: s(6) }}>
+            <View style={{ flex: 1 }}>
+              <AkButton
+                size="sm"
+                stretch
+                disabled={isUploading}
+                accessibilityLabel={t('setting_data_upload_now')}
+                onPress={() => {
+                  void handleUpload()
+                }}
+              >
+                {t('setting_data_upload_now')}
+              </AkButton>
+            </View>
+            <View style={{ flex: 1 }}>
+              <AkButton
+                size="sm"
+                stretch
+                disabled={isDownloading}
+                accessibilityLabel={t('setting_data_download_now')}
+                onPress={() => {
+                  void handleDownload()
+                }}
+              >
+                {t('setting_data_download_now')}
+              </AkButton>
+            </View>
+            <View style={{ flex: 1 }}>
+              <AkButton
+                size="sm"
+                stretch
+                disabled={isTesting}
+                accessibilityLabel={t('setting_sync_webdav_test')}
+                onPress={() => {
+                  void handleTestConnection()
+                }}
+              >
+                {t('setting_sync_webdav_test')}
+              </AkButton>
+            </View>
+          </View>
+          <FrequencySlider
             label={t('setting_sync_webdav_frequency')}
-            title={t('setting_sync_webdav_frequency')}
-            value={autoSyncFrequency}
-            options={FREQUENCY_OPTIONS}
+            value={effectiveFrequency}
             onChange={(id) => {
               updateSetting({
+                'sync.webdav.autoSync': id !== 'off',
                 'sync.webdav.autoSyncFrequency':
                   id as LX.AppSetting['sync.webdav.autoSyncFrequency'],
               })
             }}
-            last
           />
         </View>
 
-        <SubLabel title={t('setting_sync_webdav_scope')} titleEn="sync content" count="7 项" />
         <CheckGrid items={syncItems} />
 
-        <SubLabel title={t('setting_sync_direct')} titleEn="direct link" />
         <IsEnable host={host} setHost={setHost} />
         <History setHost={setHost} />
       </Section>

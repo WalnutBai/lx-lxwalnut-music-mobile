@@ -2,7 +2,7 @@ import { memo, useEffect, useState } from 'react'
 import { StyleSheet, TextInput, View } from 'react-native'
 
 import Text from '@/components/common/Text'
-import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import { useAk } from '../../prts/useAk'
 
 interface Props {
@@ -44,15 +44,16 @@ export default memo(
           flexDirection: 'row',
           alignItems: 'center',
           minWidth: s(width ?? 72),
-          height: s(32),
-          paddingHorizontal: s(8),
+          height: s(34),
+          borderRadius: s(12),
+          paddingHorizontal: s(12),
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: ak.borderSubtle,
           backgroundColor: ak.surface3,
         }}
       >
         {icon ? (
-          <Icon rawSize={s(13)} name={icon} color={ak.fgSubtle} style={{ marginRight: s(6) }} />
+          <SvgIcon rawSize={s(13)} name={icon} color={ak.fgSubtle} style={{ marginRight: s(6) }} />
         ) : null}
         <TextInput
           value={local}
@@ -72,10 +73,10 @@ export default memo(
             flexGrow: 1,
             flexShrink: 1,
             flexBasis: 0,
-            height: s(30),
+            height: s(32),
             padding: 0,
             color: ak.fg,
-            fontSize: s(12),
+            fontSize: s(12.5),
             textAlign: inline ? 'center' : 'left',
           }}
         />
@@ -85,9 +86,9 @@ export default memo(
     if (inline) return input
 
     return (
-      <View style={{ paddingHorizontal: s(14), paddingVertical: s(6) }}>
+      <View style={{ paddingHorizontal: s(12), paddingVertical: s(2) }}>
         {label ? (
-          <Text size={11} color={ak.fgMuted} numberOfLines={1} style={{ marginBottom: s(5) }}>
+          <Text size={11} color={ak.fgMuted} numberOfLines={1} style={{ marginBottom: s(2) }}>
             {label}
           </Text>
         ) : null}

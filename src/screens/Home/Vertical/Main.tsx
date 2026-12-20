@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
-import { Dimensions, Keyboard, PanResponder, useWindowDimensions, View } from 'react-native'
+import { Dimensions, Keyboard, PanResponder, View } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 import Animated, {
   cancelAnimation,
   Easing as REasing,

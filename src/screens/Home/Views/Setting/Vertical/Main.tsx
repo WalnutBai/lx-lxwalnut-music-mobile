@@ -9,6 +9,7 @@ import { setNavActiveId, setSettingDetailTitle } from '@/core/common'
 import { consumeSettingSolo, subscribeSettingSolo } from '@/core/settingSoloRequest'
 import { useWindowSize } from '@/utils/hooks'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
+import useBottomInset from '@/hooks/useBottomInset'
 import { getIconSize, getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
 import Basic from '../settings/Basic'
 import { PlayerStrategySettings, PlayerStyleSettings } from '../settings/Player'
@@ -79,15 +80,6 @@ const GROUPS: SettingGroup[] = [
     components: [About],
   },
 ]
-const GROUP_EN: Record<GroupId, string> = {
-  basic: 'BASIC',
-  play: 'PLAYER',
-  content: 'SEARCH',
-  lyric: 'LYRIC',
-  data: 'DATA',
-  about: 'ABOUT',
-}
-
 const GROUP_ROW_HEIGHT = 82
 const INDEX_COL_WIDTH = 42
 const CARD_RADIUS = 10
@@ -152,20 +144,6 @@ const GroupRow = memo(
             >
               {group.title}
             </Text>
-            <Text
-              size={9}
-              color={ak.fgSubtle}
-              numberOfLines={1}
-              style={{
-                fontSize: setSpText(9),
-                fontFamily: 'monospace',
-                fontWeight: '700',
-                letterSpacing: s(9) * 0.16,
-                flexShrink: 1,
-              }}
-            >
-              {GROUP_EN[group.id]}
-            </Text>
           </View>
           <Text
             size={12}
@@ -193,6 +171,8 @@ export default memo(() => {
   const { ak, s } = useAk()
   const t = useI18n()
   const bottomSafePadding = useBottomPlayerSafePadding()
+  const bottomInset = useBottomInset()
+  const bottomPadding = Math.max(bottomSafePadding, s(16)) + bottomInset
   const { width } = useWindowSize()
   const detailK = getPageScaleSoft(width)
   const [groupId, setGroupId] = useState<GroupId | null>(null)
@@ -280,7 +260,7 @@ export default memo(() => {
           {
             paddingTop: s(10),
             paddingHorizontal: s(16),
-            paddingBottom: bottomSafePadding,
+            paddingBottom: bottomPadding,
           },
         ]}
       >
@@ -296,19 +276,6 @@ export default memo(() => {
             }}
           >
             设置分组
-          </Text>
-          <Text
-            size={8.5}
-            color={ak.fgSubtle}
-            numberOfLines={1}
-            style={{
-              fontSize: setSpText(8.5),
-              fontFamily: 'monospace',
-              fontWeight: '700',
-              letterSpacing: s(8.5) * 0.18,
-            }}
-          >
-            GROUPS
           </Text>
           <View
             style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: ak.borderSubtle }}
@@ -339,9 +306,9 @@ export default memo(() => {
             contentContainerStyle={[
               styles.detailContent,
               {
-                paddingBottom: bottomSafePadding,
+                paddingTop: Math.round(15 * detailK),
                 paddingHorizontal: Math.round(15 * detailK),
-                paddingVertical: Math.round(15 * detailK),
+                paddingBottom: bottomPadding,
               },
             ]}
             style={{ backgroundColor: 'transparent' }}
@@ -367,6 +334,6 @@ const styles = StyleSheet.create({
 
   detailContent: {
     paddingHorizontal: getIconSize(15),
-    paddingVertical: getIconSize(15),
+    paddingTop: getIconSize(15),
   },
 })

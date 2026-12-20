@@ -14,6 +14,8 @@ interface Props {
   step?: number
   suffix?: string
   last?: boolean
+  disabled?: boolean
+  wrap?: boolean
   onCommit: (value: number) => void
 }
 
@@ -27,6 +29,8 @@ export default memo(
     step = 1,
     suffix,
     last = false,
+    disabled = false,
+    wrap = false,
     onCommit,
   }: Props) => {
     const theme = useTheme()
@@ -40,7 +44,8 @@ export default memo(
     const clamp = (next: number) => Math.min(Math.max(next, min), max)
 
     const change = (delta: number) => {
-      const next = clamp(local + delta)
+      const raw = local + delta
+      const next = wrap ? (raw > max ? min : raw < min ? max : raw) : clamp(raw)
       setLocal(next)
       onCommit(next)
     }
@@ -50,14 +55,17 @@ export default memo(
         label={label}
         labelEn={labelEn}
         last={last}
+        disabled={disabled}
         right={
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Pressable
               onPress={() => change(-step)}
+              disabled={disabled}
               hitSlop={8}
               style={{
                 width: s(26),
                 height: s(26),
+                borderRadius: s(26) / 2,
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderWidth: s(1),
@@ -78,10 +86,12 @@ export default memo(
             </Text>
             <Pressable
               onPress={() => change(step)}
+              disabled={disabled}
               hitSlop={8}
               style={{
                 width: s(26),
                 height: s(26),
+                borderRadius: s(26) / 2,
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderWidth: s(1),

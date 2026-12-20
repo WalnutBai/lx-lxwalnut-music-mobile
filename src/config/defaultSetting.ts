@@ -60,7 +60,7 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableSyncLog': false,
   'common.isEnableXiaoaiLog': false,
   'common.isEnablePluginLog': false,
-  'debug.showRelaySetting': false,
+  'debug.showRelaySetting': false,
   'debug.showCkRefresh': false,
   'debug.showLiquidGlass': false,
 

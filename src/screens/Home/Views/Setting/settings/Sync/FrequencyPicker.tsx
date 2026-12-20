@@ -19,7 +19,7 @@ interface Props {
   last?: boolean
 }
 
-export default memo(({ label, labelEn, value, options, onChange, last = false }: Props) => {
+export default memo(({ label, value, options, onChange, last = false }: Props) => {
   const { ak, s } = useAk()
 
   return (
@@ -29,19 +29,12 @@ export default memo(({ label, labelEn, value, options, onChange, last = false }:
         paddingRight: s(12),
         paddingTop: s(10),
         paddingBottom: s(10),
-        borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-        borderBottomColor: ak.borderSubtle,
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: s(8) }}>
         <Text size={14} color={ak.fg} numberOfLines={1} style={{ fontWeight: '700' }}>
           {label}
         </Text>
-        {labelEn ? (
-          <Text size={8.5} color={ak.fgSubtle} numberOfLines={1} style={{ fontFamily: 'monospace' }}>
-            {labelEn}
-          </Text>
-        ) : null}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: s(8), marginTop: s(8) }}>
         {options.map((option) => {

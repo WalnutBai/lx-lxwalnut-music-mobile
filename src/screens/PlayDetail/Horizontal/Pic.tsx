@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo } from 'react'
-import { View, useWindowDimensions } from 'react-native'
+import { View } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 import Animated, {
   cancelAnimation,
   Easing,

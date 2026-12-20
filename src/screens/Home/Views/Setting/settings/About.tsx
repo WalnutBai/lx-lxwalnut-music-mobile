@@ -9,8 +9,10 @@ import Modal, { type ModalType } from '@/components/common/Modal'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
+import { useSurface } from '@/store/theme/hook'
 import { useVersionInfo } from '@/store/version/hook'
 import { useAboutConfig } from '@/core/aboutConfig'
+import { useContributors } from '@/core/contributors'
 import { setSettingDetailTitle, updateSetting } from '@/core/common'
 import { checkUpdate, showModal as showVersionModal } from '@/core/version'
 import { openAnnouncement } from '@/core/announcement'
@@ -27,20 +29,12 @@ const DETAIL_TITLE = '应用信息'
 
 const APP_NAME = 'LX-X MUSIC'
 const HERO_NO = 'NO.006 / APPLICATION'
-const FOOT_MARK = 'A-06 / TERMINAL'
 const REPO_LABEL = 'github.com/WalnutBai/lx-lxwalnut-music-mobile'
 
 const REPO = 'https://github.com/WalnutBai/lx-lxwalnut-music-mobile'
 const ORIGINAL_REPO = 'https://github.com/souvenp/lx-netease-music-mobile'
 const UPSTREAM_REPO = 'https://github.com/lyswhut/lx-music-mobile'
 const REFERENCE_REPO = 'https://github.com/Toskysun/MusicFree'
-
-const CONTRIBUTORS = [
-  { name: 'WalnutBai', handle: '@WalnutBai' },
-  { name: 'souvenp', handle: '@souvenp' },
-  { name: 'lyswhut', handle: '@lyswhut' },
-  { name: 'baiji6', handle: '@baiji6' },
-]
 
 const REF_REPOS = [
   { name: 'LX Music', author: 'lyswhut', license: 'Apache-2.0', url: UPSTREAM_REPO },
@@ -250,14 +244,15 @@ const KvTable = memo(({ rows }: { rows: KvRowData[] }) => {
 
 const Hero = memo(({ version }: { version: string }) => {
   const { ak, s } = useAk()
+  const surface = useSurface()
   const t = useI18n()
   return (
     <View
       style={{
         borderWidth: HAIRLINE,
-        borderColor: ak.border,
+        borderColor: surface.border,
         borderRadius: s(10),
-        backgroundColor: ak.tile,
+        backgroundColor: surface.surface,
         overflow: 'hidden',
         marginBottom: s(14),
       }}
@@ -327,6 +322,7 @@ const HeaderChip = memo(
         accessibilityLabel={label}
         style={{
           height: s(26),
+          borderRadius: s(13),
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: s(8),
@@ -351,6 +347,13 @@ export default memo(() => {
   const version = versionInfo.version || process.versions.app
   const autoCheckUpdate = useSettingValue('version.autoCheckUpdate')
   const aboutConfig = useAboutConfig()
+  const contributors = useContributors()
+  const contributorsSummary = useMemo(() => {
+    const names = contributors.slice(0, 5).map((item) => item.login)
+    return contributors.length > names.length
+      ? `${names.join(' · ')} +${contributors.length - names.length}`
+      : names.join(' · ')
+  }, [contributors])
   const communityGroup = aboutConfig?.communityGroup ?? null
   const showSponsor = aboutConfig?.showSponsor === true
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false)
@@ -492,16 +495,21 @@ export default memo(() => {
           </EnterBlock>
 
           <EnterBlock>
-            <Section title={t('setting_about_dossier')} titleEn="DOSSIER" index="01" count={kvRows.length} sectionId="setting_about_dossier">
+            <Section title={t('setting_about_dossier')} titleEn="DOSSIER" index="01" count={kvRows.length} sectionId="setting_about_dossier" radius={16}>
               <KvTable rows={kvRows} />
             </Section>
           </EnterBlock>
 
           <EnterBlock>
-            <Section title={t('setting_version')} titleEn="UPDATE" index="02" count={3} sectionId="setting_about_update">
+            <Section title={t('setting_version')} titleEn="UPDATE" index="02" count={3} sectionId="setting_about_update" radius={16}>
               <AboutCard
                 label={t('setting_version_auto_check_update')}
                 right={<AkSwitch value={autoCheckUpdate} onChange={handleAutoCheckUpdateChange} />}
+              />
+              <AboutCard
+                label={t('setting_version_show_ver_modal')}
+                right={<Chev />}
+                onPress={handleOpenVersionModal}
               />
               <AboutCard
                 label={t('version_btn_check_update')}
@@ -512,16 +520,11 @@ export default memo(() => {
                   void handleCheckUpdate()
                 }}
               />
-              <AboutCard
-                label={t('setting_version_show_ver_modal')}
-                right={<Chev />}
-                onPress={() => updateRef.current?.setVisible(true)}
-              />
             </Section>
           </EnterBlock>
 
           <EnterBlock>
-            <Section title={t('setting_about_project')} titleEn="PROJECT" index="03" count={communityGroup ? 4 : 3} sectionId="setting_about_project">
+            <Section title={t('setting_about_project')} titleEn="PROJECT" index="03" count={communityGroup ? 4 : 3} sectionId="setting_about_project" radius={16}>
               <AboutCard
                 label={t('setting_about_repo')}
                 desc={REPO_LABEL}
@@ -532,7 +535,7 @@ export default memo(() => {
               />
               <AboutCard
                 label={t('setting_about_contributors')}
-                desc={CONTRIBUTORS.map((item) => item.name).join(' · ')}
+                desc={contributorsSummary}
                 right={<Chev />}
                 onPress={() => openSubPage('contributors')}
               />
@@ -557,7 +560,7 @@ export default memo(() => {
           </EnterBlock>
 
           <EnterBlock>
-            <Section title={t('setting_about_protocol')} titleEn="PROTOCOL" index="04" count={2} sectionId="setting_about_protocol">
+            <Section title={t('setting_about_protocol')} titleEn="PROTOCOL" index="04" count={2} sectionId="setting_about_protocol" radius={16}>
               <AboutCard
                 label={t('setting_about_pact')}
                 desc={t('setting_about_pact_desc')}
@@ -572,21 +575,6 @@ export default memo(() => {
               />
             </Section>
           </EnterBlock>
-
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: s(2) }}>
-            <View style={{ flex: 1, height: HAIRLINE, backgroundColor: ak.border }} />
-            <Text
-              size={9}
-              color={ak.fgSubtle}
-              style={{
-                marginLeft: s(8),
-                fontFamily: MONO_FAMILY,
-                letterSpacing: s(9) * 0.2,
-              }}
-            >
-              {FOOT_MARK}
-            </Text>
-          </View>
         </>
       ) : null}
 
@@ -596,17 +584,17 @@ export default memo(() => {
             title={t('setting_about_contributors')}
             titleEn="CONTRIBUTORS"
             index="05"
-            count={CONTRIBUTORS.length}
+            count={contributors.length}
             sectionId="setting_about_contributors"
           >
-            {CONTRIBUTORS.map((item, index) => (
+            {contributors.map((item) => (
               <AboutCard
-                key={item.handle}
-                label={item.name}
-                desc={item.handle}
+                key={item.login}
+                label={item.login}
+                desc={`@${item.login}`}
                 right={<Chev />}
                 onPress={() => {
-                  void openUrl(`https://github.com/${item.handle.replace('@', '')}`)
+                  void openUrl(`https://github.com/${item.login}`)
                 }}
               />
             ))}

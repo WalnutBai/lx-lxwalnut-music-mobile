@@ -7,12 +7,14 @@ const CELL_H = 48
 interface Props {
   children?: ReactNode
   style?: StyleProp<ViewStyle>
+  compact?: boolean
 }
 
-export const AkGrid = memo(({ children, style }: Props) => {
+export const AkGrid = memo(({ children, style, compact = false }: Props) => {
   const { ak, s } = useAk()
   const items = Children.toArray(children)
   const filled = items.length % 2 === 0
+  const cellH = s(compact ? 34 : CELL_H)
 
   return (
     <View
@@ -20,25 +22,12 @@ export const AkGrid = memo(({ children, style }: Props) => {
         {
           flexDirection: 'row',
           flexWrap: 'wrap',
-          borderLeftWidth: StyleSheet.hairlineWidth,
-          borderLeftColor: ak.border,
         },
         style,
       ]}
     >
       {items}
-      {filled ? null : (
-        <View
-          style={{
-            width: '50%',
-            height: s(CELL_H),
-            borderLeftWidth: StyleSheet.hairlineWidth,
-            borderLeftColor: ak.border,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: ak.border,
-          }}
-        />
-      )}
+      {filled ? null : <View style={{ width: '50%', height: cellH }} />}
     </View>
   )
 })

@@ -1,39 +1,21 @@
 import { memo, useMemo, useState } from 'react'
+import { View } from 'react-native'
 
 import { useI18n } from '@/lang'
 import { getSidebarDisplayGroups, sidebarMenuLabel } from '@/screens/Home/sidebarNav'
 import { updateSetting } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
 import Section from '../../components/Section'
-import DrillRow from './DrillRow'
+import AkSeg from '../../prts/AkSeg'
+import { useAk } from '../../prts/useAk'
 import DrillCell from './DrillCell'
-
-const GROUP_EN: Record<string, string> = {
-  discover: 'DISCOVER',
-  library: 'LIBRARY',
-  tools: 'TOOLS',
-}
-
-const ITEM_EN: Record<string, string> = {
-  nav_love: 'HOME',
-  nav_search: 'SEARCH',
-  nav_top: 'BOARD',
-  nav_plaza_songlist: 'PLAYLIST',
-  nav_local_music: 'LOCAL',
-  nav_onedrive: 'DRIVE',
-  nav_my_playlist: 'MINE',
-  nav_xiaoai: 'XIAOAI',
-  nav_download: 'DOWNLOAD',
-  nav_plugin_manage: 'PLUGIN',
-  nav_theme: 'THEME',
-  visualizer: 'VISUAL',
-}
 
 export default memo(() => {
   const t = useI18n()
+  const { s } = useAk()
   const navStatus = useSettingValue('common.navStatus')
   const splitLeaderboard = useSettingValue('common.splitLeaderboard')
-  const [expanded, setExpanded] = useState<string | null>(null)
+  const [activeKey, setActiveKey] = useState<string | null>(null)
 
   const rows = useMemo(
     () =>
@@ -58,39 +40,41 @@ export default memo(() => {
     updateSetting({ 'common.navStatus': { ...navStatus, [key]: !(navStatus[key] ?? true) } })
   }
 
+  const tabOptions = useMemo(
+    () => rows.map((row) => ({ id: row.key, label: row.title })),
+    [rows]
+  )
+  const activeRow = rows.find((row) => row.key === activeKey) ?? rows[0]
+
   return (
     <Section
       title={t('setting_basic_sidebar_display')}
-      titleEn="SIDEBAR"
       index="03"
       count={3}
       sectionId="setting_basic_sidebar"
     >
-      {rows.map((row, index) => (
-        <DrillRow
-          key={row.key}
-          label={row.title}
-          labelEn={GROUP_EN[row.key]}
-          count={row.checkedCount}
-          total={row.options.length}
-          expanded={expanded === row.key}
-          onToggle={() => setExpanded(expanded === row.key ? null : row.key)}
-          last={index === rows.length - 1}
-        >
-          {row.options.map((opt, i) => (
-            <DrillCell
-              key={opt.id}
-              label={opt.label}
-              labelEn={ITEM_EN[opt.id]}
-              value={opt.checked}
-              odd={i % 2 === 0}
-              onChange={() => {
-                toggle(opt.id)
-              }}
-            />
-          ))}
-        </DrillRow>
-      ))}
+      <View style={{ paddingHorizontal: s(12), paddingTop: s(8), paddingBottom: s(4) }}>
+        <AkSeg
+          options={tabOptions}
+          activeId={activeRow?.key}
+          onSelect={setActiveKey}
+          plain
+          fontSize={13}
+        />
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        {activeRow?.options.map((opt, i) => (
+          <DrillCell
+            key={opt.id}
+            label={opt.label}
+            value={opt.checked}
+            odd={i % 2 === 0}
+            onChange={() => {
+              toggle(opt.id)
+            }}
+          />
+        ))}
+      </View>
     </Section>
   )
 })

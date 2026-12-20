@@ -19,13 +19,14 @@ interface Props {
 
 export default memo(({ items }: Props) => {
   return (
-    <AkGrid>
+    <AkGrid compact>
       {items.map((item, index) => (
         <AkGridCell
           key={item.key}
           label={item.label}
           labelEn={item.labelEn}
           active={item.value}
+          compact
           odd={index % 2 === 1}
           onPress={item.disabled ? undefined : () => item.onChange(!item.value)}
           right={

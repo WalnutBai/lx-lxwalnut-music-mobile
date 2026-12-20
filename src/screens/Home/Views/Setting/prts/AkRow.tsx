@@ -20,11 +20,9 @@ interface Props {
 export default memo(
   ({
     label,
-    labelEn,
     desc,
     danger = false,
     right,
-    active = false,
     last = false,
     disabled = false,
     onPress,
@@ -38,8 +36,6 @@ export default memo(
       alignItems: 'center' as const,
       paddingLeft: s(indent),
       paddingRight: s(12),
-      borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-      borderBottomColor: ak.borderSubtle,
       opacity: disabled ? 0.45 : 1,
     }
 
@@ -55,7 +51,7 @@ export default memo(
         >
           <Text
             size={15}
-            color={danger ? ak.danger : active ? ak.fg : ak.fgSecondary}
+            color={danger ? ak.danger : ak.fg}
             numberOfLines={1}
             style={{ fontWeight: '500', flexShrink: 1 }}
           >
@@ -69,23 +65,6 @@ export default memo(
               style={{ marginLeft: s(8), flexShrink: 1 }}
             >
               {desc}
-            </Text>
-          ) : null}
-          {labelEn ? (
-            <Text
-              size={8.5}
-              color={ak.fgSubtle}
-              numberOfLines={1}
-              style={{
-                marginLeft: s(6),
-                fontFamily: 'monospace',
-                fontWeight: '700',
-                letterSpacing: s(8.5) * 0.14,
-                textTransform: 'uppercase',
-                flexShrink: 0,
-              }}
-            >
-              {labelEn}
             </Text>
           ) : null}
         </View>

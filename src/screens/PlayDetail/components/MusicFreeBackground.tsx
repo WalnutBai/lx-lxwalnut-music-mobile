@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
-import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Image, StyleSheet, View } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 import MaskedView from '@react-native-masked-view/masked-view'
 import LinearGradient from 'react-native-linear-gradient'
 import { defaultHeaders } from '@/components/common/Image'

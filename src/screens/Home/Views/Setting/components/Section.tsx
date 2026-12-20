@@ -3,25 +3,16 @@ import {
   memo,
   useContext,
   useEffect,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import { StyleSheet, Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
-import Animated, {
-  Easing,
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated'
 import { useSettingValue } from '@/store/setting/hook'
 import { useSurface } from '@/store/theme/hook'
 import settingAction from '@/store/setting/action'
 import Text from '@/components/common/Text'
 import { useAk } from '../prts/useAk'
-import { useEnterAnimStyle } from './EnterAnim'
 
 export const SectionFlatContext = createContext(false)
 
@@ -74,6 +65,7 @@ interface Props {
   showTitle?: boolean
   contentInset?: boolean
   defaultExpanded?: boolean
+  radius?: number
 }
 
 interface SectionCardProps {
@@ -81,6 +73,7 @@ interface SectionCardProps {
   contentStyle?: StyleProp<ViewStyle>
   containerStyle?: StyleProp<ViewStyle>
   accent?: boolean
+  radius?: number
 }
 
 const HEAD_H = 62
@@ -88,19 +81,13 @@ const HEAD_H = 62
 const FoldMark = memo(
   ({ expanded, color, accent }: { expanded: boolean; color: string; accent: string }) => {
     const { s } = useAk()
-    const v = useSharedValue(expanded ? 0 : 1)
-
-    useEffect(() => {
-      v.value = withTiming(expanded ? 0 : 1, { duration: 150 })
-    }, [expanded, v])
-
-    const vertical = useAnimatedStyle(() => ({ transform: [{ scaleY: v.value }] }))
 
     return (
       <View
         style={{
           width: s(18),
           height: s(18),
+          borderRadius: s(18) / 2,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: expanded ? accent : color,
           backgroundColor: expanded ? accent : 'transparent',
@@ -116,52 +103,50 @@ const FoldMark = memo(
             backgroundColor: expanded ? '#ffffff' : color,
           }}
         />
-        <Animated.View
-          style={[
-            { width: s(1.5), height: s(9), backgroundColor: expanded ? '#ffffff' : color },
-            vertical,
-          ]}
-        />
+        {expanded ? null : (
+          <View
+            style={{
+              position: 'absolute',
+              width: s(1.5),
+              height: s(9),
+              backgroundColor: color,
+            }}
+          />
+        )}
       </View>
     )
   }
 )
 
-export const SectionCard = ({ children, contentStyle, containerStyle }: SectionCardProps) => {
+export const SectionCard = ({ children, contentStyle, containerStyle, radius }: SectionCardProps) => {
   const { s } = useAk()
   const surface = useSurface()
   const flat = useContext(SectionFlatContext)
-  const enterAnim = useEnterAnimStyle()
 
   if (flat) {
-    return (
-      <Animated.View style={enterAnim}>
-        <View style={[styles.container, containerStyle, contentStyle]}>{children}</View>
-      </Animated.View>
-    )
+    return <View style={[styles.container, containerStyle, contentStyle]}>{children}</View>
   }
 
   return (
-    <Animated.View style={[enterAnim, styles.container, containerStyle]}>
+    <View style={[styles.container, containerStyle]}>
       <View
         style={{
           backgroundColor: surface.surface,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: surface.border,
-          borderRadius: s(11),
+          borderRadius: s(radius ?? 11),
           overflow: 'hidden',
         }}
       >
         <View style={contentStyle}>{children}</View>
       </View>
-    </Animated.View>
+    </View>
   )
 }
 
 export default memo(
   ({
     title,
-    titleEn,
     index,
     count,
     children,
@@ -169,6 +154,7 @@ export default memo(
     sectionId,
     right,
     defaultExpanded = true,
+    radius,
   }: Props) => {
     const { ak, s } = useAk()
     const expandedStatus = useSettingValue('common.sectionExpandedStatus')
@@ -177,7 +163,6 @@ export default memo(
     const [expanded, setExpanded] = useState(() =>
       forceExpanded ? true : sectionId ? (expandedStatus[sectionId] ?? defaultExpanded) : true
     )
-    const [settled, setSettled] = useState(expanded)
 
     const countRegistry = useContext(SectionCountContext)
     useEffect(() => {
@@ -191,33 +176,9 @@ export default memo(
       }
     }, [countRegistry, showTitle])
 
-    const progress = useSharedValue(expanded ? 1 : 0)
-    const contentH = useSharedValue(0)
-
-    useEffect(() => {
-      if (expanded) {
-        progress.value = withTiming(
-          1,
-          { duration: 260, easing: Easing.out(Easing.cubic) },
-          (finished) => {
-            if (finished) runOnJS(setSettled)(true)
-          }
-        )
-        return
-      }
-      setSettled(false)
-      progress.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) })
-    }, [expanded, progress])
-
-    const bodyStyle = useAnimatedStyle(() => ({
-      height: progress.value * Math.max(0, contentH.value),
-      overflow: 'hidden',
-    }))
-
     const toggleExpanded = () => {
       if (!sectionId) return
       const next = !expanded
-      if (!next) setSettled(false)
       setExpanded(next)
       settingAction.updateSetting({
         'common.sectionExpandedStatus': { ...expandedStatus, [sectionId]: next },
@@ -227,7 +188,7 @@ export default memo(
     if (!showTitle) return <View>{children}</View>
 
     return (
-      <SectionCard>
+      <SectionCard radius={radius}>
         <Pressable
           onPress={toggleExpanded}
           disabled={!collapsible}
@@ -265,22 +226,6 @@ export default memo(
             >
               {title}
             </Text>
-            {titleEn ? (
-              <Text
-                size={9}
-                color={ak.fgMuted}
-                numberOfLines={1}
-                style={{
-                  marginTop: s(3),
-                  fontFamily: 'monospace',
-                  fontWeight: '700',
-                  letterSpacing: s(9) * 0.16,
-                  textTransform: 'uppercase',
-                }}
-              >
-                {titleEn}
-              </Text>
-            ) : null}
           </View>
           <View style={{ flex: 1 }} />
           {count != null ? (
@@ -303,18 +248,7 @@ export default memo(
           ) : null}
         </Pressable>
 
-        <Animated.View style={[styles.body, settled ? null : bodyStyle]}>
-          <View
-            collapsable={false}
-            style={settled ? null : styles.measureLayer}
-            onLayout={(e) => {
-              const h = e.nativeEvent.layout.height
-              if (h > 0 && Math.abs(h - contentH.value) > 1) contentH.value = h
-            }}
-          >
-            {children}
-          </View>
-        </Animated.View>
+        {expanded ? <View>{children}</View> : null}
       </SectionCard>
     )
   }
@@ -323,14 +257,5 @@ export default memo(
 const styles = StyleSheet.create({
   container: {
     marginBottom: 11,
-  },
-  body: {
-    overflow: 'hidden',
-  },
-  measureLayer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
   },
 })

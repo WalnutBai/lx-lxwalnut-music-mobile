@@ -70,8 +70,6 @@ export default memo(
           paddingBottom: s(10),
           marginBottom: s(marginBottom),
           marginRight: s(marginRight),
-          borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-          borderBottomColor: ak.borderSubtle,
           backgroundColor: pressed && !disabled ? ak.accentSubtle : 'transparent',
           opacity: disabled ? 0.45 : 1,
         })}

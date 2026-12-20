@@ -3,7 +3,8 @@ import TrackPlayer, { State as TPState, Event as TPEvent } from 'react-native-tr
 import playerState from '@/store/player/state'
 import { isTempId, isEmpty, isRestoreTrackId } from './utils'
 import { exitApp } from '@/core/common'
-import { getCurrentTrackId } from './playList'
+import { getCurrentTrackId, syncTrackList } from './playList'
+import { setMaxplayTime, setNowPlayTime } from '@/core/player/progress'
 import { getPlayIntent, pause, play, playNext, playPrev } from '@/core/player/player'
 import { showDesktopLyric, hideDesktopLyric } from '@/core/desktopLyric'
 import { updateSetting } from '@/core/common'
@@ -310,6 +311,26 @@ const registerPlaybackService = async () => {
     }
   })
   isInitialized = true
+}
+
+export const attachPlaybackService = async () => {
+  await registerPlaybackService()
+  if (!global.lx.playerStatus.isInitialized) return
+  await syncTrackList().catch(() => {})
+  const [trackId, state, position, duration] = await Promise.all([
+    getCurrentTrackId().catch(() => undefined),
+    TrackPlayer.getState().catch(() => TPState.None),
+    TrackPlayer.getPosition().catch(() => 0),
+    TrackPlayer.getDuration().catch(() => 0),
+  ])
+  if (trackId && !isTempId(trackId)) global.lx.playerTrackId = trackId
+  if (!playerState.musicInfo.id) return
+  if (Number.isFinite(duration) && duration > 0) setMaxplayTime(duration)
+  if (Number.isFinite(position) && position > 0) setNowPlayTime(position)
+  if (state === TPState.Playing && !global.lx.gettingUrlId && !isTempId()) {
+    global.app_event.playerPlaying()
+    global.app_event.play()
+  }
 }
 
 type PlaybackCommand = 'play' | 'toggle' | 'pause' | 'stop' | 'next' | 'previous'

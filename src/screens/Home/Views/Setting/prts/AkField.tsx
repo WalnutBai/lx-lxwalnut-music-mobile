@@ -1,6 +1,6 @@
 ﻿import { memo, useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import Input from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { useAk } from './useAk'
@@ -23,7 +23,6 @@ interface Props {
 export default memo(
   ({
     label,
-    labelEn,
     icon,
     value,
     onCommit,
@@ -58,8 +57,6 @@ export default memo(
           paddingBottom: s(2),
           paddingLeft: s(12),
           paddingRight: s(12),
-          borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-          borderBottomColor: ak.borderSubtle,
           opacity: disabled ? 0.4 : 1,
         }}
       >
@@ -67,27 +64,10 @@ export default memo(
           <Text size={11} color={ak.fgMuted} numberOfLines={1} style={{ flexShrink: 1 }}>
             {label}
           </Text>
-          {labelEn ? (
-            <Text
-              size={8.5}
-              color={ak.fgSubtle}
-              numberOfLines={1}
-              style={{
-                marginLeft: s(6),
-                fontFamily: 'monospace',
-                fontWeight: '700',
-                letterSpacing: s(8.5) * 0.14,
-                textTransform: 'uppercase',
-                flexShrink: 0,
-              }}
-            >
-              {labelEn}
-            </Text>
-          ) : null}
         </View>
         <View style={{ marginTop: s(2), flexDirection: 'row', alignItems: 'center' }}>
           {icon ? (
-            <Icon name={icon} rawSize={s(14)} color={ak.fgMuted} style={{ marginRight: s(6) }} />
+            <SvgIcon name={icon} rawSize={s(14)} color={ak.fgMuted} style={{ marginRight: s(6) }} />
           ) : null}
           <View style={{ flex: 1 }}>
         <Input

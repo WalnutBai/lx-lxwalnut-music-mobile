@@ -12,7 +12,6 @@ export default memo(() => {
     <EnterBlock>
       <Section
         title={t('setting_data_backup')}
-        titleEn="backup"
         index="01"
         count={7}
         sectionId="data_backup"

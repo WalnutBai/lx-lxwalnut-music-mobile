@@ -23,7 +23,6 @@ export default memo(({ last = false }: { last?: boolean }) => {
   return (
     <AkRow
       label={t('setting_basic_share_type')}
-      labelEn="SHARE"
       last={last}
       active
       right={

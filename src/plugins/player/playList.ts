@@ -233,6 +233,11 @@ export const getCurrentTrack = async () => {
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
   return list[currentTrackIndex]
 }
+export const syncTrackList = async () => {
+  const queue = (await TrackPlayer.getQueue()) as LX.Player.Track[]
+  list.splice(0, list.length, ...queue)
+  return queue
+}
 
 export const updateMetaData = async (
   musicInfo: LX.Player.MusicInfo,

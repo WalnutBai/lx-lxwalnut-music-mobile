@@ -28,7 +28,7 @@ import InterludeDots, { isBreathingInterlude } from '../components/InterludeDots
 import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
-import { useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import { togglePlay } from '@/core/player/player'
 import { useIsPlay } from '@/store/player/hook'

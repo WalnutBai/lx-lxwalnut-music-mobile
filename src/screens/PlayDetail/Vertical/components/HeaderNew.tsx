@@ -12,7 +12,7 @@ import commonState from '@/store/common/state'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 
 import { useStatusbarHeight, useBgPic } from '@/store/common/hook'
-import { useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 
 import StatusBar from '@/components/common/StatusBar'
 

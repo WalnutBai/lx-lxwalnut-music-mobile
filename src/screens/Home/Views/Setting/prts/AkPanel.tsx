@@ -1,15 +1,9 @@
-import { memo, useEffect, useState, type ReactNode } from 'react'
+import { memo, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { useAk } from './useAk'
 import { useSurface } from '@/store/theme/hook'
-import { AK_DUR, AK_SHAPE } from './tokens'
+import { AK_SHAPE } from './tokens'
 
 interface Props {
   title: string
@@ -28,7 +22,6 @@ const FOLD = AK_SHAPE.foldSize
 
 const AkPanel = ({
   title,
-  titleEn,
   index,
   count,
   right,
@@ -40,29 +33,6 @@ const AkPanel = ({
   const surface = useSurface()
   const [expanded, setExpanded] = useState(collapsible ? defaultExpanded : true)
   const open = collapsible ? expanded : true
-
-  const progress = useSharedValue(open ? 1 : 0)
-  const contentH = useSharedValue(0)
-
-  useEffect(() => {
-    progress.value = withTiming(open ? 1 : 0, {
-      duration: open ? AK_DUR.slow : AK_DUR.normal,
-      easing: Easing.out(Easing.cubic),
-    })
-  }, [open, progress])
-
-  const foldV = useSharedValue(open ? 0 : 1)
-
-  useEffect(() => {
-    foldV.value = withTiming(open ? 0 : 1, { duration: AK_DUR.fast })
-  }, [open, foldV])
-
-  const bodyStyle = useAnimatedStyle(() => ({
-    height: progress.value * Math.max(0, contentH.value),
-    overflow: 'hidden',
-  }))
-
-  const foldVStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: foldV.value }] }))
 
   const toggle = () => {
     if (!collapsible) return
@@ -93,22 +63,6 @@ const AkPanel = ({
         >
           {title}
         </Text>
-        {titleEn ? (
-          <Text
-            size={9}
-            color={ak.fgSubtle}
-            numberOfLines={1}
-            style={{
-              marginTop: s(3),
-              fontFamily: 'monospace',
-              fontWeight: '700',
-              letterSpacing: s(9) * 0.16,
-              textTransform: 'uppercase',
-            }}
-          >
-            {titleEn}
-          </Text>
-        ) : null}
       </View>
       {right ? <View>{right}</View> : null}
       {count != null ? (
@@ -129,6 +83,7 @@ const AkPanel = ({
           style={{
             width: s(FOLD),
             height: s(FOLD),
+            borderRadius: s(FOLD) / 2,
             borderWidth: StyleSheet.hairlineWidth,
             borderColor: open ? ak.accent : ak.border,
             backgroundColor: open ? ak.accent : 'transparent',
@@ -144,17 +99,16 @@ const AkPanel = ({
               backgroundColor: open ? ak.accentFg : ak.fgMuted,
             }}
           />
-          <Animated.View
-            style={[
-              {
+          {open ? null : (
+            <View
+              style={{
                 position: 'absolute',
                 width: s(1.5),
                 height: s(9),
-                backgroundColor: open ? ak.accentFg : ak.fgMuted,
-              },
-              foldVStyle,
-            ]}
-          />
+                backgroundColor: ak.fgMuted,
+              }}
+            />
+          )}
         </View>
       ) : null}
     </>
@@ -192,18 +146,7 @@ const AkPanel = ({
       ) : (
         <View style={headerStyle}>{header}</View>
       )}
-      <Animated.View style={bodyStyle}>
-        <View
-          collapsable={false}
-          style={{ position: 'absolute', left: 0, right: 0, top: 0 }}
-          onLayout={(e) => {
-            const h = e.nativeEvent.layout.height
-            if (h > 0 && Math.abs(h - contentH.value) > 1) contentH.value = h
-          }}
-        >
-          {children}
-        </View>
-      </Animated.View>
+      {open ? <View>{children}</View> : null}
     </View>
   )
 }

@@ -1,31 +1,23 @@
 import { memo, useMemo, useState } from 'react'
+import { ScrollView, View } from 'react-native'
 
 import { ONLINE_PLATFORMS, PLATFORM_MODULES } from '@/core/onlineVisibility'
 import { updateSetting } from '@/core/common'
 import { useI18n, type Message } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import Section from '../../components/Section'
-import DrillRow from './DrillRow'
+import AkSeg from '../../prts/AkSeg'
+import { useAk } from '../../prts/useAk'
 import DrillCell from './DrillCell'
 
 const PLATFORM_LABEL: Record<LX.OnlinePlatformId, keyof Message> = {
   kw: 'source_kw',
   kg: 'source_kg',
-  tx: 'source_tx',
+  tx: 'source_real_tx',
   wy: 'source_wy',
   mg: 'source_mg',
   qs: 'source_qs',
   bilibili: 'source_bilibili',
-}
-
-const PLATFORM_EN: Record<LX.OnlinePlatformId, string> = {
-  kw: 'KUWO',
-  kg: 'KUGOU',
-  tx: 'QQ',
-  wy: 'NETEASE',
-  mg: 'MIGU',
-  qs: 'SODA',
-  bilibili: 'BILI',
 }
 
 const MODULE_LABEL: Record<LX.OnlineModuleKey, keyof Message> = {
@@ -35,17 +27,11 @@ const MODULE_LABEL: Record<LX.OnlineModuleKey, keyof Message> = {
   search: 'setting_online_module_search',
 }
 
-const MODULE_EN: Record<LX.OnlineModuleKey, string> = {
-  home: 'HOME',
-  songlist: 'PLAYLIST',
-  leaderboard: 'BOARD',
-  search: 'SEARCH',
-}
-
 export default memo(() => {
   const t = useI18n()
+  const { s } = useAk()
   const visibility = useSettingValue('online.platformVisibility')
-  const [expanded, setExpanded] = useState<LX.OnlinePlatformId | null>(null)
+  const [activeSource, setActiveSource] = useState<LX.OnlinePlatformId | null>(null)
 
   const rows = useMemo(
     () =>
@@ -69,39 +55,50 @@ export default memo(() => {
     updateSetting({ 'online.platformVisibility': next })
   }
 
+  const tabOptions = useMemo(
+    () => rows.map((row) => ({ id: row.source, label: t(PLATFORM_LABEL[row.source]) })),
+    [rows, t]
+  )
+  const activeRow = rows.find((row) => row.source === activeSource) ?? rows[0]
+
   return (
     <Section
       title={t('setting_online_platform_visibility')}
-      titleEn="PLATFORMS"
       index="04"
       count={7}
       sectionId="setting_basic_platforms"
     >
-      {rows.map((row, index) => (
-        <DrillRow
-          key={row.source}
-          label={t(PLATFORM_LABEL[row.source])}
-          labelEn={PLATFORM_EN[row.source]}
-          count={row.checkedCount}
-          total={row.options.length}
-          expanded={expanded === row.source}
-          onToggle={() => setExpanded(expanded === row.source ? null : row.source)}
-          last={index === rows.length - 1}
+      <View style={{ paddingTop: s(8), paddingBottom: s(4) }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ flexGrow: 1 }}
         >
-          {row.options.map((opt, i) => (
-            <DrillCell
-              key={opt.id}
-              label={opt.label}
-              labelEn={MODULE_EN[opt.id as LX.OnlineModuleKey]}
-              value={opt.checked}
-              odd={i % 2 === 0}
-              onChange={() => {
-                toggle(row.source, opt.id)
-              }}
+          <View style={{ paddingHorizontal: s(12) }}>
+            <AkSeg
+              size="sm"
+              options={tabOptions}
+              activeId={activeRow?.source}
+              onSelect={(id) => setActiveSource(id as LX.OnlinePlatformId)}
+              plain
+              fontSize={13.5}
             />
-          ))}
-        </DrillRow>
-      ))}
+          </View>
+        </ScrollView>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        {activeRow?.options.map((opt, i) => (
+          <DrillCell
+            key={opt.id}
+            label={opt.label}
+            value={opt.checked}
+            odd={i % 2 === 0}
+            onChange={() => {
+              toggle(activeRow.source, opt.id)
+            }}
+          />
+        ))}
+      </View>
     </Section>
   )
 })

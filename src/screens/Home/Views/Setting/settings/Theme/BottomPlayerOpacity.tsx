@@ -13,5 +13,6 @@ export default memo(() => (
     max={OPACITY_MAX}
     step={1}
     fallback={OPACITY_MIN}
+    suffix="%"
   />
 ))

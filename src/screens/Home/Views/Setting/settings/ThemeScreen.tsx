@@ -11,6 +11,7 @@ import IsFontShadow from './Theme/IsFontShadow'
 import CustomBg from './Theme/CustomBg'
 import BottomPlayerOpacity from './Theme/BottomPlayerOpacity'
 import BottomPlayerRadius from './Theme/BottomPlayerRadius'
+import FloatingPlayerPosition from './FloatingPlayerPosition'
 import HideNavigationBar from './Basic/HideNavigationBar'
 
 export default memo(() => {
@@ -20,6 +21,7 @@ export default memo(() => {
   return (
     <Section title={t('setting_theme')} showTitle={!isFlatPage}>
       <Theme />
+      <CustomBg />
       <HideNavigationBar />
       <IsDarkTheme />
       <IsFontShadow />
@@ -27,9 +29,9 @@ export default memo(() => {
       <IsDynamicBg />
       <IsDynamicBgGlobal />
       <IsAutoTheme />
-      <CustomBg />
       <BottomPlayerOpacity />
       <BottomPlayerRadius />
+      <FloatingPlayerPosition />
     </Section>
   )
 })

@@ -1,12 +1,12 @@
 import { memo, useRef } from 'react'
 import { View } from 'react-native'
-import SubTitle from '../../components/SubTitle'
-import Button from '../../components/Button'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
 import { createStyle, toast } from '@/utils/tools'
 import Text from '@/components/common/Text'
+import AkButton from '../../prts/AkButton'
+import { useAk } from '../../prts/useAk'
 import { privateStorageDirectoryPath, mkdir, copyFile, unlink, existsFile } from '@/utils/fs'
 
 const BG_PIC_DIR = privateStorageDirectoryPath + '/backgrounds'
@@ -14,6 +14,7 @@ const BG_PIC_DIR = privateStorageDirectoryPath + '/backgrounds'
 export default memo(() => {
   const customBgPath = useSettingValue('theme.customBgPicPath')
   const fileSelectRef = useRef<FileSelectType>(null)
+  const { ak, s } = useAk()
 
   const handleSelectPath = () => {
     fileSelectRef.current?.show(
@@ -70,17 +71,26 @@ export default memo(() => {
 
   return (
     <>
-      <SubTitle title="自定义背景">
-        {customBgPath ? (
-          <Text style={styles.path} numberOfLines={2}>
-            当前: {customBgPath}
-          </Text>
-        ) : null}
-        <View style={styles.btns}>
-          <Button onPress={handleSelectPath}>选择图片</Button>
-          <Button onPress={handleClearPath}>清除背景</Button>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: s(12),
+          paddingVertical: s(4),
+        }}
+      >
+        <Text size={15} color={ak.fg} numberOfLines={1} style={{ fontWeight: '500', flex: 1 }}>
+          自定义背景
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: s(8) }}>
+          <AkButton size="sm" onPress={handleSelectPath}>
+            选择图片
+          </AkButton>
+          <AkButton size="sm" onPress={handleClearPath}>
+            清除背景
+          </AkButton>
         </View>
-      </SubTitle>
+      </View>
       <FileSelect ref={fileSelectRef} />
     </>
   )

@@ -32,7 +32,6 @@ export default memo(
   ({
     onPress,
     children,
-    labelEn,
     variant = 'default',
     disabled = false,
     size = 'md',
@@ -135,23 +134,6 @@ export default memo(
         >
           {children}
         </Text>
-        {labelEn ? (
-          <Text
-            size={9}
-            color={palette.fgMuted}
-            numberOfLines={1}
-            style={{
-              marginLeft: s(7),
-              fontFamily: 'monospace',
-              fontWeight: '700',
-              letterSpacing: s(9) * 0.14,
-              textTransform: 'uppercase',
-              opacity: 0.8,
-            }}
-          >
-            {labelEn}
-          </Text>
-        ) : null}
       </Pressable>
     )
   }

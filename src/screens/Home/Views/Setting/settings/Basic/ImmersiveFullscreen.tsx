@@ -13,7 +13,6 @@ export default memo(() => {
   return (
     <AkRow
       label={t('setting_other_immersive_fullscreen')}
-      labelEn="FULLSCREEN"
       right={
         <AkSwitch
           value={enabled}

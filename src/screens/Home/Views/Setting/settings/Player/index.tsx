@@ -25,7 +25,6 @@ export const PlayerStyleSettings = () => {
       <EnterBlock>
         <Section
           title={t('setting_player_group_playback')}
-        titleEn="playback"
         index="01"
         count={7}
         sectionId="player_playback"
@@ -50,7 +49,6 @@ export const PlayerStyleSettings = () => {
       <EnterBlock>
         <Section
           title={t('setting_player_group_quality')}
-        titleEn="quality"
         index="02"
         count={qualityRowCount}
         sectionId="player_quality"
@@ -71,7 +69,6 @@ export const PlayerStrategySettings = () => {
     <EnterBlock>
       <Section
         title={t('setting_player_group_misc')}
-        titleEn="misc"
         index="04"
         count={5}
         sectionId="player_other"

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { Dimensions, InteractionManager, PanResponder, StyleSheet, View } from 'react-native'
+import { Dimensions, PanResponder, StyleSheet, View } from 'react-native'
 import Animated, {
   Easing as RNEasing,
   ReduceMotion,
@@ -69,12 +69,12 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
 
   const width = Dimensions.get('window').width
   const translateX = useSharedValue(width)
-  /** rendered only after the first idle moment, so it never competes with the first screen */
-  const [warmed, setWarmed] = useState(false)
   /** keeps the layer on top for the whole exit animation, released afterwards */
   const [onTop, setOnTop] = useState(false)
   /** which page is actually rendered; kept during the exit animation */
   const [shownKey, setShownKey] = useState<ToolPageKey | null>(null)
+  /** pages are mounted on first open and stay mounted until this host unmounts */
+  const [mountedKeys, setMountedKeys] = useState<Partial<Record<ToolPageKey, boolean>>>({})
   /** bumped to remount the setting page so it reopens on its root list */
   const [settingEpoch, setSettingEpoch] = useState(0)
 
@@ -82,30 +82,6 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
   shownKeyRef.current = shownKey
   /** invalidates a pending preheated start when another open/close arrives */
   const runToken = useRef(0)
-
-  useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
-      console.log('[Drawer][Tool] warmed by InteractionManager')
-      setWarmed(true)
-    })
-    /*
-      A timeout fallback is mandatory (2026-11-05 user report: plugin manager /
-      theme manager in the sidebar did nothing when tapped). `runAfterInteractions`
-      only fires once the interaction queue drains; rotation, video or long
-      animations can keep it pending for a long time, so `warmed` stays false,
-      the whole tool layer never renders, tool entries do nothing and not even a
-      `[Drawer][Tool]` log line appears. Force readiness after 800ms; with a busy
-      queue it just mounts slightly later.
-    */
-    const timer = setTimeout(() => {
-      console.log('[Drawer][Tool] warmed by timeout')
-      setWarmed(true)
-    }, 800)
-    return () => {
-      task.cancel()
-      clearTimeout(timer)
-    }
-  }, [])
 
   const isSettingSubPage = () =>
     Boolean(commonState.settingDetailTitle || (global as any).lx.settingDetailActive)
@@ -150,15 +126,13 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
   )
 
   useEffect(() => {
-    if (!warmed) return
     const token = ++runToken.current
     const opening = key != null
-    console.log(
-      `[Drawer][Tool] 开合 key=${key} opening=${opening} token=${token} width=${width} warmed=${warmed}`
-    )
+    console.log(`[Drawer][Tool] 开合 key=${key} opening=${opening} token=${token} width=${width}`)
     if (opening) {
       setShownKey(key)
       setOnTop(true)
+      setMountedKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
       if (key === 'setting') setSettingEpoch((v) => v + 1)
     }
     drawerProbeTransition(true, { surface: 'tool', key: key ?? 'close' })
@@ -203,7 +177,7 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
     return () => {
       cancelAnimationFrame(raf)
     }
-  }, [key, warmed, width, translateX, handleAnimationEnd])
+  }, [key, width, translateX, handleAnimationEnd])
 
   /*
     Rotation: collapse the tool layer. Both `translateX` and `onTop` were
@@ -222,11 +196,6 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
     // This layer is absoluteFill + zIndex:100: with onTop=true it blocks the whole screen
     console.log(`[Drawer][Tool] onTop=${onTop} shownKey=${shownKey}`)
   }, [onTop, shownKey])
-
-  useEffect(() => {
-    // With warmed=false this component returns null, so tool entries do nothing
-    console.log(`[Drawer][Tool] warmed=${warmed} key=${key}`)
-  }, [warmed, key])
 
   /*
     Last resort: no tool page is shown (`key` and `shownKey` are both null) but
@@ -280,7 +249,7 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
     []
   )
 
-  if (!warmed) return null
+  if (!onTop && shownKey == null) return null
 
   return (
     <Animated.View
@@ -307,46 +276,56 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
     >
       <PageContent>
         <View style={styles.body}>
-          <View
-            style={[styles.page, shownKey === 'plugin' ? null : styles.pageHidden]}
-            pointerEvents={shownKey === 'plugin' ? 'auto' : 'none'}
-          >
-            <PluginManage onBack={closeToolPage} />
-          </View>
-          <View
-            style={[styles.page, shownKey === 'theme' ? null : styles.pageHidden]}
-            pointerEvents={shownKey === 'theme' ? 'auto' : 'none'}
-          >
-            <ThemePage onBack={closeToolPage} />
-          </View>
-          <View
-            style={[styles.page, shownKey === 'download' ? null : styles.pageHidden]}
-            pointerEvents={shownKey === 'download' ? 'auto' : 'none'}
-          >
-            <DownloadPage onBack={closeToolPage} />
-          </View>
+          {mountedKeys.plugin ? (
+            <View
+              style={[styles.page, shownKey === 'plugin' ? null : styles.pageHidden]}
+              pointerEvents={shownKey === 'plugin' ? 'auto' : 'none'}
+            >
+              <PluginManage onBack={closeToolPage} />
+            </View>
+          ) : null}
+          {mountedKeys.theme ? (
+            <View
+              style={[styles.page, shownKey === 'theme' ? null : styles.pageHidden]}
+              pointerEvents={shownKey === 'theme' ? 'auto' : 'none'}
+            >
+              <ThemePage onBack={closeToolPage} />
+            </View>
+          ) : null}
+          {mountedKeys.download ? (
+            <View
+              style={[styles.page, shownKey === 'download' ? null : styles.pageHidden]}
+              pointerEvents={shownKey === 'download' ? 'auto' : 'none'}
+            >
+              <DownloadPage onBack={closeToolPage} />
+            </View>
+          ) : null}
           {/*
             xiaoai / setting reuse the shared `Header`: their titles, sub-page
             titles and right-hand actions all live there.
           */}
-          <View
-            style={[styles.page, shownKey === 'xiaoai' ? null : styles.pageHidden]}
-            pointerEvents={shownKey === 'xiaoai' ? 'auto' : 'none'}
-          >
-            <Header navId="nav_xiaoai" onBack={closeToolPage} />
-            <View style={styles.content}>
-              <XiaoaiSpeaker />
+          {mountedKeys.xiaoai ? (
+            <View
+              style={[styles.page, shownKey === 'xiaoai' ? null : styles.pageHidden]}
+              pointerEvents={shownKey === 'xiaoai' ? 'auto' : 'none'}
+            >
+              <Header navId="nav_xiaoai" onBack={closeToolPage} />
+              <View style={styles.content}>
+                <XiaoaiSpeaker />
+              </View>
             </View>
-          </View>
-          <View
-            style={[styles.page, shownKey === 'setting' ? null : styles.pageHidden]}
-            pointerEvents={shownKey === 'setting' ? 'auto' : 'none'}
-          >
-            <Header navId="nav_setting" onBack={closeToolPage} />
-            <View style={styles.content}>
-              <SettingPage key={`setting_${settingEpoch}`} />
+          ) : null}
+          {mountedKeys.setting ? (
+            <View
+              style={[styles.page, shownKey === 'setting' ? null : styles.pageHidden]}
+              pointerEvents={shownKey === 'setting' ? 'auto' : 'none'}
+            >
+              <Header navId="nav_setting" onBack={closeToolPage} />
+              <View style={styles.content}>
+                <SettingPage key={`setting_${settingEpoch}`} />
+              </View>
             </View>
-          </View>
+          ) : null}
         </View>
       </PageContent>
     </Animated.View>
@@ -356,9 +335,8 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
 const styles = StyleSheet.create({
   body: { flex: 1 },
   /*
-    All pages stay laid out at all times; switching only flips opacity. A
-    `display: none` swap forces a first layout on open (62ms / 41ms measured),
-    which is exactly the stutter we are removing.
+    A page stays laid out once mounted so switching between opened pages only
+    flips opacity instead of paying a fresh layout on every open.
   */
   page: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
   /** plain flex region under the shared header (a page style would cover it) */

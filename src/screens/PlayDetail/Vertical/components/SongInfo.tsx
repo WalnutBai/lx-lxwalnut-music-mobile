@@ -15,7 +15,7 @@ import {
 } from '@/components/OnlineList/listAction'
 import playerState from '@/store/player/state'
 import { useIsWyLiked, useIsTxLiked, useIsKgLiked } from '@/store/user/hook'
-import { useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 import { parseColor, toCssRgba } from '@/utils/color'
 import { usePlayDetailProfileValue } from '../../usePlayDetailProfileValue'
 import usePlayerInk from '../../usePlayerInk'

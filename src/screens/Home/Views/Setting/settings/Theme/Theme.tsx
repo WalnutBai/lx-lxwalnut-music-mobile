@@ -417,7 +417,7 @@ const styles = createStyle({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
-    marginTop: 5,
+    marginTop: 0,
   },
   item: {
     alignItems: 'center',

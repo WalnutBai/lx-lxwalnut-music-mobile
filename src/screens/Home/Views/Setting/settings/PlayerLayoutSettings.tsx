@@ -5,7 +5,6 @@ import { useI18n, type Message } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 
 import Section from '../components/Section'
-import FloatingPlayerPosition from './FloatingPlayerPosition'
 import IsAutoCleanPlayedList from './Player/IsAutoCleanPlayedList'
 import IsHandleAudioFocus from './Player/IsHandleAudioFocus'
 import PlayerSegRow from './Player/PlayerSegRow'
@@ -64,7 +63,6 @@ export default memo(() => {
         labelKey="setting_player_fixed_bottom_player"
         last={isFixedBottomPlayer}
       />
-      {isFixedBottomPlayer ? null : <FloatingPlayerPosition />}
     </Section>
   )
 })

@@ -29,7 +29,6 @@ export default memo(({ last = false }: { last?: boolean }) => {
   return (
     <AkRow
       label={t('setting_basic_lang')}
-      labelEn="LANGUAGE"
       last={last}
       active
       right={

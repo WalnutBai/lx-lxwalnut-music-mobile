@@ -26,10 +26,10 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  useWindowDimensions,
   View,
   type ListRenderItem,
 } from 'react-native'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 import Animated, {
   cancelAnimation,
   Easing,

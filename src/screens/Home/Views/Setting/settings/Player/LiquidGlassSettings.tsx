@@ -73,8 +73,6 @@ const SliderRow = ({
         alignItems: 'center',
         paddingLeft: s(12),
         paddingRight: s(12),
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: ak.borderSubtle,
       }}
     >
       <Text size={14} color={ak.fg} numberOfLines={1} style={{ flexShrink: 1, marginRight: s(8) }}>
@@ -246,7 +244,6 @@ export default memo(({ bare = false }: Props) => {
   return (
     <AkPanel
       title={t('setting_play_liquid_glass')}
-      titleEn="Liquid Glass"
       collapsible
       initialExpanded={expanded}
       onToggle={setExpanded}
