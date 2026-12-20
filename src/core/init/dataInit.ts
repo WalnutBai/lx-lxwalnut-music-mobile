@@ -1,5 +1,3 @@
-import { init as musicSdkInit } from '@/utils/musicSdk'
-import { getUserLists, setUserList } from '@/core/list'
 import { setNavActiveId, updateSetting } from '../common'
 import { getViewPrevState } from '@/utils/data'
 import { bootLog } from '@/utils/bootLog'
@@ -41,7 +39,6 @@ const migrateRecListOrigins = async (): Promise<{ migrated: number; remaining: n
 }
 
 export default async (appSetting: LX.AppSetting) => {
-  void musicSdkInit()
   // Started first, awaited before the home screen is pushed: the feed must be in memory
   // before the first render, not read on mount.
   const savedFeedSource = appSetting['common.homeFeedSource'] as FeedSource
@@ -51,7 +48,6 @@ export default async (appSetting: LX.AppSetting) => {
   })()
   const homeFeedPreload = preloadHomeFeeds(initialFeedSource)
   bootLog('User list init...')
-  setUserList(await getUserLists())
   setDislikeInfo(await getDislikeInfo())
   bootLog('User list inited.')
 

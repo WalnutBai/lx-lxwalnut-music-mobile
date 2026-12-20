@@ -94,9 +94,9 @@ const overwriteUserList = (lists: LX.List.UserListInfo[]) => {
   userLists.splice(0, userLists.length, ...lists)
 }
 
-export const getUserLists = async () => {
+export const getUserLists = async (canApply = () => true) => {
   const lists = await getUserListsFromStore()
-  return setUserLists(lists)
+  return canApply() ? setUserLists(lists) : lists
 }
 
 export const listDataOverwrite = ({
@@ -209,12 +209,12 @@ export const getListMusicSync = (id: string | null) => {
  * Get songs in list
  * @param listId
  */
-export const getListMusics = async (listId: string): Promise<LX.Music.MusicInfo[]> => {
+export const getListMusics = async (listId: string, canApply = () => true): Promise<LX.Music.MusicInfo[]> => {
   if (!listId) return []
   if (allMusicList.has(listId)) return allMusicList.get(listId)!
 
   const list = await getListMusicsFromStore(listId)
-  return setMusicList(listId, list)
+  return canApply() ? setMusicList(listId, list) : list
 }
 
 export const listMusicOverwrite = async (
