@@ -3,7 +3,6 @@ import { memo, useMemo } from 'react'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import { applyOrientationToAll } from '@/navigation'
-import { applyLandscapeOrientation, isLandscapeEnvironment } from '@/utils/landscape'
 import { useSettingValue } from '@/store/setting/hook'
 import AkRow from '../../prts/AkRow'
 import AkSeg from '../../prts/AkSeg'
@@ -17,7 +16,7 @@ export default memo(({ last = false }: { last?: boolean }) => {
   const isCarMode = useSettingValue('common.isCarMode')
   const autoLandscapeOn = useSettingValue('common.autoLandscapeOnCar')
 
-  const autoLandscapeActive = !lockLandscape && autoLandscapeOn && isLandscapeEnvironment()
+  const autoLandscapeActive = !lockLandscape && autoLandscapeOn && isCarMode
   const activeKey: string = lockLandscape
     ? isCarMode
       ? 'car'
@@ -42,13 +41,11 @@ export default memo(({ last = false }: { last?: boolean }) => {
     } else {
       updateSetting({ 'common.lockLandscape': true, 'common.isCarMode': key === 'car' })
     }
-    applyLandscapeOrientation()
     applyOrientationToAll()
   }
 
   const handleAutoChange = (value: boolean) => {
     updateSetting({ 'common.autoLandscapeOnCar': value })
-    applyLandscapeOrientation()
     applyOrientationToAll()
   }
 

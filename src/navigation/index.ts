@@ -5,34 +5,20 @@ import registerScreens from './registerScreens'
 import commonActions from '@/store/common/action'
 import { initLogFilter } from '@/utils/debugLog'
 import commonState from '@/store/common/state'
+import { COMPONENT_IDS } from '@/config/constant'
+import { setScreenOrientation } from '@/utils/nativeModules/utils'
 import { shouldLockLandscape } from '@/utils/landscape'
 
 let unRegisterEvent: ReturnType<
   ReturnType<typeof Navigation.events>['registerScreenPoppedListener']
 >
 
-function getOrientationForScreen(
-  screenName: string,
-  lockLandscape: boolean
-): ('portrait' | 'landscape')[] {
-  if (screenName === screenNames.VISUALIZER_SCREEN) return ['landscape']
-  return lockLandscape ? ['landscape'] : []
-}
-
-export function applyOrientationToAll(): void {
+function applyOrientationToAll(): void {
   const lock = shouldLockLandscape()
-  Navigation.setDefaultOptions({
-    layout: {
-      orientation: getOrientationForScreen('__default__', lock),
-    },
-  })
-  for (const item of commonState.componentIds) {
-    Navigation.mergeOptions(item.id, {
-      layout: {
-        orientation: getOrientationForScreen(item.name, lock),
-      },
-    })
-  }
+  // RNN cannot clear a saved per-screen orientation with []; only the default is replaced.
+  Navigation.setDefaultOptions({ layout: { orientation: lock ? ['landscape'] : [] } })
+  const active = commonState.componentIds[commonState.componentIds.length - 1]
+  setScreenOrientation(lock || active?.name === COMPONENT_IDS.visualizer ? 'landscape' : 'auto')
 }
 
 const init = () => {

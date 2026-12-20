@@ -22,7 +22,7 @@ import commonState from '@/store/common/state'
 import { NAV_SHEAR_NATIVE_IDS, COMPONENT_IDS } from '@/config/constant'
 import { getStatusBarStyle, popTo } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
-import { shouldLockLandscape, applyLandscapeOrientation } from '@/utils/landscape'
+import { applyLandscapeOrientation } from '@/utils/landscape'
 import { type ListInfoItem } from '@/store/songlist/state'
 
 const PUSH_SLOT_TIMEOUT = 1200
@@ -150,7 +150,7 @@ export async function pushHomeScreen() {
   */
 
   const theme = themeState.theme
-  const lockLandscape = applyLandscapeOrientation()
+  applyLandscapeOrientation()
 
   return Navigation.setRoot({
     root: {
@@ -175,7 +175,6 @@ export async function pushHomeScreen() {
                   visible: !settingState.setting['common.hideNavigationBar'],
                   backgroundColor: 'transparent',
                 },
-                orientation: lockLandscape ? ['landscape'] : [],
                 layout: {
                   componentBackgroundColor: theme['c-root-background'],
                   fitSystemWindows: false,
@@ -238,17 +237,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
   if (playDetailPushLockTimer) clearTimeout(playDetailPushLockTimer)
   playDetailPushLockTimer = setTimeout(releasePlayDetailPushLock, PLAY_DETAIL_PUSH_LOCK_TIMEOUT)
 
-  const lockLandscape = shouldLockLandscape()
-
-  const homeComponentId = commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id
-  if (homeComponentId) {
-    Navigation.mergeOptions(homeComponentId, {
-      layout: {
-        orientation: lockLandscape ? ['landscape'] : [],
-      },
-    })
-  }
-
   requestAnimationFrame(() => {
     const theme = themeState.theme
 
@@ -278,7 +266,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           layout: {
             componentBackgroundColor: theme['c-content-background'],
             fitSystemWindows: false,
-            orientation: lockLandscape ? ['landscape'] : [],
           },
           animations: {
             push: skipAnimation

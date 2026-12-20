@@ -30,6 +30,7 @@ export interface DisplayEnvironment {
   deskMode: boolean
   automotive: boolean
   externalDisplay: boolean
+  onExternalDisplay: boolean
   extraDisplay: boolean
   systemLandscape: boolean
   largeScreen: boolean
@@ -45,6 +46,7 @@ const DEFAULT_DISPLAY_ENVIRONMENT: DisplayEnvironment = {
   deskMode: false,
   automotive: false,
   externalDisplay: false,
+  onExternalDisplay: false,
   extraDisplay: false,
   systemLandscape: false,
   largeScreen: false,
