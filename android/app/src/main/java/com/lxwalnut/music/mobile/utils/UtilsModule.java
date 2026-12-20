@@ -165,6 +165,34 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   private static final String INSET_PREF_NAME = "lx_bottom_inset_cache";
   private static final String INSET_PREF_KEY = "last_inset_px";
   private static volatile int cachedBottomInsetPx = -1;
+  private static final String PREF_SYSTEM_BARS = "lx_system_bars";
+  private static final String PREF_IMMERSIVE_FULLSCREEN = "immersive_fullscreen";
+  private static volatile boolean immersiveFullscreen = true;
+
+  public static boolean isImmersiveFullscreen(Context context) {
+    return context.getSharedPreferences(PREF_SYSTEM_BARS, Context.MODE_PRIVATE)
+        .getBoolean(PREF_IMMERSIVE_FULLSCREEN, true);
+  }
+
+  public static void configureSystemBarInsets(Window window, boolean enabled) {
+    WindowCompat.setDecorFitsSystemWindows(window, !enabled);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      WindowManager.LayoutParams params = window.getAttributes();
+      int cutout = enabled ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+          : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+      if (params.layoutInDisplayCutoutMode != cutout) {
+        params.layoutInDisplayCutoutMode = cutout;
+        window.setAttributes(params);
+      }
+    }
+    View content = window.findViewById(android.R.id.content);
+    if (content != null) {
+      // RNN must receive system insets again when edge-to-edge is turned off.
+      ViewCompat.setOnApplyWindowInsetsListener(content,
+          enabled ? (view, insets) -> WindowInsetsCompat.CONSUMED : null);
+      ViewCompat.requestApplyInsets(content);
+    }
+  }
 
   private static final String TAG_CAR_MODE = "CarModeCast";
   private BroadcastReceiver displayConfigReceiver;
@@ -235,6 +263,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   private static int resolveBottomInsetPx(Activity activity) {
+    if (!immersiveFullscreen) return 0;
     try {
       int measured = measureBottomInsetPx(activity);
       if (measured > 0) {
@@ -290,19 +319,26 @@ public class UtilsModule extends ReactContextBaseJavaModule {
 
   private static void applyToWindow(Window window, Activity activity) {
     View decorView = window.getDecorView();
-    WindowCompat.setDecorFitsSystemWindows(window, false);
+    configureSystemBarInsets(window, immersiveFullscreen);
     boolean immersive = navigationBarHidden || statusBarHidden;
     int windowBackground = immersive ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT;
     decorView.setBackgroundColor(windowBackground);
     View contentView = window.findViewById(android.R.id.content);
     if (contentView != null) contentView.setBackgroundColor(windowBackground);
     window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-    window.setNavigationBarColor(
-      navigationBarHidden ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT
-    );
-    int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-      | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-      | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+    if (immersiveFullscreen) {
+      window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+      window.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+      window.setNavigationBarColor(
+          navigationBarHidden ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        window.setNavigationBarContrastEnforced(false);
+      }
+    } else {
+      window.clearFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+          | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+    }
+    int layoutFlags = systemBarLayoutFlags();
     if (navigationBarHidden || statusBarHidden) {
       layoutFlags |= View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
     }
@@ -321,11 +357,15 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     Log.i("UtilsModule", "applySystemBarsHidden navigation=" + navigationBarHidden + " status=" + statusBarHidden);
   }
 
+  private static int systemBarLayoutFlags() {
+    return View.SYSTEM_UI_FLAG_LAYOUT_STABLE | (immersiveFullscreen
+        ? View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        : 0);
+  }
+
   private static void applyToDialogDecorView(View decorView, Activity activity) {
     try {
-      int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+      int layoutFlags = systemBarLayoutFlags();
       if (navigationBarHidden || statusBarHidden) {
         layoutFlags |= View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
       }
@@ -372,6 +412,15 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     if (currentActivity == null) return;
     applySystemBarsHidden(currentActivity);
   }
+  @ReactMethod
+  public void setImmersiveFullscreen(boolean enabled) {
+    immersiveFullscreen = enabled;
+    reactContext.getSharedPreferences(PREF_SYSTEM_BARS, Context.MODE_PRIVATE)
+        .edit().putBoolean(PREF_IMMERSIVE_FULLSCREEN, enabled).apply();
+    Activity activity = reactContext.getCurrentActivity();
+    if (activity != null) applySystemBarsHidden(activity);
+  }
+
   private final ReactApplicationContext reactContext;
 
   @ReactMethod
@@ -405,6 +454,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     this.reactContext = reactContext;
     utilsEvent = new UtilsEvent(reactContext);
     instance = this;
+    immersiveFullscreen = isImmersiveFullscreen(reactContext);
     registerScreenBroadcastReceiver();
     registerDisplayEnvironmentListeners();
   }

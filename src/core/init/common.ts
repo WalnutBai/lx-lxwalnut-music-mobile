@@ -1,7 +1,7 @@
 import playerState from '@/store/player/state'
 import { prefetch } from '@/components/common/ImageBackground'
 import { setBgPic } from '@/core/common'
-import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
+import { setImmersiveFullscreen, setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 import { initPlatformUserData } from '@/core/platformPlaylists'
 import listState from '@/store/list/state'
 import { getListMusics, overwriteListMusics } from '@/core/list'
@@ -60,6 +60,7 @@ export default async (setting: LX.AppSetting) => {
 
   let hideNavigationBar = setting['common.hideNavigationBar'] === true
   let hideStatusBar = setting['common.hideStatusBar'] === true
+  setImmersiveFullscreen(setting['common.immersiveFullscreen'] !== false)
   const applySystemBars = () => setSystemBarsVisibility(hideNavigationBar, hideStatusBar)
   const handleSystemBarsUpdate = (
     keys: Array<keyof LX.AppSetting>,
@@ -70,6 +71,9 @@ export default async (setting: LX.AppSetting) => {
     }
     if (keys.includes('common.hideStatusBar')) {
       hideStatusBar = settings['common.hideStatusBar'] === true
+    }
+    if (keys.includes('common.immersiveFullscreen')) {
+      setImmersiveFullscreen(settings['common.immersiveFullscreen'] !== false)
     }
     if (keys.includes('common.hideNavigationBar') || keys.includes('common.hideStatusBar'))
       applySystemBars()
