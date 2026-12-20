@@ -48,6 +48,7 @@ public class MainActivity extends NavigationActivity {
     protected void onResume() {
         super.onResume();
         android.util.Log.i("LX_LIFECYCLE", "MainActivity onResume task=" + getTaskId());
+        emitDisplayEnvironmentResume();
     }
 
     @Override
@@ -85,6 +86,23 @@ public class MainActivity extends NavigationActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         forwardIntentToReactNative(intent);
+        emitDisplayEnvironmentResume();
+    }
+
+    private void emitDisplayEnvironmentResume() {
+        try {
+            MainApplication app = (MainApplication) getApplication();
+            com.facebook.react.bridge.ReactContext context = app.getReactNativeHost()
+                .getReactInstanceManager().getCurrentReactContext();
+            if (context == null) return;
+            WritableMap params = Arguments.createMap();
+            params.putString("reason", "activity_resume");
+            params.putDouble("timestamp", System.currentTimeMillis());
+            context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+                .emit("display-environment-changed", params);
+        } catch (RuntimeException e) {
+            android.util.Log.w("LX_LIFECYCLE", "Unable to notify display resume", e);
+        }
     }
 
     private void setupEdgeToEdge() {

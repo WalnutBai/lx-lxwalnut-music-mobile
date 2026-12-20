@@ -20,6 +20,7 @@ import android.net.wifi.WifiManager;
 import android.app.UiModeManager;
 import android.media.AudioManager;
 
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.util.Log;
@@ -473,7 +474,12 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       configFilter.addAction("android.app.action.EXIT_CAR_MODE");
       configFilter.addAction("android.hardware.usb.action.USB_DEVICE_DETACHED");
       configFilter.addAction("android.hardware.usb.action.USB_ACCESSORY_DETACHED");
+      configFilter.addAction("android.hardware.usb.action.USB_DEVICE_ATTACHED");
+      configFilter.addAction("android.hardware.usb.action.USB_ACCESSORY_ATTACHED");
+      configFilter.addAction(Intent.ACTION_BATTERY_CHANGED);
       displayConfigReceiver = new BroadcastReceiver() {
+        private Boolean wasUsbPowered;
+
         @Override
         public void onReceive(Context context, Intent intent) {
           String action = intent == null ? null : intent.getAction();
@@ -483,6 +489,16 @@ public class UtilsModule extends ReactContextBaseJavaModule {
           else if ("android.hardware.usb.action.USB_DEVICE_DETACHED".equals(action)
               || "android.hardware.usb.action.USB_ACCESSORY_DETACHED".equals(action)) {
             reason = "usb_detached";
+          } else if ("android.hardware.usb.action.USB_DEVICE_ATTACHED".equals(action)
+              || "android.hardware.usb.action.USB_ACCESSORY_ATTACHED".equals(action)) {
+            reason = "usb_attached";
+          } else if (Intent.ACTION_BATTERY_CHANGED.equals(action)) {
+            boolean usbPowered =
+                (intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) & BatteryManager.BATTERY_PLUGGED_USB) != 0;
+            Boolean previous = wasUsbPowered;
+            wasUsbPowered = usbPowered;
+            if (previous == null || previous == usbPowered) return;
+            reason = usbPowered ? "usb_attached" : "usb_detached";
           }
           Log.i(TAG_CAR_MODE, "[CarModeCast] signal action=" + action + " reason=" + reason);
           utilsEvent.sendDisplayEnvironmentChanged(reason);
@@ -1862,6 +1878,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     int widthDp = 0;
     int heightDp = 0;
     int displayCount = 0;
+    boolean onExternalDisplay = false;
 
     try {
       UiModeManager uiModeManager =
@@ -1870,7 +1887,13 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       carMode = uiMode == Configuration.UI_MODE_TYPE_CAR;
       deskMode = uiMode == Configuration.UI_MODE_TYPE_DESK;
 
-      Configuration configuration = reactContext.getResources().getConfiguration();
+      Activity activity = reactContext.getCurrentActivity();
+      Configuration configuration = (activity == null ? reactContext : activity)
+          .getResources().getConfiguration();
+      if (activity != null) {
+        Display display = activity.getWindowManager().getDefaultDisplay();
+        onExternalDisplay = display != null && display.getDisplayId() != Display.DEFAULT_DISPLAY;
+      }
       int configUiModeType = configuration.uiMode & Configuration.UI_MODE_TYPE_MASK;
       if (configUiModeType == Configuration.UI_MODE_TYPE_CAR) carMode = true;
       if (configUiModeType == Configuration.UI_MODE_TYPE_DESK) deskMode = true;
@@ -1923,6 +1946,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     environment.putBoolean("deskMode", deskMode);
     environment.putBoolean("automotive", automotive);
     environment.putBoolean("externalDisplay", externalDisplay);
+    environment.putBoolean("onExternalDisplay", onExternalDisplay);
     environment.putBoolean("extraDisplay", extraDisplay);
     environment.putBoolean("systemLandscape", systemLandscape);
     environment.putBoolean("largeScreen", largeScreen);

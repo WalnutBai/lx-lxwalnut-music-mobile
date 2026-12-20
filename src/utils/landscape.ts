@@ -8,100 +8,95 @@ import {
 } from '@/utils/nativeModules/utils'
 import { log } from '@/utils/log'
 
-/*
-  Orientation policy shared by boot, the navigation default options and the car-mode watcher.
-
-  Precedence:
-    1. `common.lockLandscape` - the user pinned landscape, nothing overrides it.
-    2. `common.autoLandscapeOnCar` - switch to landscape while an external/car display is attached,
-       and back to auto once it detaches.
-    3. otherwise `auto`, so the system decides.
-*/
-
 let watching = false
-let lastCarMode = false
+let readVersion = 0
+let castActive = false
+let disconnected = false
+let projectionRemovalPending = false
 let lastEnvironment: DisplayEnvironment | null = null
+let lastAppliedLock: boolean | undefined
+let onOrientationChange: (() => void) | undefined
 
-const readSetting = <T extends keyof LX.AppSetting>(key: T, fallback: LX.AppSetting[T]): LX.AppSetting[T] => {
-  const value = settingState.setting[key]
-  return (value === undefined ? fallback : value) as LX.AppSetting[T]
-}
+const hasManualLock = (): boolean => settingState.setting['common.lockLandscape'] === true
 
-export const shouldLockLandscape = (): boolean => readSetting('common.lockLandscape', false) === true
+const isProjection = (env: DisplayEnvironment): boolean =>
+  env.onExternalDisplay || (env.externalDisplay && !env.deskMode)
 
-const carModeOf = (env: DisplayEnvironment): boolean => env.carMode || env.automotive
+const autoEnabled = (): boolean => settingState.setting['common.autoLandscapeOnCar'] !== false
 
-const isLandscapeEnvOf = (env: DisplayEnvironment): boolean =>
-  env.systemLandscape || carModeOf(env) || env.externalDisplay || env.largeScreen
+export const shouldLockLandscape = (): boolean => hasManualLock() || (autoEnabled() && castActive)
 
-/** Synchronous snapshot of the last known display environment. */
-export const isLandscapeEnvironment = (): boolean => {
-  if (lastEnvironment) return isLandscapeEnvOf(lastEnvironment)
-  return readSetting('common.isCarMode', false) === true
-}
-
-const syncCarModeFlag = (carMode: boolean, reason: string): void => {
-  if (carMode === lastCarMode) return
-  lastCarMode = carMode
-  updateSetting({ 'common.isCarMode': carMode })
-  log.info('[CarModeCast] car mode', carMode, 'reason', reason)
-}
+export const isLandscapeEnvironment = (): boolean =>
+  lastEnvironment
+    ? !!(lastEnvironment.systemLandscape || castActive || lastEnvironment.largeScreen)
+    : shouldLockLandscape()
 
 export const applyLandscapeOrientation = (): boolean => {
   const lock = shouldLockLandscape()
-  if (lock) {
-    setScreenOrientation('landscape')
-    return true
-  }
-  const autoOnCar = readSetting('common.autoLandscapeOnCar', true) !== false
-  const carMode = lastCarMode || readSetting('common.isCarMode', false) === true
-  setScreenOrientation(autoOnCar && carMode ? 'landscape' : 'auto')
-  return false
+  setScreenOrientation(lock ? 'landscape' : 'auto')
+  return lock
 }
 
-const applyEnvironment = (env: DisplayEnvironment, reason: string): void => {
-  const carMode = carModeOf(env)
-  syncCarModeFlag(carMode, reason)
-  if (shouldLockLandscape()) {
-    setScreenOrientation('landscape')
-    return
+const applyEnvironment = (force = false): void => {
+  // Explicit tablet/car selection owns this setting whenever the user has locked landscape.
+  if (!hasManualLock()) {
+    const isCarMode = autoEnabled() && castActive
+    if (settingState.setting['common.isCarMode'] !== isCarMode) {
+      updateSetting({ 'common.isCarMode': isCarMode })
+    }
   }
-  const autoOnCar = readSetting('common.autoLandscapeOnCar', true) !== false
-  if (!autoOnCar) {
-    setScreenOrientation('auto')
-    return
+  const lock = shouldLockLandscape()
+  if (force || lastAppliedLock !== lock) {
+    lastAppliedLock = lock
+    onOrientationChange?.()
   }
-  setScreenOrientation(carMode ? 'landscape' : 'auto')
 }
 
 export const refreshDisplayEnvironment = async (reason = 'manual'): Promise<void> => {
+  const version = ++readVersion
+  if (reason === 'usb_detached' || reason === 'exit_car_mode') {
+    // Some receivers leave CAR/virtual-display state behind after the cable is gone.
+    disconnected = true
+    projectionRemovalPending = false
+    castActive = lastEnvironment?.automotive === true
+    applyEnvironment()
+  } else if (reason === 'enter_car_mode' || reason === 'display_added' || reason === 'usb_attached') {
+    // USB can re-arm a wired session, but entry still needs CAR or projection detection below.
+    disconnected = false
+    projectionRemovalPending = false
+  } else if (reason === 'display_removed' && lastEnvironment && isProjection(lastEnvironment)) {
+    projectionRemovalPending = true
+  }
   try {
     const env = await getDisplayEnvironment()
+    if (version !== readVersion) return
+    const projected = isProjection(env)
+    if (projectionRemovalPending && !projected) {
+      disconnected = true
+      projectionRemovalPending = false
+    }
     lastEnvironment = env
-    applyEnvironment(env, reason)
+    const detected = env.carMode || projected
+    if (!detected) disconnected = false
+    castActive = env.automotive || (!disconnected && detected)
+    applyEnvironment(reason === 'activity_resume')
   } catch (error) {
     log.warn('[CarModeCast] read environment failed', error)
   }
 }
 
-export const initCarModeWatch = async (): Promise<void> => {
+export const initCarModeWatch = async (updateNavigationOrientation: () => void): Promise<void> => {
   if (watching) return
   watching = true
+  onOrientationChange = updateNavigationOrientation
 
-  await refreshDisplayEnvironment('boot')
-
-  onDisplayEnvironmentChange((event) => {
-    void refreshDisplayEnvironment(event.reason)
+  onDisplayEnvironmentChange(({ reason }) => {
+    void refreshDisplayEnvironment(reason)
   })
-
   global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>) => {
-    const affectsOrientation =
-      keys.includes('common.lockLandscape') || keys.includes('common.autoLandscapeOnCar')
-    if (!affectsOrientation) return
-    if (shouldLockLandscape()) {
-      setScreenOrientation('landscape')
-      return
+    if (keys.includes('common.lockLandscape') || keys.includes('common.autoLandscapeOnCar')) {
+      applyEnvironment()
     }
-    void refreshDisplayEnvironment('setting')
   })
+  await refreshDisplayEnvironment('boot')
 }
