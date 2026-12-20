@@ -10,7 +10,7 @@ import {
 } from '@/screens/Home/Views/Mylist/MusicList/download/utils'
 import { mergeLyrics } from '@/screens/Home/Views/Mylist/MusicList/download/lrcTool'
 import { writeFile, unlink, existsFile } from '@/utils/fs'
-import { writeMetadata, writePic, writeLyric } from '@/utils/localMediaMetadata'
+import { writeAllMetadata, writeMetadata, writePic, writeLyric } from '@/utils/localMediaMetadata'
 import settingState from '@/store/setting/state'
 import downloadState from '@/store/download/state'
 import downloadActions from '@/store/download/action'
@@ -652,12 +652,93 @@ const startDownload = async (task: DownloadTask) => {
   }
 }
 
+const writeWavMetadata = async (task: DownloadTask, filePath: string, retry = false) => {
+  const settings = settingState.setting
+  const status = { ...task.metadataStatus }
+  const shouldWrite = (field: keyof typeof status) => !retry || status[field] === 'fail'
+  const tags = shouldWrite('tags') && settings['download.writeMetadata']
+  const cover = shouldWrite('cover') && settings['download.writePicture']
+  const embed = shouldWrite('lyric') && settings['download.writeEmbedLyric']
+  const sidecar = shouldWrite('lyric') && settings['download.writeLyric']
+  let tempCover = ''
+  let readyCover = ''
+  let embeddedLyric = ''
+
+  try {
+    if (cover) {
+      try {
+        const url = await getPicUrl({ musicInfo: task.musicInfo })
+        const extension = getFileExtensionFromUrl(url) || 'jpg'
+        tempCover = `${RNFetchBlob.fs.dirs.CacheDir}/lx_temp_pic_${task.id}.${extension}`
+        await downloadCoverToFile(url, tempCover)
+        readyCover = tempCover
+      } catch (error) {
+        status.cover = 'fail'
+        console.error('[DOWNLOAD] wav_cover_prepare_failed', error)
+      }
+    }
+
+    if (embed || sidecar) {
+      try {
+        const lyrics = await getLyricInfo({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline })
+        const merged = mergeLyrics(
+          lyrics.lyric,
+          lyrics.tlyric,
+          settings['download.writeRomaLyric'] ? lyrics.rlyric : null
+        )
+        if (embed) embeddedLyric = merged || ''
+        if (sidecar && merged) await writeFile(`${filePath.slice(0, -4)}.lrc`, merged)
+        status.lyric = 'success'
+      } catch (error) {
+        status.lyric = 'fail'
+        console.error('[DOWNLOAD] wav_lyric_prepare_failed', error)
+      }
+    }
+
+    if (tags || readyCover || embeddedLyric) {
+      const metadata = tags
+        ? {
+            name: settings['download.writeAlias'] && task.musicInfo.alias
+              ? `${task.musicInfo.name} (${task.musicInfo.alias})`
+              : task.musicInfo.name,
+            singer: task.musicInfo.singer,
+            albumName: task.musicInfo.meta.albumName ?? '',
+          }
+        : {}
+      try {
+        // WAV tag writes share a single commit so they cannot overwrite each other.
+        await writeAllMetadata(filePath, metadata, readyCover, embeddedLyric)
+        if (tags) status.tags = 'success'
+        if (readyCover) status.cover = 'success'
+      } catch (error) {
+        if (tags) status.tags = 'fail'
+        if (readyCover) status.cover = 'fail'
+        if (embeddedLyric) status.lyric = 'fail'
+        console.error('[DOWNLOAD] wav_metadata_write_failed', error)
+      }
+    }
+  } finally {
+    if (tempCover) {
+      try {
+        await unlink(tempCover)
+      } catch {}
+    }
+  }
+
+  return status
+}
+
 const handleMetadata = async (task: DownloadTask, filePath: string) => {
   // 容器扩展名不对时先改名：jaudiotagger 按扩展名选解析器，改名前写入必然失败
   const fixedFilePath = await ensureAudioFileExtension(filePath)
   if (fixedFilePath !== filePath) {
     filePath = fixedFilePath
     downloadActions.updateTask(task.id, { filePath })
+  }
+
+  if (/\.wav$/i.test(filePath)) {
+    downloadActions.updateTask(task.id, { metadataStatus: await writeWavMetadata(task, filePath) })
+    return
   }
 
   if (settingState.setting['download.writeMetadata']) {
@@ -752,6 +833,16 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
   }
 }
 
+const finishMetadataRetry = (task: DownloadTask, metadataStatus: DownloadTask['metadataStatus']) => {
+  downloadActions.updateTask(task.id, { metadataStatus })
+
+  if (Object.values(metadataStatus).every((s) => s !== 'fail')) {
+    toast('元信息已全部修复成功！')
+  } else {
+    toast('部分元信息修复失败，请检查日志', 'long')
+  }
+}
+
 const retryMetadata = async (taskId: string) => {
   const task = downloadState.tasks.find((t) => t.id === taskId)
   if (!task || !task.filePath) {
@@ -768,6 +859,11 @@ const retryMetadata = async (taskId: string) => {
   if (fixedFilePath !== filePath) {
     filePath = fixedFilePath
     downloadActions.updateTask(task.id, { filePath })
+  }
+
+  if (/\.wav$/i.test(filePath)) {
+    finishMetadataRetry(task, await writeWavMetadata(task, filePath, true))
+    return
   }
 
   if (metadataStatus.tags === 'fail' && settingState.setting['download.writeMetadata']) {
@@ -862,13 +958,7 @@ const retryMetadata = async (taskId: string) => {
     }
   }
 
-  downloadActions.updateTask(task.id, { metadataStatus })
-
-  if (Object.values(metadataStatus).every((s) => s !== 'fail')) {
-    toast('元信息已全部修复成功！')
-  } else {
-    toast('部分元信息修复失败，请检查日志', 'long')
-  }
+  finishMetadataRetry(task, metadataStatus)
 }
 
 export const retryTask = (taskId: string) => {

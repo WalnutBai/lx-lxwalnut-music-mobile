@@ -5,6 +5,7 @@ export {
   type MusicMetadataFull,
   readMetadata,
   writeMetadata,
+  writeAllMetadata,
   writePic,
   readLyric,
   writeLyric,
