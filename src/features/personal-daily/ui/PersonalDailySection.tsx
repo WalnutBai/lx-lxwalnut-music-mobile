@@ -126,30 +126,37 @@ const PersonalDailySection = ({
   const [songs, setSongs] = useState<MusicInfo[]>(() => (cachedPersonalDailyRec()?.songs ?? []))
   const [date, setDate] = useState(() => cachedPersonalDailyRec()?.date ?? '')
   const [busy, setBusy] = useState(false)
-  const mountedRef = useRef(true)
+  const requestRef = useRef<object | null>(null)
 
   const apply = useCallback((rec: PersonalDailyRec | null) => {
     setSongs((rec?.songs ?? []) as MusicInfo[])
     setDate(rec?.date ?? '')
   }, [])
 
-  const load = useCallback(() => {
-    void getPersonalDailyRec()
+  const load = useCallback((force = false) => {
+    if (force && requestRef.current) return
+    const request = {}
+    requestRef.current = request
+    setBusy(true)
+    void (force ? refreshPersonalDailyRec() : getPersonalDailyRec())
       .then((rec) => {
-        if (mountedRef.current) apply(rec)
+        if (requestRef.current === request && rec?.songs.length) apply(rec)
       })
       .catch(() => {})
+      .finally(() => {
+        if (requestRef.current !== request) return
+        requestRef.current = null
+        setBusy(false)
+      })
   }, [apply])
 
-  // 每天生成一次；App 从后台回到前台且跨天时也重新生成。
   useEffect(() => {
-    mountedRef.current = true
     load()
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active') load()
     })
     return () => {
-      mountedRef.current = false
+      requestRef.current = null
       sub.remove()
     }
   }, [load])
@@ -176,14 +183,7 @@ const PersonalDailySection = ({
     return onRegisterLocator(listId, (song) => openDetail(song))
   }, [onRegisterLocator, listId, songs.length, openDetail])
 
-  const handleRefresh = useCallback(() => {
-    if (busy) return
-    setBusy(true)
-    void refreshPersonalDailyRec()
-      .then((rec) => apply(rec))
-      .catch(() => {})
-      .finally(() => setBusy(false))
-  }, [apply, busy])
+  const handleRefresh = useCallback(() => load(true), [load])
 
   const title = titles?.title ?? RECOMMEND_CONFIG.title
   const coverTitle = titles?.coverTitle ?? RECOMMEND_CONFIG.coverTitle

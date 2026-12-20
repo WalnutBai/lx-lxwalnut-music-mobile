@@ -48,7 +48,8 @@ export interface PersonalRecDeps {
     source: string,
     keyword: string,
     page: number,
-    limit: number
+    limit: number,
+    context?: SearchContext
   ) => Promise<RecMusicInfo[]>
 }
 
@@ -103,9 +104,7 @@ const fillMusicInfo = (item: RecPlayStatsItem): RecPlayStatsItem => {
 const fillMusicInfoList = (list: RecPlayStatsItem[]): RecPlayStatsItem[] =>
   Array.isArray(list) ? list.map(fillMusicInfo) : []
 
-/* ---------------------------------------------------------------------------
- * 隐私开关：默认开启，首次读取落盘值；关闭后清空推荐数据且 deps.search 直接返回 []。
- * ------------------------------------------------------------------------- */
+// 推荐的开关和派生缓存只使用现有存储字段。
 const ENABLED_KEY = 'personalDailyRec.enabled'
 const DATA_KEYS = [
   'personalDailyRec.v2',
@@ -113,134 +112,202 @@ const DATA_KEYS = [
   'personalDailyRec.history.v2',
 ] as const
 
+export interface PersonalDailyScope {
+  active: boolean
+  cancelListeners: Set<() => void>
+}
+
+export interface SearchContext {
+  deadline: number
+  scope: PersonalDailyScope
+  isCurrent: () => boolean
+  onResponse?: () => void
+}
+
+let scope: PersonalDailyScope = { active: true, cancelListeners: new Set() }
 let enabledCache: boolean | null = null
 let enabledLoading: Promise<boolean> | null = null
+let storageTail = Promise.resolve()
+let privacyBarrier = storageTail
+const enabledListeners = new Set<(enabled: boolean) => void>()
+const invalidationListeners = new Set<() => void>()
+
+const enqueueStorage = (write: () => Promise<void>): Promise<void> => {
+  storageTail = storageTail.then(write).catch(() => {})
+  return storageTail
+}
 
 const readEnabled = async (): Promise<boolean> => {
   if (enabledCache != null) return enabledCache
   if (enabledLoading) return enabledLoading
-  enabledLoading = (async () => {
-    try {
-      const stored = await getData<boolean>(ENABLED_KEY)
-      enabledCache = stored == null ? true : stored !== false
-    } catch {
-      enabledCache = true
-    } finally {
-      enabledLoading = null
-    }
-    return enabledCache as boolean
-  })()
-  return enabledLoading
+  const current = scope
+  const loading = Promise.resolve()
+    .then(() => getData<boolean>(ENABLED_KEY))
+    .catch(() => null)
+    .then((stored) => {
+      if (scope === current && enabledCache == null) enabledCache = stored === true
+      return enabledCache === true
+    })
+    .finally(() => {
+      if (enabledLoading === loading) enabledLoading = null
+    })
+  enabledLoading = loading
+  return loading
 }
 
 export const isPersonalDailyEnabled = (): Promise<boolean> => readEnabled()
 
-export const clearPersonalDailyData = async (): Promise<void> => {
+export const subscribePersonalDailyEnabled = (listener: (enabled: boolean) => void) => {
+  enabledListeners.add(listener)
+  return () => { enabledListeners.delete(listener) }
+}
+
+export const subscribePersonalDailyInvalidation = (listener: () => void) => {
+  invalidationListeners.add(listener)
+  return () => { invalidationListeners.delete(listener) }
+}
+
+const invalidateScope = () => {
+  const previous = scope
+  scope = { active: true, cancelListeners: new Set() }
+  enabledLoading = null
+  previous.active = false
+  for (const listener of previous.cancelListeners) listener()
+  for (const listener of invalidationListeners) listener()
+}
+
+const removeRecommendationData = async () => {
   for (const key of DATA_KEYS) {
     try {
       await removeData(key)
     } catch {
-      // 清理失败不应阻塞首页；下一次关闭/清理会再次尝试。
+      // 单个清理失败不影响清理其余字段。
     }
   }
-  enabledCache = null
-  enabledLoading = null
-  inFlight.clear()
 }
 
-export const setPersonalDailyEnabled = async (enabled: boolean): Promise<void> => {
+export const clearPersonalDailyData = (): Promise<void> => {
+  const cleanup = enqueueStorage(removeRecommendationData)
+  privacyBarrier = cleanup
+  invalidateScope()
+  return cleanup
+}
+
+export const setPersonalDailyEnabled = (enabled: boolean): Promise<void> => {
   const next = !!enabled
-  try {
-    await saveData(ENABLED_KEY, next)
-  } catch {
-    // 落盘失败时仍以本次内存状态为准，避免误开推荐。
-  }
-  if (!next) await clearPersonalDailyData()
+  const previous = enabledCache
+  const write = enqueueStorage(async () => {
+    try {
+      await saveData(ENABLED_KEY, next)
+    } catch {
+      // 当前会话继续使用内存开关；清理不依赖于开关落盘成功。
+    }
+    if (!next) await removeRecommendationData()
+  })
+  if (!next) privacyBarrier = write
   enabledCache = next
+  if (!next || previous !== next) invalidateScope()
+  if (previous !== next) {
+    for (const listener of enabledListeners) listener(next)
+  }
+  return write
 }
 
-/* ---------------------------------------------------------------------------
- * 搜索并发闸门：core 用 Promise.all 一次发 ~80 个搜索（四平台），SDK 真实请求并发限制到 6。
- * 注意：8s 超时只让调用方提前拿到 []，底层 SDK 未 settle 前不释放闸门名额。
- * deps 层不再叠加任何重试（SDK 自己有 retry）。
- * ------------------------------------------------------------------------- */
-const MAX_CONCURRENT = 6
-const REQUEST_TIMEOUT_MS = 8000
-const DEDUPE_TTL_MS = 5 * 60 * 1000
+export const capturePersonalDailyScope = async (): Promise<PersonalDailyScope | null> => {
+  const current = scope
+  if (!(await readEnabled())) return null
+  // 关闭再开启时，先等旧缓存清理完成，不能重新读回旧数据。
+  await privacyBarrier
+  return current.active && enabledCache === true ? current : null
+}
+
+export const persistPersonalDailyResult = (
+  isCurrent: () => boolean,
+  entries: Array<[key: string, value: unknown]>
+): Promise<void> =>
+  enqueueStorage(async () => {
+    for (const [key, value] of entries) {
+      if (!isCurrent()) return
+      try {
+        await saveData(key, value)
+      } catch {
+        // 单个字段失败不阻塞当前会话。
+      }
+    }
+  })
+
+export const getEnabledPersonalDailyPlatforms = <T extends string>(platforms: readonly T[]): T[] =>
+  platforms.filter((source) => isSearchPlatformEnabled(source))
+
+export const PERSONAL_DAILY_SEARCH_CONCURRENCY = 6
+export const PERSONAL_DAILY_SEARCH_TIMEOUT_MS = 8000
+
+interface QueuedSearch {
+  start: () => void
+}
 
 let activeCount = 0
-const waiters: Array<() => void> = []
+const pending: QueuedSearch[] = []
 
-const acquireSlot = (): Promise<void> =>
-  new Promise((resolve) => {
-    if (activeCount < MAX_CONCURRENT) {
-      activeCount++
-      resolve()
-      return
-    }
-    waiters.push(() => {
-      activeCount++
-      resolve()
-    })
-  })
-
-const releaseSlot = (): void => {
-  activeCount--
-  const next = waiters.shift()
-  if (next) next()
-}
-
-const runLimited = <T>(task: () => Promise<T>, fallback: T): Promise<T> =>
-  acquireSlot().then(
-    () =>
-      new Promise<T>((resolve) => {
-        let released = false
-        const releaseOnce = () => {
-          if (released) return
-          released = true
-          releaseSlot()
-        }
-        Promise.resolve()
-          .then(task)
-          .then(
-            (value) => {
-              resolve(value)
-              releaseOnce()
-            },
-            () => {
-              resolve(fallback)
-              releaseOnce()
-            }
-          )
-      })
-  )
-
-// 超时从「发起调用」开始计时，排队时间也计入 8s；底层 SDK 未 settle 前不释放闸门名额。
-const withTimeout = <T>(promise: Promise<T>, fallback: T): Promise<T> =>
-  new Promise<T>((resolve) => {
-    let done = false
-    const finish = (value: T) => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      resolve(value)
-    }
-    const timer = setTimeout(() => finish(fallback), REQUEST_TIMEOUT_MS)
-    promise.then(finish, () => finish(fallback))
-  })
-
-interface InFlightEntry {
-  promise: Promise<RecMusicInfo[]>
-  expiresAt: number
-}
-
-const inFlight = new Map<string, InFlightEntry>()
-
-const pruneInFlight = (now: number): void => {
-  for (const [key, entry] of inFlight) {
-    if (entry.expiresAt <= now) inFlight.delete(key)
+const drain = () => {
+  while (activeCount < PERSONAL_DAILY_SEARCH_CONCURRENCY && pending.length) {
+    pending.shift()?.start()
   }
 }
+
+const scheduleSearch = (
+  task: () => Promise<RecMusicInfo[] | null>,
+  canStart: () => boolean,
+  context: SearchContext
+): Promise<RecMusicInfo[]> =>
+  new Promise((resolve) => {
+    let settled = false
+    const { deadline, scope: currentScope } = context
+    const finish = (value: RecMusicInfo[]) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      currentScope.cancelListeners.delete(cancel)
+      const index = pending.indexOf(entry)
+      if (index !== -1) pending.splice(index, 1)
+      resolve(value)
+    }
+    const cancel = () => finish([])
+    const eligible = () =>
+      !settled && currentScope.active && context.isCurrent() && Date.now() < deadline && canStart()
+    const entry: QueuedSearch = {
+      start() {
+        if (!eligible()) {
+          cancel()
+          return
+        }
+        activeCount++
+        void task().then(
+          (value) => {
+            if (value == null || !eligible()) {
+              cancel()
+              return
+            }
+            context.onResponse?.()
+            finish(value)
+          },
+          cancel
+        ).finally(() => {
+          // 真实 SDK 请求结束才释放位置，超时不是取消网络请求。
+          activeCount--
+          drain()
+        })
+      },
+    }
+    const timer = setTimeout(cancel, Math.max(0, deadline - Date.now()))
+    if (!eligible()) {
+      cancel()
+      return
+    }
+    currentScope.cancelListeners.add(cancel)
+    pending.push(entry)
+    drain()
+  })
 
 /* ---------------------------------------------------------------------------
  * 【适配装配】异常一律吞掉转空值，避免阻塞首页。
@@ -302,42 +369,25 @@ export const deps: PersonalRecDeps = {
     }
   },
 
-  search: async (source, keyword, page, limit) => {
+  search: async (source, keyword, page, limit, context) => {
     try {
-      if (!isSearchPlatformEnabled(source) || !(await readEnabled())) return []
-      const key = `${source}|${keyword}|${page}`
-      const now = Date.now()
-      pruneInFlight(now)
-      const existing = inFlight.get(key)
-      if (existing && existing.expiresAt > now) return existing.promise
-
-      const task = async (): Promise<RecMusicInfo[]> => {
-        if (!isSearchPlatformEnabled(source) || !(await readEnabled())) return []
-        const sdk = (musicSdk as any)[source]
-        if (!sdk?.musicSearch?.search) return []
-        const res = await sdk.musicSearch.search(keyword, page, limit, 0, { enableSerpApi: false })
-        const list = res?.list ?? res
-        return Array.isArray(list)
-          ? normalizeSongs(list as RecMusicInfo[])
-          : []
-      }
-
-      const promise = withTimeout(
-        runLimited(task, [] as RecMusicInfo[]),
-        [] as RecMusicInfo[]
-      )
-      inFlight.set(key, { promise, expiresAt: Date.now() + DEDUPE_TTL_MS })
-      promise.then(
-        () => {
-          const entry = inFlight.get(key)
-          if (entry?.promise === promise) inFlight.delete(key)
+      const currentScope = context?.scope ?? await capturePersonalDailyScope()
+      if (!currentScope || !currentScope.active || !isSearchPlatformEnabled(source)) return []
+      return await scheduleSearch(
+        async () => {
+          const sdk = (musicSdk as any)[source]
+          if (!sdk?.musicSearch?.search) return null
+          const res = await sdk.musicSearch.search(keyword, page, limit, 0, { enableSerpApi: false })
+          const list = res?.list ?? res
+          return Array.isArray(list) ? normalizeSongs(list as RecMusicInfo[]) : null
         },
-        () => {
-          const entry = inFlight.get(key)
-          if (entry?.promise === promise) inFlight.delete(key)
+        () => enabledCache === true && isSearchPlatformEnabled(source),
+        context ?? {
+          scope: currentScope,
+          isCurrent: () => currentScope.active,
+          deadline: Date.now() + PERSONAL_DAILY_SEARCH_TIMEOUT_MS,
         }
       )
-      return promise
     } catch {
       return []
     }
