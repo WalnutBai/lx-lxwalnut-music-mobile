@@ -60,6 +60,10 @@ import { useRecommendationDay } from './recommendationDay'
 import { loadStylizedSelection, stylizedLabelOf, type StylizedSelection } from './stylizedRec'
 import { roamLabelOf, type RoamSelection } from './roamRec'
 import PersonalDailySection from '@/features/personal-daily/ui/PersonalDailySection'
+import {
+  isPersonalDailyEnabled,
+  subscribePersonalDailyEnabled,
+} from '@/features/personal-daily/core/deps'
 import type { MusicInfo as PersonalDailyMusicInfo } from '@/features/personal-daily/core/personalDailyRec'
 import {
   BOARD_ROW_LIMIT,
@@ -897,12 +901,29 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     [feed.source]
   )
 
+  const [{ enabled: personalDailyEnabled, revision: personalDailyRevision }, setPersonalDaily] =
+    useState({ enabled: false, revision: 0 })
+  useEffect(() => {
+    let active = true
+    let changed = false
+    const unsubscribe = subscribePersonalDailyEnabled((enabled) => {
+      changed = true
+      if (active) setPersonalDaily((current) => ({ enabled, revision: current.revision + 1 }))
+    })
+    void isPersonalDailyEnabled().then((enabled) => {
+      if (active && !changed) setPersonalDaily((current) => ({ ...current, enabled }))
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [])
+
   const sections = useMemo<Section[]>(() => {
     const list: Section[] = []
     const failed = (block: FeedBlock) => !showSkeleton && feed.failures?.[block] === true
     const blockError = (block: FeedBlock) => list.push({ key: 'blockError', block })
-    // 私人甄选固定在首页顶部（与企鹅平台布局一致），所有平台统一置顶。
-    list.push({ key: 'personalDaily' })
+    if (personalDailyEnabled) list.push({ key: 'personalDaily' })
     if (feed.source === 'wy') list.push({ key: 'recBar' })
     if (RICH_SOURCES.includes(feed.source)) {
       if (feed.featureCards.length) list.push({ key: 'feature', cards: feed.featureCards })
@@ -943,7 +964,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
       list.push({ key: 'mvs', items: [], skeleton: true })
     else if (failed('mvs')) blockError('mvs')
     return list
-  }, [feed, showSkeleton])
+  }, [feed, showSkeleton, personalDailyEnabled])
   const sectionsRef = useRef<Section[]>(sections)
   sectionsRef.current = sections
 
@@ -1524,6 +1545,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
           case 'personalDaily':
             return (
               <PersonalDailySection
+                key={personalDailyRevision}
                 listId={PERSONAL_DAILY_LIST_ID}
                 onOpenDetail={openPersonalDailyDetail}
                 onPlay={playPersonalDaily}
@@ -1698,6 +1720,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
       handleRetryLoad,
       onOpenBoards,
       openPersonalDailyDetail,
+      personalDailyRevision,
       playPersonalDaily,
       registerPersonalDailyLocator,
       renderAlbum,
