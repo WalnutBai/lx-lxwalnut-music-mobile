@@ -52,6 +52,7 @@ const defaultSetting: LX.AppSetting = {
   'common.autoLandscapeOnCar': true,
   'common.hideNavigationBar': false,
   'common.hideStatusBar': false,
+  'common.immersiveFullscreen': true,
   'common.isEnableLog': false,
   'common.isEnableAccountLog': false,
   'common.isEnablePlayerLog': false,

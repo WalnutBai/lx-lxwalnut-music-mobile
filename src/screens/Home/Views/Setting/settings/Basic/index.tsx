@@ -13,6 +13,7 @@ import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsHomePageScroll from './IsHomePageScroll'
 import ShowSidebarFooter from './ShowSidebarFooter'
 import LandscapeMode from './LandscapeMode'
+import ImmersiveFullscreen from './ImmersiveFullscreen'
 import DrawerLayoutPosition from './DrawerLayoutPosition'
 import SidebarDisplay from './SidebarDisplay'
 import OnlinePlatformVisibility from './OnlinePlatformVisibility'
@@ -44,12 +45,13 @@ export default memo(() => {
           title={t('setting_basic_group_interface')}
           titleEn="INTERFACE"
           index="02"
-          count={6}
+          count={7}
           sectionId="setting_basic_interface"
         >
           <Language />
           <ShareType />
           <LandscapeMode />
+          <ImmersiveFullscreen />
           <DrawerLayoutPosition />
           <FontSize />
           <ShowSidebarFooter last />
