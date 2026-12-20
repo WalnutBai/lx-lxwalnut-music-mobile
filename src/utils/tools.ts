@@ -37,7 +37,6 @@ import BackgroundTimer from 'react-native-background-timer'
 import { setSpText, getLayoutScale } from './pixelRatio'
 import { toOldMusicInfo } from './index'
 import { stringMd5 } from 'react-native-quick-md5'
-import { windowSizeTools } from '@/utils/windowSizeTools'
 
 // https://stackoverflow.com/a/47349998
 export const getDeviceLanguage = async () => {
@@ -598,7 +597,7 @@ export const getRowInfo = (type: RowInfoType = 'full'): RowInfo => {
     }
   }
 
-  const win = windowSizeTools.getSize()
+  const win = Dimensions.get('window')
   let isMultiRow = isHorizontalMode(win.width, win.height)
   if (type == 'medium' && win.width / win.height < 1.8) isMultiRow = false
   return {
