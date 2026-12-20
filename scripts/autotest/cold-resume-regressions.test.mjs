@@ -491,6 +491,8 @@ function appLaunchHarness({ initHome, prepare = asyncNoop, onError = (error) => 
     './registerScreens': noop, '@/store/common/action': { resetComponentIds: noop },
     './regLaunchedEvent': launchModule, '@/utils/debugLog': { initLogFilter: asyncNoop },
     '@/utils/landscape': { shouldLockLandscape: () => false },
+    '@/config/constant': { COMPONENT_IDS: { visualizer: 'visualizer' } },
+    '@/utils/nativeModules/utils': { setScreenOrientation: noop },
     '@/store/setting/state': { setting: {} }, '@/store/common/state': { componentIds: [] },
     './utils': {}, './event': {}, './hooks': {},
   })

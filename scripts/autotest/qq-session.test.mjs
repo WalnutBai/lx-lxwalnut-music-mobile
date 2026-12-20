@@ -2183,7 +2183,7 @@ test('confirmed writes locally patch all matching linked replicas in order witho
     '@/store/player/state': { musicInfo: { pic: '' } },
     '@/components/common/ImageBackground': {},
     '@/core/common': {},
-    '@/utils/nativeModules/utils': {},
+    '@/utils/nativeModules/utils': { setImmersiveFullscreen() {}, setSystemBarsVisibility() {} },
     '@/core/platformPlaylists': { initPlatformUserData() {} },
     '@/store/list/state': { userList: [list, other, copy] },
     '@/core/list': {
@@ -2513,7 +2513,7 @@ test('foreground cold boot keeps the original QQ preload scope without blocking 
       '@/store/player/state': { __esModule: true, default: playing },
       '@/components/common/ImageBackground': {},
       '@/core/common': {},
-      '@/utils/nativeModules/utils': {},
+      '@/utils/nativeModules/utils': { setImmersiveFullscreen() {}, setSystemBarsVisibility() {} },
       '@/core/platformPlaylists': local,
       '@/store/list/state': {},
       '@/core/list': {},

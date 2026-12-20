@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const root = path.resolve(process.cwd(), 'src')
-const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')
 
 test('scan.ts 必须调用 planScan / canScanOwnDownloadDir（不能再手写扫描根判定）', () => {
   const src = read('screens/Home/Views/LocalMusic/scan.ts')

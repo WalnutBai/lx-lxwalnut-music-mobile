@@ -4,7 +4,7 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
-const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
+const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const load = (path, mocks, refFactory = (value) => ({ current: value })) => {
   const { outputText } = ts.transpileModule(read(path), {
     compilerOptions: {
