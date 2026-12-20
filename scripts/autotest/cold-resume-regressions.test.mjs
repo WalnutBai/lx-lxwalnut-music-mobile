@@ -68,6 +68,7 @@ function serviceHarness({ state = 2, initialize = asyncNoop, playback, dropsServ
   }
   const log = { info: noop, warn: noop, error: noop }
   const service = load('src/plugins/player/service.ts', {
+    '@/core/player/progress': { setMaxplayTime: noop, setNowPlayTime: noop },
     'react-native': {
       AppState: { currentState: 'background' }, DeviceEventEmitter: { addListener: devices.on.bind(devices) },
       NativeModules: { TrackPlayerModule: {
@@ -652,6 +653,7 @@ async function simulateFirstPlaying(trackId, currentState = 3) {
   }, { global }).default()
 
   const service = load('src/plugins/player/service.ts', {
+    '@/core/player/progress': { setMaxplayTime: noop, setNowPlayTime: noop },
     'react-native': {
       NativeModules: { TrackPlayerModule: { takePendingPlaybackCommands: async () => [] } },
       DeviceEventEmitter: { addListener: noop },

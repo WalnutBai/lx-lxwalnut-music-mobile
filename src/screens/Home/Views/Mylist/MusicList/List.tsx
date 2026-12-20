@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   forwardRef,
   useImperativeHandle,
@@ -66,7 +67,7 @@ const usePlayIndex = () => {
 
 const List = forwardRef<ListType, ListProps>(({ onShowMenu, showCover }, ref) => {
   const bottomSafePadding = useBottomPlayerSafePadding()
-  const { width: windowW } = useWindowSize()
+  const { width: windowW, height: windowH } = useWindowSize()
   const appFontSize = useFontSize()
   const pageScale = getPageScale(windowW)
   const rowHeight =
@@ -76,7 +77,14 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, showCover }, ref) =>
   const listFirstScrollRef = useRef(false)
   const currentListIdRef = useRef('')
   const waitJumpListPositionRef = useRef(false)
-  const rowInfo = useRef(getRowInfo())
+  const rowInfo = useMemo(
+    () => getRowInfo('full', { width: windowW, height: windowH }),
+    [windowW, windowH]
+  )
+  const currentRowInfo = useRef(rowInfo)
+  useLayoutEffect(() => {
+    currentRowInfo.current = rowInfo
+  }, [rowInfo])
   const isShowSource = useSettingValue('list.isShowSource')
 
   useImperativeHandle(ref, () => ({
@@ -85,7 +93,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, showCover }, ref) =>
         const index = list.findIndex((m) => m.id == info.id)
         if (index < 0) return
         flatListRef.current?.scrollToIndex({
-          index: Math.floor(index / (rowInfo.current.rowNum ?? 1)),
+          index: Math.floor(index / (currentRowInfo.current.rowNum ?? 1)),
           viewPosition: 0.5,
           animated: true,
         })
@@ -129,7 +137,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, showCover }, ref) =>
               if (byId > -1) {
                 try {
                   flatListRef.current?.scrollToIndex({
-                    index: Math.floor(byId / (rowInfo.current.rowNum ?? 1)),
+                    index: Math.floor(byId / (currentRowInfo.current.rowNum ?? 1)),
                     viewPosition: 0.5,
                     animated: false,
                   })
@@ -140,7 +148,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, showCover }, ref) =>
                 try {
                   flatListRef.current?.scrollToIndex({
                     index: Math.floor(
-                      playerState.playInfo.playIndex / (rowInfo.current.rowNum ?? 1)
+                      playerState.playInfo.playIndex / (currentRowInfo.current.rowNum ?? 1)
                     ),
                     viewPosition: 0.5,
                     animated: false,
@@ -216,7 +224,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, showCover }, ref) =>
       if (index < 0) return
       try {
         flatListRef.current?.scrollToIndex({
-          index: Math.floor(index / (rowInfo.current.rowNum ?? 1)),
+          index: Math.floor(index / (currentRowInfo.current.rowNum ?? 1)),
           viewPosition: 0.3,
           animated: true,
         })
@@ -269,7 +277,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, showCover }, ref) =>
           onLongPress={handleLongPress}
           onShowMenu={onShowMenu}
           playingId={playerState.playMusicInfo.musicInfo?.id ?? ''}
-          rowInfo={rowInfo.current}
+          rowInfo={rowInfo}
           listId="dailyrec_wy"
           showSource={isShowSource}
           showCover={showCover}
@@ -285,7 +293,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, showCover }, ref) =>
           onPress={handlePress}
           onLongPress={handleLongPress}
           onShowMenu={onShowMenu}
-          rowInfo={rowInfo.current}
+          rowInfo={rowInfo}
           showCover={showCover}
         />
       )
@@ -304,13 +312,13 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, showCover }, ref) =>
   return (
     <View style={styles.listWrap}>
       <FlatList
-        key={`musiclist_grid_${rowInfo.current.rowNum}`}
+        key={`musiclist_grid_${rowInfo.rowNum ?? 1}`}
         ref={flatListRef}
         onScroll={handleScroll}
         style={styles.list}
         data={currentList}
         maxToRenderPerBatch={4}
-        numColumns={rowInfo.current.rowNum}
+        numColumns={rowInfo.rowNum}
         horizontal={false}
         // updateCellsBatchingPeriod={80}
         windowSize={8}

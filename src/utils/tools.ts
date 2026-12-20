@@ -589,7 +589,10 @@ export interface RowInfo {
 
 export type RowInfoType = 'full' | 'medium' | 'single'
 
-export const getRowInfo = (type: RowInfoType = 'full'): RowInfo => {
+export const getRowInfo = (
+  type: RowInfoType = 'full',
+  window?: Pick<ScaledSize, 'width' | 'height'>
+): RowInfo => {
   if (type == 'single') {
     return {
       rowNum: undefined,
@@ -597,9 +600,9 @@ export const getRowInfo = (type: RowInfoType = 'full'): RowInfo => {
     }
   }
 
-  const win = Dimensions.get('window')
-  let isMultiRow = isHorizontalMode(win.width, win.height)
-  if (type == 'medium' && win.width / win.height < 1.8) isMultiRow = false
+  const { width, height } = window ?? Dimensions.get('window')
+  let isMultiRow = isHorizontalMode(width, height)
+  if (type == 'medium' && width / height < 1.8) isMultiRow = false
   return {
     rowNum: isMultiRow ? 2 : undefined,
     rowWidth: isMultiRow ? '50%' : '100%',
