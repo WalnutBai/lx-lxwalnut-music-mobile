@@ -9,6 +9,7 @@ import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint;
 import com.reactnativenavigation.react.NavigationReactNativeHost;
 import java.util.List;
 
+import com.guichaguri.trackplayer.service.MusicService;
 import com.lxwalnut.music.mobile.cache.CachePackage;
 import com.lxwalnut.music.mobile.crypto.CryptoPackage;
 import com.lxwalnut.music.mobile.lyric.LyricPackage;
@@ -16,6 +17,7 @@ import com.lxwalnut.music.mobile.mediaStore.MediaStorePackage;
 import com.lxwalnut.music.mobile.recognition.MusicRecognitionPackage;
 import com.lxwalnut.music.mobile.userApi.UserApiPackage;
 import com.lxwalnut.music.mobile.utils.UtilsPackage;
+import com.lxwalnut.music.mobile.widget.MusicWidgetProvider;
 import com.lxwalnut.music.mobile.widget.WidgetPackage;
 import com.lxwalnut.music.mobile.visualizer.ProxyPackage;
 import com.lxwalnut.music.mobile.qmc.QmcPackage;
@@ -82,6 +84,9 @@ public class MainApplication extends NavigationApplication {
   @Override
   public void onCreate() {
     super.onCreate();
+    MusicService.setPlaybackStoppedListener(() -> MusicWidgetProvider.resetPlaybackState(this));
+    // Recover stale RemoteViews if the previous process was killed without service teardown.
+    MusicWidgetProvider.resetPlaybackState(this);
     android.util.Log.i("LX_LIFECYCLE", "MainApplication onCreate pid=" + android.os.Process.myPid());
     // Main-thread stall watchdog: dumps the main thread stack to logcat when it stalls >2s.
     // Diagnoses the 8-10s freezes reported during URL fetching (song link getting text shown).
