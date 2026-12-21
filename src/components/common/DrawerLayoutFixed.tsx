@@ -464,8 +464,15 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     )
 
     const drawerAnimatedStyle = useAnimatedStyle(
-      () => ({ transform: [{ translateX: offset.value }] }),
-      []
+      () => {
+        const x = offset.value
+        return {
+          transform: [{ translateX: x }],
+          // The translated drawer can still leave a visible edge when fully closed.
+          opacity: x === hiddenOffset ? 0 : 1,
+        }
+      },
+      [hiddenOffset]
     )
 
     const backdropAnimatedStyle = useAnimatedStyle(() => {
