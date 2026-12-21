@@ -37,7 +37,6 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
   const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false)
   const menuShare = useSettingValue('menu.share')
   const menuPlayMV = useSettingValue('menu.playMV')
-  const menuSongDetail = useSettingValue('menu.songDetail')
 
   useEffect(() => {
     void AsyncStorage.getItem('debug_player_mode').then((value) => {
@@ -86,16 +85,13 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
       menuItems.push({ action: 'playMv', label: '播放MV' })
     }
 
-    if (menuSongDetail) {
-      menuItems.push({ action: 'musicSourceDetail', label: t('music_source_detail') })
-    }
     menuItems.push({ action: 'trackDossier', label: t('track_detail') })
     menuItems.push({ action: 'similarSongs', label: '相似歌曲' })
     menuItems.push({ action: 'clearCache', label: t('clear_music_cache') })
     if (playerDebugEnabled) menuItems.push({ action: 'debugPlay', label: 'Debug 模式' })
 
     return menuItems
-  }, [menuPlayMV, menuShare, menuSongDetail, playerDebugEnabled, t])
+  }, [menuPlayMV, menuShare, playerDebugEnabled, t])
 
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
     const selectInfo = selectInfoRef.current

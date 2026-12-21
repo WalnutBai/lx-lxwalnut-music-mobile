@@ -1,6 +1,7 @@
+import { memo } from 'react'
 import Content from './Content'
 
-export default ({
+export default memo(({
   componentId,
   floatingPlayerSlot,
   fixedPlayerSlot,
@@ -16,4 +17,4 @@ export default ({
       fixedPlayerSlot={fixedPlayerSlot}
     />
   )
-}
+})

@@ -1155,26 +1155,16 @@ export default memo(
                             icon={renderSourceAvatar(item.id)}
                             onPress={() => {
                               setSource(item.id)
-                              if (isLocal) closePlatformSheet()
-                              else openPlatformMethods(item.id as Exclude<MyPageSource, 'local'>)
+                              closePlatformSheet()
                             }}
                             trailing={
-                              isLocal ? null : loggedIn ? (
-                                <View
-                                  style={[
-                                    styles.accountStatusBtn,
-                                    { backgroundColor: palette.sheet },
-                                  ]}
-                                >
-                                  <Text size={12.5} color={palette.fg3}>
-                                    已登录
-                                  </Text>
-                                </View>
-                              ) : (
+                              isLocal ? null : (
                                 <Pressable
                                   style={[
                                     styles.accountLoginBtn,
-                                    { backgroundColor: palette.accent },
+                                    {
+                                      backgroundColor: loggedIn ? palette.sheet : palette.accent,
+                                    },
                                   ]}
                                   onPress={() =>
                                     openPlatformMethods(item.id as Exclude<MyPageSource, 'local'>)
@@ -1182,10 +1172,10 @@ export default memo(
                                 >
                                   <Text
                                     size={12.5}
-                                    color={palette.accentFg}
-                                    style={styles.accountLoginText}
+                                    color={loggedIn ? palette.fg3 : palette.accentFg}
+                                    style={loggedIn ? undefined : styles.accountLoginText}
                                   >
-                                    登录
+                                    {loggedIn ? '已登录' : '登录'}
                                   </Text>
                                 </Pressable>
                               )
@@ -1410,13 +1400,6 @@ const styles = createStyle({
     backgroundColor: 'transparent',
   },
 
-  accountStatusBtn: {
-    height: 30,
-    paddingHorizontal: 14,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   accountLoginBtn: {
     height: 30,
     paddingHorizontal: 14,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react'
+import { useCallback, useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import useOrientation from '@/hooks/useOrientation'
@@ -22,30 +22,18 @@ import {
 import usePlainBlurBackground from './usePlainBlurBackground'
 import {
   WindowMetricsProvider,
-  getOrientationWindowMetrics,
-  isSameWindowMetrics,
-  type WindowMetrics,
+  WindowScreenProvider,
+  useOrientationMetrics,
 } from '@/utils/windowMetrics'
 
 export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useOrientation() === 'horizontal'
-  const verticalMetrics = getOrientationWindowMetrics('vertical')
-  const horizontalMetrics = getOrientationWindowMetrics('horizontal')
-  const verticalMetricsRef = useRef<WindowMetrics>(verticalMetrics)
-  const horizontalMetricsRef = useRef<WindowMetrics>(horizontalMetrics)
-  const [, refreshMetrics] = useReducer((count: number) => count + 1, 0)
-  useEffect(() => {
-    let changed = false
-    if (!isSameWindowMetrics(verticalMetricsRef.current, verticalMetrics)) {
-      verticalMetricsRef.current = verticalMetrics
-      changed = true
-    } else verticalMetricsRef.current = verticalMetrics
-    if (!isSameWindowMetrics(horizontalMetricsRef.current, horizontalMetrics)) {
-      horizontalMetricsRef.current = horizontalMetrics
-      changed = true
-    } else horizontalMetricsRef.current = horizontalMetrics
-    if (changed) refreshMetrics()
-  }, [verticalMetrics, horizontalMetrics])
+  const {
+    vertical: verticalMetrics,
+    horizontal: horizontalMetrics,
+    verticalScreen,
+    horizontalScreen,
+  } = useOrientationMetrics()
   const style = useSettingValue('playDetail.style.newUI')
   const profiles = useSettingValue('playDetail.profiles')
   const bgDynamic = useSettingValue('playDetail.bgDynamic' as keyof LX.AppSetting) as
@@ -96,37 +84,41 @@ export default ({ componentId }: { componentId: string }) => {
       <StatusBar />
       <View style={styles.stack}>
         <OverlayHostProvider>
-          <WindowMetricsProvider value={verticalMetricsRef.current}>
-            <View
-              pointerEvents={isHorizontalMode ? 'none' : 'auto'}
-              style={[
-                styles.layer,
-                {
-                  width: verticalMetricsRef.current.width,
-                  height: verticalMetricsRef.current.height,
-                  opacity: isHorizontalMode ? 0 : 1,
-                  zIndex: isHorizontalMode ? 0 : 1,
-                },
-              ]}
-            >
-              <Vertical key="play-detail-vertical" componentId={componentId} />
-            </View>
+          <WindowMetricsProvider value={verticalMetrics}>
+            <WindowScreenProvider value={verticalScreen}>
+              <View
+                pointerEvents={isHorizontalMode ? 'none' : 'auto'}
+                style={[
+                  styles.layer,
+                  {
+                    width: verticalScreen.width,
+                    height: verticalScreen.height,
+                    opacity: isHorizontalMode ? 0 : 1,
+                    zIndex: isHorizontalMode ? 0 : 1,
+                  },
+                ]}
+              >
+                <Vertical key="play-detail-vertical" componentId={componentId} />
+              </View>
+            </WindowScreenProvider>
           </WindowMetricsProvider>
-          <WindowMetricsProvider value={horizontalMetricsRef.current}>
-            <View
-              pointerEvents={isHorizontalMode ? 'auto' : 'none'}
-              style={[
-                styles.layer,
-                {
-                  width: horizontalMetricsRef.current.width,
-                  height: horizontalMetricsRef.current.height,
-                  opacity: isHorizontalMode ? 1 : 0,
-                  zIndex: isHorizontalMode ? 1 : 0,
-                },
-              ]}
-            >
-              <Horizontal key="play-detail-horizontal" componentId={componentId} />
-            </View>
+          <WindowMetricsProvider value={horizontalMetrics}>
+            <WindowScreenProvider value={horizontalScreen}>
+              <View
+                pointerEvents={isHorizontalMode ? 'auto' : 'none'}
+                style={[
+                  styles.layer,
+                  {
+                    width: horizontalScreen.width,
+                    height: horizontalScreen.height,
+                    opacity: isHorizontalMode ? 1 : 0,
+                    zIndex: isHorizontalMode ? 1 : 0,
+                  },
+                ]}
+              >
+                <Horizontal key="play-detail-horizontal" componentId={componentId} />
+              </View>
+            </WindowScreenProvider>
           </WindowMetricsProvider>
           <EqualizerPopup />
         </OverlayHostProvider>

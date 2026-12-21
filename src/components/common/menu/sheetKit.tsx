@@ -128,21 +128,9 @@ interface SheetRowProps {
 export const SheetRow = memo(
   ({ label, icon, trailing, danger = false, disabled = false, height, onPress }: SheetRowProps) => {
     const { s, palette } = useSheetPalette()
-
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ disabled }}
-        onPress={disabled ? undefined : onPress}
-        style={({ pressed }) => ({
-          height: s(height ?? SHEET.rowH),
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: s(16),
-          opacity: disabled ? 0.4 : pressed ? 0.55 : 1,
-        })}
-      >
+    const rowHeight = s(height ?? SHEET.rowH)
+    const content = (
+      <>
         {icon ? (
           <View style={{ width: s(26), alignItems: 'flex-start', marginRight: s(10) }}>{icon}</View>
         ) : null}
@@ -154,9 +142,54 @@ export const SheetRow = memo(
         >
           {label}
         </Text>
-        {trailing ? (
-          <View style={{ marginLeft: 'auto', paddingLeft: s(10) }}>{trailing}</View>
-        ) : null}
+      </>
+    )
+
+    if (trailing) {
+      return (
+        <View
+          style={{
+            height: rowHeight,
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingHorizontal: s(16),
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ disabled }}
+            onPress={disabled ? undefined : onPress}
+            style={({ pressed }) => ({
+              flex: 1,
+              height: '100%',
+              flexDirection: 'row',
+              alignItems: 'center',
+              opacity: disabled ? 0.4 : pressed ? 0.55 : 1,
+            })}
+          >
+            {content}
+          </Pressable>
+          <View style={{ paddingLeft: s(10) }}>{trailing}</View>
+        </View>
+      )
+    }
+
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled }}
+        onPress={disabled ? undefined : onPress}
+        style={({ pressed }) => ({
+          height: rowHeight,
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: s(16),
+          opacity: disabled ? 0.4 : pressed ? 0.55 : 1,
+        })}
+      >
+        {content}
       </Pressable>
     )
   }

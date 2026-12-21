@@ -650,12 +650,14 @@ const fetchFeatureCards = async (
   const cards: FeatureCard[] = []
 
   if (source === 'tx') {
-    const [, guess, radar, newSong] = await Promise.all([
-      settle(
-        'tx 每日推荐',
-        () => preloadDailyRecommendation('tx', { force: forceDaily }),
-        undefined
-      ),
+    const [daily, guess, radar, newSong] = await Promise.all([
+      cookie
+        ? settle(
+            'tx 每日推荐 30 首',
+            async () => ((await txDailyRec.getDailyRecommend())?.list ?? []) as OnlineSong[],
+            [] as OnlineSong[]
+          )
+        : Promise.resolve([] as OnlineSong[]),
       settle(
         'tx 猜你喜欢',
         async () => (await txDailyRec.getGuessRecommend()).list ?? [],
@@ -698,6 +700,7 @@ const fetchFeatureCards = async (
         streamContext,
       })
     }
+    push('每日推荐', daily, FEATURE_CARD_BG.daily)
     push('猜你喜欢', guess, FEATURE_CARD_BG.txGuess, 'guess')
     push('雷达推荐', radar, FEATURE_CARD_BG.txRadar, 'radar')
     // 2026-11-05 user: QQ "recommend new songs" also became a stream (one tap -> queue + load-more)

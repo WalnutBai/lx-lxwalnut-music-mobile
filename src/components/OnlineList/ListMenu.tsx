@@ -56,7 +56,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     addTo: useSettingValue('menu.addTo'),
     share: useSettingValue('menu.share'),
     playMV: useSettingValue('menu.playMV'),
-    songDetail: useSettingValue('menu.songDetail'),
     dislike: useSettingValue('menu.dislike'),
   }
 
@@ -125,8 +124,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     }
 
     const remainingMenu = []
-    if (menuSetting.songDetail)
-      remainingMenu.push({ action: 'musicSourceDetail', label: t('music_source_detail') })
     remainingMenu.push({ action: 'trackDossier', label: t('track_detail') })
     if (menuSetting.dislike)
       remainingMenu.push({ action: 'dislike', label: t('dislike'), disabled: isDislikeMusic })

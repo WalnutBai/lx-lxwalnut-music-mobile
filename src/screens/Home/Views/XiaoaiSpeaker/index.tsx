@@ -6,9 +6,9 @@ import { useSettingValue } from '@/store/setting/hook'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { updateSetting } from '@/core/common'
 import Text from '@/components/common/Text'
-import Input from '@/components/common/Input'
 import Slider from '@/components/common/Slider'
 import Section from '../Setting/components/Section'
+import AkField from '../Setting/settings/Sync/AkField'
 import { EnterAnimProvider } from '../Setting/components/EnterAnim'
 import SwitchItem from '../Setting/components/SwitchItem'
 import Button from '../Setting/components/Button'
@@ -357,13 +357,9 @@ const XiaoaiSpeakerView = memo(() => {
             <Text style={styles.fieldLabel} color={theme['c-font-label']} size={12}>
               {t('setting_basic_xiaomi_cookie')}
             </Text>
-            <View
-              style={[
-                styles.field,
-                { backgroundColor: surface.surface, borderColor: surface.border },
-              ]}
-            >
-              <Input
+            <View style={styles.fieldWrap}>
+              <AkField
+                inline
                 value={xiaomiCookie}
                 onChangeText={handleXiaomiCookieChanged}
                 placeholder={t('setting_basic_xiaomi_cookie_placeholder')}
@@ -372,13 +368,9 @@ const XiaoaiSpeakerView = memo(() => {
             <Text style={styles.fieldLabel} color={theme['c-font-label']} size={12}>
               {t('xiaomusic_did')}
             </Text>
-            <View
-              style={[
-                styles.field,
-                { backgroundColor: surface.surface, borderColor: surface.border },
-              ]}
-            >
-              <Input
+            <View style={styles.fieldWrap}>
+              <AkField
+                inline
                 value={did}
                 onChangeText={handleDidChanged}
                 placeholder={t('xiaomusic_did_placeholder')}
@@ -393,19 +385,15 @@ const XiaoaiSpeakerView = memo(() => {
 
           <Section title="指令与日志">
             <View style={styles.chatRow}>
-              <View
-                style={[
-                  styles.chatField,
-                  { backgroundColor: surface.surface, borderColor: surface.border },
-                ]}
-              >
-                <Input
+              <View style={styles.chatField}>
+                <AkField
+                  inline
                   value={inputText}
                   onChangeText={setInputText}
-                  placeholder={t('xiaomusic_cmd_placeholder')}
-                  returnKeyType="send"
                   onSubmitEditing={handleSend}
-                  editable={!busy}
+                  returnKeyType="send"
+                  placeholder={t('xiaomusic_cmd_placeholder')}
+                  disabled={busy}
                 />
               </View>
               <TouchableOpacity
@@ -527,21 +515,19 @@ const styles = createStyle({
     marginBottom: 6,
     marginTop: 4,
   },
-  field: {
+  fieldWrap: {
     marginHorizontal: 16,
     marginBottom: 14,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    justifyContent: 'center',
   },
   actionRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
     gap: 8,
     paddingHorizontal: 16,
-    paddingTop: 2,
+    paddingTop: 4,
+    paddingBottom: 14,
   },
 
   settingRow: {
@@ -617,15 +603,10 @@ const styles = createStyle({
   },
   chatField: {
     flex: 1,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    justifyContent: 'center',
   },
   sendBtn: {
-    height: 40,
-    borderRadius: 10,
+    height: 34,
+    borderRadius: 12,
     paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -633,6 +614,7 @@ const styles = createStyle({
 
   logShell: {
     marginHorizontal: 16,
+    marginBottom: 14,
     height: 232,
     borderRadius: 10,
     overflow: 'hidden',

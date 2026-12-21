@@ -1,5 +1,5 @@
 import { memo, useRef, useEffect } from 'react'
-import { View, StyleSheet } from 'react-native'
+import { View, StyleSheet, TouchableOpacity } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { Icon } from '@/components/common/Icon'
 import { pop } from '@/navigation'
@@ -88,7 +88,22 @@ const HeaderNew = memo(
         <StatusBar />
         <View style={[styles.containerNew, { paddingHorizontal: containerPadding }]}>
           <View style={[styles.leftArea, { width: sideAreaWidth }]}>
-            <Icon name="chevron-left" color={iconColor} size={24} onPress={back} />
+            <TouchableOpacity
+              onPress={back}
+              activeOpacity={0.6}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="返回"
+              style={{
+                width: scaleSizeW(40),
+                height: scaleSizeW(40),
+                marginLeft: scaleSizeW(4),
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Icon name="chevron-left" color={iconColor} size={24} />
+            </TouchableOpacity>
           </View>
           <View style={styles.centerArea}>
             <View style={[styles.pageIndicator, { gap: dotGap }]}>

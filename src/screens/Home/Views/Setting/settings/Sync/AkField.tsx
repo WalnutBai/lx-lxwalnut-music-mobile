@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react'
-import { StyleSheet, TextInput, View } from 'react-native'
+import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { SvgIcon } from '@/components/common/SvgIcon'
@@ -10,7 +10,10 @@ interface Props {
   icon?: string
   secure?: boolean
   value: string
-  onCommit: (value: string) => void
+  onCommit?: (value: string) => void
+  onChangeText?: (value: string) => void
+  onSubmitEditing?: () => void
+  returnKeyType?: TextInputProps['returnKeyType']
   inline?: boolean
   width?: number
   keyboardType?: 'default' | 'number-pad' | 'numeric' | 'decimal-pad' | 'url'
@@ -25,6 +28,9 @@ export default memo(
     secure = false,
     value,
     onCommit,
+    onChangeText,
+    onSubmitEditing,
+    returnKeyType,
     inline = false,
     width,
     keyboardType = 'default',
@@ -57,16 +63,21 @@ export default memo(
         ) : null}
         <TextInput
           value={local}
-          onChangeText={setLocal}
+          onChangeText={(text) => {
+            setLocal(text)
+            onChangeText?.(text)
+          }}
           onBlur={() => {
-            if (local !== value) onCommit(local)
+            if (local !== value) onCommit?.(local)
           }}
           onSubmitEditing={() => {
-            if (local !== value) onCommit(local)
+            if (local !== value) onCommit?.(local)
+            onSubmitEditing?.()
           }}
           editable={!disabled}
           secureTextEntry={secure}
           keyboardType={keyboardType}
+          returnKeyType={returnKeyType}
           placeholder={placeholder}
           placeholderTextColor={ak.fgSubtle}
           style={{

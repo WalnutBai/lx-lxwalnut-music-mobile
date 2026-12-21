@@ -326,15 +326,19 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         : rawFeed
     }
     if (!qqDaily?.playlistIds.length) return rawFeed
+    const existing = rawFeed.featureCards.find((item) => item.label === '每日推荐')
     const card: FeatureCard = {
       id: 'tx:每日推荐',
       label: '每日推荐',
-      songs: [],
-      cover: '',
+      songs: existing?.songs ?? [],
+      cover: existing?.cover ?? '',
       background: FEATURE_CARD_BG.daily,
       qqDaily: true,
     }
-    return { ...rawFeed, featureCards: [card, ...rawFeed.featureCards] }
+    return {
+      ...rawFeed,
+      featureCards: [card, ...rawFeed.featureCards.filter((item) => item.label !== '每日推荐')],
+    }
   }, [rawFeed, rawFeedLoginMark, qqDaily, today])
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)

@@ -300,6 +300,18 @@ const CheckIcon = ({ size, color }: { size: number; color: string }) => (
   </Svg>
 )
 
+const MultiSelectIcon = ({ size, color }: { size: number; color: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M13 5h8M13 12h8M13 19h8M3 17l2 2 4-4M3 7l2 2 4-4"
+      stroke={color}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+)
+
 const LyricIcon = ({ size, color }: { size: number; color: string }) => (
   <Svg width={size} height={size} viewBox="0 0 1024 1024" fill={color}>
     <Path d="M198.070857 73.142857l30.72 41.984a2919.862857 2919.862857 0 0 1 94.208 130.048l-90.112 62.464c-27.282286-42.349714-68.242286-99.693714-122.88-172.032L198.070857 73.142857z m174.08 41.984h569.344v754.688c0 34.157714-4.096 60.416-12.288 78.848a74.971429 74.971429 0 0 1-41.984 40.96c-19.748571 8.192-47.762286 12.288-83.968 12.288h-128l-21.504-99.328h111.616c19.090286 0 33.426286-2.048 43.008-6.144a30.573714 30.573714 0 0 0 18.432-19.456c3.437714-8.850286 5.12-22.162286 5.12-39.936V220.598857H372.150857V115.126857z m-23.552 299.008V313.782857h435.2v100.352h-435.2zM73.142857 391.606857h192.512v400.384l72.704-66.56 22.528 119.808-157.696 140.288-67.584-74.752c9.508571-11.629714 15.725714-23.552 18.432-35.84 3.437714-12.288 5.12-29.330286 5.12-51.2V502.198857H73.142857V391.606857z m312.32 453.632V503.222857h352.256v342.016H385.462857zM638.390857 600.502857H485.814857v148.48h152.576V600.502857z" />
@@ -581,6 +593,8 @@ export const SvgIcon = memo(({ name, size = 15, rawSize, color = '#000', style }
         return <AnalyticsTrendIcon size={finalSize} color={color} />
       case 'check':
         return <CheckIcon size={finalSize} color={color} />
+      case 'multi-select':
+        return <MultiSelectIcon size={finalSize} color={color} />
       default:
         return <ActionPathIcon name={name} size={finalSize} color={color} />
     }

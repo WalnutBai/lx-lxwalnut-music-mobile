@@ -58,7 +58,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
   const menuPlayLater = useSettingValue('menu.playLater')
   const menuShare = useSettingValue('menu.share')
   const menuPlayMV = useSettingValue('menu.playMV')
-  const menuSongDetail = useSettingValue('menu.songDetail')
   const menuDislike = useSettingValue('menu.dislike')
 
   const menuSetting = useMemo(
@@ -66,10 +65,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       playLater: menuPlayLater,
       share: menuShare,
       playMV: menuPlayMV,
-      songDetail: menuSongDetail,
       dislike: menuDislike,
     }),
-    [menuPlayLater, menuShare, menuPlayMV, menuSongDetail, menuDislike]
+    [menuPlayLater, menuShare, menuPlayMV, menuDislike]
   )
 
   useImperativeHandle(ref, () => ({
@@ -109,13 +107,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       menu.push({ action: 'changePosition', label: t('change_position') })
       menu.push({ action: 'toggleSource', label: t('toggle_source') })
       if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') })
-      if (menuSetting.songDetail) {
-        menu.push({
-          action: 'musicSourceDetail',
-          disabled: musicInfo.source == 'local',
-          label: t('music_source_detail'),
-        })
-      }
       menu.push({ action: 'trackDossier', label: t('track_detail') })
 
       if (musicInfo.source === 'wy') {

@@ -41,31 +41,41 @@ const AddMusicPanelV2 = ({
   const body = typeof children === 'function' ? children(keyword) : children
   const canConfirm = selectedCount > 0
 
-  const pill = (label: string, active: boolean, onPress: () => void) => (
-    <Pressable
-      key={label}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: active }}
-      style={{
-        height: s(38),
-        borderRadius: s(19),
-        paddingHorizontal: s(20),
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: active ? palette.accent : palette.card,
-      }}
-    >
-      <Text
-        size={14}
-        color={active ? palette.accentFg : palette.fg}
-        style={{ fontWeight: active ? '600' : '400' }}
+  const pill = (label: string, icon: 'add' | 'multi-select', active: boolean, onPress: () => void) => {
+    const iconColor = active ? palette.accentFg : palette.fg
+    return (
+      <Pressable
+        key={label}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: active }}
+        style={{
+          height: s(38),
+          borderRadius: s(19),
+          paddingHorizontal: s(20),
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: s(6),
+          backgroundColor: active ? palette.accent : palette.card,
+        }}
       >
-        {label}
-      </Text>
-    </Pressable>
-  )
+        {icon === 'add' ? (
+          <Icon name="add-music" rawSize={s(16)} color={iconColor} />
+        ) : (
+          <SvgIcon name="multi-select" rawSize={s(16)} color={iconColor} />
+        )}
+        <Text
+          size={14}
+          color={iconColor}
+          style={{ fontWeight: active ? '600' : '400' }}
+        >
+          {label}
+        </Text>
+      </Pressable>
+    )
+  }
 
   return (
     <SheetFrame title="添加到歌单" onDragClose={onClose} fill>
@@ -122,8 +132,8 @@ const AddMusicPanelV2 = ({
           marginTop: s(6),
         }}
       >
-        {pill(atTop ? '添加到开头' : '添加到结尾', false, onToggleAtTop)}
-        {pill('多选', multi, onToggleMulti)}
+        {pill(atTop ? '添加到开头' : '添加到结尾', 'add', false, onToggleAtTop)}
+        {pill('多选', 'multi-select', multi, onToggleMulti)}
       </View>
 
       <View style={{ flex: 1, minHeight: 0, marginTop: s(SHEET.cardGap / 2) }}>{body}</View>

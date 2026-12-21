@@ -18,7 +18,7 @@ export default memo(() => {
       <Section
         title="搜索"
         titleEn="SEARCH"
-        index="01"
+        index="02"
         count={2}
         sectionId="setting_search"
       >

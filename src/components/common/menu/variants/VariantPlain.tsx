@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react'
-import { View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
@@ -202,9 +202,13 @@ const VariantPlain = <M extends Menus>({
       <View style={{ marginTop: s(SHEET.cardGap) }}>
         <InfoCard title={title} subtitle={subtitle} album={album} cover={cover} />
       </View>
-      <View style={{ marginTop: s(SHEET.cardGap) }}>
+      <ScrollView
+        style={{ flexGrow: 0, flexShrink: 1, marginTop: s(SHEET.cardGap) }}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
         <SheetCard>{rows}</SheetCard>
-      </View>
+      </ScrollView>
     </SheetFrame>
   )
 }

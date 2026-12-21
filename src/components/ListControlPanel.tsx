@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { View, StyleSheet } from 'react-native'
 import Button from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
 import { useSurface, useTheme } from '@/store/theme/hook'
@@ -53,12 +54,9 @@ export default memo(
       : (countText ?? (songCount > 0 ? `${songCount} 首歌曲` : ''))
     const countNode = countLabel ? (
       <Text
-        style={[
-          isLandscape ? styles.countTextInline : styles.countText,
-          inSelection ? styles.countTextSelection : null,
-        ]}
-        size={inSelection ? 15 : 12}
-        color={inSelection ? theme['c-font'] : theme['c-font-label']}
+        style={isLandscape ? styles.countTextInline : styles.countText}
+        size={12}
+        color={theme['c-font-label']}
         numberOfLines={1}
       >
         {countLabel}
@@ -107,7 +105,7 @@ export default memo(
 
     const addToSheetBtn = onAddToSheet ? (
       <Button onPress={onAddToSheet} style={styles.actionBtn}>
-        <Icon name="add_folder" color={theme['c-font-label']} size={15} />
+        <Icon name="add-music" color={theme['c-font-label']} size={20} />
       </Button>
     ) : null
 
@@ -117,7 +115,7 @@ export default memo(
       </Button>
     ) : onBatchOperate ? (
       <Button onPress={onBatchOperate} style={styles.actionBtn}>
-        <Icon name="checkbox-marked" color={theme['c-font-label']} size={15} />
+        <SvgIcon name="multi-select" color={theme['c-font-label']} size={20} />
       </Button>
     ) : null
 
@@ -165,6 +163,7 @@ const styles = createStyle({
   },
   mainRow: {
     flexDirection: 'row',
+    alignItems: 'center',
   },
   playBtn: {
     flex: 1,
@@ -193,9 +192,6 @@ const styles = createStyle({
   countText: {
     flexShrink: 1,
   },
-  countTextSelection: {
-    fontWeight: 'bold',
-  },
   countTextInline: {
     flex: 1,
     marginLeft: 12,
@@ -206,12 +202,13 @@ const styles = createStyle({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 12,
+    minHeight: 36,
   },
   actionBtn: {
-    flexDirection: 'row',
+    width: 40,
+    height: 36,
     alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    justifyContent: 'center',
     flexShrink: 0,
   },
   actionGroup: {

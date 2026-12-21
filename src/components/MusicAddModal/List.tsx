@@ -52,7 +52,6 @@ export const ListHead = ({ count }: { count: number }) => {
 }
 
 export default ({
-  musicInfo,
   onPress,
   playlistType,
   selectedId,
@@ -62,7 +61,6 @@ export default ({
   keyword = '',
   onContentHeight,
 }: {
-  musicInfo: LX.Music.MusicInfo
   onPress: (listInfo: LX.List.MyListInfo) => void
   playlistType: 'local' | 'wy' | 'tx' | 'kg'
   selectedId?: string
@@ -202,9 +200,7 @@ export default ({
             style={({ pressed }) => [card, { opacity: pressed ? 0.6 : 1 }]}
           >
             <View style={coverBox}>
-              <Text size={17} color={ak.fgMuted}>
-                +
-              </Text>
+              <Icon name="add-music" rawSize={s(20)} color={ak.fgMuted} />
             </View>
             <Text size={16} color={ak.fg} numberOfLines={1} style={{ fontWeight: '500' }}>
               新建歌单

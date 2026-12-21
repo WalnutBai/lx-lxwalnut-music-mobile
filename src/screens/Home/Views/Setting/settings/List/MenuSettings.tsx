@@ -47,7 +47,6 @@ export default memo(() => {
       { key: 'menu.playLater', label: t('play_later'), labelEn: 'later' },
       { key: 'menu.playMV', label: '播放MV', labelEn: 'mv' },
       { key: 'menu.share', label: t('copy_name'), labelEn: 'share' },
-      { key: 'menu.songDetail', label: t('music_source_detail'), labelEn: 'detail' },
       { key: 'menu.downloadWyCloud', label: '下载到网易云盘', labelEn: 'wy cloud' },
       { key: 'menu.downloadWebDav', label: '下载到 WebDAV', labelEn: 'webdav' },
       { key: 'menu.downloadOneDrive', label: '下载到 OneDrive', labelEn: 'onedrive' },

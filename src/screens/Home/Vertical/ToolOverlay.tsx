@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { Dimensions, PanResponder, StyleSheet, View } from 'react-native'
+import { PanResponder, StyleSheet, View } from 'react-native'
 import Animated, {
   Easing as RNEasing,
   ReduceMotion,
@@ -23,6 +23,7 @@ import commonState from '@/store/common/state'
 import { useTheme } from '@/store/theme/hook'
 // same probe as the drawer, so both surfaces can be compared on one table
 import { drawerProbeTransition } from '@/utils/drawerPerfProbe'
+import { useWindowDimensions } from '@/utils/windowMetrics'
 
 const DURATION = 260
 const SNAP_BACK_DURATION = 160
@@ -67,7 +68,7 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
   /** `pane` = landscape: fills the content column only, the aside stays usable */
   const isPane = variant === 'pane'
 
-  const width = Dimensions.get('window').width
+  const { width } = useWindowDimensions()
   const translateX = useSharedValue(width)
   /** keeps the layer on top for the whole exit animation, released afterwards */
   const [onTop, setOnTop] = useState(false)

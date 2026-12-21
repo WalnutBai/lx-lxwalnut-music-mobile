@@ -13,7 +13,6 @@ import AnimatedSlideUpPanel, {
 } from '@/components/common/AnimatedSlideUpPanel'
 import { useI18n } from '@/lang'
 import PanelHandle from '@/components/common/PanelHandle'
-import PanelHeader from '@/screens/PlayDetail/components/SettingPopup/components/PanelHeader'
 import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import {
   Dimensions,
@@ -414,12 +413,25 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
           {}
           <PanelSheetBackground />
           <PanelHandle onDragClose={() => panelRef.current?.setVisible(false)} />
-          <PanelHeader
-            title={customTitle || t('list_name_temp')}
-            subtitle="play queue"
-            meta={activeIndex > -1 ? `${activeIndex + 1} / ${totalCount}` : undefined}
-            onClose={() => panelRef.current?.setVisible(false)}
-          />
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: Math.round(8 * pageScale),
+              paddingHorizontal: Math.round(16 * pageScale),
+              paddingTop: Math.round(6 * pageScale),
+              paddingBottom: Math.round(10 * pageScale),
+            }}
+          >
+            <Text size={15} color={theme['c-font']} numberOfLines={1} style={{ fontWeight: '600' }}>
+              {customTitle || t('list_name_temp')}
+            </Text>
+            {activeIndex > -1 ? (
+              <Text size={10} color={theme['c-font-label']} numberOfLines={1}>
+                {`${activeIndex + 1} / ${totalCount}`}
+              </Text>
+            ) : null}
+          </View>
           <FlatList
             key={`player-playlist-${columnCount}`}
             ref={flatListRef}

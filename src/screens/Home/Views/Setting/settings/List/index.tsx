@@ -9,12 +9,12 @@ export const ListContent = memo(() => {
   return (
     <>
       <EnterBlock>
-        <Section title="列表" titleEn="LIST" index="02" count={3} sectionId="setting_list">
+        <Section title="列表" titleEn="LIST" index="03" count={3} sectionId="setting_list">
           <ClickJoinPlayList />
         </Section>
       </EnterBlock>
       <EnterBlock>
-        <Section title="菜单内容" titleEn="CONTENT" index="03" count={8} sectionId="setting_menu">
+        <Section title="菜单内容" titleEn="CONTENT" index="04" count={8} sectionId="setting_menu">
           <MenuSettings />
         </Section>
       </EnterBlock>

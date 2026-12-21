@@ -1,4 +1,11 @@
-import { createContext, useContext, useSyncExternalStore } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useReducer,
+  useRef,
+  useSyncExternalStore,
+} from 'react'
 import { Dimensions, StatusBar, unstable_batchedUpdates } from 'react-native'
 
 export interface WindowMetrics {
@@ -12,6 +19,8 @@ interface DimensionsSnapshot {
   window: WindowMetrics
   screen: WindowMetrics
 }
+
+export type WindowOrientation = 'vertical' | 'horizontal'
 
 const cloneMetrics = (metrics: WindowMetrics): WindowMetrics => ({ ...metrics })
 
@@ -28,43 +37,74 @@ const readSnapshot = (): DimensionsSnapshot => ({
   screen: cloneMetrics(Dimensions.get('screen') as WindowMetrics),
 })
 
-export type WindowOrientation = 'vertical' | 'horizontal'
+const orientationOf = (window: WindowMetrics): WindowOrientation =>
+  window.width < window.height ? 'vertical' : 'horizontal'
 
-const orientationMetrics: Partial<Record<WindowOrientation, WindowMetrics>> = {}
-
-const recordOrientationMetrics = () => {
-  const key: WindowOrientation = snapshot.window.width < snapshot.window.height
-    ? 'vertical'
-    : 'horizontal'
-  const existing = orientationMetrics[key]
-  if (!existing || !isSameMetrics(existing, snapshot.window)) {
-    orientationMetrics[key] = snapshot.window
-  }
-}
-
-const predictOppositeMetrics = (snap: DimensionsSnapshot): WindowMetrics => {
+const predictOtherSnapshot = (
+  snap: DimensionsSnapshot,
+  target: WindowOrientation
+): DimensionsSnapshot => {
   const { window: win, screen } = snap
   const topInset = Math.max(0, StatusBar.currentHeight ?? 0)
-  if (win.width < win.height) {
-    const bottomInset = Math.max(0, screen.height - win.height - topInset)
+  const targetScreen: WindowMetrics = {
+    ...win,
+    width: Math.max(screen.width, screen.height),
+    height: Math.min(screen.width, screen.height),
+  }
+  if (target === 'vertical') {
+    const bottomInset = Math.max(0, screen.height - win.height)
     return {
-      ...win,
-      width: Math.max(1, screen.height - topInset),
-      height: Math.max(1, screen.width - bottomInset),
+      window: {
+        ...win,
+        width: Math.max(1, screen.height),
+        height: Math.max(1, screen.width - topInset - bottomInset),
+      },
+      screen: targetScreen,
     }
   }
-  const bottomInset = Math.max(0, screen.width - win.height)
+  const portraitBottomInset = Math.max(0, screen.height - win.height - topInset)
   return {
-    ...win,
-    width: Math.max(1, screen.width),
-    height: Math.max(1, screen.height - topInset - bottomInset),
+    window: {
+      ...win,
+      width: Math.max(1, screen.height - topInset),
+      height: Math.max(1, screen.width - portraitBottomInset),
+    },
+    screen: targetScreen,
   }
 }
 
 let snapshot = readSnapshot()
-recordOrientationMetrics()
+const orientationSnapshots: Partial<Record<WindowOrientation, DimensionsSnapshot>> = {}
 let listening = false
 const listeners = new Set<() => void>()
+
+const recordOrientationSnapshot = () => {
+  const key = orientationOf(snapshot.window)
+  const existing = orientationSnapshots[key]
+  if (
+    !existing ||
+    !isSameMetrics(existing.window, snapshot.window) ||
+    !isSameMetrics(existing.screen, snapshot.screen)
+  ) {
+    orientationSnapshots[key] = snapshot
+  }
+}
+
+recordOrientationSnapshot()
+
+const getOrientationSnapshot = (orientation: WindowOrientation): DimensionsSnapshot => {
+  const cached = orientationSnapshots[orientation]
+  if (cached) return cached
+  const predicted = predictOtherSnapshot(snapshot, orientation)
+  orientationSnapshots[orientation] = predicted
+  return predicted
+}
+
+export const getOrientationWindowMetrics = (orientation: WindowOrientation): WindowMetrics =>
+  getOrientationSnapshot(orientation).window
+
+export const getOrientationScreenMetrics = (orientation: WindowOrientation): WindowMetrics =>
+  getOrientationSnapshot(orientation).screen
 
 const notify = () => {
   for (const listener of listeners) listener()
@@ -76,7 +116,7 @@ const handleChange = () => {
     return
   }
   snapshot = next
-  recordOrientationMetrics()
+  recordOrientationSnapshot()
   unstable_batchedUpdates(notify)
 }
 
@@ -94,18 +134,13 @@ const subscribe = (listener: () => void) => {
 
 const getSnapshot = () => snapshot
 const getWindowSnapshot = () => snapshot.window
+const getScreenSnapshot = () => snapshot.screen
 
 const WindowMetricsContext = createContext<WindowMetrics | null>(null)
+const WindowScreenContext = createContext<WindowMetrics | null>(null)
 
 export const WindowMetricsProvider = WindowMetricsContext.Provider
-
-export const getOrientationWindowMetrics = (
-  orientation: WindowOrientation
-): WindowMetrics => {
-  const cached = orientationMetrics[orientation]
-  if (cached) return cached
-  return predictOppositeMetrics(snapshot)
-}
+export const WindowScreenProvider = WindowScreenContext.Provider
 
 export const useDimensionsSnapshot = (): DimensionsSnapshot =>
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
@@ -118,4 +153,59 @@ export const useWindowDimensions = (): WindowMetrics => {
     scoped ? getScopedSnapshot : getWindowSnapshot,
     scoped ? getScopedSnapshot : getWindowSnapshot
   )
+}
+
+export const useWindowScreen = (): WindowMetrics => {
+  const scoped = useContext(WindowScreenContext)
+  const getScopedSnapshot = () => scoped as WindowMetrics
+  return useSyncExternalStore(
+    subscribe,
+    scoped ? getScopedSnapshot : getScreenSnapshot,
+    scoped ? getScopedSnapshot : getScreenSnapshot
+  )
+}
+
+export interface PreloadedOrientationMetrics {
+  vertical: WindowMetrics
+  horizontal: WindowMetrics
+  verticalScreen: WindowMetrics
+  horizontalScreen: WindowMetrics
+}
+
+export const useOrientationMetrics = (): PreloadedOrientationMetrics => {
+  const verticalSnap = getOrientationSnapshot('vertical')
+  const horizontalSnap = getOrientationSnapshot('horizontal')
+  const verticalRef = useRef(verticalSnap.window)
+  const horizontalRef = useRef(horizontalSnap.window)
+  const verticalScreenRef = useRef(verticalSnap.screen)
+  const horizontalScreenRef = useRef(horizontalSnap.screen)
+  const [, refresh] = useReducer((count: number) => count + 1, 0)
+
+  useEffect(() => {
+    let changed = false
+    if (!isSameWindowMetrics(verticalRef.current, verticalSnap.window)) {
+      verticalRef.current = verticalSnap.window
+      changed = true
+    } else verticalRef.current = verticalSnap.window
+    if (!isSameWindowMetrics(horizontalRef.current, horizontalSnap.window)) {
+      horizontalRef.current = horizontalSnap.window
+      changed = true
+    } else horizontalRef.current = horizontalSnap.window
+    if (!isSameWindowMetrics(verticalScreenRef.current, verticalSnap.screen)) {
+      verticalScreenRef.current = verticalSnap.screen
+      changed = true
+    } else verticalScreenRef.current = verticalSnap.screen
+    if (!isSameWindowMetrics(horizontalScreenRef.current, horizontalSnap.screen)) {
+      horizontalScreenRef.current = horizontalSnap.screen
+      changed = true
+    } else horizontalScreenRef.current = horizontalSnap.screen
+    if (changed) refresh()
+  }, [verticalSnap, horizontalSnap])
+
+  return {
+    vertical: verticalRef.current,
+    horizontal: horizontalRef.current,
+    verticalScreen: verticalScreenRef.current,
+    horizontalScreen: horizontalScreenRef.current,
+  }
 }
