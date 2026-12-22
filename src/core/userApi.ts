@@ -153,9 +153,6 @@ export const refreshUserApiRoutes = () => {
       if (qualities) qualityList[source] = qualities
     }
   }
-  // qs 即使没有插件也要有音质表，否则 qs 歌曲存进列表后会显示成“不支持”
-  if (!qualityList.qs) qualityList.qs = ['320k', '128k']
-
   global.lx.apis = apis as unknown as typeof global.lx.apis
   global.lx.qualityList = qualityList
 }

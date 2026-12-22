@@ -4,6 +4,7 @@ import { Pressable, ScrollView, View } from 'react-native'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
+import { PLAYBACK_SOURCE_COLORS, PLAYBACK_SOURCE_LABELS } from '@/config/constant'
 import { removePlayStatsItem } from '@/core/player/playStatsStore'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { useI18n } from '@/lang'
@@ -18,7 +19,6 @@ import {
 
 import SectionCard, { EmptyTip } from '../components/Card'
 import { HeatCell } from '../components/Heatmap'
-import { QualityPill } from '../components/Pill'
 import { playStatsRecords } from '../components/playRecords'
 import { showToast } from '../components/toast'
 import { STATS, WEEK_LABELS, useStatsTokens } from '../components/tokens'
@@ -224,60 +224,6 @@ export default memo(({ list, now }: Props) => {
         {selectedDay != null ? (
           <SectionCard
             title={dayTitle}
-            right={
-              hasItems ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: s(8) }}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('play_stats_calendar_play_all')}
-                    onPress={() => {
-                      handlePlay(dayItems, 0, false)
-                    }}
-                    style={({ pressed }) => [
-                      {
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: s(6),
-                        height: s(32),
-                        paddingHorizontal: s(12),
-                        borderRadius: s(8),
-                        backgroundColor: c.accentSoft,
-                      },
-                      pressed && { opacity: 0.75 },
-                    ]}
-                  >
-                    <Icon name="play-outline" rawSize={s(14)} color={c.accentFg} />
-                    <Text size={13.5} color={c.accentFg} numberOfLines={1}>
-                      {t('play_stats_calendar_play_all')}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('play_stats_calendar_play_random')}
-                    onPress={() => {
-                      handlePlay(dayItems, 0, true)
-                    }}
-                    style={({ pressed }) => [
-                      {
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: s(6),
-                        height: s(32),
-                        paddingHorizontal: s(12),
-                        borderRadius: s(8),
-                        backgroundColor: c.track,
-                      },
-                      pressed && { opacity: 0.75 },
-                    ]}
-                  >
-                    <Icon name="list-random" rawSize={s(14)} color={c.fg2} />
-                    <Text size={13.5} color={c.fg2} numberOfLines={1}>
-                      {t('play_stats_calendar_play_random')}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null
-            }
           >
             {hasItems ? (
               dayItems.map((item, index) => (
@@ -347,7 +293,16 @@ export default memo(({ list, now }: Props) => {
                       >
                         {item.singer || t('play_stats_unknown_artist')}
                       </Text>
-                      <QualityPill quality={item.quality} />
+                      {item.source ? (
+                        <Text
+                          size={9}
+                          color={PLAYBACK_SOURCE_COLORS[item.source] ?? c.fg3}
+                          numberOfLines={1}
+                          style={{ marginRight: 5, fontWeight: '400', alignSelf: 'center' }}
+                        >
+                          {PLAYBACK_SOURCE_LABELS[item.source] ?? item.source.toUpperCase()}
+                        </Text>
+                      ) : null}
                       <Text size={11.5} color={c.fg3} numberOfLines={1} style={{ flexShrink: 0 }}>
                         {formatDuration(item.playTime, units)}
                       </Text>

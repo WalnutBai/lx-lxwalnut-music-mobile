@@ -6,6 +6,7 @@ import Text from '@/components/common/Text'
 import { usePlayMusicInfo, usePlayQuality, useStatusText } from '@/store/player/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { isWebDAVMusicInfo } from '@/utils/webdav'
+import { PLAYBACK_SOURCE_COLORS, PLAYBACK_SOURCE_LABELS } from '@/config/constant'
 import QualitySelectPopup, { type QualitySelectPopupType } from './QualitySelectPopup'
 
 const QUALITY_BADGES: Record<LX.Quality, { text: string; type: BadgeType }> = {
@@ -17,26 +18,6 @@ const QUALITY_BADGES: Record<LX.Quality, { text: string; type: BadgeType }> = {
   '320k': { text: 'HQ', type: 'hq' },
   '192k': { text: '192K', type: 'grey' },
   '128k': { text: '128K', type: 'grey' },
-}
-
-const SOURCE_LABELS: Record<string, string> = {
-  wy: 'WY',
-  tx: 'TX',
-  kw: 'KW',
-  kg: 'KG',
-  mg: 'MG',
-  bilibili: 'B站',
-  webdav: 'WebDAV',
-}
-
-const SOURCE_COLORS: Record<string, string> = {
-  wy: '#e74c3c',
-  tx: '#fece00',
-  kw: '#2ecc71',
-  kg: '#25d1da',
-  mg: '#9b59b6',
-  bilibili: '#00a1d6',
-  webdav: '#3498db',
 }
 
 export default memo(({ compact = false }: { compact?: boolean }) => {
@@ -63,8 +44,8 @@ export default memo(({ compact = false }: { compact?: boolean }) => {
       ? localQualityBadge
       : QUALITY_BADGES[playQuality] || { text: 'Ciallo', type: 'sq' as BadgeType }
   const sourceKey = isWebDAV ? 'webdav' : playMusicInfo.actualSource || musicInfo?.source || ''
-  const sourceLabel = SOURCE_LABELS[sourceKey] || sourceKey.toUpperCase()
-  const sourceColor = SOURCE_COLORS[sourceKey] || '#888888'
+  const sourceLabel = PLAYBACK_SOURCE_LABELS[sourceKey] || sourceKey.toUpperCase()
+  const sourceColor = PLAYBACK_SOURCE_COLORS[sourceKey] || '#888888'
 
   return (
     <>

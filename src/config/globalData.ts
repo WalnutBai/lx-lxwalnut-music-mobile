@@ -40,8 +40,7 @@ global.lx = {
 
   gettingUrlId: '',
 
-  // qs 有内置取流，即使没装插件也应有音质表
-  qualityList: { qs: ['320k', '128k'] },
+  qualityList: {},
   apis: {},
   apiInitPromise: [Promise.resolve(false), true, () => {}],
 

@@ -181,6 +181,26 @@ export const SOURCE_BRAND_COLORS: Record<string, string> = {
   bilibili: '#FB7299',
 }
 
+export const PLAYBACK_SOURCE_LABELS: Record<string, string> = {
+  wy: 'WY',
+  tx: 'TX',
+  kw: 'KW',
+  kg: 'KG',
+  mg: 'MG',
+  bilibili: 'B站',
+  webdav: 'WebDAV',
+}
+
+export const PLAYBACK_SOURCE_COLORS: Record<string, string> = {
+  wy: '#e74c3c',
+  tx: '#fece00',
+  kw: '#2ecc71',
+  kg: '#25d1da',
+  mg: '#9b59b6',
+  bilibili: '#00a1d6',
+  webdav: '#3498db',
+}
+
 export const DEFAULT_SETTING = {
   leaderboard: {
     source: 'kw' as LX.OnlineSource,
