@@ -14,7 +14,11 @@ const EMPTY_IDS: SourceKeywords = { kw: '', kg: '', tx: '', wy: '', mg: '', qs: 
 export const loadSavedKeywords = async (): Promise<SourceKeywords> => {
   try {
     const saved = await AsyncStorage.getItem(STORAGE_KEY)
-    if (saved) return { ...DEFAULT_KEYWORDS, ...JSON.parse(saved) }
+    if (saved) {
+      const merged = { ...DEFAULT_KEYWORDS, ...JSON.parse(saved) } as SourceKeywords
+      if (merged.qs === '晴天') merged.qs = DEFAULT_KEYWORDS.qs
+      return merged
+    }
   } catch {}
   return { ...DEFAULT_KEYWORDS }
 }

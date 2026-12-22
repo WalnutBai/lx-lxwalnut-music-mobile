@@ -73,7 +73,7 @@ export const RATE_LIMIT_ERROR_KEYWORDS = [
   '请求过于频繁',
 ]
 
-export const SIZE_ERROR_MB = 0
+export const SIZE_ERROR_MB = 0.05
 
 export const QUALITY_LABELS: Record<string, string> = {
   master: 'Master',
@@ -104,7 +104,7 @@ export const DEFAULT_KEYWORDS: SourceKeywords = {
   tx: '晴天',
   wy: '再也没有',
   mg: '晴天',
-  qs: '晴天',
+  qs: 'Baby 贾斯汀比伯',
 }
 
 export const DEFAULT_SETTINGS: TestSettings = {

@@ -39,6 +39,7 @@ import { isHomeOnTop } from './Vertical/v3BackNav'
 
 import { closeToolPage, getToolPage } from '@/core/toolOverlay'
 import {
+  OrientationActiveProvider,
   WindowMetricsProvider,
   WindowScreenProvider,
   useOrientationMetrics,
@@ -270,7 +271,8 @@ export default ({ componentId }: Props) => {
         <View style={styles.root}>
           <WindowMetricsProvider value={verticalMetrics}>
             <WindowScreenProvider value={verticalScreen}>
-              <View
+              <OrientationActiveProvider value={!isHorizontalMode}>
+                <View
                 pointerEvents={isHorizontalMode ? 'none' : 'auto'}
                 style={[
                   styles.orientationLayer,
@@ -287,12 +289,14 @@ export default ({ componentId }: Props) => {
                   floatingPlayerSlot={floatingPlayerBar}
                   fixedPlayerSlot={fixedPlayerBar}
                 />
-              </View>
+                </View>
+              </OrientationActiveProvider>
             </WindowScreenProvider>
           </WindowMetricsProvider>
           <WindowMetricsProvider value={horizontalMetrics}>
             <WindowScreenProvider value={horizontalScreen}>
-              <View
+              <OrientationActiveProvider value={isHorizontalMode}>
+                <View
                 pointerEvents={isHorizontalMode ? 'auto' : 'none'}
                 style={[
                   styles.orientationLayer,
@@ -306,7 +310,8 @@ export default ({ componentId }: Props) => {
               >
                 <Horizontal componentId={componentId} />
                 {floatingPlayerBar}
-              </View>
+                </View>
+              </OrientationActiveProvider>
             </WindowScreenProvider>
           </WindowMetricsProvider>
         </View>

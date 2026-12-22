@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { PanResponder, StyleSheet, View } from 'react-native'
+import { InteractionManager, PanResponder, StyleSheet, View } from 'react-native'
 import Animated, {
   Easing as RNEasing,
   ReduceMotion,
@@ -23,7 +23,7 @@ import commonState from '@/store/common/state'
 import { useTheme } from '@/store/theme/hook'
 // same probe as the drawer, so both surfaces can be compared on one table
 import { drawerProbeTransition } from '@/utils/drawerPerfProbe'
-import { useWindowDimensions } from '@/utils/windowMetrics'
+import { useOrientationActive, useWindowDimensions } from '@/utils/windowMetrics'
 
 const DURATION = 260
 const SNAP_BACK_DURATION = 160
@@ -64,6 +64,7 @@ const CLOSE_SETTLE_FRAMES = 2
  */
 export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) => {
   const theme = useTheme()
+  const active = useOrientationActive()
   const key = useToolPage()
   /** `pane` = landscape: fills the content column only, the aside stays usable */
   const isPane = variant === 'pane'
@@ -76,6 +77,7 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
   const [shownKey, setShownKey] = useState<ToolPageKey | null>(null)
   /** pages are mounted on first open and stay mounted until this host unmounts */
   const [mountedKeys, setMountedKeys] = useState<Partial<Record<ToolPageKey, boolean>>>({})
+  const [warmed, setWarmed] = useState(false)
   /** bumped to remount the setting page so it reopens on its root list */
   const [settingEpoch, setSettingEpoch] = useState(0)
 
@@ -127,12 +129,45 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
   )
 
   useEffect(() => {
+    if (!active || warmed) return
+    const warm = () => {
+      setMountedKeys({
+        plugin: true,
+        theme: true,
+        download: true,
+        xiaoai: true,
+        setting: true,
+      })
+      setWarmed(true)
+    }
+    const task = InteractionManager.runAfterInteractions(warm)
+    const timer = setTimeout(warm, 600)
+    return () => {
+      task.cancel()
+      clearTimeout(timer)
+    }
+  }, [active, warmed])
+
+  useEffect(() => {
+    if (active) return
+    runToken.current += 1
+    cancelAnimation(translateX)
+    translateX.value = width
+    setOnTop(false)
+    setShownKey(null)
+    setSettingDetailTitle(null)
+    ;(global as any).lx.settingDetailActive = false
+    if (key != null) closeToolPage()
+  }, [active, key, width, translateX])
+
+  useEffect(() => {
+    if (!active) return
     const token = ++runToken.current
     const opening = key != null
-    console.log(`[Drawer][Tool] 开合 key=${key} opening=${opening} token=${token} width=${width}`)
     if (opening) {
       setShownKey(key)
       setOnTop(true)
+      setWarmed(true)
       setMountedKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
       if (key === 'setting') setSettingEpoch((v) => v + 1)
     }
@@ -178,7 +213,7 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
     return () => {
       cancelAnimationFrame(raf)
     }
-  }, [key, width, translateX, handleAnimationEnd])
+  }, [active, key, width, translateX, handleAnimationEnd])
 
   /*
     Rotation: collapse the tool layer. Both `translateX` and `onTop` were
@@ -250,7 +285,7 @@ export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) 
     []
   )
 
-  if (!onTop && shownKey == null) return null
+  if (!warmed) return null
 
   return (
     <Animated.View
