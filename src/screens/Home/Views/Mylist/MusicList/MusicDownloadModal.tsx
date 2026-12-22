@@ -40,7 +40,7 @@ export interface SelectInfo {
 }
 
 const initSelectInfo = {}
-const DOWNLOAD_QUALITY_ORDER = [...QUALITY_RANK].reverse()
+const DOWNLOAD_QUALITY_ORDER = QUALITY_RANK
 
 type SheetTarget = 'local' | 'onedrive' | 'webdav' | 'wycloud'
 
@@ -126,7 +126,9 @@ function MusicDownloadModal(_props: MusicDownloadModalProps, ref: Ref<MusicDownl
       const lastQuality = await getLastSelectQuality()
       if (hasUserSelectedQuality.current) return
       const qualityExists = playQualityList.some((q) => q.id === lastQuality)
-      selectQuality(qualityExists ? lastQuality : playQualityList[0].id)
+      selectQuality(
+        qualityExists ? lastQuality : playQualityList[playQualityList.length - 1].id
+      )
     }
 
     void applyLastQuality()

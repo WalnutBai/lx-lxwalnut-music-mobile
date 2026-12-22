@@ -27,35 +27,36 @@ export interface AkPalette {
   isDark: boolean
 }
 
-const rgba = (hex: string, alpha: number) => {
-  const h = hex.replace('#', '')
+const parseRgb = (color: string): [number, number, number] | null => {
+  const c = (color || '').trim()
+  const rgbMatch = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(c)
+  if (rgbMatch) return [Math.round(+rgbMatch[1]), Math.round(+rgbMatch[2]), Math.round(+rgbMatch[3])]
+  const h = c.replace('#', '')
   const full =
     h.length === 3
       ? h
           .split('')
-          .map((c) => c + c)
+          .map((ch) => ch + ch)
           .join('')
       : h
-  const r = parseInt(full.slice(0, 2), 16) || 0
-  const g = parseInt(full.slice(2, 4), 16) || 0
-  const b = parseInt(full.slice(4, 6), 16) || 0
-  return `rgba(${r},${g},${b},${alpha})`
-}
-
-const readableOn = (color: string) => {
-  const h = (color || '').replace('#', '')
-  const full =
-    h.length === 3
-      ? h
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : h
+  if (full.length < 6) return null
   const r = parseInt(full.slice(0, 2), 16)
   const g = parseInt(full.slice(2, 4), 16)
   const b = parseInt(full.slice(4, 6), 16)
-  if ([r, g, b].some((v) => Number.isNaN(v))) return '#ffffff'
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  if ([r, g, b].some((v) => Number.isNaN(v))) return null
+  return [r, g, b]
+}
+
+const rgba = (color: string, alpha: number) => {
+  const rgb = parseRgb(color)
+  if (!rgb) return color
+  return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`
+}
+
+const readableOn = (color: string) => {
+  const rgb = parseRgb(color)
+  if (!rgb) return '#ffffff'
+  const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255
   return lum > 0.62 ? '#111417' : '#ffffff'
 }
 

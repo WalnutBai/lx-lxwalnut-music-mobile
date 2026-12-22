@@ -7,7 +7,7 @@ import { useI18n } from '@/lang'
 import { TRY_QUALITYS_LIST } from '@/core/music/utils'
 
 const SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'mg']
-const QUALITYS = [...TRY_QUALITYS_LIST, '128k'].reverse() as LX.Quality[]
+const QUALITYS = [...TRY_QUALITYS_LIST, '128k'] as LX.Quality[]
 
 type QualitySettingProps = {
   kind: 'play' | 'download'

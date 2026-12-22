@@ -98,8 +98,7 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>((_props
     | Record<string, { size?: number | string | null }>
     | undefined
 
-  const items = [...QUALITY_RANK]
-    .reverse()
+  const items = QUALITY_RANK
     .filter((quality) => Boolean(qualitys?.[quality]))
     .map((quality) => ({
       quality,

@@ -3,7 +3,7 @@ import { fetchViaAccel, rawFileUrl } from '@/utils/githubAccel'
 
 // Debug mode: use the bundled publish/announcement.json and always show it.
 // Release mode: fetch the remote announcement and de-duplicate by announcementId.
-export const DEBUG_MODE = false
+export const DEBUG_MODE = true
 
 const announcementUrl = rawFileUrl('publish/announcement.json')
 

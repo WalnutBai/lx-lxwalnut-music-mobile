@@ -113,7 +113,7 @@ const GroupRow = memo(
       >
         <Text
           size={24}
-          color={ak.fgSubtle}
+          color={ak.fg}
           numberOfLines={1}
           style={{
             width: s(INDEX_COL_WIDTH),
@@ -147,7 +147,7 @@ const GroupRow = memo(
           </View>
           <Text
             size={12}
-            color={ak.fgMuted}
+            color={ak.fgSecondary}
             numberOfLines={1}
             ellipsizeMode="tail"
             style={{ marginTop: s(6), fontSize: setSpText(12), lineHeight: s(15) }}
@@ -157,7 +157,7 @@ const GroupRow = memo(
         </View>
         <Text
           size={14}
-          color={ak.fgMuted}
+          color={ak.fgSecondary}
           style={{ marginLeft: s(10), marginRight: s(18), fontSize: setSpText(14) }}
         >
           ›
