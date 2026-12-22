@@ -118,6 +118,7 @@ declare namespace LX {
       tlyric?: string | null
       rlyric?: string | null
       lxlyric?: string | null
+      lxlyricVersion?: number
     }
 
     interface LyricInfoSave {

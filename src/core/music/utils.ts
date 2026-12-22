@@ -466,6 +466,13 @@ export const QUALITY_RANK: readonly LX.Quality[] = [
 ]
 type QualitySettingKind = 'play' | 'download'
 
+export const getAvailableQualityKeys = (musicInfo: LX.Music.MusicInfoOnline): LX.Quality[] => {
+  const keys = Object.keys(musicInfo.meta?._qualitys ?? {}) as LX.Quality[]
+  if (keys.length > 0) return keys
+  if (musicInfo.source === 'qs') return ['320k', '128k']
+  return keys
+}
+
 export const getPreferredQuality = (
   source: LX.OnlineSource,
   kind: QualitySettingKind = 'play'
@@ -676,7 +683,7 @@ export const getOnlineOtherSourceMusicUrl = async ({
       })
   }
 
-  const availableQualities = Object.keys(musicInfo.meta._qualitys ?? {}) as LX.Quality[]
+  const availableQualities = getAvailableQualityKeys(musicInfo)
   const sortedQualities = availableQualities
     .filter((q) => QUALITY_RANK.includes(q))
     .sort((a, b) => QUALITY_RANK.indexOf(a) - QUALITY_RANK.indexOf(b))
@@ -856,10 +863,15 @@ const MAIN_PROCESS_TIMEOUT_DEFAULT_SEC = 8
 // 真机上可能远超默认的 8s。若仍套 8s 外层超时，会在解密完成前抛错并触发自动降级播放。
 // 下载层已有独立超时，故这里对 qs 放宽到足够长，避免误伤加密档。
 const QS_MAIN_PROCESS_TIMEOUT_SEC = 120
-const getMainProcessTimeoutMs = (source?: string): number => {
-  if (source === 'qs') return QS_MAIN_PROCESS_TIMEOUT_SEC * 1000
+const QS_SLOW_QUALITIES = new Set(['master', 'atmos_plus', 'atmos', 'hires', 'flac'])
+const getMainProcessTimeoutMs = (source?: string, quality?: string): number => {
   const sec = parseInt(String(settingState.setting['player.mainProcessTimeout'] ?? ''), 10)
-  return Number.isFinite(sec) && sec > 0 ? sec * 1000 : MAIN_PROCESS_TIMEOUT_DEFAULT_SEC * 1000
+  const userMs =
+    Number.isFinite(sec) && sec > 0 ? sec * 1000 : MAIN_PROCESS_TIMEOUT_DEFAULT_SEC * 1000
+  if (source === 'qs' && quality && QS_SLOW_QUALITIES.has(quality)) {
+    return Math.max(userMs, QS_MAIN_PROCESS_TIMEOUT_SEC * 1000)
+  }
+  return userMs
 }
 const withMainProcessTimeout = <T>(task: Promise<T>, ms: number): Promise<T> =>
   new Promise<T>((resolve, reject) => {
@@ -1056,21 +1068,23 @@ const handleGetOnlineMusicUrlInner = async ({
       isQualityFallback?: boolean
       ekey?: string
       format?: string
-    }>(reqPromise, getMainProcessTimeoutMs(musicInfo.source)).then(async (result) => {
-      if (!result.url || result.url.length < 10) {
-        return result
+    }>(reqPromise, getMainProcessTimeoutMs(musicInfo.source, currentQuality)).then(
+      async (result) => {
+        if (!result.url || result.url.length < 10) {
+          return result
+        }
+        const url = await toQmcRefResolved(result, musicInfo)
+        if (url !== result.url) {
+          console.log(
+            `[QMC] 命中加密音质 format=${result.format || 'unknown'} action=use_local_stream`
+          )
+        }
+        return url === result.url ? result : { ...result, url }
       }
-      const url = await toQmcRefResolved(result, musicInfo)
-      if (url !== result.url) {
-        console.log(
-          `[QMC] 命中加密音质 format=${result.format || 'unknown'} action=use_local_stream`
-        )
-      }
-      return url === result.url ? result : { ...result, url }
-    })
+    )
   }
 
-  const availableQualities = Object.keys(musicInfo.meta._qualitys ?? {}) as LX.Quality[]
+  const availableQualities = getAvailableQualityKeys(musicInfo)
   const sortedQualities = availableQualities
     .filter((q) => QUALITY_RANK.includes(q))
     .sort((a, b) => QUALITY_RANK.indexOf(a) - QUALITY_RANK.indexOf(b))

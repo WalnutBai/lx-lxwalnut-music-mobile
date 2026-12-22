@@ -1,4 +1,5 @@
 import {
+  LYRIC_LX_VERSION,
   saveLyric,
   saveMusicUrl,
   invalidateMusicUrl,
@@ -381,12 +382,12 @@ export const getLyricInfo = async ({
     cachedLyricInfo = await getCachedLyricInfo(musicInfo)
     if (cachedLyricInfo) {
       const hasTranslation = !!(cachedLyricInfo.tlyric && cachedLyricInfo.tlyric.trim().length > 0)
-      // 汽水旧缓存只存了行级歌词，或者存的是没有强制标记的逐字歌词，命中后会一直
-      // 看不到逐字，这里强制回源一次；新缓存带 [lx:force-word] 或确认无逐字时正常命中。
+      // 旧版本写入的逐字歌词可能缺少强制逐字标记，按缓存里的歌词版本判断是否回源一次；
+      // 新缓存（saveLyric 写入 LYRIC_LX_VERSION）正常命中。
       const needsQsWordLyric =
         musicInfo.source === 'qs' &&
-        cachedLyricInfo.lxlyric !== '' &&
-        !cachedLyricInfo.lxlyric?.startsWith('[lx:force-word]')
+        !!cachedLyricInfo.lxlyric &&
+        cachedLyricInfo.lxlyricVersion !== LYRIC_LX_VERSION
       if (!needsQsWordLyric && (hasTranslation || musicInfo.source !== 'tx')) {
         if (getLogFilter('lyric')) {
           console.log(

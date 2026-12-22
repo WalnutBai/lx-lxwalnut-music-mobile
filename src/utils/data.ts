@@ -377,6 +377,7 @@ export const clearMusicUrl = async (keys?: string[]) => {
 }
 
 const LYRIC_CACHE_VERSION = 3
+export const LYRIC_LX_VERSION = 2
 
 type CachedLyricInfo = LX.Music.LyricInfo & { cacheVersion?: number }
 
@@ -390,6 +391,7 @@ export const getLyric = async (musicInfo: LX.Music.MusicInfo) =>
 export const saveLyric = async (musicInfo: LX.Music.MusicInfo, lyricInfo: LX.Music.LyricInfo) =>
   saveData(`${storageDataPrefix.lyric}${musicInfo.id}`, {
     ...lyricInfo,
+    lxlyricVersion: lyricInfo.lxlyric ? LYRIC_LX_VERSION : undefined,
     cacheVersion: LYRIC_CACHE_VERSION,
   })
 export const clearLyric = async (keys?: string[]) => {

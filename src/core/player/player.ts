@@ -536,7 +536,7 @@ const getMusicPlayUrl = async (
       ...result,
       requestedQuality,
       actualQuality: requestedQuality,
-      qualityConfidence: 'confirmed',
+      qualityConfidence: 'suspected',
     } as MusicPlayUrlResult
   }
 
@@ -724,9 +724,12 @@ export const setMusicUrl = (
           `PLAYER_TRACE event=url_ready gap_ms=${Date.now() - trackChangeStartedAt} song_id=${musicInfo.id} source=${originalMusicInfo.source}`
         )
       }
-      setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime, () => (
-        getPlayIntent() && playerState.playMusicInfo.musicInfo?.id === musicInfo.id
-      ))
+      setResource(
+        result.musicInfo,
+        result.url,
+        playerState.progress.nowPlayTime,
+        () => getPlayIntent() && playerState.playMusicInfo.musicInfo?.id === musicInfo.id
+      )
       if (settingState.setting['player.enableCacheValidation']) {
         recordOfflineUrl(musicInfo, result.url, effectiveQuality)
       } else {
@@ -830,7 +833,10 @@ const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.Ly
   }
 }
 
-const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo, isCurrent: () => boolean) => {
+const handleRestorePlay = async (
+  restorePlayInfo: LX.Player.SavedPlayInfo,
+  isCurrent: () => boolean
+) => {
   const musicInfo = playerState.playMusicInfo.musicInfo
   if (!musicInfo) return
 
@@ -924,8 +930,7 @@ export const handlePlay = async (canStart = () => true) => {
   const selected = playerState.playMusicInfo.musicInfo
   const restoreInfo = global.lx.restorePlayInfo
   global.lx.restorePlayInfo = null
-  const replayUrl =
-    !restoreInfo && selected?.id === lastResolvedMusicId ? lastResolvedUrl : ''
+  const replayUrl = !restoreInfo && selected?.id === lastResolvedMusicId ? lastResolvedUrl : ''
   // Set intent before any await so a later pause can still cancel this replay.
   if (replayUrl) setPlayIntent(true)
 
@@ -997,9 +1002,12 @@ export const handlePlay = async (canStart = () => true) => {
     */
     if (getLogFilter('lyric')) console.log('[LYRIC][apply] same_track_replay action=reapply')
     applyLyric(musicInfo)
-    setResource(musicInfo, replayUrl, 0, () => (
-      canStart() && getPlayIntent() && playerState.playMusicInfo.musicInfo === selected
-    ))
+    setResource(
+      musicInfo,
+      replayUrl,
+      0,
+      () => canStart() && getPlayIntent() && playerState.playMusicInfo.musicInfo === selected
+    )
     return
   }
 

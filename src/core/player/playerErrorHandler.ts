@@ -10,6 +10,7 @@ import {
   tryUserDefinedSourceToggle,
   buildLyricInfo,
   isWyCloudMusic,
+  getAvailableQualityKeys,
 } from '@/core/music/utils'
 import { getMusicUrl } from '@/core/music'
 import { validateAudioUrl } from '@/core/music/urlValidator'
@@ -74,7 +75,7 @@ const tryLowerQuality = async (
 
   try {
     const preferredQuality = getPreferredQuality(currentMusicInfo.source)
-    const availableQualities = Object.keys(currentMusicInfo.meta._qualitys ?? {}) as LX.Quality[]
+    const availableQualities = getAvailableQualityKeys(currentMusicInfo)
     const sortedQualities = availableQualities
       .filter((q) => QUALITY_RANK.includes(q))
       .sort((a, b) => QUALITY_RANK.indexOf(a) - QUALITY_RANK.indexOf(b))

@@ -17,15 +17,10 @@ const headers = {
 // 所以固定一次取满 50 条，不再做翻页。
 const PAGE_SIZE = 50
 
-// 汽水搜索接口本身不返回逐首音质，内置只能保证 AAC 两档：
-// highest(Q06)≈257kbps → 320k，higher(Q08)≈129kbps → 128k。
-// 192k 是哔哩哔哩音源专用档位，汽水没有这一档；master/hires/flac 是否有取决于
-// 具体歌曲，不能提前硬塞给每首歌，否则列表里所有歌都会错误地显示成 Master。
-// 搜索列表统一只声明这两档；真实档位（含母带/无损）由下载弹窗和播放切换音质
-// 打开时通过网关 fetchActualQualities 按歌曲实际拥有情况重建。
-const BUILTIN_QUALITYS = ['320k', '128k']
-
-const getQualitys = () => BUILTIN_QUALITYS
+// 聚合搜索不返回逐首音质：列表先留空，真实档位由 core/search/music.ts 的
+// qsFetchActualQualities 按歌曲实际拥有情况补齐；播放/下载取流时由
+// getAvailableQualityKeys 对空表按内置 AAC 两档（320k/128k）兜底。
+const getQualitys = () => []
 
 const pickCover = (item) => {
   if (typeof item.cover_url === 'string' && item.cover_url) return item.cover_url
