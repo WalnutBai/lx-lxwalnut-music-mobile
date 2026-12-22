@@ -9,7 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { useIsPlay, usePlayMusicInfo, usePlayerMusicInfo } from '@/store/player/hook'
-import { useWindowDimensions } from '@/utils/windowMetrics'
+import { useWindowDimensions } from 'react-native'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { HEADER_HEIGHT } from './components/Header'
 import Image from '@/components/common/Image'

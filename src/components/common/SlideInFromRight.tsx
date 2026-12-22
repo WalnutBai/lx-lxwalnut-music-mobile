@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
-import { useWindowDimensions } from '@/utils/windowMetrics'
+import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import Animated, {
   Easing,
   runOnJS,

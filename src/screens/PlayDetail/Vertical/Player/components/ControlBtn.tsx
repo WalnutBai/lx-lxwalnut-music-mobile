@@ -3,7 +3,7 @@ import { Icon } from '@/components/common/Icon'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { useIsPlay } from '@/store/player/hook'
 import { createStyle } from '@/utils/tools'
-import { useWindowDimensions } from '@/utils/windowMetrics'
+import { useWindowDimensions } from 'react-native'
 
 import { BTN_WIDTH } from './MoreBtn/Btn'
 import { useMemo } from 'react'

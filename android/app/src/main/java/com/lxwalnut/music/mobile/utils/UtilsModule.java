@@ -1971,51 +1971,19 @@ public class UtilsModule extends ReactContextBaseJavaModule {
           extraDisplay = true;
           boolean presentation = (display.getFlags() & Display.FLAG_PRESENTATION) != 0;
           boolean typeHit = false;
-          boolean builtInDisplay = false;
-          int displayType = -1;
-          String displayName = null;
-          try {
-            displayName = display.getName();
-          } catch (Throwable ignore) {
-            displayName = null;
-          }
-          String normalizedName = displayName == null ? "" : displayName.toLowerCase();
-          boolean builtInByName = normalizedName.contains("内置")
-              || normalizedName.contains("内置屏幕")
-              || normalizedName.contains("内屏")
-              || normalizedName.contains("built-in")
-              || normalizedName.contains("built in")
-              || normalizedName.contains("internal");
           try {
             Object typeValue = Display.class.getMethod("getType").invoke(display);
             Object externalConst = Display.class.getField("TYPE_EXTERNAL").get(null);
             Object wifiConst = Display.class.getField("TYPE_WIFI").get(null);
-            Object internalConst = Display.class.getField("TYPE_INTERNAL").get(null);
-            if (typeValue instanceof Number) {
-              displayType = ((Number) typeValue).intValue();
-              if (internalConst instanceof Number) {
-                builtInDisplay = displayType == ((Number) internalConst).intValue();
-              }
-            }
-            if (externalConst instanceof Number && wifiConst instanceof Number) {
-              typeHit = displayType == ((Number) externalConst).intValue()
-                  || displayType == ((Number) wifiConst).intValue();
+            if (typeValue instanceof Number && externalConst instanceof Number && wifiConst instanceof Number) {
+              int type = ((Number) typeValue).intValue();
+              typeHit = type == ((Number) externalConst).intValue()
+                  || type == ((Number) wifiConst).intValue();
             }
           } catch (Throwable ignore) {
             typeHit = false;
           }
-          Log.i(TAG_CAR_MODE, "[CarModeCast] extra display id=" + display.getDisplayId()
-              + " name=" + displayName
-              + " type=" + displayType
-              + " flags=" + display.getFlags()
-              + " presentation=" + presentation
-              + " typeHit=" + typeHit
-              + " builtIn=" + builtInDisplay + "/" + builtInByName);
-          // A built-in secondary panel also carries FLAG_PRESENTATION; only non-internal
-          // displays or explicit external/wifi display types count as projection.
-          if (!(builtInDisplay || builtInByName) && (presentation || typeHit)) {
-            externalDisplay = true;
-          }
+          if (presentation || typeHit) externalDisplay = true;
         }
       }
     } catch (Throwable t) {

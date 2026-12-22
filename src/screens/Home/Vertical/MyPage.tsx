@@ -25,11 +25,11 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   TouchableOpacity,
   View,
   type ListRenderItem,
 } from 'react-native'
-import { useWindowDimensions } from '@/utils/windowMetrics'
 import Animated, {
   cancelAnimation,
   Easing,

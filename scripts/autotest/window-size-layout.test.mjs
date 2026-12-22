@@ -19,7 +19,7 @@ test('layout hook switches from full screen to the current split-screen dimensio
   let keys
   const hook = load(readFileSync(new URL('../../src/utils/hooks/useWindowSize.ts', import.meta.url), 'utf8'), {
     require: (name) => {
-      if (name === '@/utils/windowMetrics') return { useWindowDimensions: () => dimensions }
+      if (name === 'react-native') return { useWindowDimensions: () => dimensions }
       assert.equal(name, 'react')
       return { useMemo: (create, nextKeys) => {
         if (!keys || nextKeys.some((value, i) => keys[i] !== value)) {

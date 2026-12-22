@@ -1,11 +1,22 @@
 import { memo, useCallback, useRef, useEffect } from 'react'
 import { type LayoutChangeEvent, StyleSheet, View, StatusBar, Dimensions } from 'react-native'
 import commonState from '@/store/common/state'
+import settingState from '@/store/setting/state'
 import { setStatusbarHeight } from '@/core/common'
 import { windowSizeTools, getWindowSize, HORIZONTAL_RATIO } from '@/utils/windowSizeTools'
 
-const getStatusbarHeight = (_winHeight: number, _layoutHeight: number) => {
-  return StatusBar.currentHeight ?? 0
+const shouldKeepStatusbarHeight = () =>
+  settingState.setting['common.alwaysKeepStatusbarHeight'] ||
+  settingState.setting['common.hideStatusBar']
+
+const getStatusbarHeight = (winHeight: number, layoutHeight: number) => {
+  const height =
+    !shouldKeepStatusbarHeight() &&
+    parseFloat(winHeight.toFixed(2)) >= parseFloat(layoutHeight.toFixed(2))
+      ? 0
+      : (StatusBar.currentHeight ?? 0)
+
+  return height
 }
 
 export default memo(

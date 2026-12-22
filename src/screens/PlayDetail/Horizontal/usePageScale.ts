@@ -1,4 +1,4 @@
-import { useWindowDimensions } from '@/utils/windowMetrics'
+import { useWindowDimensions } from 'react-native'
 import { getLandscapePageScale } from '@/utils/pixelRatio'
 
 export default function usePageScale() {

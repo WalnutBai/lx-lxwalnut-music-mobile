@@ -6,9 +6,9 @@ import {
   StyleSheet,
   TextInput as RNTextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native'
-import { useWindowDimensions } from '@/utils/windowMetrics'
 
 import { useI18n } from '@/lang'
 import { useSurface, useTheme } from '@/store/theme/hook'
