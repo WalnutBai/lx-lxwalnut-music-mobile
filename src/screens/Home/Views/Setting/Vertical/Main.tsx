@@ -237,11 +237,15 @@ export default memo(() => {
     return () => global.app_event.off('openSettingGroup', handleOpenGroup)
   }, [openGroup])
   useEffect(() => {
+    if (!activeGroup) {
+      if (global.lx.settingDetailBackHandler === goBack) global.lx.settingDetailBackHandler = null
+      return
+    }
     global.lx.settingDetailBackHandler = goBack
     return () => {
       if (global.lx.settingDetailBackHandler === goBack) global.lx.settingDetailBackHandler = null
     }
-  }, [goBack])
+  }, [goBack, activeGroup])
 
   useEffect(() => {
     return () => setSettingDetailTitle(null)

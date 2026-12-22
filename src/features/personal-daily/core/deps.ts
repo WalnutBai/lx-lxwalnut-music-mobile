@@ -157,6 +157,8 @@ const readEnabled = async (): Promise<boolean> => {
 
 export const isPersonalDailyEnabled = (): Promise<boolean> => readEnabled()
 
+export const getPersonalDailyEnabledCached = (): boolean | null => enabledCache
+
 export const subscribePersonalDailyEnabled = (listener: (enabled: boolean) => void) => {
   enabledListeners.add(listener)
   return () => { enabledListeners.delete(listener) }

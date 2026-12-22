@@ -39,6 +39,11 @@ const DEEP_KEYS = [
   'playDetail.profiles',
   'playDetail.bgTune',
   'online.platformVisibility',
+  'localRec.favorites',
+  'localRec.dislikes',
+  'localRec.artistWeights',
+  'localRec.dailyCache',
+  'localRec.pageLayout',
 ]
 
 const mergeSetting = (

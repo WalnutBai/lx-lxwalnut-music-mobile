@@ -163,6 +163,7 @@ export const SETTING_SEARCH_MAP: Record<string, GroupId> = {
   setting_equalizer_preset: 'play',
   setting_equalizer_save: 'play',
   setting_equalizer_save_current: 'play',
+  setting_home_personal_daily: 'content',
   setting_list_add_music_location_type: 'content',
   setting_list_add_music_location_type_bottom: 'content',
   setting_list_add_music_location_type_top: 'content',

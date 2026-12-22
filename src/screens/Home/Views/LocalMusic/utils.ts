@@ -70,3 +70,28 @@ export const formatDateTime = (ts: number): string => {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
+
+export const filterLocalSongs = (
+  songs: LocalSong[],
+  keyword: string,
+  fuzzy = false
+): LocalSong[] => {
+  const textLower = keyword.trim().toLowerCase()
+  if (!textLower) return songs
+  if (!fuzzy) {
+    return songs.filter(
+      (song) =>
+        song.name.toLowerCase().includes(textLower) ||
+        (song.singer ?? '').toLowerCase().includes(textLower) ||
+        (song.album ?? '').toLowerCase().includes(textLower)
+    )
+  }
+  const regex = new RegExp(
+    textLower
+      .split('')
+      .map((c) => c.replace(/[.*+?^${}()|[\]\\]/, '\\$&'))
+      .join('.*'),
+    'i'
+  )
+  return songs.filter((song) => regex.test(`${song.name}${song.singer}${song.album}`))
+}

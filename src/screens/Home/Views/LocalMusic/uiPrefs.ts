@@ -1,5 +1,5 @@
 import { getData, saveData } from '@/plugins/storage'
-import type { LocalMusicSortType } from './config'
+import type { LocalMusicSortType, LocalAlbumSortType, LocalArtistSortType } from './config'
 
 const UI_PREFS_KEY = 'local_music_ui_prefs'
 
@@ -8,16 +8,22 @@ interface LocalMusicUIPrefs {
   albumsViewMode: 'grid' | 'list'
   artistsViewMode: 'grid' | 'list'
   sortType: LocalMusicSortType
+  albumsSortType: LocalAlbumSortType
+  artistsSortType: LocalArtistSortType
   sortOrder: 'asc' | 'desc'
 }
 
 const SORT_TYPES: LocalMusicSortType[] = ['name', 'artist', 'album', 'duration', 'time']
+const ALBUM_SORT_TYPES: LocalAlbumSortType[] = ['name', 'artist', 'duration', 'time']
+const ARTIST_SORT_TYPES: LocalArtistSortType[] = ['name', 'duration', 'time']
 
 const defaultPrefs: LocalMusicUIPrefs = {
   allShowIndex: false,
   albumsViewMode: 'list',
   artistsViewMode: 'list',
   sortType: 'time',
+  albumsSortType: 'name',
+  artistsSortType: 'name',
   sortOrder: 'asc',
 }
 
@@ -40,6 +46,12 @@ export const loadUIPrefs = async (): Promise<LocalMusicUIPrefs> => {
       sortType: SORT_TYPES.includes(saved.sortType as LocalMusicSortType)
         ? (saved.sortType as LocalMusicSortType)
         : defaultPrefs.sortType,
+      albumsSortType: ALBUM_SORT_TYPES.includes(saved.albumsSortType as LocalAlbumSortType)
+        ? (saved.albumsSortType as LocalAlbumSortType)
+        : defaultPrefs.albumsSortType,
+      artistsSortType: ARTIST_SORT_TYPES.includes(saved.artistsSortType as LocalArtistSortType)
+        ? (saved.artistsSortType as LocalArtistSortType)
+        : defaultPrefs.artistsSortType,
       sortOrder: saved.sortOrder === 'desc' ? 'desc' : 'asc',
     }
   }

@@ -26,6 +26,7 @@ import { registerListLocator } from '@/core/listLocator'
 
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import { log } from '@/utils/log'
+import LocalArtistDetail from './LocalArtistDetail'
 
 const SONG_LIMIT = 100
 const ALBUM_LIMIT = 100
@@ -44,13 +45,13 @@ const getArtistParam = (artistInfo) => {
 
 const getArtistListKey = (artistInfo) => String(getArtistParam(artistInfo) || '')
 
-export default memo(
+const OnlineArtistDetail = memo(
   ({
     componentId,
     artistInfo,
   }: {
     componentId: string
-    artistInfo: { id: string; mid?: string; name: string; source?: string }
+    artistInfo: { id: string; mid?: string; name: string; picUrl?: string; source?: string }
   }) => {
     const [artistDetail, setArtistDetail] = useState(null)
     const [songs, setSongs] = useState({
@@ -344,4 +345,16 @@ export default memo(
       </DetailPageShell>
     )
   }
+)
+
+export default memo(
+  (props: {
+    componentId: string
+    artistInfo: { id: string; mid?: string; name: string; picUrl?: string; source?: string }
+  }) =>
+    props.artistInfo?.source === 'local' ? (
+      <LocalArtistDetail componentId={props.componentId} artistInfo={props.artistInfo} />
+    ) : (
+      <OnlineArtistDetail componentId={props.componentId} artistInfo={props.artistInfo} />
+    )
 )

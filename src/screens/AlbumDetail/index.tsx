@@ -37,6 +37,11 @@ import { filterOnlineList } from '@/utils/listSearch'
 import { findCollectedAlbum, handleCollectAlbum } from './listAction'
 import { log } from '@/utils/log'
 import { registerListLocator, scrollWhenReady } from '@/core/listLocator'
+import { useLocalLibrary } from '@/screens/Home/Views/LocalMusic/store'
+import { filterLocalSongs, playSongs } from '@/screens/Home/Views/LocalMusic/utils'
+import { useLocalCover } from '@/screens/Home/Views/LocalMusic/components/useLocalCover'
+import LocalSongsList from '@/screens/Home/Views/LocalMusic/components/LocalSongsList'
+import type { LocalSong } from '@/screens/Home/Views/LocalMusic/types'
 
 const getApi = (source: string) => {
   if (source === 'tx') return txApi
@@ -64,10 +69,28 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
   const isLandscape = useHorizontalMode()
 
   const source = albumInfo.source
+  const isLocal = source === 'local'
   const albumParam = source === 'tx' ? albumInfo.mid : albumInfo.id
   const albumId = albumInfo.mid || albumInfo.id
   const playListId = `album_${albumId}`
   const txNumericAlbumId = albumDetail.info?.numericAlbumId ?? albumInfo.numericAlbumId
+
+  const localLibrary = useLocalLibrary()
+  const localAlbumSongs = useMemo<LocalSong[]>(() => {
+    if (!isLocal) return []
+    const key = String(albumInfo.albumKey ?? albumInfo.id ?? albumInfo.mid ?? '')
+    const songs = localLibrary?.songs ?? []
+    if (!key) return songs
+    return songs.filter((song) => song.albumKey === key)
+  }, [isLocal, localLibrary, albumInfo.albumKey, albumInfo.id, albumInfo.mid])
+  const localCover = useLocalCover(
+    localAlbumSongs[0]?.path,
+    localAlbumSongs[0]?.picUrl || albumInfo.picUrl
+  )
+  const localDisplayed = useMemo(
+    () => filterLocalSongs(localAlbumSongs, searchText, isFuzzySearch),
+    [localAlbumSongs, searchText, isFuzzySearch]
+  )
 
   const supportsOnlineCollect = source === 'wy' || source === 'tx'
 
@@ -168,9 +191,10 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.ALBUM_DETAIL_SCREEN, componentId)
+    if (isLocal) return
     listRef.current?.setStatus('loading')
     void loadAlbumProgressive(false)
-  }, [componentId, albumParam, source, loadAlbumProgressive])
+  }, [componentId, albumParam, source, loadAlbumProgressive, isLocal])
 
   const onRefresh = useCallback(() => {
     listRef.current?.setStatus('refreshing')
@@ -405,6 +429,92 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
       handlePlayAll,
     ]
   )
+
+  const handleLocalPlayAll = useCallback(() => {
+    const list = localDisplayed.length ? localDisplayed : localAlbumSongs
+    if (!list.length) {
+      toast('专辑加载失败，请返回重试')
+      return
+    }
+    void playSongs(list, 0)
+  }, [localDisplayed, localAlbumSongs])
+
+  const localHeaderInfo = useMemo<AlbumDetailInfo>(() => {
+    const singers = Array.from(new Set(localAlbumSongs.map((song) => song.singer).filter(Boolean)))
+    const artists: AlbumArtistItem[] = singers.map((name) => ({
+      id: name,
+      mid: name,
+      name,
+    }))
+    return {
+      name: albumInfo.name || localAlbumSongs[0]?.album || '',
+      picUrl: localCover.pic || albumInfo.picUrl || '',
+      publishTime: '',
+      desc: '',
+      total: localAlbumSongs.length,
+      artists,
+      source: 'local',
+    }
+  }, [localAlbumSongs, localCover.pic, albumInfo.name, albumInfo.picUrl])
+
+  const localListHeader = useMemo(
+    () => (
+      <Header
+        detailInfo={localHeaderInfo}
+        componentId={componentId}
+        collectMode="local"
+        isCollected={false}
+        collectLabel={t('collect_album')}
+        showSearchBar={showSearchBar}
+        searchText={searchText}
+        isFuzzySearch={isFuzzySearch}
+        onToggleSearch={handleToggleSearch}
+        onSearchTextChanged={handleSearchTextChanged}
+        onToggleSearchMode={handleToggleSearchMode}
+        onPlayAll={handleLocalPlayAll}
+      />
+    ),
+    [
+      localHeaderInfo,
+      componentId,
+      t,
+      showSearchBar,
+      searchText,
+      isFuzzySearch,
+      handleToggleSearch,
+      handleSearchTextChanged,
+      handleToggleSearchMode,
+      handleLocalPlayAll,
+    ]
+  )
+
+  if (isLocal) {
+    return (
+      <View style={[styles.page, { backgroundColor: theme['c-page-base'] }]}>
+        <HeroWashBackground pic={localHeaderInfo.picUrl} />
+        <View style={styles.container}>
+          {isLandscape ? <Aside onNavigate={() => void pop(componentId)} /> : null}
+          <View style={styles.contentCol}>
+            <DetailTopBar
+              statusBarHeight={statusBarHeight}
+              onBack={() => void pop(componentId)}
+              search={{
+                placeholder: '搜索专辑歌曲',
+                value: searchText,
+                onChangeText: handleSearchTextChanged,
+              }}
+            />
+            <LocalSongsList
+              songs={localDisplayed}
+              ListHeaderComponent={localListHeader}
+              extraData={localDisplayed.length}
+            />
+            <PlayerBar componentId={componentId} isHome={isLandscape} />
+          </View>
+        </View>
+      </View>
+    )
+  }
 
   return (
     <View style={[styles.page, { backgroundColor: theme['c-page-base'] }]}>

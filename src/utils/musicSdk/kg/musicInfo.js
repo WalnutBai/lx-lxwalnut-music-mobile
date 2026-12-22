@@ -85,13 +85,15 @@ export const filterMusicInfoList = (rawList) => {
       id: `${item.audio_info.audio_id}_${item.audio_info.hash}`,
       singer: decodeName(item.author_name),
       name: decodeName(item.songname),
-      albumName: decodeName(item.album_info.album_name),
-      albumId: item.album_info.album_id,
+      albumName: decodeName(
+        item.album_info?.album_name || item.album_name || item.audio_info?.album_name || ''
+      ),
+      albumId: item.album_info?.album_id,
       songmid: item.audio_info.audio_id,
       songId: item.audio_info.audio_id,
       source: 'kg',
       interval: formatPlayTime(parseInt(item.audio_info.timelength) / 1000),
-      img: item.album_info.sizable_cover
+      img: item.album_info?.sizable_cover
         ? item.album_info.sizable_cover.replace('{size}', '400')
         : null,
       lrc: null,
@@ -103,9 +105,11 @@ export const filterMusicInfoList = (rawList) => {
       typeUrl: {},
       meta: {
         songId: item.audio_info.audio_id,
-        albumName: decodeName(item.album_info.album_name),
-        albumId: item.album_info.album_id,
-        picUrl: item.album_info.sizable_cover
+        albumName: decodeName(
+          item.album_info?.album_name || item.album_name || item.audio_info?.album_name || ''
+        ),
+        albumId: item.album_info?.album_id,
+        picUrl: item.album_info?.sizable_cover
           ? item.album_info.sizable_cover.replace('{size}', '400')
           : null,
         qualitys: types,

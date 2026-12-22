@@ -1,17 +1,18 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { FlatList, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
-import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useLayout } from '@/utils/hooks'
 import { scaleSizeW, getPageScale } from '@/utils/pixelRatio'
 import LocalGridCard from '../components/LocalGridCard'
 import LocalCover from '../components/LocalCover'
-import DetailSongList from './DetailSongList'
+import type { LocalArtistSortType } from '../config'
 import type { LocalArtist, LocalSong } from '../types'
 import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
+import { navigations } from '@/navigation'
+import commonState from '@/store/common/state'
 
 const MIN_WIDTH = scaleSizeW(110)
 const GAP = scaleSizeW(20)
@@ -22,6 +23,7 @@ export default ({
   songs,
   viewMode,
   sortOrder,
+  sortType,
   searchKeyword,
   refreshing,
   onRefresh,
@@ -30,6 +32,7 @@ export default ({
   songs: LocalSong[]
   viewMode: ViewMode
   sortOrder: 'asc' | 'desc'
+  sortType: LocalArtistSortType
   searchKeyword: string
   refreshing: boolean
   onRefresh: () => void
@@ -43,7 +46,6 @@ export default ({
   const { width: windowW } = useWindowSize()
   const pageScale = getPageScale(windowW)
   const bottomSafePadding = useBottomPlayerSafePadding()
-  const [detail, setDetail] = useState<{ title: string; singer: string } | null>(null)
 
   const artists = useMemo(() => {
     const map = new Map<string, LocalArtist>()
@@ -51,10 +53,20 @@ export default ({
     for (const s of songs) {
       let artist = map.get(s.singer)
       if (!artist) {
-        artist = { name: s.singer, albumCount: 0, songCount: 0, picUrl: s.picUrl, path: s.path }
+        artist = {
+          name: s.singer,
+          albumCount: 0,
+          songCount: 0,
+          picUrl: s.picUrl,
+          path: s.path,
+          duration: 0,
+          ctime: 0,
+        }
         map.set(s.singer, artist)
       }
       artist.songCount++
+      artist.duration = (artist.duration ?? 0) + (s.duration || 0)
+      artist.ctime = Math.max(artist.ctime ?? 0, s.ctime || 0)
       if (!artist.picUrl && s.picUrl) artist.picUrl = s.picUrl
       if (!artist.path && s.path) artist.path = s.path
       if (!albumKeys.has(s.singer)) albumKeys.set(s.singer, new Set())
@@ -65,10 +77,18 @@ export default ({
       if (artist) artist.albumCount = keys.size
     }
     const list = [...map.values()]
-    list.sort((a, b) => a.name.localeCompare(b.name))
+    list.sort((a, b) => {
+      if (sortType === 'duration') {
+        return (a.duration ?? 0) - (b.duration ?? 0) || a.name.localeCompare(b.name)
+      }
+      if (sortType === 'time') {
+        return (a.ctime ?? 0) - (b.ctime ?? 0) || a.name.localeCompare(b.name)
+      }
+      return a.name.localeCompare(b.name)
+    })
     if (sortOrder === 'desc') list.reverse()
     return list
-  }, [songs, sortOrder])
+  }, [songs, sortOrder, sortType])
 
   const filteredArtists = useMemo(() => {
     if (!searchKeyword) return artists
@@ -77,13 +97,16 @@ export default ({
   }, [artists, searchKeyword])
 
   const handleOpen = useCallback((artist: LocalArtist) => {
-    setDetail({ title: artist.name || '', singer: artist.name })
+    const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+    if (!componentId) return
+    void navigations.pushArtistDetailScreen(componentId, {
+      id: artist.name,
+      mid: artist.name,
+      name: artist.name,
+      picUrl: artist.picUrl,
+      source: 'local',
+    })
   }, [])
-
-  const detailSongs = useMemo(
-    () => (detail ? songs.filter((s) => s.singer === detail.singer) : []),
-    [detail, songs]
-  )
 
   const rowInfo = useMemo(() => {
     if (isHorizontalMode) return { num: 2, width: (width - GAP) / 2 }
@@ -114,7 +137,6 @@ export default ({
           ...styles.row,
           width: isHorizontalMode ? '50%' : '100%',
           paddingVertical: pageScale > 1 ? Math.round(9 * pageScale) : styles.row.paddingVertical,
-          borderBottomColor: theme['c-border-background'],
         }}
         onPress={() => handleOpen(item)}
       >
@@ -132,7 +154,6 @@ export default ({
             {t('local_music_artist_songs', { count: item.songCount })}
           </Text>
         </View>
-        <Icon name="chevron-right" style={{ color: theme['c-350'] }} size={18} />
       </TouchableOpacity>
     ),
     [theme, t, handleOpen, isHorizontalMode, pageScale]
@@ -171,47 +192,40 @@ export default ({
 
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
-      <View style={{ flex: 1, opacity: detail ? 0 : 1 }} pointerEvents={detail ? 'none' : 'auto'}>
-        {viewMode === 'grid' && width > 0 ? (
-          <FlatList
-            key={`grid_${rowInfo.num}`}
-            scrollEventThrottle={16}
-            data={gridList}
-            keyExtractor={(item) => item.name}
-            renderItem={renderGridItem}
-            numColumns={rowInfo.num}
-            columnWrapperStyle={{ justifyContent: 'space-evenly' }}
-            maxToRenderPerBatch={4}
-            windowSize={8}
-            removeClippedSubviews={false}
-            style={{ flex: 1 }}
-            contentContainerStyle={{ paddingBottom: bottomSafePadding }}
-            ListEmptyComponent={emptyComponent}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          />
-        ) : viewMode === 'list' ? (
-          <FlatList
-            key={`artist_list_${listColumnCount}`}
-            scrollEventThrottle={16}
-            data={filteredArtists}
-            keyExtractor={(artist) => artist.name}
-            renderItem={renderListItem}
-            numColumns={listColumnCount}
-            contentContainerStyle={{
-              paddingHorizontal: 12,
-              paddingBottom: bottomSafePadding,
-            }}
-            style={{ flex: 1 }}
-            ListEmptyComponent={emptyComponent}
-            extraData={searchKeyword}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          />
-        ) : null}
-      </View>
-      {detail ? (
-        <View style={StyleSheet.absoluteFill}>
-          <DetailSongList title={detail.title} songs={detailSongs} onBack={() => setDetail(null)} />
-        </View>
+      {viewMode === 'grid' && width > 0 ? (
+        <FlatList
+          key={`grid_${rowInfo.num}`}
+          scrollEventThrottle={16}
+          data={gridList}
+          keyExtractor={(item) => item.name}
+          renderItem={renderGridItem}
+          numColumns={rowInfo.num}
+          columnWrapperStyle={{ justifyContent: 'space-evenly' }}
+          maxToRenderPerBatch={4}
+          windowSize={8}
+          removeClippedSubviews={false}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: bottomSafePadding }}
+          ListEmptyComponent={emptyComponent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        />
+      ) : viewMode === 'list' ? (
+        <FlatList
+          key={`artist_list_${listColumnCount}`}
+          scrollEventThrottle={16}
+          data={filteredArtists}
+          keyExtractor={(artist) => artist.name}
+          renderItem={renderListItem}
+          numColumns={listColumnCount}
+          contentContainerStyle={{
+            paddingHorizontal: 12,
+            paddingBottom: bottomSafePadding,
+          }}
+          style={{ flex: 1 }}
+          ListEmptyComponent={emptyComponent}
+          extraData={searchKeyword}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        />
       ) : null}
     </View>
   )
@@ -219,7 +233,6 @@ export default ({
 
 const styles = StyleSheet.create({
   row: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
     paddingVertical: 9,
     flexDirection: 'row',
     alignItems: 'center',

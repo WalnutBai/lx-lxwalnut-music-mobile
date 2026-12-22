@@ -17,6 +17,7 @@ import { type SubscribedAlbumInfo } from '@/store/user/state'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import RowCard, { ROW_CARD } from '@/components/common/RowCard'
+import LocalCover from '@/screens/Home/Views/LocalMusic/components/LocalCover'
 
 const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 
@@ -99,7 +100,11 @@ export default memo(
           <RowCard>
             <TouchableOpacity style={listStyles.container} onPress={handlePress}>
               <View style={listStyles.coverCol}>
-                <Image url={item.picUrl} style={listStyles.artwork} />
+                {item.source === 'local' ? (
+                  <LocalCover uri={item.picUrl} path={item.path} size={52} />
+                ) : (
+                  <Image url={item.picUrl} style={listStyles.artwork} />
+                )}
               </View>
               <View style={listStyles.info}>
                 <Text style={listStyles.name} numberOfLines={1}>
@@ -131,10 +136,16 @@ export default memo(
       <View style={{ width, paddingHorizontal: ROW_CARD.gap / 2, marginBottom: ROW_CARD.gap }}>
         <RowCard style={gridStyles.card}>
           <TouchableOpacity onPress={handlePress}>
-            <Image
-              url={item.picUrl}
-              style={{ ...gridStyles.artwork, width: innerWidth, height: innerWidth }}
-            />
+            {item.source === 'local' ? (
+              <View style={{ marginBottom: 8 }}>
+                <LocalCover uri={item.picUrl} path={item.path} size={innerWidth} />
+              </View>
+            ) : (
+              <Image
+                url={item.picUrl}
+                style={{ ...gridStyles.artwork, width: innerWidth, height: innerWidth }}
+              />
+            )}
             <Text style={gridStyles.name} numberOfLines={1}>
               {item.name}
             </Text>

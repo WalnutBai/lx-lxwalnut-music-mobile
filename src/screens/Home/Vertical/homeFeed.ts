@@ -208,6 +208,20 @@ export const invalidate = (source?: FeedSource): void => {
 const KEY_PREFIX = 'v20__home_feed__'
 const SNAPSHOT_VERSION = 20
 
+const isKgSongMissingAlbum = (song: any): boolean =>
+  song?.source === 'kg' && !(song?.meta?.albumName || song?.albumName)
+
+const feedHasMissingKgAlbum = (feed: HomeFeedSnapshot): boolean => {
+  for (const card of feed.featureCards) {
+    if (card.songs?.some(isKgSongMissingAlbum)) return true
+  }
+  return (
+    feed.newSongs.some(isKgSongMissingAlbum) ||
+    feed.homeRecommendSongs.some(isKgSongMissingAlbum) ||
+    feed.kugouRecommendSongs.some(isKgSongMissingAlbum)
+  )
+}
+
 type StoredSnapshot = HomeFeedSnapshot & { v: number }
 
 const feedFromStored = (
@@ -224,6 +238,7 @@ const feedFromStored = (
   if (source === 'tx' || (hasDaily(source) && feed.dailyDay !== currentDay())) {
     feed.featureCards = feed.featureCards.filter((card) => !isDailyCard(card))
   }
+  if (feedHasMissingKgAlbum(feed)) return null
   return hasContent(feed) ? feed : null
 }
 

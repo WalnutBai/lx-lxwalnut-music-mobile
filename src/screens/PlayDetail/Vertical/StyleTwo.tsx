@@ -38,6 +38,7 @@ import txArtist from '@/utils/musicSdk/tx/artist'
 import txMusicSearch from '@/utils/musicSdk/tx/musicSearch'
 import wyDailyRec from '@/utils/musicSdk/wy/dailyRec'
 import txDailyRec from '@/utils/musicSdk/tx/dailyRec'
+import kgAlbum from '@/utils/musicSdk/kg/album'
 import { playOnlineList } from '@/core/list'
 import kgMusicSearch from '@/utils/musicSdk/kg/musicSearch'
 import {
@@ -124,8 +125,30 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
 
   const [similarSongs, setSimilarSongs] = useState<LX.Music.MusicInfoOnline[]>([])
   const [isSimilarExpanded, setIsSimilarExpanded] = useState(false)
+  const [albumNameFallback, setAlbumNameFallback] = useState('')
   const theme = useTheme()
   const similarSongKey = `${online?.source ?? ''}:${online?.id ?? ''}`
+  const onlineAlbumName = online?.meta?.albumName || (online as any)?.albumName || ''
+  const onlineAlbumId = online?.meta?.albumId ? String(online.meta.albumId) : ''
+
+  useEffect(() => {
+    setAlbumNameFallback('')
+    if (!online || online.source !== 'kg' || onlineAlbumName || !onlineAlbumId) return
+    let cancelled = false
+    void kgAlbum
+      .getAlbumInfo(onlineAlbumId)
+      .then((info) => {
+        if (cancelled) return
+        const name = info?.name || ''
+        if (!name) return
+        setAlbumNameFallback(name)
+        ;(online.meta as any).albumName = name
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [online?.id, online?.source, onlineAlbumName, onlineAlbumId])
 
   useEffect(() => {
     let cancelled = false
@@ -207,7 +230,12 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
             onPress={() => handleShowAlbumDetail(componentId, online)}
             activeOpacity={0.6}
           >
-            <Text style={styles.infoValue}>{online.meta?.albumName || '未知专辑'}</Text>
+            <Text style={styles.infoValue}>
+              {online.meta?.albumName ||
+                albumNameFallback ||
+                (online as any).albumName ||
+                '未知专辑'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>

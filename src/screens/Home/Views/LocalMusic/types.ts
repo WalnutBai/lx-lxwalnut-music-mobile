@@ -30,6 +30,8 @@ export interface LocalAlbum {
   songCount: number
   picUrl: string
   path?: string
+  duration?: number
+  ctime?: number
 }
 
 export interface LocalArtist {
@@ -38,6 +40,8 @@ export interface LocalArtist {
   songCount: number
   picUrl: string
   path?: string
+  duration?: number
+  ctime?: number
 }
 
 export interface LocalLibrary {

@@ -49,3 +49,24 @@ export const LOCAL_MUSIC_SORT_KEY_TEXT: Record<LocalMusicSortType, keyof Message
   duration: 'local_music_sort_duration',
   time: 'local_music_sort_time',
 }
+
+export type LocalAlbumSortType = 'name' | 'artist' | 'duration' | 'time'
+
+export const LOCAL_ALBUM_SORT_ORDER: LocalAlbumSortType[] = ['name', 'artist', 'duration', 'time']
+
+export const LOCAL_ALBUM_SORT_KEY_TEXT: Record<LocalAlbumSortType, keyof Message> = {
+  name: 'local_music_sort_name',
+  artist: 'local_music_sort_artist',
+  duration: 'local_music_sort_duration',
+  time: 'local_music_sort_time',
+}
+
+export type LocalArtistSortType = 'name' | 'duration' | 'time'
+
+export const LOCAL_ARTIST_SORT_ORDER: LocalArtistSortType[] = ['name', 'duration', 'time']
+
+export const LOCAL_ARTIST_SORT_KEY_TEXT: Record<LocalArtistSortType, keyof Message> = {
+  name: 'local_music_sort_name',
+  duration: 'local_music_sort_duration',
+  time: 'local_music_sort_time',
+}

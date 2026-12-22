@@ -20,6 +20,9 @@ import { deleteLocalSongs, updateSongsMeta } from '../store'
 import { playSongs, toMusicInfo } from '../utils'
 import type { LocalSong } from '../types'
 import { addPlayLater } from '@/core/player/playLater'
+import { toggleDislike, toggleFavorite } from '@/core/localRec'
+import { skipCurrentIfDisliked } from '@/core/localRec/autoSkip'
+import { useLocalDislikes, useLocalFavorites } from '@/core/localRec/hooks'
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScale } from '@/utils/pixelRatio'
 import { useFontSize } from '@/store/common/hook'
@@ -71,14 +74,30 @@ export default ({
   )
 
   const fileInfoModalRef = useRef<FileInfoModalType>(null)
+  const favorites = useLocalFavorites()
+  const dislikes = useLocalDislikes()
   const menus: Menus = useMemo(
     () => [
       { action: 'playLater', label: t('play_later') },
+      {
+        action: 'fav',
+        label:
+          menuSong && favorites.includes(menuSong.id)
+            ? t('local_music_menu_unfav')
+            : t('local_music_menu_fav'),
+      },
+      {
+        action: 'dislike',
+        label:
+          menuSong && dislikes.includes(menuSong.id)
+            ? t('local_music_menu_undislike')
+            : t('local_music_menu_dislike'),
+      },
       { action: 'editMetadata', label: t('edit_metadata') },
       { action: 'fileInfo', label: t('local_music_view_file_info') },
       { action: 'remove', label: t('local_music_delete_local') },
     ],
-    [t]
+    [t, menuSong, favorites, dislikes]
   )
   const handleShowMenu = useCallback((song: LocalSong, position: Position) => {
     setMenuSong(song)
@@ -96,6 +115,13 @@ export default ({
     (menu: { action: string }) => {
       if (menu.action === 'playLater' && menuSong) {
         addPlayLater([toMusicInfo(menuSong)])
+      } else if (menu.action === 'fav' && menuSong) {
+        const added = toggleFavorite(menuSong.id)
+        toast(t(added ? 'local_home_fav_added' : 'local_home_fav_removed'))
+      } else if (menu.action === 'dislike' && menuSong) {
+        const added = toggleDislike(menuSong.id)
+        toast(t(added ? 'local_home_dislike_added' : 'local_home_dislike_removed'))
+        if (added) skipCurrentIfDisliked(menuSong.id)
       } else if (menu.action === 'editMetadata' && menuSong) {
         editTargetRef.current = menuSong
         metadataEditRef.current?.show(menuSong.path)

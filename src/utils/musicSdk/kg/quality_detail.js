@@ -154,7 +154,7 @@ export const filterData = async (rawList, options = {}) => {
       id: `${item.audio_id}_${item.hash}`,
       name: decodeName(item.songname),
       singer: decodeName(item.singername) || formatSingerName(item.authors, 'author_name'),
-      albumName: decodeName(item.album_name || item.remark),
+      albumName: decodeName(item.album_name || item.album_info?.album_name || item.remark),
       albumId: item.album_id,
       songmid: item.audio_id,
       songId: item.audio_id,
@@ -173,7 +173,7 @@ export const filterData = async (rawList, options = {}) => {
       typeUrl: {},
       meta: {
         songId: item.audio_id,
-        albumName: decodeName(item.album_name || item.remark),
+        albumName: decodeName(item.album_name || item.album_info?.album_name || item.remark),
         albumId: item.album_id,
         picUrl:
           (item.album_sizable_cover || item.album_info?.sizable_cover || item.imgurl)?.replace(

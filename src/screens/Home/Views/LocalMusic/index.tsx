@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import Input, { type InputType } from '@/components/common/Input'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
@@ -20,9 +21,16 @@ import { getLocalDownloadDir } from './utils'
 import {
   LOCAL_MUSIC_SORT_ORDER,
   LOCAL_MUSIC_SORT_KEY_TEXT,
+  LOCAL_ALBUM_SORT_ORDER,
+  LOCAL_ALBUM_SORT_KEY_TEXT,
+  LOCAL_ARTIST_SORT_ORDER,
+  LOCAL_ARTIST_SORT_KEY_TEXT,
   type LocalMusicSortType,
+  type LocalAlbumSortType,
+  type LocalArtistSortType,
 } from './config'
 import AllSongsTab from './views/AllSongsTab'
+import MainTab from './views/MainTab'
 import FoldersTab from './views/FoldersTab'
 import AlbumsTab from './views/AlbumsTab'
 import ArtistsTab from './views/ArtistsTab'
@@ -32,20 +40,24 @@ import PageTopBar from '@/screens/Home/Vertical/PageTopBar'
 import { pageTopBarHeight } from '@/screens/Home/Vertical/topBar'
 import StatusBar from '@/components/common/StatusBar'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { useWindowSize } from '@/utils/hooks'
+import { getPageScaleSoft } from '@/utils/pixelRatio'
 
-type ActiveTab = 'all' | 'folders' | 'albums' | 'artists' | 'config'
+type ActiveTab = 'main' | 'all' | 'folders' | 'albums' | 'artists' | 'config'
 type ViewMode = 'grid' | 'list'
 type SortOrder = 'asc' | 'desc'
 
 const TABS: {
   id: ActiveTab
   key:
+    | 'local_main_tab'
     | 'local_music_tab_all'
     | 'local_music_tab_folders'
     | 'local_music_tab_albums'
     | 'local_music_tab_artists'
     | 'local_music_tab_config'
 }[] = [
+  { id: 'main', key: 'local_main_tab' },
   { id: 'all', key: 'local_music_tab_all' },
   { id: 'albums', key: 'local_music_tab_albums' },
   { id: 'artists', key: 'local_music_tab_artists' },
@@ -84,6 +96,7 @@ const TabButton = ({
 
 const ToolButton = ({
   icon,
+  svgIcon,
   glyph,
   trailingGlyph,
   active,
@@ -92,6 +105,7 @@ const ToolButton = ({
   onPress,
 }: {
   icon?: string
+  svgIcon?: string
   glyph?: string
   trailingGlyph?: string
   active?: boolean
@@ -111,6 +125,7 @@ const ToolButton = ({
       accessibilityState={{ disabled: disabled === true }}
     >
       <View style={styles.toolBtnInner}>
+        {svgIcon ? <SvgIcon name={svgIcon} color={color} size={17} /> : null}
         {icon ? <Icon name={icon} color={color} size={trailingGlyph ? 14 : 17} /> : null}
         {glyph ? (
           <Text size={15} color={color} style={styles.toolGlyph}>
@@ -180,8 +195,11 @@ export default memo(
     const theme = useTheme()
     const surface = useSurface()
     const statusBarHeight = useStatusbarHeight()
+    const { width: windowWidth } = useWindowSize()
+    const searchScale = getPageScaleSoft(windowWidth)
+    const searchSize = (v: number) => Math.round(v * searchScale)
     const library = useLocalLibrary()
-    const [innerTab, setInnerTab] = useState<ActiveTab>('all')
+    const [innerTab, setInnerTab] = useState<ActiveTab>('main')
     const activeTab = controlledTab ?? innerTab
     const setActiveTab = useCallback(
       (tab: ActiveTab) => {
@@ -192,6 +210,12 @@ export default memo(
     )
     const [prefsReady, setPrefsReady] = useState(isUIPrefsLoaded())
     const [sortType, setSortType] = useState<LocalMusicSortType>(getUIPrefs().sortType)
+    const [albumsSortType, setAlbumsSortType] = useState<LocalAlbumSortType>(
+      getUIPrefs().albumsSortType
+    )
+    const [artistsSortType, setArtistsSortType] = useState<LocalArtistSortType>(
+      getUIPrefs().artistsSortType
+    )
     const [sortOrder, setSortOrder] = useState<SortOrder>(getUIPrefs().sortOrder)
     const [showIndex, setShowIndex] = useState<boolean>(getUIPrefs().allShowIndex)
     const [albumsViewMode, setAlbumsViewMode] = useState<ViewMode>(getUIPrefs().albumsViewMode)
@@ -215,6 +239,8 @@ export default memo(
         setAlbumsViewMode(p.albumsViewMode)
         setArtistsViewMode(p.artistsViewMode)
         setSortType(p.sortType)
+        setAlbumsSortType(p.albumsSortType)
+        setArtistsSortType(p.artistsSortType)
         setSortOrder(p.sortOrder)
         setPrefsReady(true)
       })
@@ -299,6 +325,17 @@ export default memo(
     const handleSetSortType = useCallback((s: LocalMusicSortType) => {
       setSortType(s)
       void setUIPrefs({ sortType: s })
+      setSortMenuVisible(false)
+    }, [])
+    const handleSetAlbumsSortType = useCallback((s: LocalAlbumSortType) => {
+      setAlbumsSortType(s)
+      void setUIPrefs({ albumsSortType: s })
+      setSortMenuVisible(false)
+    }, [])
+    const handleSetArtistsSortType = useCallback((s: LocalArtistSortType) => {
+      setArtistsSortType(s)
+      void setUIPrefs({ artistsSortType: s })
+      setSortMenuVisible(false)
     }, [])
     const handleSetSortOrder = useCallback((o: SortOrder) => {
       setSortOrder(o)
@@ -315,36 +352,76 @@ export default memo(
       setSearchKeyword('')
     }, [])
 
-    const renderSortMenu = () => (
-      <>
-        {activeTab === 'all'
-          ? LOCAL_MUSIC_SORT_ORDER.map((s) => (
-              <PanelItem
-                key={s}
-                icon="sort-outline"
-                label={t(LOCAL_MUSIC_SORT_KEY_TEXT[s])}
-                active={sortType === s}
-                onPress={() => {
-                  handleSetSortType(s)
-                  setSortMenuVisible(false)
-                }}
-              />
-            ))
-          : null}
-        {activeTab === 'all' ? <View style={styles.panelDivider} /> : null}
-        {(['asc', 'desc'] as SortOrder[]).map((o) => (
+    const renderSortItems = () => {
+      if (activeTab === 'all') {
+        return LOCAL_MUSIC_SORT_ORDER.map((s) => (
           <PanelItem
-            key={o}
-            glyph={o === 'asc' ? '↑' : '↓'}
-            label={t(o === 'asc' ? 'local_music_sort_asc' : 'local_music_sort_desc')}
-            active={sortOrder === o}
-            onPress={() => handleSetSortOrder(o)}
+            key={s}
+            icon="sort-outline"
+            label={t(LOCAL_MUSIC_SORT_KEY_TEXT[s])}
+            active={sortType === s}
+            onPress={() => handleSetSortType(s)}
           />
-        ))}
-      </>
-    )
+        ))
+      }
+      if (activeTab === 'albums') {
+        return LOCAL_ALBUM_SORT_ORDER.map((s) => (
+          <PanelItem
+            key={s}
+            icon="sort-outline"
+            label={t(LOCAL_ALBUM_SORT_KEY_TEXT[s])}
+            active={albumsSortType === s}
+            onPress={() => handleSetAlbumsSortType(s)}
+          />
+        ))
+      }
+      if (activeTab === 'artists') {
+        return LOCAL_ARTIST_SORT_ORDER.map((s) => (
+          <PanelItem
+            key={s}
+            icon="sort-outline"
+            label={t(LOCAL_ARTIST_SORT_KEY_TEXT[s])}
+            active={artistsSortType === s}
+            onPress={() => handleSetArtistsSortType(s)}
+          />
+        ))
+      }
+      return null
+    }
 
-    const showListTools = activeTab !== 'config'
+    const currentFieldKey =
+      activeTab === 'all'
+        ? LOCAL_MUSIC_SORT_KEY_TEXT[sortType]
+        : activeTab === 'albums'
+          ? LOCAL_ALBUM_SORT_KEY_TEXT[albumsSortType]
+          : activeTab === 'artists'
+            ? LOCAL_ARTIST_SORT_KEY_TEXT[artistsSortType]
+            : 'local_music_sort_name'
+    const currentFieldName = t(currentFieldKey).replace(/^(按|依)/, '')
+
+    const renderSortMenu = () => {
+      const fieldItems = activeTab === 'all' || activeTab === 'albums' || activeTab === 'artists'
+      return (
+        <>
+          <PanelItem
+            icon="sort-outline"
+            label={`${currentFieldName}${t('local_music_sort_asc')}`}
+            active={sortOrder === 'asc'}
+            onPress={() => handleSetSortOrder('asc')}
+          />
+          <PanelItem
+            icon="sort-outline"
+            label={`${currentFieldName}${t('local_music_sort_desc')}`}
+            active={sortOrder === 'desc'}
+            onPress={() => handleSetSortOrder('desc')}
+          />
+          {fieldItems ? <View style={styles.panelDivider} /> : null}
+          {fieldItems ? renderSortItems() : null}
+        </>
+      )
+    }
+
+    const showListTools = activeTab !== 'config' && activeTab !== 'main'
     const showViewTool = activeTab === 'all' || activeTab === 'albums' || activeTab === 'artists'
     const viewIsGrid =
       activeTab === 'all'
@@ -361,6 +438,27 @@ export default memo(
     const toolsNode = useMemo(
       () => (
         <View style={styles.toolBar}>
+          {activeTab === 'all' ? (
+            <>
+              <ToolButton
+                svgIcon="dedupe"
+                label={t('local_music_remove_duplicates')}
+                onPress={() => void handleRemoveDuplicates()}
+              />
+              <ToolButton
+                svgIcon="cover-match"
+                label={t('local_music_scan_covers')}
+                onPress={() => void handleScanCovers()}
+              />
+            </>
+          ) : null}
+          {showViewTool ? (
+            <ToolButton
+              icon={viewIsGrid ? 'album' : 'menu'}
+              label={t(viewIsGrid ? 'local_music_view_list' : 'local_music_view_grid')}
+              onPress={handleToggleView}
+            />
+          ) : null}
           {showListTools ? (
             <ToolButton
               icon="search-2"
@@ -372,31 +470,9 @@ export default memo(
           {showListTools ? (
             <ToolButton
               icon="sort-outline"
-              trailingGlyph={sortOrder === 'asc' ? '↑' : '↓'}
               label={activeTab === 'all' ? t(LOCAL_MUSIC_SORT_KEY_TEXT[sortType]) : t('list_sort')}
               active={sortMenuVisible}
               onPress={() => setSortMenuVisible((v) => !v)}
-            />
-          ) : null}
-          {showViewTool ? (
-            <ToolButton
-              icon={viewIsGrid ? 'album' : 'menu'}
-              label={t(viewIsGrid ? 'local_music_view_list' : 'local_music_view_grid')}
-              onPress={handleToggleView}
-            />
-          ) : null}
-          {showListTools ? (
-            <ToolButton
-              icon="eraser"
-              label={t('local_music_remove_duplicates')}
-              onPress={() => void handleRemoveDuplicates()}
-            />
-          ) : null}
-          {showListTools ? (
-            <ToolButton
-              icon="download-2"
-              label={t('local_music_scan_covers')}
-              onPress={() => void handleScanCovers()}
             />
           ) : null}
         </View>
@@ -429,32 +505,34 @@ export default memo(
             <PageTopBar title={t('nav_local_music')} right={toolsNode} />
           </>
         ) : null}
-        {toolsTarget === 'inline' && (navIcon || activeTab !== 'config') ? (
+        {toolsTarget === 'inline' && (navIcon || showListTools) ? (
           <View style={styles.toolRow}>
             {navIcon ? <View style={styles.navIconSlot}>{navIcon}</View> : null}
             <View style={styles.toolBarWrap}>{toolsNode}</View>
           </View>
         ) : null}
         {searchBarVisible ? (
-          <View
-            style={[
-              styles.searchRow,
-              {
-                backgroundColor: surface.surface,
-                borderColor: surface.border,
-                borderWidth: StyleSheet.hairlineWidth,
-              },
-            ]}
-          >
-            <Icon name="search-2" color={theme['c-font-label']} size={14} />
+          <View style={styles.searchRow}>
             <Input
               ref={searchInputRef}
               value={searchKeyword}
               onChangeText={setSearchKeyword}
               placeholder={t('list_search_placeholder')}
-              clearBtn
-              style={styles.searchInput}
+              size={Math.round(14 * searchScale)}
+              style={{
+                ...styles.searchInput,
+                backgroundColor: surface.surface,
+                borderColor: surface.border,
+                borderWidth: StyleSheet.hairlineWidth,
+                height: searchSize(36),
+                borderRadius: searchSize(11),
+                paddingLeft: searchSize(34),
+                paddingRight: searchSize(12),
+              }}
             />
+            <View style={[styles.searchLeftIcon, { left: searchSize(27) }]} pointerEvents="none">
+              <Icon name="search-2" color={theme['c-font-label']} rawSize={searchSize(15)} />
+            </View>
             <TouchableOpacity onPress={handleCloseSearch} style={styles.searchCancelBtn}>
               <Text color={theme['c-button-font']} size={13}>
                 {t('list_select_cancel')}
@@ -519,6 +597,8 @@ export default memo(
         ) : null}
         {prefsReady ? (
           <>
+            {activeTab === 'main' ? <MainTab songs={songs} /> : null}
+
             {activeTab === 'all' ? (
               <AllSongsTab
                 songs={songs}
@@ -549,6 +629,7 @@ export default memo(
                 songs={songs}
                 viewMode={albumsViewMode}
                 sortOrder={sortOrder}
+                sortType={albumsSortType}
                 searchKeyword={searchKeyword}
                 refreshing={refreshing}
                 onRefresh={() => void handleRefresh()}
@@ -560,6 +641,7 @@ export default memo(
                 songs={songs}
                 viewMode={artistsViewMode}
                 sortOrder={sortOrder}
+                sortType={artistsSortType}
                 searchKeyword={searchKeyword}
                 refreshing={refreshing}
                 onRefresh={() => void handleRefresh()}
@@ -653,25 +735,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   searchRow: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: 12,
-    marginVertical: 8,
-    paddingHorizontal: 12,
-    height: 38,
-    borderRadius: 20,
-    borderWidth: 1,
-    gap: 6,
+    paddingLeft: 16,
+    paddingRight: 12,
+    paddingTop: 10,
+    paddingBottom: 10,
+    position: 'relative',
   },
   searchInput: {
     flex: 1,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(128,128,128,0.15)',
-    paddingHorizontal: 10,
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
+  searchLeftIcon: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
   },
   searchCancelBtn: {
-    paddingLeft: 10,
+    paddingLeft: 12,
     paddingRight: 2,
     alignItems: 'center',
     justifyContent: 'center',

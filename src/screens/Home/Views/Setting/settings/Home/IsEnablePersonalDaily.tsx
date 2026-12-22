@@ -1,14 +1,17 @@
 import { memo, useEffect, useState } from 'react'
 
+import { useI18n } from '@/lang'
 import SwitchItem from '../../components/SwitchItem'
 import {
+  getPersonalDailyEnabledCached,
   isPersonalDailyEnabled,
   setPersonalDailyEnabled,
   subscribePersonalDailyEnabled,
 } from '@/features/personal-daily/core/deps'
 
 export default memo(({ last = false }: { last?: boolean }) => {
-  const [enabled, setEnabled] = useState(false)
+  const t = useI18n()
+  const [enabled, setEnabled] = useState<boolean | null>(() => getPersonalDailyEnabledCached())
 
   useEffect(() => {
     let active = true
@@ -24,9 +27,11 @@ export default memo(({ last = false }: { last?: boolean }) => {
     }
   }, [])
 
+  if (enabled == null) return null
+
   return (
     <SwitchItem
-      label="私人甄选"
+      label={t('setting_home_personal_daily')}
       labelEn="daily"
       value={enabled}
       last={last}

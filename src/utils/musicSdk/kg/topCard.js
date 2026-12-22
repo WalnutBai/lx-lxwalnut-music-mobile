@@ -17,7 +17,12 @@ const transformSong = (item, index) => {
     const audioId = item.audio_id || item.audio_info?.audio_id || 0
     const songname = item.songname || item.audio_info?.songname || item.name || ''
     const singername = item.author_name || item.singername || item.audio_info?.singername || ''
-    const albumName = item.album_name || item.audio_info?.album_name || ''
+    const albumName =
+      item.album_name ||
+      item.audio_info?.album_name ||
+      item.album_info?.album_name ||
+      item.audio_info?.album_info?.album_name ||
+      ''
     const albumId = item.album_id || item.audio_info?.album_id || ''
     const rawDuration =
       item.time_length ||

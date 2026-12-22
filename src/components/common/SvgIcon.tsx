@@ -380,6 +380,72 @@ const DragHandleIcon = ({ size, color }: { size: number; color: string }) => (
   </Svg>
 )
 
+const CopyOffIcon = ({ size, color }: { size: number; color: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M19.414 19.415a2 2 0 0 1-1.414.585h-8a2 2 0 0 1-2-2v-8c0-.554.225-1.055.589-1.417m3.411-.583h6a2 2 0 0 1 2 2v6"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M16 8v-2a2 2 0 0 0-2-2h-6m-3.418.59c-.36.36-.582.86-.582 1.41v8a2 2 0 0 0 2 2h2"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M3 3l18 18"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+)
+
+const PhotoSearchIcon = ({ size, color }: { size: number; color: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M15 8h.01"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M11.5 21h-5.5a3 3 0 0 1-3-3v-12a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v5.5"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M15 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M20.2 20.2l1.8 1.8"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M3 16l5-5c.928-.893 2.072-.893 3 0l2 2"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+)
+
 const ActionPathIcons: Record<string, { viewBox: string; paths: string[] }> = {
   'action-song-detail': {
     viewBox: '0 0 1024 1024',
@@ -595,6 +661,10 @@ export const SvgIcon = memo(({ name, size = 15, rawSize, color = '#000', style }
         return <CheckIcon size={finalSize} color={color} />
       case 'multi-select':
         return <MultiSelectIcon size={finalSize} color={color} />
+      case 'dedupe':
+        return <CopyOffIcon size={finalSize} color={color} />
+      case 'cover-match':
+        return <PhotoSearchIcon size={finalSize} color={color} />
       default:
         return <ActionPathIcon name={name} size={finalSize} color={color} />
     }

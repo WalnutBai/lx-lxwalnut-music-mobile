@@ -127,7 +127,7 @@ export default memo(
             专辑 {albumCount}
           </Text>
         ) : null}
-        {source !== 'kg' ? (
+        {source !== 'kg' && source !== 'local' ? (
           <TouchableOpacity
             activeOpacity={0.82}
             style={styles.similarInline}
@@ -215,7 +215,7 @@ export default memo(
             </Text>
           </TouchableOpacity>
         </View>
-        {activeTab === 'songs' && source !== 'tx' && source !== 'kg' ? (
+        {activeTab === 'songs' && source !== 'tx' && source !== 'kg' && source !== 'local' ? (
           <View style={styles.sorts}>
             <TouchableOpacity onPress={() => onSortChange('hot')} style={styles.sortBtn}>
               <Text

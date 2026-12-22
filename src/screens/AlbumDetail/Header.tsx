@@ -52,7 +52,7 @@ interface Props {
   onToggleSearch: () => void
   onSearchTextChanged: (text: string) => void
   onToggleSearchMode: () => void
-  onBatchOperate: () => void
+  onBatchOperate?: () => void
   onPlayAll: () => void
 }
 

@@ -173,6 +173,18 @@ declare global {
 
       'player.startupPushPlayDetailScreen': boolean
 
+      'localRec.strength': number
+      'localRec.dailyN': number
+      'localRec.radioN': number
+      'localRec.preferFav': boolean
+      'localRec.favorites': string[]
+      'localRec.dislikes': string[]
+      'localRec.artistWeights': Record<string, number>
+      'localRec.dailyCache': { date: string; ids: string[]; salt: number } | null
+      'localRec.statsOpen': boolean
+      'localRec.statsRange': string
+      'localRec.pageLayout': { order: string[]; sizes: Record<string, number> }
+
       'player.togglePlayMethod':
         | 'listLoop'
         | 'random'
