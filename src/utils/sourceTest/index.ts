@@ -190,6 +190,7 @@ export const testSource = async ({
     const encryptedWarnings: string[] = []
     const permissionWarnings: string[] = []
     let aborted = false
+    const skippedQualities = new Set<string>()
 
     for (let i = 0; i < qualityLevels.length; i++) {
       if (abortController?.signal.aborted) {
@@ -203,6 +204,7 @@ export const testSource = async ({
         Object.keys(qualitySizesNum).length > 0 &&
         !(qualitySizesNum[quality] > 0)
       ) {
+        skippedQualities.add(quality)
         continue
       }
       const qualityStartTime = Date.now()
@@ -633,7 +635,7 @@ export const testSource = async ({
     const permissions = permissionWarnings.length > 0 ? permissionWarnings : undefined
 
     if (aborted) {
-      const { fullResults, fullStats } = buildFullResults(qualityResults)
+      const { fullResults, fullStats } = buildFullResults(qualityResults, skippedQualities)
       sourceTestLog.event(
         `[${source.name}] ========== 测试被终止（已测 ${qualityLevels.length - fullStats.unavailable} 档） ==========`,
         `[${sourceTag}] 测试被终止`
@@ -656,7 +658,7 @@ export const testSource = async ({
     }
 
     if (testMode === 'full') {
-      const { fullResults, fullStats } = buildFullResults(qualityResults)
+      const { fullResults, fullStats } = buildFullResults(qualityResults, skippedQualities)
       const allErrors = qualityLevels
         .map((q) => qualityResults[q])
         .filter((r) => r && !r.success)

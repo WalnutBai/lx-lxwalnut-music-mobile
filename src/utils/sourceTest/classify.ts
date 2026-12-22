@@ -251,12 +251,14 @@ const makeEntry = (
 })
 
 export const buildFullResults = (
-  qualityResults: Record<string, QualityResult>
+  qualityResults: Record<string, QualityResult>,
+  hiddenQualities?: Set<string>
 ): { fullResults: Record<string, FullResultEntry>; fullStats: FullStats } => {
   const fullResults: Record<string, FullResultEntry> = {}
   const fullStats: FullStats = { pass: 0, downgrade: 0, warn: 0, error: 0, unavailable: 0 }
 
   for (const quality of qualityLevels) {
+    if (hiddenQualities?.has(quality)) continue
     const result = qualityResults[quality]
 
     let entry: FullResultEntry
