@@ -38,7 +38,7 @@ import {
   saveSettings,
 } from '@/utils/sourceTest/storage'
 import { ID_MODE_HINTS, supportsIdMode } from '@/utils/sourceTest/songById'
-import type { SearchMode, SourceKeywords, TestSpeed } from '@/utils/sourceTest/types'
+import type { SearchMode, SourceKeywords, TestRule, TestSpeed } from '@/utils/sourceTest/types'
 import { useTestRunner } from './useTestRunner'
 import ResultView from './ResultView'
 import TestLogModal, { type TestLogModalHandle } from './TestLogModal'
@@ -99,6 +99,7 @@ export default memo(({ standalone = false }: Props) => {
   const [testMode, setTestMode] = useState<'single' | 'full'>('single')
   const [testSpeed, setTestSpeed] = useState<TestSpeed>('parallel')
   const [searchMode, setSearchMode] = useState<SearchMode>('name')
+  const [testRule, setTestRule] = useState<TestRule>('ignore')
 
   const logModalRef = useRef<TestLogModalHandle>(null)
   const historyModalRef = useRef<HistoryModalHandle>(null)
@@ -132,6 +133,7 @@ export default memo(({ standalone = false }: Props) => {
       setTestMode(savedSettings.testMode || 'single')
       setTestSpeed(savedSettings.testSpeed || 'parallel')
       setSearchMode(savedSettings.searchMode || 'name')
+      setTestRule(savedSettings.testRule || 'ignore')
       setIsLoaded(true)
     }
     load()
@@ -159,6 +161,7 @@ export default memo(({ standalone = false }: Props) => {
         testMode,
         testSpeed,
         searchMode,
+        testRule,
       })
     }
   }, [
@@ -169,6 +172,7 @@ export default memo(({ standalone = false }: Props) => {
     testMode,
     testSpeed,
     searchMode,
+    testRule,
     isLoaded,
   ])
 
@@ -217,6 +221,7 @@ export default memo(({ standalone = false }: Props) => {
     testMode,
     testSpeed,
     searchMode,
+    testRule,
   })
 
   const openLogModal = () => {
@@ -402,6 +407,34 @@ export default memo(({ standalone = false }: Props) => {
                     if (check) handleTestModeChange('full')
                   }}
                   label={t('setting_basic_source_test_mode_global')}
+                  disabled={isTesting}
+                  size={0.8}
+                />
+              </View>
+            </View>
+
+            <View style={[styles.checkboxRow, styles.checkboxRowCompact]}>
+              <Text style={styles.optionGroupLabel}>
+                {t('setting_basic_source_test_rule_group')}
+              </Text>
+              <View style={localStyles.optionCol}>
+                <CheckBox
+                  check={testRule === 'ignore'}
+                  onChange={(check) => {
+                    if (check) setTestRule('ignore')
+                  }}
+                  label={t('setting_basic_source_test_rule_ignore')}
+                  disabled={isTesting}
+                  size={0.8}
+                />
+              </View>
+              <View style={localStyles.optionCol}>
+                <CheckBox
+                  check={testRule === 'all'}
+                  onChange={(check) => {
+                    if (check) setTestRule('all')
+                  }}
+                  label={t('setting_basic_source_test_rule_all')}
                   disabled={isTesting}
                   size={0.8}
                 />

@@ -110,6 +110,7 @@ export const DEFAULT_SETTINGS: TestSettings = {
   testMode: 'single',
   testSpeed: 'parallel',
   searchMode: 'name',
+  testRule: 'ignore',
 }
 
 export const parseTimeoutMs = (value: string, fallback: number): number => {

@@ -13,6 +13,7 @@ import type {
   SingleSourceTestResult,
   TestMode,
   TestResult,
+  TestRule,
   TestSpeed,
 } from '@/utils/sourceTest/types'
 
@@ -25,6 +26,7 @@ interface UseTestRunnerParams {
   testMode: TestMode
   testSpeed: TestSpeed
   searchMode: SearchMode
+  testRule: TestRule
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -53,6 +55,7 @@ export const useTestRunner = ({
   testMode,
   testSpeed,
   searchMode,
+  testRule,
 }: UseTestRunnerParams) => {
   const t = useI18n()
   const [results, setResults] = useState<TestResult[]>([])
@@ -161,6 +164,7 @@ export const useTestRunner = ({
         },
         testMode,
         searchMode,
+        testRule,
       })
 
       let result = await Promise.race([testPromise, timeoutPromise])
@@ -219,6 +223,7 @@ export const useTestRunner = ({
       searchMode,
       t,
       testMode,
+      testRule,
       testTimeoutSeconds,
     ]
   )

@@ -8,7 +8,7 @@ import {
   SIZE_ERROR_MB,
 } from './constants'
 import type { SourceId } from './constants'
-import type { QualityResult, SearchMode, SingleSourceTestResult, TestMode } from './types'
+import type { QualityResult, SearchMode, SingleSourceTestResult, TestMode, TestRule } from './types'
 import {
   buildMusicInfo,
   buildOldMusicInfo,
@@ -49,6 +49,7 @@ interface TestSourceParams {
   onProgress?: (msg: string) => void
   testMode?: TestMode
   searchMode?: SearchMode
+  testRule?: TestRule
 }
 
 export const testSource = async ({
@@ -60,6 +61,7 @@ export const testSource = async ({
   onProgress,
   testMode,
   searchMode = 'name',
+  testRule = 'ignore',
 }: TestSourceParams): Promise<SingleSourceTestResult> => {
   const totalStartTime = Date.now()
   const sourceTag = getSourceLogTag(source.id)
@@ -196,7 +198,11 @@ export const testSource = async ({
       }
 
       const quality = qualityLevels[i]
-      if (Object.keys(qualitySizesNum).length > 0 && !(qualitySizesNum[quality] > 0)) {
+      if (
+        testRule === 'ignore' &&
+        Object.keys(qualitySizesNum).length > 0 &&
+        !(qualitySizesNum[quality] > 0)
+      ) {
         continue
       }
       const qualityStartTime = Date.now()

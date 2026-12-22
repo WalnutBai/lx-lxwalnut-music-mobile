@@ -69,11 +69,13 @@ export interface TestSettings {
   testMode: TestMode
   testSpeed: TestSpeed
   searchMode: SearchMode
+  testRule: TestRule
 }
 
 export type TestMode = 'single' | 'full'
 export type TestSpeed = 'serial' | 'parallel'
 export type SearchMode = 'name' | 'id'
+export type TestRule = 'ignore' | 'all'
 
 export interface QualityResult {
   success: boolean
