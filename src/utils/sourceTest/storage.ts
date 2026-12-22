@@ -9,12 +9,12 @@ import {
 } from './constants'
 import type { SourceKeywords, TestSettings } from './types'
 
-const EMPTY_IDS: SourceKeywords = { kw: '', kg: '', tx: '', wy: '', mg: '' }
+const EMPTY_IDS: SourceKeywords = { kw: '', kg: '', tx: '', wy: '', mg: '', qs: '' }
 
 export const loadSavedKeywords = async (): Promise<SourceKeywords> => {
   try {
     const saved = await AsyncStorage.getItem(STORAGE_KEY)
-    if (saved) return JSON.parse(saved)
+    if (saved) return { ...DEFAULT_KEYWORDS, ...JSON.parse(saved) }
   } catch {}
   return { ...DEFAULT_KEYWORDS }
 }
@@ -50,7 +50,7 @@ export const saveIds = async (ids: SourceKeywords) => {
 export const loadSavedSettings = async (): Promise<TestSettings> => {
   try {
     const saved = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY)
-    if (saved) return JSON.parse(saved)
+    if (saved) return { ...DEFAULT_SETTINGS, ...JSON.parse(saved) }
   } catch {}
   return { ...DEFAULT_SETTINGS }
 }

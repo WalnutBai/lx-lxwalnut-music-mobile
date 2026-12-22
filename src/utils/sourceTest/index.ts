@@ -12,6 +12,7 @@ import type { QualityResult, SearchMode, SingleSourceTestResult, TestMode } from
 import {
   buildMusicInfo,
   buildOldMusicInfo,
+  enrichQsQuality,
   enrichWyQuality,
   getMusicUrlWithTimeout,
 } from './request'
@@ -165,6 +166,10 @@ export const testSource = async ({
 
     if (source.id === 'wy' && !byId) {
       await enrichWyQuality(oldMusicInfo, songId)
+    }
+
+    if (source.id === 'qs' && !byId) {
+      await enrichQsQuality(oldMusicInfo, musicInfoForApi)
     }
 
     const { qualitySizes, qualitySizesNum } = extractQualitySizes(oldMusicInfo._types)

@@ -6,6 +6,7 @@ export const sources = [
   { id: 'tx', name: 'QQ' },
   { id: 'wy', name: '网易' },
   { id: 'mg', name: '咪咕' },
+  { id: 'qs', name: '汽水' },
 ] as const
 
 export type SourceId = (typeof sources)[number]['id']
@@ -98,6 +99,7 @@ export const DEFAULT_KEYWORDS: SourceKeywords = {
   tx: '晴天',
   wy: '再也没有',
   mg: '晴天',
+  qs: '晴天',
 }
 
 export const DEFAULT_SETTINGS: TestSettings = {

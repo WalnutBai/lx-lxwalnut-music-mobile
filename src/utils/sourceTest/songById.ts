@@ -2,6 +2,7 @@ import { getMusicQualityInfo as getWyQuality } from '@/utils/musicSdk/wy/quality
 import { getBatchMusicQualityInfo as getTxQuality } from '@/utils/musicSdk/tx/quality_detail'
 import { getBatchMusicQualityInfo as getKgQuality } from '@/utils/musicSdk/kg/quality_detail'
 import { getMusicInfo as getMgMusicInfo } from '@/utils/musicSdk/mg/musicInfo'
+import { fetchAndApplyDetailedQuality } from '@/utils/musicSdk/qs/musicDetail.js'
 import { sourceTestLog } from '@/utils/log'
 import type { SourceId } from './constants'
 
@@ -11,6 +12,7 @@ export const ID_MODE_HINTS: Record<string, string> = {
   kg: '文件 hash（32 位 hex）',
   kw: '暂不支持',
   mg: 'copyrightId',
+  qs: '19 位 track_id',
 }
 
 export const supportsIdMode = (sourceId: string): boolean => sourceId !== 'kw'
@@ -115,6 +117,34 @@ export const songByIdForTest = async (
           singer: '',
           types: found.types,
           _types: found._types,
+        },
+        display: displayOf(id),
+      }
+    }
+    case 'qs': {
+      const detailed = await withTimeout(
+        fetchAndApplyDetailedQuality(
+          {
+            songmid: id,
+            source: 'qs',
+            meta: { qualitys: [], _qualitys: {} },
+          } as any,
+          true
+        ),
+        ID_LOOKUP_TIMEOUT_MS,
+        `${sourceName} 按 id 取音质表`
+      )
+      const _types = detailed?.meta?._qualitys || {}
+      if (!Object.keys(_types).length) throw new Error(`未查到 id=${id} 的汽水音质信息`)
+      sourceTestLog.info(`[${sourceTag}] 按 id 取歌: ${id} 档位=${Object.keys(_types).join('/')}`)
+      return {
+        item: {
+          songmid: id,
+          id,
+          name: '',
+          singer: '',
+          types: detailed.meta.qualitys,
+          _types,
         },
         display: displayOf(id),
       }

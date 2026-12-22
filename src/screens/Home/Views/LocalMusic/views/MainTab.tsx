@@ -239,7 +239,6 @@ const buildStatsView = async (range: StatsRange = 'all'): Promise<StatsView> => 
 export default memo(({ songs }: { songs: LocalSong[] }) => {
   const t = useI18n()
   const theme = useTheme()
-  const surface = useSurface()
   const bottomSafePadding = useBottomPlayerSafePadding()
   const prefs = useLocalRecPrefs()
   const favorites = useLocalFavorites()

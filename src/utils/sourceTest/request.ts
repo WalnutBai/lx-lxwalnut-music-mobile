@@ -1,4 +1,5 @@
 import { getMusicQualityInfo } from '@/utils/musicSdk/wy/quality_detail'
+import { fetchAndApplyDetailedQuality } from '@/utils/musicSdk/qs/musicDetail.js'
 import { getMusicUrl } from '@/core/music/online'
 import type { SourceId } from './constants'
 
@@ -70,6 +71,20 @@ export const buildOldMusicInfo = (songInfo: any, sourceId: SourceId, musicInfoFo
     meta: musicInfoForApi.meta,
     ...songInfo,
   }
+}
+
+export const enrichQsQuality = async (oldMusicInfo: any, musicInfoForApi: any) => {
+  try {
+    const detailed = await fetchAndApplyDetailedQuality(musicInfoForApi, true)
+    const qualitys = detailed?.meta?.qualitys
+    const _qualitys = detailed?.meta?._qualitys
+    if (!Array.isArray(qualitys) || !qualitys.length || !_qualitys) return
+
+    oldMusicInfo.types = qualitys
+    oldMusicInfo._types = _qualitys
+    oldMusicInfo.meta = { ...(oldMusicInfo.meta || {}), qualitys, _qualitys }
+    musicInfoForApi.meta = { ...(musicInfoForApi.meta || {}), qualitys, _qualitys }
+  } catch {}
 }
 
 export const enrichWyQuality = async (oldMusicInfo: any, songId: string) => {

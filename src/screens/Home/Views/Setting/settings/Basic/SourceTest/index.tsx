@@ -90,7 +90,7 @@ export default memo(({ standalone = false }: Props) => {
   }, [apiStatus, t])
 
   const [keywords, setKeywords] = useState<SourceKeywords>({ ...DEFAULT_KEYWORDS })
-  const [ids, setIds] = useState<SourceKeywords>({ kw: '', kg: '', tx: '', wy: '', mg: '' })
+  const [ids, setIds] = useState<SourceKeywords>({ kw: '', kg: '', tx: '', wy: '', mg: '', qs: '' })
   const [isLoaded, setIsLoaded] = useState(false)
   const [intervalSeconds, setIntervalSeconds] = useState('0')
   const [qualityIntervalSeconds, setQualityIntervalSeconds] = useState('0')
@@ -299,7 +299,7 @@ export default memo(({ standalone = false }: Props) => {
                         placeholderTextStyle={
                           customFontFamily ? { fontFamily: customFontFamily } : undefined
                         }
-                        value={activeKeywords[source.id as keyof SourceKeywords]}
+                        value={activeKeywords[source.id as keyof SourceKeywords] ?? ''}
                         onChangeText={(value) => handleKeywordChange(source.id, value)}
                         editable={!isTesting && !idUnsupported}
                         clearButtonMode="while-editing"
@@ -311,7 +311,7 @@ export default memo(({ standalone = false }: Props) => {
                         disabled={
                           testingSourceId === source.id ||
                           idUnsupported ||
-                          !activeKeywords[source.id as keyof SourceKeywords].trim()
+                          !(activeKeywords[source.id as keyof SourceKeywords] ?? '').trim()
                         }
                         ripple={{ borderless: true, radius: 20 }}
                         style={[
@@ -440,7 +440,7 @@ export default memo(({ standalone = false }: Props) => {
             <View style={localStyles.actionRow}>
               <Button
                 onPress={handleTest}
-                disabled={isTesting || !Object.values(activeKeywords).some((k) => k.trim())}
+                disabled={isTesting || !Object.values(activeKeywords).some((k) => (k ?? '').trim())}
                 ripple={{ borderless: true, radius: 22 }}
                 style={[styles.startTestBtn, isTesting && styles.disabledBtn]}
               >
