@@ -138,11 +138,9 @@ const getScreenSnapshot = () => snapshot.screen
 
 const WindowMetricsContext = createContext<WindowMetrics | null>(null)
 const WindowScreenContext = createContext<WindowMetrics | null>(null)
-const OrientationActiveContext = createContext(true)
 
 export const WindowMetricsProvider = WindowMetricsContext.Provider
 export const WindowScreenProvider = WindowScreenContext.Provider
-export const OrientationActiveProvider = OrientationActiveContext.Provider
 
 export const useDimensionsSnapshot = (): DimensionsSnapshot =>
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
@@ -156,8 +154,6 @@ export const useWindowDimensions = (): WindowMetrics => {
     scoped ? getScopedSnapshot : getWindowSnapshot
   )
 }
-
-export const useOrientationActive = (): boolean => useContext(OrientationActiveContext)
 
 export const useWindowScreen = (): WindowMetrics => {
   const scoped = useContext(WindowScreenContext)

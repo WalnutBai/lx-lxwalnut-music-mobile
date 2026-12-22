@@ -409,12 +409,16 @@ export const testSource = async ({
           continue
         }
 
-        const match = matchQualityBySize(
-          actualSizeRounded ?? 0,
-          qualitySizesNum,
-          SIZE_ERROR_MB,
-          quality
-        )
+        const isDecryptedLocal = source.id === 'qs' && url.startsWith('file://')
+        const match = isDecryptedLocal
+          ? { matchedQualities: [quality], matchedQuality: quality, closestQuality: null }
+          : matchQualityBySize(actualSizeRounded ?? 0, qualitySizesNum, SIZE_ERROR_MB, quality)
+        if (isDecryptedLocal) {
+          sourceTestLog.info(
+            `[${source.name}]   [INFO] ${quality}: CENC 加密档已解谜本地文件，跳过大小匹配`,
+            `[${sourceTag}]   ${quality}: 加密档已解密`
+          )
+        }
         const unplayableReason = classifyPlayability(urlExt)
         const tierLabel = match.matchedQuality
           ? `确认 ${getQualityLabel(match.matchedQuality)}`

@@ -1,5 +1,5 @@
 import { Fragment, memo, useState, useEffect, useRef } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { ScrollView, TouchableOpacity, View, Dimensions } from 'react-native'
 import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
 import { Icon } from '@/components/common/Icon'
@@ -13,7 +13,7 @@ import {
 } from '@/core/common'
 import { BorderWidths } from '@/theme'
 import { useSettingValue } from '@/store/setting/hook'
-import useCutoutLeft from '@/hooks/useCutoutLeft'
+import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import { getIconSize, getPageScale } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 import commonState from '@/store/common/state'
@@ -30,6 +30,28 @@ const useAsideScale = () => {
   const k = getPageScale(width)
   const iconSize = (v: number) => (k > 1 ? Math.round(v * k) : getIconSize(v))
   return { k, iconSize }
+}
+
+const useCutoutLeft = () => {
+  const [cutoutLeftDp, setCutoutLeftDp] = useState(() => {
+    const screen = Dimensions.get('screen')
+    const win = Dimensions.get('window')
+    return Math.max(0, screen.width - win.width)
+  })
+
+  useEffect(() => {
+    const update = () => {
+      void getCutoutLeftPx().then((px: number) => {
+        const { PixelRatio } = require('react-native')
+        setCutoutLeftDp(px > 0 ? Math.round(px / PixelRatio.get()) : 0)
+      })
+    }
+    update()
+    const sub = Dimensions.addEventListener('change', update)
+    return () => sub?.remove()
+  }, [])
+
+  return cutoutLeftDp
 }
 
 const styles = createStyle({

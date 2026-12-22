@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Easing, StyleSheet, View } from 'react-native'
+import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native'
 import { useHorizontalMode } from '@/utils/hooks'
 import PageContent from '@/components/PageContent'
 import PlayerBar from '@/components/player/PlayerBar'
@@ -38,12 +38,6 @@ import VideoPlayerManager from '@/components/VideoPlayerManager.tsx'
 import { isHomeOnTop } from './Vertical/v3BackNav'
 
 import { closeToolPage, getToolPage } from '@/core/toolOverlay'
-import {
-  OrientationActiveProvider,
-  WindowMetricsProvider,
-  WindowScreenProvider,
-  useOrientationMetrics,
-} from '@/utils/windowMetrics'
 
 interface Props {
   componentId: string
@@ -64,6 +58,7 @@ export default ({ componentId }: Props) => {
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
+  const playerBarInContentColumn = isHorizontalMode && isFixedBottomPlayer
   const hideBottomPlayer = useHideBottomPlayer()
   const measuredPlayerHeight = useMeasuredPlayerBarHeight()
   const floatingBottomMargin = useSettingValue('player.floatingPlayerBottomMargin') ?? 0
@@ -124,33 +119,35 @@ export default ({ componentId }: Props) => {
     [playerHiddenAnim, playerOutDistance]
   )
 
-  const {
-    vertical: verticalMetrics,
-    horizontal: horizontalMetrics,
-    verticalScreen,
-    horizontalScreen,
-  } = useOrientationMetrics()
-  const floatingPlayerBar = useMemo(
-    () =>
-      isFixedBottomPlayer ? null : (
-        <Animated.View
-          pointerEvents="box-none"
-          renderToHardwareTextureAndroid={playerAnimating}
-          style={[styles.floatingPlayerSlot, { transform: playerTransform }]}
-        >
-          <PlayerBar componentId={componentId} isHome />
-        </Animated.View>
-      ),
-    [isFixedBottomPlayer, componentId, playerAnimating, playerTransform]
-  )
-  const fixedPlayerBar = useMemo(
-    () =>
-      isFixedBottomPlayer && !hideBottomPlayer ? (
+  const floatingPlayerBar =
+    playerBarInContentColumn || isFixedBottomPlayer ? null : (
+      <Animated.View
+        pointerEvents="box-none"
+        renderToHardwareTextureAndroid={playerAnimating}
+        style={[styles.floatingPlayerSlot, { transform: playerTransform }]}
+      >
         <PlayerBar componentId={componentId} isHome />
-      ) : null,
-    [isFixedBottomPlayer, hideBottomPlayer, componentId]
-  )
+      </Animated.View>
+    )
+  const fixedPlayerBar =
+    isFixedBottomPlayer && !hideBottomPlayer && !playerBarInContentColumn ? (
+      <PlayerBar componentId={componentId} isHome />
+    ) : null
   const dynamicBgApplied = isDynamicBg && dynamicBgGlobal
+
+  useEffect(() => {
+    const handleDimensionsChange = ({
+      window,
+      screen,
+    }: {
+      window: { width: number; height: number }
+      screen: { width: number; height: number }
+    }) => {}
+    const subscription = Dimensions.addEventListener('change', handleDimensionsChange)
+    return () => {
+      subscription.remove()
+    }
+  }, [])
 
   useEffect(() => {
     if (previousHorizontalModeRef.current === isHorizontalMode) return
@@ -269,51 +266,16 @@ export default ({ componentId }: Props) => {
     <>
       <PageContent allowDynamicBackground={dynamicBgApplied}>
         <View style={styles.root}>
-          <WindowMetricsProvider value={verticalMetrics}>
-            <WindowScreenProvider value={verticalScreen}>
-              <OrientationActiveProvider value={!isHorizontalMode}>
-                <View
-                pointerEvents={isHorizontalMode ? 'none' : 'auto'}
-                style={[
-                  styles.orientationLayer,
-                  {
-                    width: verticalScreen.width,
-                    height: verticalScreen.height,
-                    opacity: isHorizontalMode ? 0 : 1,
-                    zIndex: isHorizontalMode ? 0 : 1,
-                  },
-                ]}
-              >
-                <Vertical
-                  componentId={componentId}
-                  floatingPlayerSlot={floatingPlayerBar}
-                  fixedPlayerSlot={fixedPlayerBar}
-                />
-                </View>
-              </OrientationActiveProvider>
-            </WindowScreenProvider>
-          </WindowMetricsProvider>
-          <WindowMetricsProvider value={horizontalMetrics}>
-            <WindowScreenProvider value={horizontalScreen}>
-              <OrientationActiveProvider value={isHorizontalMode}>
-                <View
-                pointerEvents={isHorizontalMode ? 'auto' : 'none'}
-                style={[
-                  styles.orientationLayer,
-                  {
-                    width: horizontalScreen.width,
-                    height: horizontalScreen.height,
-                    opacity: isHorizontalMode ? 1 : 0,
-                    zIndex: isHorizontalMode ? 1 : 0,
-                  },
-                ]}
-              >
-                <Horizontal componentId={componentId} />
-                {floatingPlayerBar}
-                </View>
-              </OrientationActiveProvider>
-            </WindowScreenProvider>
-          </WindowMetricsProvider>
+          {isHorizontalMode ? (
+            <Horizontal componentId={componentId} />
+          ) : (
+            <Vertical
+              componentId={componentId}
+              floatingPlayerSlot={floatingPlayerBar}
+              fixedPlayerSlot={fixedPlayerBar}
+            />
+          )}
+          {isHorizontalMode ? floatingPlayerBar : null}
         </View>
       </PageContent>
       <ArtistSelectorManager />
@@ -336,13 +298,6 @@ const styles = {
   root: {
     flex: 1,
     position: 'relative' as const,
-  },
-
-  orientationLayer: {
-    position: 'absolute' as const,
-    top: 0,
-    left: 0,
-    overflow: 'hidden' as const,
   },
 
   floatingPlayerSlot: {

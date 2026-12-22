@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { PanResponder, View, TouchableOpacity, LayoutChangeEvent } from 'react-native'
+import { Dimensions, PanResponder, View, TouchableOpacity, LayoutChangeEvent } from 'react-native'
 import { useKeyboard, useWindowSize } from '@/utils/hooks'
 import Pic from './components/Pic'
 import Title from './components/Title'
@@ -18,7 +18,7 @@ import MiniProgressBar from '@/components/player/PlayerBar/components/MiniProgre
 import playerState from '@/store/player/state'
 import { COMPONENT_IDS, LIST_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
-import useCutoutLeft from '@/hooks/useCutoutLeft'
+import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import { PlayerBarHeightProvider } from '@/context/PlayerBarHeightContext'
 import { setMeasuredPlayerBarHeight } from '@/store/playerBarMetrics'
 import { useBottomNavHeight } from '@/context/BottomNavHeightContext'
@@ -36,7 +36,25 @@ const useLandscapeSidebarInset = (
   isLandscapeStretch: boolean,
   navWidth: number
 ) => {
-  const cutoutLeft = useCutoutLeft()
+  const [cutoutLeft, setCutoutLeft] = useState(() => {
+    const screen = Dimensions.get('screen')
+    const window = Dimensions.get('window')
+    return Math.max(0, screen.width - window.width)
+  })
+
+  useEffect(() => {
+    if (!enabled || isLandscapeStretch) return
+    const update = () => {
+      void getCutoutLeftPx().then((px) => {
+        const { PixelRatio } = require('react-native')
+        setCutoutLeft(px > 0 ? Math.round(px / PixelRatio.get()) : 0)
+      })
+    }
+    update()
+    const subscription = Dimensions.addEventListener('change', update)
+    return () => subscription.remove()
+  }, [enabled, isLandscapeStretch])
+
   return enabled ? navWidth + (isLandscapeStretch ? 0 : cutoutLeft) : 0
 }
 

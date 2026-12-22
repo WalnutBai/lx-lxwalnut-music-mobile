@@ -1,4 +1,3 @@
-import { memo } from 'react'
 import { View } from 'react-native'
 
 import Aside from './Aside'
@@ -25,7 +24,7 @@ import { createStyle } from '@/utils/tools'
  * listens to `changeMenuVisible`, and no longer writes `drawerOpenState`: landscape has no
  * drawer to open.
  */
-export default memo(({ componentId }: { componentId: string }) => {
+export default ({ componentId }: { componentId: string }) => {
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
   const hideBottomPlayer = useHideBottomPlayer()
 
@@ -58,7 +57,7 @@ export default memo(({ componentId }: { componentId: string }) => {
       </View>
     </>
   )
-})
+}
 
 const styles = createStyle({
   container: {
