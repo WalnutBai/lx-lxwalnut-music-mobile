@@ -343,7 +343,13 @@ const bucketOfHour = (h: number): number => {
   return 3
 }
 
-export const buildHabits = (monthItems: StatsItem[], year: number, month: number, now = Date.now()): HabitStats => {
+export const buildHabits = (
+  monthItems: StatsItem[],
+  year: number,
+  month: number,
+  now = Date.now(),
+  range?: [number, number]
+): HabitStats => {
   const bucketSecs = [0, 0, 0, 0]
   const bucketCounts = [0, 0, 0, 0]
   const dayMap = new Map<number, number>()
@@ -366,13 +372,12 @@ export const buildHabits = (monthItems: StatsItem[], year: number, month: number
     }
   }
 
-  // 最长连续天数：从月初逐天推进
-  const [monthStart, monthEnd] = getMonthRange(year, month)
-  const limitTs = Math.min(monthEnd, getDayStart(now) + DAY_MS)
+  const [rangeStart, rangeEnd] = range ?? getMonthRange(year, month)
+  const limitTs = Math.min(rangeEnd, getDayStart(now) + DAY_MS)
   let longestStreak = 0
   let streak = 0
   let daysElapsed = 0
-  for (let ts = monthStart; ts < limitTs; ts += DAY_MS) {
+  for (let ts = rangeStart; ts < limitTs; ts += DAY_MS) {
     daysElapsed++
     if (dayMap.has(getDayStart(ts))) {
       streak++

@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 
 import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { useI18n, type Message } from '@/lang'
 import {
@@ -15,7 +16,9 @@ import {
   filterByRange,
   formatDuration,
   formatShortDuration,
+  getDayStart,
   getMonthRange,
+  getWeekStart,
   getRecentPlays,
   type HeatmapDay,
   type TopItem,
@@ -58,6 +61,60 @@ const UNIT_KEYS = {
   minute: 'play_stats_unit_minute',
 } as const
 
+type RangeMode = 'day' | 'week' | 'month' | 'year'
+
+const RANGE_MODES: { key: RangeMode; labelKey: keyof Message }[] = [
+  { key: 'day', labelKey: 'play_stats_range_day' },
+  { key: 'week', labelKey: 'play_stats_range_week' },
+  { key: 'month', labelKey: 'play_stats_range_month' },
+  { key: 'year', labelKey: 'play_stats_range_year' },
+]
+
+const shiftPeriod = (mode: RangeMode, base: number, step: number): number => {
+  const d = new Date(base)
+  if (mode === 'day') {
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + step).getTime()
+  }
+  if (mode === 'week') {
+    const ws = new Date(getWeekStart(base))
+    return new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + step * 7).getTime()
+  }
+  if (mode === 'month') {
+    return new Date(d.getFullYear(), d.getMonth() + step, 1).getTime()
+  }
+  return new Date(d.getFullYear() + step, 0, 1).getTime()
+}
+
+const resolveRange = (mode: RangeMode, cursor: number) => {
+  const d = new Date(cursor)
+  const y = d.getFullYear()
+  const m = d.getMonth()
+  const day = d.getDate()
+  if (mode === 'day') {
+    const start = getDayStart(cursor)
+    const end = new Date(y, m, day + 1).getTime()
+    return { start, end, label: `${y}年${m + 1}月${day}日` }
+  }
+  if (mode === 'week') {
+    const start = getWeekStart(cursor)
+    const endDate = new Date(start)
+    endDate.setDate(endDate.getDate() + 7)
+    const last = new Date(endDate.getTime() - 1)
+    const label =
+      last.getFullYear() !== y
+        ? `${y}年${m + 1}月${day}日 - ${last.getFullYear()}年${last.getMonth() + 1}月${last.getDate()}日`
+        : `${y}年${m + 1}月${day}日 - ${last.getMonth() + 1}月${last.getDate()}日`
+    return { start, end: endDate.getTime(), label }
+  }
+  if (mode === 'month') {
+    const [start, end] = getMonthRange(y, m)
+    return { start, end, label: `${y}年${m + 1}月` }
+  }
+  const start = new Date(y, 0, 1).getTime()
+  const end = new Date(y + 1, 0, 1).getTime()
+  return { start, end, label: `${y}年` }
+}
+
 interface Props {
   list: StatsItem[]
   now: number
@@ -70,6 +127,8 @@ export default memo(({ list, now }: Props) => {
 
   const [rankBy, setRankBy] = useState<RankBy>('time')
   const [showAllRecent, setShowAllRecent] = useState(false)
+  const [rangeMode, setRangeMode] = useState<RangeMode>('month')
+  const [rangeStep, setRangeStep] = useState(0)
 
   const units = useMemo(
     () => ({
@@ -88,34 +147,52 @@ export default memo(({ list, now }: Props) => {
     [t]
   )
 
-  const nowDate = useMemo(() => new Date(now), [now])
-  const year = nowDate.getFullYear()
-  const month = nowDate.getMonth()
+  const range = useMemo(
+    () => resolveRange(rangeMode, shiftPeriod(rangeMode, now, rangeStep)),
+    [rangeMode, rangeStep, now]
+  )
+  const rangeAnchor = useMemo(
+    () => new Date(shiftPeriod(rangeMode, now, rangeStep)),
+    [rangeMode, rangeStep, now]
+  )
+  const rangeItems = useMemo(
+    () => filterByRange(list, range.start, range.end),
+    [list, range.start, range.end]
+  )
+  const rangeModes = useMemo(
+    () => RANGE_MODES.map((item) => ({ key: item.key, label: t(item.labelKey) })),
+    [t]
+  )
 
-  const monthItems = useMemo(() => {
-    const [start, end] = getMonthRange(year, month)
-    return filterByRange(list, start, end)
-  }, [list, year, month])
-
-  const summary = useMemo(() => buildSummary(monthItems), [monthItems])
+  const summary = useMemo(() => buildSummary(rangeItems), [rangeItems])
   const favoriteItems = useMemo<TopItem[]>(
     () => [
-      buildTopArtists(monthItems, 'count', 1)[0],
-      buildTopSongs(monthItems, 'count', 1)[0],
-      buildTopAlbums(monthItems, 'count', 1)[0],
+      buildTopArtists(rangeItems, 'count', 1)[0],
+      buildTopSongs(rangeItems, 'count', 1)[0],
+      buildTopAlbums(rangeItems, 'count', 1)[0],
     ],
-    [monthItems]
+    [rangeItems]
   )
-  const habits = useMemo(() => buildHabits(monthItems, year, month, now), [monthItems, year, month, now])
+  const habits = useMemo(
+    () =>
+      buildHabits(
+        rangeItems,
+        rangeAnchor.getFullYear(),
+        rangeAnchor.getMonth(),
+        now,
+        [range.start, range.end]
+      ),
+    [rangeItems, rangeAnchor, now, range.start, range.end]
+  )
 
-  const topSources = useMemo(() => buildTopSources(monthItems, 'time', 7), [monthItems])
+  const topSources = useMemo(() => buildTopSources(rangeItems, 'time', 7), [rangeItems])
   const prefArtists = useMemo(() => buildTopArtists(list, 'time', 6), [list])
   const prefAlbums = useMemo(() => buildTopAlbums(list, 'time', 6), [list])
   const prefSources = useMemo(() => buildTopSources(list, 'time', 6), [list])
 
   const heatmap = useMemo(() => buildHeatmap(list, 8, now), [list, now])
   const recent = useMemo(() => getRecentPlays(list, showAllRecent ? 100 : 20), [list, showAllRecent])
-  const rankList = useMemo(() => buildTopSongs(list, rankBy, 10), [list, rankBy])
+  const rankList = useMemo(() => buildTopSongs(rangeItems, rankBy, 10), [rangeItems, rankBy])
 
   const big = useMemo(() => splitBigDuration(summary.totalSec), [summary.totalSec])
 
@@ -195,7 +272,67 @@ export default memo(({ list, now }: Props) => {
       }}
       showsVerticalScrollIndicator={false}
     >
-      <SectionCard title={t('play_stats_monthly_title')}>
+      <View style={{ paddingHorizontal: s(12), marginBottom: s(12) }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: s(8),
+            marginBottom: s(10),
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('play_stats_range_prev')}
+            onPress={() => setRangeStep((v) => v - 1)}
+            style={({ pressed }) => ({
+              width: s(32),
+              height: s(32),
+              borderRadius: s(16),
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: pressed ? c.press : c.track,
+            })}
+          >
+            <Icon name="chevron-left" rawSize={s(16)} color={c.fg2} />
+          </Pressable>
+          <Text
+            size={15}
+            color={c.fg}
+            numberOfLines={1}
+            style={{ flex: 1, textAlign: 'center', fontWeight: '600' }}
+          >
+            {range.label}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('play_stats_range_next')}
+            disabled={rangeStep >= 0}
+            onPress={() => setRangeStep((v) => v + 1)}
+            style={({ pressed }) => ({
+              width: s(32),
+              height: s(32),
+              borderRadius: s(16),
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: pressed ? c.press : c.track,
+              opacity: rangeStep >= 0 ? 0.35 : 1,
+            })}
+          >
+            <Icon name="chevron-right" rawSize={s(16)} color={c.fg2} />
+          </Pressable>
+        </View>
+        <Segmented
+          fill
+          items={rangeModes}
+          value={rangeMode}
+          onChange={(next) => {
+            setRangeMode(next)
+            setRangeStep(0)
+          }}
+        />
+      </View>
+      <SectionCard title={t('play_stats_report_title')}>
         <View style={{ marginTop: s(14) }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: s(6) }}>
             <Text size={52} color={c.fg} style={{ fontWeight: '700' }}>
