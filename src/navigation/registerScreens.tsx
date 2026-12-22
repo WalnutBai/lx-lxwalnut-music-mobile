@@ -16,6 +16,7 @@ import {
   ARTIST_DETAIL_SCREEN,
   SYNC_MODE_MODAL,
   ALBUM_DETAIL_SCREEN,
+  LOCAL_FAVORITES_DETAIL_SCREEN,
   DOWNLOAD_MANAGER_SCREEN,
   SIMILAR_SONGS_SCREEN,
   ANNOUNCEMENT_MODAL,
@@ -71,6 +72,7 @@ export default () => {
   const Comment = screens.Comment
   const ArtistDetail = screens.ArtistDetail
   const AlbumDetail = screens.AlbumDetail
+  const LocalFavoritesDetail = screens.LocalFavoritesDetail
   const SimilarSongs = screens.SimilarSongs
   Navigation.registerComponent(HOME_SCREEN, () => WrappedComponent(Home))
   Navigation.registerComponent(PLAY_DETAIL_SCREEN, () => WrappedComponent(PlayDetail))
@@ -81,6 +83,9 @@ export default () => {
   Navigation.registerComponent(PACT_MODAL, () => WrappedComponent(PactModal))
   Navigation.registerComponent(ARTIST_DETAIL_SCREEN, () => WrappedComponent(ArtistDetail))
   Navigation.registerComponent(ALBUM_DETAIL_SCREEN, () => WrappedComponent(AlbumDetail))
+  Navigation.registerComponent(LOCAL_FAVORITES_DETAIL_SCREEN, () =>
+    WrappedComponent(LocalFavoritesDetail)
+  )
   Navigation.registerComponent(SYNC_MODE_MODAL, () => WrappedComponent(SyncModeModal))
   Navigation.registerComponent(DOWNLOAD_MANAGER_SCREEN, () => WrappedComponent(DownloadManager))
   Navigation.registerComponent(SIMILAR_SONGS_SCREEN, () => WrappedComponent(SimilarSongs))

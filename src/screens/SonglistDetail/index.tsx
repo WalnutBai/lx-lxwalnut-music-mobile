@@ -421,6 +421,7 @@ export default ({
   fullscreen = true,
   showBack = false,
   collectedView = false,
+  onRemoveMusic,
 }: {
   info: ListInfoItem
   componentId?: string
@@ -440,6 +441,7 @@ export default ({
   fullscreen?: boolean
   showBack?: boolean
   collectedView?: boolean
+  onRemoveMusic?: (ids: string[]) => void | Promise<void>
 }) => {
   const musicListRef = useRef<MusicListType>(null)
   const musicPositionModalRef = useRef<MusicPositionModalType>(null)
@@ -777,6 +779,7 @@ export default ({
                 }
               : undefined
           }
+          onRemoveMusic={onRemoveMusic}
         />
         <MusicPositionModal
           ref={musicPositionModalRef}

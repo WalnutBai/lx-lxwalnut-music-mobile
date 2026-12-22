@@ -3,8 +3,6 @@ import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
-import SlideInFromRight from '@/components/common/SlideInFromRight'
-import SonglistDetail from '@/screens/SonglistDetail'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
@@ -32,10 +30,9 @@ import {
   usePlayStatsTick,
 } from '@/core/localRec/hooks'
 import { getPlayStatsList, loadPlayStats } from '@/core/player/playStatsStore'
-import { playSongs, toMusicInfo } from '../utils'
+import { playSongs } from '../utils'
 import RecPrefsPanel from '../components/RecPrefsPanel'
 import type { LocalSong } from '../types'
-import type { ListInfoItem } from '@/store/songlist/state'
 
 interface StatsView {
   durationSec: number
@@ -256,13 +253,13 @@ export default memo(({ songs }: { songs: LocalSong[] }) => {
 
   const [daily, setDaily] = useState<LocalSong[]>([])
   const [statsView, setStatsView] = useState<StatsView | null>(null)
-  const [favPlaylistOpen, setFavPlaylistOpen] = useState(false)
   const [prefsVisible, setPrefsVisible] = useState(false)
 
-  const musicInfo =
+  const currentMusicInfo =
     playMusicInfo.musicInfo && 'progress' in playMusicInfo.musicInfo
       ? playMusicInfo.musicInfo.metadata.musicInfo
       : playMusicInfo.musicInfo
+  const musicInfo = currentMusicInfo?.source === 'local' ? currentMusicInfo : null
 
   useEffect(() => {
     let cancelled = false
@@ -303,27 +300,14 @@ export default memo(({ songs }: { songs: LocalSong[] }) => {
     return songs.filter((song) => favSet.has(song.id))
   }, [songs, favorites])
 
-  const favoriteMusics = useMemo(
-    () => favoriteSongs.map((song) => toMusicInfo(song)) as unknown as LX.Music.MusicInfoOnline[],
-    [favoriteSongs]
-  )
-
-  const favoriteInfo = useMemo<ListInfoItem>(
-    () => ({
-      id: 'local_favorites',
-      name: t('local_home_fav_title'),
-      author: '',
-      desc: '',
-      source: 'local' as unknown as LX.OnlineSource,
-      total: favoriteSongs.length,
-      img: favoriteSongs.find((song) => song.picUrl)?.picUrl || '',
-      isFavorites: true,
-    }),
-    [favoriteSongs, t]
-  )
+  const openFavoritesPlaylist = useCallback(() => {
+    const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+    if (!componentId) return
+    void navigations.pushLocalFavoritesScreen(componentId)
+  }, [])
 
   const lyricWindow = useMemo(() => {
-    if (!lrcLines.length) return [] as Array<{ index: number; text: string }>
+    if (!musicInfo || !lrcLines.length) return [] as Array<{ index: number; text: string }>
     const active = Math.max(0, lrcPlay.line)
     const half = Math.floor(LYRIC_LINE_COUNT / 2)
     const start = Math.max(0, active - half)
@@ -335,7 +319,7 @@ export default memo(({ songs }: { songs: LocalSong[] }) => {
       list.push({ index: i, text })
     }
     return list.slice(0, LYRIC_LINE_COUNT + 1)
-  }, [lrcLines, lrcPlay.line])
+  }, [musicInfo, lrcLines, lrcPlay.line])
 
   const lyricStyle = useMemo(() => ({ base: 16, active: 24, pad: 4 }), [])
 
@@ -545,7 +529,7 @@ export default memo(({ songs }: { songs: LocalSong[] }) => {
             <View style={styles.quickRow}>
               <FlexBtn
                 label={`${t('local_home_fav_title')} ${favoriteSongs.length}`}
-                onPress={() => setFavPlaylistOpen(true)}
+                onPress={openFavoritesPlaylist}
               />
               <View style={{ width: 8 }} />
               <FlexBtn
@@ -746,24 +730,6 @@ export default memo(({ songs }: { songs: LocalSong[] }) => {
         ))}
       </ScrollView>
 
-      {favPlaylistOpen ? (
-        <SlideInFromRight onClosed={() => setFavPlaylistOpen(false)}>
-          {(close) => (
-            <View
-              style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-main-background'] }]}
-            >
-              <SonglistDetail
-                info={favoriteInfo}
-                onBack={close}
-                initialScrollToInfo={null}
-                useLocalData
-                hideCollect
-                localMusics={favoriteMusics}
-              />
-            </View>
-          )}
-        </SlideInFromRight>
-      ) : null}
       {prefsVisible ? <RecPrefsPanel onClose={() => setPrefsVisible(false)} /> : null}
     </View>
   )

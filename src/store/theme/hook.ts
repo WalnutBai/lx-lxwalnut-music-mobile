@@ -1,9 +1,22 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
+import {
+  createContext,
+  createElement,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { ThemeContext } from './state'
 import settingState from '@/store/setting/state'
 import { useSettingValue } from '@/store/setting/hook'
 
 export const useTheme = () => useContext(ThemeContext)
+
+export const SolidSurfaceContext = createContext(false)
+
+export const SolidSurfaceProvider = ({ children }: { children: ReactNode }) =>
+  createElement(SolidSurfaceContext.Provider, { value: true }, children)
 
 const GLASS_SURFACE_ALPHA = 0.4
 
@@ -36,8 +49,18 @@ export const useSurface = () => {
   const bgImage = theme['bg-image']
   const bgImageLandscape = theme['bg-image-landscape']
   const hasWallpaper = Boolean(customBgPicPath) || bgImage != null || bgImageLandscape != null
+  const solidSurface = useContext(SolidSurfaceContext)
 
   return useMemo(() => {
+    if (solidSurface) {
+      const surface = theme['c-card'] || theme['c-surface']
+      return {
+        surface,
+        elevated: surface,
+        border: theme['c-surface-border'],
+        glass: false,
+      }
+    }
     const surfaceIsExplicit = theme['c-surface-explicit'] === '1'
     if (hasWallpaper && !surfaceIsExplicit) {
       const darkBase =
@@ -58,7 +81,7 @@ export const useSurface = () => {
       border: theme['c-surface-border'],
       glass: hasWallpaper,
     }
-  }, [theme, hasWallpaper])
+  }, [theme, hasWallpaper, solidSurface])
 }
 
 const isCustomThemeId = (id: string) => id.startsWith('user_theme_')

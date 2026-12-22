@@ -11,6 +11,7 @@ import { useWindowSize } from '@/utils/hooks'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { createStyle, type RowInfo } from '@/utils/tools'
 import Image from '@/components/common/Image'
+import { useLocalCover } from '@/screens/Home/Views/LocalMusic/components/useLocalCover'
 import PlayingIcon from '@/components/common/PlayingIcon'
 import { useIsWyLiked, useIsTxLiked, useIsKgLiked } from '@/store/user/hook'
 import SelectionCheck from '@/components/Selection/SelectionCheck'
@@ -92,6 +93,19 @@ const createScaledStyles = (k: number) =>
       justifyContent: 'center',
     },
   })
+
+const LocalMusicCover = ({
+  path,
+  picUrl,
+  style,
+}: {
+  path?: string
+  picUrl?: string
+  style: any
+}) => {
+  const { pic, refresh } = useLocalCover(path, picUrl || undefined)
+  return <Image url={pic} style={style} cache={false} onError={refresh} />
+}
 
 const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   const t = useI18n()
@@ -246,7 +260,15 @@ export default memo(
           ) : null}
           <View style={showCover ? rowStyles.sn : rowStyles.snIndex}>
             {showCover ? (
-              <Image url={meta.picUrl} style={rowStyles.albumArt} />
+              (item as any).source === 'local' ? (
+                <LocalMusicCover
+                  path={(meta as any).filePath || (meta as any).songId}
+                  picUrl={meta.picUrl || undefined}
+                  style={rowStyles.albumArt}
+                />
+              ) : (
+                <Image url={meta.picUrl} style={rowStyles.albumArt} />
+              )
             ) : isPlaying ? (
               <PlayingIcon />
             ) : (

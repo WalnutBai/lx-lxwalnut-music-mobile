@@ -14,17 +14,12 @@ import ViewWidth from './ViewWidth'
 import MaxLineNum from './MaxLineNum'
 import TextOpacity from './TextOpacity'
 import Theme from './Theme'
-import LyricPreview from './LyricPreview'
 
 export default memo(() => {
   const t = useI18n()
 
   return (
     <View>
-      <EnterBlock>
-        <LyricPreview />
-      </EnterBlock>
-
       <EnterBlock>
         <Section
           title={t('setting_lyric_desktop_theme')}

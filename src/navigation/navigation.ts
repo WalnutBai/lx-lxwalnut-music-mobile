@@ -10,6 +10,7 @@ import {
   COMMENT_SCREEN,
   ARTIST_DETAIL_SCREEN,
   ALBUM_DETAIL_SCREEN,
+  LOCAL_FAVORITES_DETAIL_SCREEN,
   DOWNLOAD_MANAGER_SCREEN,
   THEME_EDITOR_SCREEN,
   PLAY_STATS_SCREEN,
@@ -753,6 +754,37 @@ export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
     },
   }).catch((err) => {
     handleGuardedPushError(COMPONENT_IDS.ALBUM_DETAIL_SCREEN)(err)
+    return ''
+  })
+}
+
+export function pushLocalFavoritesScreen(componentId: string) {
+  if (!acquirePushSlot(COMPONENT_IDS.LOCAL_FAVORITES_DETAIL)) return Promise.resolve('')
+  const theme = themeState.theme
+  return Navigation.push(componentId, {
+    component: {
+      name: LOCAL_FAVORITES_DETAIL_SCREEN,
+      options: {
+        topBar: {
+          visible: false,
+          height: 0,
+        },
+        statusBar: {
+          drawBehind: true,
+          visible: !settingState.setting['common.hideStatusBar'],
+          style: getStatusBarStyle(theme.isDark),
+          backgroundColor: 'transparent',
+        },
+        layout: {
+          componentBackgroundColor: theme['c-page-base'],
+          fitSystemWindows: false,
+        },
+        popGesture: true,
+        animations: slideFromRight(),
+      },
+    },
+  }).catch((err) => {
+    handleGuardedPushError(COMPONENT_IDS.LOCAL_FAVORITES_DETAIL)(err)
     return ''
   })
 }

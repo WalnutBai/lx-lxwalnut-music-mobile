@@ -10,9 +10,10 @@ import MetadataEditModal, {
 import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import RowCard, { ROW_CARD } from '@/components/common/RowCard'
+import ListItem from '@/components/OnlineList/ListItem'
 import { useI18n } from '@/lang'
-import { confirmDialog, toast } from '@/utils/tools'
-import LocalSongRow, { ITEM_HEIGHT } from './LocalSongRow'
+import { confirmDialog, getRowInfo, toast } from '@/utils/tools'
+import { ITEM_HEIGHT } from './LocalSongRow'
 import FileInfoModal, { type FileInfoModalType } from './FileInfoModal'
 import { deleteLocalSongs, updateSongsMeta } from '../store'
 import { playSongs, toMusicInfo } from '../utils'
@@ -29,7 +30,7 @@ import type { ReactNode } from 'react'
 
 interface Props {
   songs: LocalSong[]
-  showAlbum?: boolean
+  showIndex?: boolean
   ListHeaderComponent?: ReactNode | null
   contentContainerStyle?: StyleProp<ViewStyle>
   extraData?: unknown
@@ -37,7 +38,7 @@ interface Props {
 
 export default ({
   songs,
-  showAlbum = true,
+  showIndex = true,
   ListHeaderComponent,
   contentContainerStyle,
   extraData,
@@ -139,12 +140,18 @@ export default ({
     [menuSong, t]
   )
 
+  const displayItems = useMemo(
+    () => songs.map((song) => toMusicInfo(song)) as unknown as LX.Music.MusicInfoOnline[],
+    [songs]
+  )
+  const rowInfo = useMemo(() => getRowInfo('single'), [])
+
   const getItemLayout = useCallback(
     (_: unknown, index: number) => ({ length: cellHeight, offset: cellHeight * index, index }),
     [cellHeight]
   )
 
-  const renderItem: ListRenderItem<LocalSong> = useCallback(
+  const renderItem: ListRenderItem<LX.Music.MusicInfoOnline> = useCallback(
     ({ item, index }) => (
       <View
         style={{
@@ -154,19 +161,25 @@ export default ({
         }}
       >
         <RowCard>
-          <LocalSongRow
-            song={item}
-            active={playingId === item.id}
-            showAlbum={showAlbum}
-            pageScale={pageScale}
-            rowHeight={rowHeight}
-            onPress={() => handlePlay(index)}
-            onShowMenu={(position) => handleShowMenu(item, position)}
+          <ListItem
+            item={item}
+            index={index}
+            showIndex={showIndex}
+            showCover
+            playingId={playingId}
+            rowInfo={rowInfo}
+            height={rowHeight}
+            onPress={(_item, idx) => handlePlay(idx)}
+            onLongPress={() => {}}
+            onShowMenu={(_item, idx, position) => {
+              const song = songs[idx]
+              if (song) handleShowMenu(song, position)
+            }}
           />
         </RowCard>
       </View>
     ),
-    [handlePlay, playingId, handleShowMenu, pageScale, rowHeight, showAlbum, cellHeight]
+    [handlePlay, playingId, handleShowMenu, rowHeight, showIndex, cellHeight, songs, rowInfo]
   )
 
   const emptyComponent = useMemo(
@@ -185,7 +198,7 @@ export default ({
       <FlatList
         style={{ flex: 1 }}
         scrollEventThrottle={16}
-        data={songs}
+        data={displayItems}
         keyExtractor={(song) => song.id}
         renderItem={renderItem}
         maxToRenderPerBatch={4}

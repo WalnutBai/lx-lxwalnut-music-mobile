@@ -70,6 +70,7 @@ export interface MusicListProps {
   isOverlay?: boolean
   onChangePosition?: OnlineListProps['onChangePosition']
   onToggleSource?: OnlineListProps['onToggleSource']
+  onRemoveMusic?: OnlineListProps['onRemoveMusic']
 }
 
 export interface MusicListType {
@@ -104,6 +105,7 @@ export default forwardRef<MusicListType, MusicListProps>(
       isOverlay,
       onChangePosition,
       onToggleSource,
+      onRemoveMusic,
     },
     ref
   ) => {
@@ -740,6 +742,7 @@ export default forwardRef<MusicListType, MusicListProps>(
         onEnsureAll={ensureFullList}
         onChangePosition={onChangePosition}
         onToggleSource={onToggleSource}
+        onRemoveMusic={onRemoveMusic}
         variant="card"
         showIndex
       />

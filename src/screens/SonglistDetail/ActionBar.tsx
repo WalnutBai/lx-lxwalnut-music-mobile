@@ -73,7 +73,12 @@ export default memo(
 
     const handlePlayAll = () => {
       if (!songlistState.listDetailInfo.list.length) {
-        toast('歌单加载失败，请返回重试')
+        if (useLocalData) {
+          toast('歌单暂无歌曲')
+          return
+        }
+        const total = Number(songCount) || Number(songlistState.listDetailInfo.total) || 0
+        toast(total > 0 ? '歌单加载失败，请返回重试' : '歌单暂无歌曲')
         return
       }
       if (useLocalData) {

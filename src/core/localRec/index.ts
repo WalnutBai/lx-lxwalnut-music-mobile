@@ -78,10 +78,22 @@ export const isFavorite = (id: string) => getFavorites().includes(id)
 export const toggleFavorite = (id: string): boolean => {
   const favs = getFavorites()
   const exists = favs.includes(id)
-  updateSetting({
+  const next: Partial<LX.AppSetting> = {
     'localRec.favorites': exists ? favs.filter((s) => s !== id) : [...favs, id],
-  })
+  }
+  if (!exists) {
+    const dislikes = getDislikes()
+    if (dislikes.includes(id)) next['localRec.dislikes'] = dislikes.filter((s) => s !== id)
+  }
+  updateSetting(next)
   return !exists
+}
+
+export const removeFavorites = (ids: string[]) => {
+  const idsSet = new Set(ids)
+  const favs = getFavorites()
+  const next = favs.filter((id) => !idsSet.has(id))
+  if (next.length !== favs.length) updateSetting({ 'localRec.favorites': next })
 }
 
 export const getDislikes = (): string[] => settingState.setting['localRec.dislikes'] ?? []
@@ -90,9 +102,14 @@ export const isDisliked = (id: string) => getDislikes().includes(id)
 export const toggleDislike = (id: string): boolean => {
   const list = getDislikes()
   const exists = list.includes(id)
-  updateSetting({
+  const next: Partial<LX.AppSetting> = {
     'localRec.dislikes': exists ? list.filter((s) => s !== id) : [...list, id],
-  })
+  }
+  if (!exists) {
+    const favs = getFavorites()
+    if (favs.includes(id)) next['localRec.favorites'] = favs.filter((s) => s !== id)
+  }
+  updateSetting(next)
   return !exists
 }
 
