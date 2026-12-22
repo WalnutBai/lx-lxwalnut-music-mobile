@@ -196,6 +196,9 @@ export const testSource = async ({
       }
 
       const quality = qualityLevels[i]
+      if (Object.keys(qualitySizesNum).length > 0 && !(qualitySizesNum[quality] > 0)) {
+        continue
+      }
       const qualityStartTime = Date.now()
 
       if (i > 0) {
@@ -401,7 +404,12 @@ export const testSource = async ({
           continue
         }
 
-        const match = matchQualityBySize(actualSizeRounded ?? 0, qualitySizesNum, SIZE_ERROR_MB)
+        const match = matchQualityBySize(
+          actualSizeRounded ?? 0,
+          qualitySizesNum,
+          SIZE_ERROR_MB,
+          quality
+        )
         const unplayableReason = classifyPlayability(urlExt)
         const tierLabel = match.matchedQuality
           ? `确认 ${getQualityLabel(match.matchedQuality)}`

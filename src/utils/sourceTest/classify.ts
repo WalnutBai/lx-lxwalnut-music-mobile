@@ -52,7 +52,8 @@ interface SizeMatchResult {
 export const matchQualityBySize = (
   actualSizeRounded: number,
   qualitySizesNum: Record<string, number>,
-  errorMB: number
+  errorMB: number,
+  requestedQuality?: string
 ): SizeMatchResult => {
   const matchedQualities: string[] = []
   for (const [q, expectedSize] of Object.entries(qualitySizesNum)) {
@@ -62,7 +63,12 @@ export const matchQualityBySize = (
     }
   }
 
-  const matchedQuality = matchedQualities.length === 1 ? matchedQualities[0] : null
+  const matchedQuality =
+    matchedQualities.length === 1
+      ? matchedQualities[0]
+      : requestedQuality && matchedQualities.includes(requestedQuality)
+        ? requestedQuality
+        : null
 
   if (matchedQuality) {
     return { matchedQualities, matchedQuality, closestQuality: null }
