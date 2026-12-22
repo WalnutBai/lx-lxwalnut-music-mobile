@@ -41,6 +41,7 @@ import txDailyRec from '@/utils/musicSdk/tx/dailyRec'
 import { playOnlineList } from '@/core/list'
 import kgMusicSearch from '@/utils/musicSdk/kg/musicSearch'
 import {
+  handleShowAlbumDetail,
   handleShowArtistDetail,
   handleShowMusicSourceDetail,
 } from '@/components/OnlineList/listAction'
@@ -195,6 +196,18 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
             activeOpacity={0.6}
           >
             <Text style={styles.infoValue}>{artists.map((artist) => artist.name).join(' / ')}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+      <View style={styles.infoLine}>
+        <Image url={online.meta?.picUrl} style={styles.infoAvatar} />
+        <Text style={styles.infoLabel}>专辑：</Text>
+        <View style={styles.infoInline}>
+          <TouchableOpacity
+            onPress={() => handleShowAlbumDetail(componentId, online)}
+            activeOpacity={0.6}
+          >
+            <Text style={styles.infoValue}>{online.meta?.albumName || '未知专辑'}</Text>
           </TouchableOpacity>
         </View>
       </View>

@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>私人甄选卡片 · 方案 B · 极光玻璃</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{
+  min-height:100vh;
+  background:
+    radial-gradient(900px 520px at 18% -8%, rgba(76,95,215,.24), transparent 62%),
+    radial-gradient(820px 520px at 86% 4%, rgba(40,174,226,.14), transparent 60%),
+    #07080c;
+  color:#e9ebf4;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1040px;margin:0 auto;padding:44px 26px 88px}
+
+/* ============ 文档头 ============ */
+.hero{margin-bottom:34px}
+.hero .eyebrow{font-size:11px;letter-spacing:2.4px;color:#8f96c8;font-weight:600}
+.hero h1{margin:10px 0 8px;font-size:30px;line-height:1.2;font-weight:700;letter-spacing:.3px}
+.hero p{margin:0;max-width:760px;font-size:13.5px;line-height:1.75;color:#a3a9c2}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:22px}
+.seed{font-size:12px;color:#c5c9de;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.1);padding:7px 12px;border-radius:999px;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{
+  height:30px;padding:0 13px;border-radius:15px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);
+  color:#c5c9de;font-family:inherit;font-size:12px;transition:all .18s ease;
+}
+.chip:hover{background:rgba(255,255,255,.1);color:#fff}
+.chip.on{background:#eef0ff;color:#15183a;border-color:#eef0ff;font-weight:600}
+
+/* ============ 舞台：暗 / 亮 两台 393 屏 ============ */
+.stage{display:flex;flex-wrap:wrap;gap:46px;justify-content:center;align-items:flex-start;margin:8px 0 44px}
+.device-col{display:flex;flex-direction:column;align-items:center;gap:14px}
+.device-col .cap{font-size:12px;color:#8f96b5;letter-spacing:.4px}
+.device-col .cap b{color:#dfe3f5;font-weight:600}
+
+.phone{
+  position:relative;width:393px;height:852px;border-radius:50px;overflow:hidden;
+  background:var(--page-bg);color:var(--page-text);
+  box-shadow:0 40px 90px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.08),inset 0 0 0 6px #050507;
+  display:flex;flex-direction:column;flex:none;
+  /* ---- 共享：暗色（默认） ---- */
+  --ink:#fff;--sub:rgba(255,255,255,.84);--hint:rgba(255,255,255,.62);--spark:#fff;
+  --blob-a-op:.9;--blob-b-op:.62;--blob-c-op:.52;
+  --glass:rgba(255,255,255,.5);--glass-soft:rgba(255,255,255,.28);
+  --scrim-b:rgba(5,7,18,.78);--scrim-m:rgba(5,7,18,.30);--scrim-l:rgba(5,7,18,.48);
+  --card-border:rgba(255,255,255,.11);
+  --card-shadow:0 22px 42px rgba(0,0,0,.46);
+  --cover-shadow:0 16px 28px rgba(0,0,0,.44);
+  --cover-shadow-sm:0 10px 18px rgba(0,0,0,.38);
+  --play-shadow:0 12px 24px rgba(0,0,0,.42);
+  --gloss:rgba(255,255,255,.11);--arc:rgba(255,255,255,.34);
+  --logo-bg:#21453a;--logo-ink:#9edcc1;
+  --page-bg:#0b0c10;--page-text:#f5f6f8;--page-sub:rgba(255,255,255,.46);
+  --line:rgba(255,255,255,.085);--pill-bg:rgba(255,255,255,.06);--pill-border:rgba(255,255,255,.14);
+  --ghost-a:#1b2033;--ghost-b:#11131c;--ghost-ink:rgba(255,255,255,.74);
+  --tab-bg:rgba(14,15,20,.92);--tab-line:rgba(255,255,255,.07);--tab-ink:rgba(255,255,255,.4);--tab-active:#fff;
+}
+.phone.light{
+  --ink:#161b3c;--sub:rgba(22,27,60,.78);--hint:rgba(22,27,60,.56);--spark:var(--play-ink);
+  --blob-a-op:.8;--blob-b-op:.64;--blob-c-op:.6;
+  --glass:rgba(255,255,255,.94);--glass-soft:rgba(255,255,255,.66);
+  --scrim-b:rgba(255,255,255,.80);--scrim-m:rgba(255,255,255,.34);--scrim-l:rgba(255,255,255,.54);
+  --card-border:rgba(255,255,255,.86);
+  --card-shadow:0 18px 34px rgba(40,46,96,.20);
+  --cover-shadow:0 16px 28px rgba(32,38,84,.24);
+  --cover-shadow-sm:0 10px 18px rgba(32,38,84,.19);
+  --play-shadow:0 12px 22px rgba(32,38,84,.26);
+  --gloss:rgba(255,255,255,.46);--arc:rgba(255,255,255,.88);
+  --logo-bg:#dcefe6;--logo-ink:#3f9d72;
+  --page-bg:#f2f3f7;--page-text:#14151a;--page-sub:rgba(20,21,26,.45);
+  --line:rgba(19,18,16,.08);--pill-bg:rgba(255,255,255,.78);--pill-border:rgba(19,18,16,.09);
+  --ghost-a:#e4e7f2;--ghost-b:#f8f8fb;--ghost-ink:rgba(20,21,26,.62);
+  --tab-bg:rgba(251,251,253,.94);--tab-line:rgba(19,18,16,.07);--tab-ink:rgba(20,21,26,.38);--tab-active:#14151a;
+}
+
+/* ---- 由首曲封面色计算出的调色板（与文档中的算法一一对应） ---- */
+.phone[data-palette="indigo"]{--canvas-top:#13183a;--canvas-bot:#0e0c20;--blob-a:#413cec;--blob-b:#49b9e9;--blob-c:#a328e2;--play-ink:#223196}
+.phone[data-palette="emerald"]{--canvas-top:#123b2f;--canvas-bot:#0b201f;--blob-a:#3cecd7;--blob-b:#49e961;--blob-c:#2882e2;--play-ink:#1e9977}
+.phone[data-palette="amber"]{--canvas-top:#3d2810;--canvas-bot:#211c0a;--blob-a:#ecba3c;--blob-b:#e9494c;--blob-c:#a1e228;--play-ink:#9e621a}
+.phone[data-palette="rose"]{--canvas-top:#3a131f;--canvas-bot:#200c0e;--blob-a:#ec3c58;--blob-b:#e949d7;--blob-c:#e28028;--play-ink:#972147}
+.phone[data-palette="fallback"]{--canvas-top:#163626;--canvas-bot:#0d1e19;--blob-a:#3cecae;--blob-b:#57e949;--blob-c:#28aee2;--play-ink:#298e5a}
+.phone.light[data-palette="indigo"]{--canvas-top:#d8dcf0;--canvas-bot:#c4c3e7;--blob-a:#5e63f3;--blob-b:#7cd4f4;--blob-c:#b251ec;--ink:#161b3c;--sub:rgba(22,27,60,.78);--hint:rgba(22,27,60,.56);--play-ink:#213197;--spark:#213197}
+.phone.light[data-palette="emerald"]{--canvas-top:#d8f1ea;--canvas-bot:#c2e8e3;--blob-a:#5ef3d8;--blob-b:#7cf48a;--blob-c:#51a1ec;--ink:#163c31;--sub:rgba(22,60,49,.78);--hint:rgba(22,60,49,.56);--play-ink:#219775;--spark:#219775}
+.phone.light[data-palette="amber"]{--canvas-top:#f2e6d6;--canvas-bot:#e9dec0;--blob-a:#f3be5e;--blob-b:#f47c82;--blob-c:#bbec51;--ink:#3c2b16;--sub:rgba(60,43,22,.78);--hint:rgba(60,43,22,.56);--play-ink:#976121;--spark:#976121}
+.phone.light[data-palette="rose"]{--canvas-top:#f0d8e0;--canvas-bot:#e7c3c9;--blob-a:#f35e7f;--blob-b:#f47ceb;--blob-c:#ec9551;--ink:#3c1622;--sub:rgba(60,22,34,.78);--hint:rgba(60,22,34,.56);--play-ink:#972147;--spark:#972147}
+.phone.light[data-palette="fallback"]{--canvas-top:#daeee4;--canvas-bot:#c7e3d9;--blob-a:#5ef3b4;--blob-b:#8af47c;--blob-c:#51c5ec;--ink:#163c28;--sub:rgba(22,60,40,.78);--hint:rgba(22,60,40,.56);--play-ink:#219759;--spark:#219759}
+
+/* ============ 手机内页面壳 ============ */
+.statusbar{height:52px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;padding:0 30px 6px;font-size:14px;font-weight:600;letter-spacing:.2px}
+.statusbar .ic{display:flex;align-items:center;gap:6px;opacity:.92}
+.statusbar svg{display:block}
+.page{flex:1;overflow:hidden;padding-top:6px}
+.page-top{display:flex;align-items:center;justify-content:space-between;padding:0 16px;margin-bottom:16px}
+.page-top .brand{font-size:23px;font-weight:700;letter-spacing:.3px}
+.page-top .avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(140deg,#6f7cff,#b06bff);box-shadow:0 4px 12px rgba(80,90,220,.4)}
+.phone.light .page-top .avatar{background:linear-gradient(140deg,#5b6cf0,#a05df2)}
+
+/* 区块标题行（保留：标题 + 日期 + 刷新） */
+.section-head{display:flex;align-items:center;padding:0 16px;margin-bottom:10px}
+.section-head .st{font-size:15px;font-weight:600;letter-spacing:.2px}
+.section-head .sd{margin-left:8px;font-size:11px;color:var(--page-sub);white-space:nowrap}
+.section-head .sp{flex:1}
+.refresh{
+  height:28px;display:flex;align-items:center;gap:5px;padding:0 11px;border-radius:14px;cursor:pointer;
+  background:var(--pill-bg);border:1px solid var(--pill-border);color:var(--page-sub);
+  font-family:inherit;font-size:11px;transition:background .18s ease,color .18s ease,transform .12s ease;
+}
+.refresh:hover{color:var(--page-text)}
+.refresh:active{transform:scale(.95)}
+.refresh svg{display:block}
+.refresh.spinning svg{animation:spin .7s linear}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ============================================================
+   核心：私人甄选 · 极光玻璃卡片  369 × 160
+   ============================================================ */
+.daily-card{
+  position:relative;width:369px;height:160px;margin:0 12px;
+  border-radius:16px;overflow:hidden;isolation:isolate;cursor:pointer;
+  background:var(--canvas-top);
+  border:1px solid var(--card-border);
+  box-shadow:var(--card-shadow);
+  transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s ease;
+  user-select:none;-webkit-user-select:none;
+}
+.daily-card.pressed{transform:scale(.985)}
+
+/* ---- z0 / z1：极光基底与流体光斑 ---- */
+.aurora{position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;overflow:hidden}
+.aurora .base{position:absolute;inset:0;background:linear-gradient(128deg,var(--canvas-top) 0%,var(--canvas-top) 34%,var(--canvas-bot) 100%)}
+.blob{position:absolute;border-radius:50%;pointer-events:none;will-change:transform}
+.blob.b1{width:300px;height:240px;right:-70px;top:-104px;background:radial-gradient(closest-side,var(--blob-a),transparent);opacity:var(--blob-a-op);animation:drift1 16s ease-in-out infinite alternate}
+.blob.b2{width:270px;height:220px;left:-84px;bottom:-116px;background:radial-gradient(closest-side,var(--blob-b),transparent);opacity:var(--blob-b-op);animation:drift2 19s ease-in-out infinite alternate}
+.blob.b3{width:230px;height:190px;right:44px;bottom:-96px;background:radial-gradient(closest-side,var(--blob-c),transparent);opacity:var(--blob-c-op);animation:drift3 17s ease-in-out infinite alternate}
+.blob.b4{width:170px;height:130px;left:118px;top:-58px;background:radial-gradient(closest-side,var(--blob-a),transparent);opacity:calc(var(--blob-a-op) * .5);animation:drift2 21s ease-in-out infinite alternate-reverse}
+@keyframes drift1{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-16px,10px,0) scale(1.09)}}
+@keyframes drift2{from{transform:translate3d(0,0,0) scale(1.04)}to{transform:translate3d(14px,-10px,0) scale(.96)}}
+@keyframes drift3{from{transform:translate3d(0,0,0) scale(.98)}to{transform:translate3d(-12px,-8px,0) scale(1.1)}}
+
+.arcs{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;color:var(--arc)}
+
+/* ---- z2：玻璃光泽 + 两侧遮罩（保证文字可读） ---- */
+.gloss{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(118deg,var(--gloss) 0%,transparent 30%)}
+.scrim-b{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(to top,var(--scrim-b) 0%,var(--scrim-m) 26%,transparent 60%)}
+.scrim-l{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(to right,var(--scrim-l) 0%,transparent 58%)}
+
+/* ---- 4 张不规则封面：胶囊 / 圆盘 / 大方卡 / 小方卡 ---- */
+.cover{
+  position:absolute;z-index:5;overflow:hidden;pointer-events:none;
+  box-shadow:var(--cover-shadow);
+  will-change:transform;
+  animation:bob 6s ease-in-out infinite alternate;
+}
+.cover::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(135deg,rgba(255,255,255,.44) 0%,rgba(255,255,255,.1) 22%,transparent 48%);
+  box-shadow:inset 0 0 0 var(--ring-w,1.5px) var(--ring-c,var(--glass)),inset 0 1px 0 rgba(255,255,255,.34);
+}
+.art-grad{position:absolute;inset:0;border-radius:inherit}
+.art-logo{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;line-height:1;gap:1px;background:var(--logo-bg);color:var(--logo-ink);font-weight:800}
+.art-logo span:first-child{font-size:14px}
+.art-logo span:last-child{font-size:10px;opacity:.78}
+.phone[data-palette="fallback"] .art-grad{display:none}
+.phone[data-palette="fallback"] .art-logo{display:flex}
+
+/* D · 胶囊（第 4 首）：64×36 r18  +14°  right155 top10  z4 */
+.cover.d{width:64px;height:36px;right:155px;top:10px;border-radius:18px;transform:rotate(14deg);z-index:4;--ring-w:1px;--ring-c:var(--glass-soft);box-shadow:var(--cover-shadow-sm);animation-duration:7.2s;animation-delay:-2.2s}
+/* B · 圆盘（第 2 首）：64Ø r32  +6°  right131 top52  z5 + 外圈玻璃光环 */
+.halo{position:absolute;width:74px;height:74px;right:126px;top:47px;border-radius:50%;border:1px solid var(--glass-soft);z-index:3;pointer-events:none}
+.cover.b{width:64px;height:64px;right:131px;top:52px;border-radius:50%;transform:rotate(6deg);z-index:5;--ring-w:2px;--ring-c:var(--glass);animation-duration:5.4s;animation-delay:-1.1s}
+/* A · 主视觉大方卡（第 1 首，主色来源）：98×98 r26  -8°  right35 top2  z6 */
+.cover.a{width:98px;height:98px;right:35px;top:2px;border-radius:26px;transform:rotate(-8deg);z-index:6;--ring-w:1.5px;--ring-c:var(--glass);animation-duration:4.8s;animation-delay:-.4s}
+/* C · 小方卡（第 3 首）：56×56 r17  +11°  right73 top102  z7（压在 A 左下角之上） */
+.cover.c{width:56px;height:56px;right:73px;top:102px;border-radius:17px;transform:rotate(11deg);z-index:7;--ring-w:1.5px;--ring-c:var(--glass);animation-duration:6.4s;animation-delay:-3s}
+/* 旋转用 transform，上下浮动用独立 translate 属性（keyframes 只改 translate），两者互不覆盖 */
+@keyframes bob{from{translate:0 -2.5px}to{translate:0 2.5px}}
+.cover.d{animation-name:bob-s}
+@keyframes bob-s{from{translate:0 -1.5px}to{translate:0 1.5px}}
+
+/* 4 张封面各自的“专辑画”（纯 CSS，替代真实图片） */
+.art-grad.g1{ /* 第 1 首 · 靛蓝夜幕（其主色 = 卡片基底 #4C5FD7） */
+  background:
+    radial-gradient(circle at 73% 25%, #ffe2b0 0 6.2%, rgba(255,211,150,.34) 0 13%, transparent 13.6%),
+    radial-gradient(120% 78% at 16% 114%, #121650 0 52%, transparent 53%),
+    radial-gradient(84% 64% at 102% 102%, #ff8f7a 0 38%, transparent 70%),
+    linear-gradient(155deg, #1d2170 0%, #3d43d8 36%, #6f5bf2 63%, #b678ea 100%);
+}
+.art-grad.g2{ /* 第 2 首 · 青绿浪 */
+  background:
+    radial-gradient(circle at 30% 28%, rgba(255,255,255,.9) 0 7.5%, transparent 8.5%),
+    repeating-radial-gradient(circle at 84% 96%, rgba(255,255,255,.26) 0 5px, transparent 6px 15px),
+    linear-gradient(150deg, #063c56 0%, #0f8fa6 44%, #58e0d6 82%, #d8fbf3 100%);
+}
+.art-grad.g3{ /* 第 3 首 · 琥珀落日 */
+  background:
+    radial-gradient(circle at 50% 36%, #fff2b0 0 13%, #ffb347 0 25%, transparent 26%),
+    linear-gradient(180deg, #ff8a5c 0%, #e0463b 42%, #5e1f57 78%, #241338 100%);
+}
+.art-grad.g4{ /* 第 4 首 · 玫紫丝带（胶囊裁切） */
+  background:
+    linear-gradient(115deg, transparent 0 18%, rgba(255,255,255,.4) 18% 24%, transparent 24% 42%, rgba(255,255,255,.24) 42% 47%, transparent 47%),
+    linear-gradient(140deg, #2a1140 0%, #a83bb5 42%, #ff5f8f 78%, #ffb07a 100%);
+}
+
+/* ---- z10：文案（左上标题 + 底部信息行） ---- */
+.content{position:absolute;inset:0;z-index:10;pointer-events:none;padding:16px}
+.title-row{display:flex;align-items:center;gap:6px;max-width:132px}
+.title-row svg{flex:none;display:block;filter:drop-shadow(0 1px 6px rgba(0,0,0,.18))}
+.title-row .t{
+  font-size:21px;line-height:26px;font-weight:650;letter-spacing:.4px;color:var(--ink);white-space:nowrap;
+  text-shadow:0 1px 10px rgba(0,0,0,.22);
+}
+.phone.light .title-row .t{text-shadow:none}
+.hint{margin-top:3px;font-size:10.5px;line-height:14px;color:var(--hint);letter-spacing:.2px;white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.2)}
+.phone.light .hint{text-shadow:none}
+.meta{
+  position:absolute;left:16px;bottom:15px;max-width:190px;
+  font-size:12px;line-height:16px;font-weight:500;letter-spacing:.2px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  text-shadow:0 1px 8px rgba(0,0,0,.22);
+}
+.phone.light .meta{text-shadow:none}
+
+/* ---- z20：播放按钮（白玻璃圆，独立点击） ---- */
+.play{
+  position:absolute;right:16px;bottom:16px;z-index:20;
+  width:46px;height:46px;border-radius:50%;border:0;padding:0;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.96);color:var(--play-ink);
+  box-shadow:var(--play-shadow),0 0 0 1px rgba(255,255,255,.65),inset 0 -2px 4px rgba(0,0,0,.05);
+  transition:transform .14s cubic-bezier(.2,.8,.2,1);
+}
+.play::before{ /* 外圈玻璃环 */
+  content:"";position:absolute;inset:-5px;border-radius:50%;
+  border:1px solid var(--glass-soft);pointer-events:none;opacity:.85;
+}
+.play:active{transform:scale(.93)}
+.play svg{display:block;margin-left:2px}
+
+/* 卡片底部提示（预览页用） */
+.foot-note{margin:8px 16px 0;font-size:10.5px;color:var(--page-sub);display:flex;gap:6px;align-items:center}
+.foot-note i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--play-ink);opacity:.9}
+
+/* ---- 下方「猜你喜欢」宽卡占位，展示同级高度 160 ---- */
+.sub-head{display:flex;align-items:center;padding:0 16px;margin:22px 0 10px}
+.sub-head .st{font-size:15px;font-weight:600}
+.sub-head .sd{margin-left:8px;font-size:11px;color:var(--page-sub)}
+.ghost-row{display:flex;gap:10px;padding:0 12px;overflow:hidden}
+.ghost-card{
+  flex:none;width:236px;height:160px;border-radius:16px;padding:14px 16px;
+  background:linear-gradient(150deg,var(--ghost-a),var(--ghost-b));
+  border:1px solid var(--line);position:relative;overflow:hidden;
+}
+.ghost-card b{font-size:20px;font-weight:650;color:var(--ghost-ink);letter-spacing:.3px}
+.ghost-card .sub{position:absolute;left:16px;bottom:14px;font-size:12px;color:var(--ghost-ink);opacity:.8}
+.ghost-card .dot{position:absolute;right:14px;bottom:12px;width:44px;height:44px;border-radius:50%;background:var(--pill-bg);border:1px solid var(--pill-border)}
+.ghost-card .tag{position:absolute;top:14px;right:14px;font-size:9.5px;letter-spacing:.4px;color:var(--ghost-ink);opacity:.55}
+.tile-row{display:flex;gap:8px;padding:0 16px;overflow:hidden}
+.tile{
+  flex:none;width:132px;height:132px;border-radius:10px;position:relative;overflow:hidden;
+  border:1px solid var(--line);background:linear-gradient(150deg,var(--ghost-a),var(--ghost-b));
+}
+.tile::before{content:"";position:absolute;left:10px;bottom:24px;width:62%;height:8px;border-radius:4px;background:var(--ghost-ink);opacity:.48}
+.tile::after{content:"";position:absolute;left:10px;bottom:10px;width:40%;height:6px;border-radius:3px;background:var(--ghost-ink);opacity:.28}
+.tile.t1{background:linear-gradient(150deg,rgba(111,124,255,.26),var(--ghost-b))}
+.tile.t2{background:linear-gradient(150deg,rgba(53,196,201,.22),var(--ghost-b))}
+.tile.t3{background:linear-gradient(150deg,rgba(255,140,170,.22),var(--ghost-b))}
+
+/* ---- 底部 5 入口 tab（与项目固定底栏一致） ---- */
+.tabbar{
+  flex:none;height:64px;display:flex;align-items:center;justify-content:space-around;padding:0 8px 6px;
+  background:var(--tab-bg);border-top:1px solid var(--tab-line);backdrop-filter:blur(14px);
+}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--tab-ink);font-size:9.5px;letter-spacing:.2px}
+.tab svg{display:block}
+.tab.on{color:var(--tab-active);font-weight:600}
+
+/* ---- toast ---- */
+.toast{
+  position:absolute;left:50%;bottom:86px;z-index:60;transform:translate(-50%,10px);
+  max-width:320px;padding:9px 15px;border-radius:999px;white-space:nowrap;
+  background:rgba(12,13,18,.86);color:#fff;font-size:12px;letter-spacing:.2px;
+  box-shadow:0 10px 28px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:all .22s ease;
+  backdrop-filter:blur(12px);
+}
+.phone.light .toast{background:rgba(22,23,30,.88)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ============ 设计说明区 ============ */
+.spec-title{display:flex;align-items:baseline;gap:12px;margin:0 0 18px}
+.spec-title h2{margin:0;font-size:18px;font-weight:700;letter-spacing:.3px}
+.spec-title span{font-size:12px;color:#8b91ad}
+.spec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card-spec{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.085);border-radius:18px;padding:18px 18px 16px}
+.card-spec h3{margin:0 0 10px;font-size:13px;font-weight:650;letter-spacing:.3px;color:#f0f2ff;display:flex;align-items:center;gap:7px}
+.card-spec h3 i{width:6px;height:6px;border-radius:50%;background:#6f7cff;display:inline-block}
+.card-spec p{margin:0 0 8px;font-size:12px;line-height:1.72;color:#a7adc6}
+.card-spec p:last-child{margin-bottom:0}
+.card-spec code,.card-spec .mono{font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;font-size:11px;color:#cfd4f2;background:rgba(255,255,255,.055);padding:1px 5px;border-radius:5px}
+.card-spec b{color:#e6e9fb;font-weight:600}
+.card-spec ul{margin:6px 0 0;padding-left:16px;color:#a7adc6;font-size:12px;line-height:1.78}
+.card-spec li::marker{color:#6f7cff}
+.swatches{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.sw{display:flex;align-items:center;gap:6px;font-size:10.5px;color:#a7adc6;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:4px 7px;font-family:ui-monospace,Consolas,monospace}
+.sw i{width:12px;height:12px;border-radius:4px;display:inline-block;border:1px solid rgba(255,255,255,.18)}
+
+.blueprint-panel{margin-top:14px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.085);border-radius:18px;padding:18px}
+.blueprint-panel h3{margin:0 0 4px;font-size:13px;font-weight:650;color:#f0f2ff}
+.blueprint-panel .bp-sub{font-size:11.5px;color:#8b91ad;margin-bottom:10px}
+.bp-flex{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.blueprint{flex:1;min-width:300px;max-width:620px}
+.blueprint svg{display:block;width:100%;height:auto}
+.legend{flex:0 1 300px;font-size:11.5px;line-height:1.9;color:#a7adc6}
+.legend b{color:#e6e9fb}
+.legend .k{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;vertical-align:0}
+
+@media (max-width:900px){
+  .spec-grid{grid-template-columns:1fr}
+  .phone{transform-origin:top center}
+}
+@media (max-width:860px){
+  .stage{gap:30px}
+  .phone{zoom:.82}
+}
+@media (max-width:560px){
+  .phone{zoom:.62}
+}
+@media (prefers-reduced-motion:reduce){
+  .blob,.cover{animation:none!important}
+  *{transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ================= 文档头 ================= -->
+  <header class="hero">
+    <div class="eyebrow">PERSONAL DAILY · STYLE B</div>
+    <h1>私人甄选 · 极光玻璃</h1>
+    <p>以推荐列表<b>第一首歌封面的主色</b>为种子：极光流体渐变打底，四张封面以大小、圆角、旋转角各不相同的玻璃卡片错落浮动在右侧；文案与播放按钮悬浮其上。393dp 宽屏基准，卡片 369 × 160（与首页「猜你喜欢」宽卡同高），零新增依赖（SVG + Reanimated）。</p>
+    <div class="toolbar">
+      <span class="seed" id="seedLabel">当前主色 #4C5FD7（取自首曲封面）</span>
+      <div class="chips" id="chips">
+        <button class="chip on" data-set="indigo">靛蓝首曲</button>
+        <button class="chip" data-set="emerald">翠青首曲</button>
+        <button class="chip" data-set="amber">琥珀首曲</button>
+        <button class="chip" data-set="rose">玫红首曲</button>
+        <button class="chip" data-set="fallback">取色失败 / 无封面兜底</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= 暗 / 亮 双主题预览 ================= -->
+  <main class="stage">
+
+    <!-- ============ 暗色 ============ -->
+    <section class="device-col">
+      <div class="phone dark" id="phoneDark" data-palette="indigo">
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="ic">
+            <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.6" y="5" width="3" height="6" rx="1"/><rect x="9.2" y="2.6" width="3" height="8.4" rx="1"/><rect x="13.8" y="0" width="3" height="11" rx="1"/></svg>
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.4 4.2a9.3 9.3 0 0 1 13.2 0M3.8 6.6a6 6 0 0 1 8.4 0M6.2 8.9a2.7 2.7 0 0 1 3.6 0"/></svg>
+            <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".7" y=".7" width="20" height="10.6" rx="3.2" stroke="currentColor" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="14.6" height="7.6" rx="1.8" fill="currentColor"/><path d="M22.5 4v4a2 2 0 0 0 0-4Z" fill="currentColor" fill-opacity=".45"/></svg>
+          </span>
+        </div>
+
+        <div class="page">
+          <div class="page-top">
+            <span class="brand">发现音乐</span>
+            <span class="avatar"></span>
+          </div>
+
+          <!-- 区块标题行：保留 标题 / 日期 / 刷新按钮 -->
+          <div class="section-head">
+            <span class="st">私人甄选</span>
+            <span class="sd">12/22 · 每天更新</span>
+            <span class="sp"></span>
+            <button class="refresh" data-role="refresh" aria-label="刷新私人甄选">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+              <span>刷新</span>
+            </button>
+          </div>
+
+          <!-- ============ 卡片本体 369 × 160 ============ -->
+          <article class="daily-card" data-role="card" aria-label="每日精选，30 首，点击查看歌单详情">
+            <!-- 极光流体层 -->
+            <div class="aurora">
+              <div class="base"></div>
+              <div class="blob b1"></div>
+              <div class="blob b2"></div>
+              <div class="blob b3"></div>
+              <div class="blob b4"></div>
+            </div>
+            <svg class="arcs" viewBox="0 0 369 160" preserveAspectRatio="none" aria-hidden="true">
+              <circle cx="286" cy="58" r="70" fill="none" stroke="currentColor" stroke-width="1" opacity=".55"/>
+              <circle cx="286" cy="58" r="96" fill="none" stroke="currentColor" stroke-width="1" opacity=".3" stroke-dasharray="2 7"/>
+              <circle cx="286" cy="58" r="124" fill="none" stroke="currentColor" stroke-width="1" opacity=".16"/>
+            </svg>
+            <div class="gloss"></div>
+            <div class="scrim-l"></div>
+            <div class="scrim-b"></div>
+
+            <!-- 4 张封面：D 胶囊 → B 圆盘(+光环) → A 主视觉 → C 小方卡 -->
+            <div class="halo"></div>
+            <div class="cover d"><div class="art-grad g4"></div><div class="art-logo"><span>L</span><span>X</span></div></div>
+            <div class="cover b"><div class="art-grad g2"></div><div class="art-logo"><span>L</span><span>X</span></div></div>
+            <div class="cover a"><div class="art-grad g1"></div><div class="art-logo"><span>L</span><span>X</span></div></div>
+            <div class="cover c"><div class="art-grad g3"></div><div class="art-logo"><span>L</span><span>X</span></div></div>
+
+            <!-- 文案层 -->
+            <div class="content">
+              <div class="title-row">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="color:var(--spark)"><path d="M12 1.8c.5 4.9 2.3 7.4 8.2 8.2v.1c-5.9.8-7.7 3.3-8.2 8.2h-.1c-.5-4.9-2.3-7.4-8.1-8.2V10c5.8-.8 7.6-3.3 8.1-8.2h.1Z"/><circle cx="19.2" cy="18.2" r="1.6" opacity=".75"/></svg>
+                <span class="t">每日精选</span>
+              </div>
+              <div class="hint">根据你的听歌记录生成</div>
+              <div class="meta">30 首 · 周杰伦 / 林俊杰</div>
+            </div>
+
+            <!-- 播放按钮：独立点击 -->
+            <button class="play" data-role="play" aria-label="播放每日精选">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7.2 4.6c0-1.2 1.3-1.9 2.3-1.3l10 6.6c.9.6.9 1.9 0 2.5l-10 6.6c-1 .6-2.3-.1-2.3-1.3V4.6Z"/></svg>
+            </button>
+          </article>
+
+          <div class="foot-note"><i></i>点整卡进详情 · 点右下角播放 · 刷新留在标题行</div>
+
+          <!-- 同屏对照：首页「猜你喜欢」宽卡（同高 160） -->
+          <div class="sub-head">
+            <span class="st">猜你喜欢</span>
+            <span class="sd">宽卡 236 × 160 · 与本卡同高</span>
+          </div>
+          <div class="ghost-row">
+            <div class="ghost-card">
+              <b>猜你喜欢</b>
+              <span class="tag">TX · WIDE</span>
+              <span class="sub">根据口味推荐</span>
+              <span class="dot"></span>
+            </div>
+            <div class="ghost-card">
+              <b>私人雷达</b>
+              <span class="tag">RADAR</span>
+            </div>
+          </div>
+
+          <div class="sub-head">
+            <span class="st">推荐歌单</span>
+            <span class="sd">页面语境占位</span>
+          </div>
+          <div class="tile-row">
+            <div class="tile t1"></div>
+            <div class="tile t2"></div>
+            <div class="tile t3"></div>
+          </div>
+        </div>
+
+        <nav class="tabbar">
+          <span class="tab on"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3.5 10.6 12 3.6l8.5 7v9.2a1 1 0 0 1-1 1h-4.8v-6h-5.4v6H4.5a1 1 0 0 1-1-1v-9.2Z"/></svg>首页</span>
+          <span class="tab"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m16.4 16.4 4 4"/></svg>搜索</span>
+          <span class="tab"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>榜单</span>
+          <span class="tab"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4.2l2 2.2h6.8A1.5 1.5 0 0 1 20 8.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11Z"/></svg>本地音乐</span>
+          <span class="tab"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8.2" r="3.5"/><path d="M4.8 19.4c.9-3.4 3.7-5.1 7.2-5.1s6.3 1.7 7.2 5.1"/></svg>我的</span>
+        </nav>
+        <div class="toast" data-role="toast"></div>
+      </div>
+      <div class="cap"><b>暗色主题</b> · 靛蓝首曲 #4C5FD7 · 369 × 160</div>
+    </section>
+
+    <!-- ============ 亮色 ============ -->
+    <section class="device-col">
+      <div class="phone light" id="phoneLight" data-palette="indigo">
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="ic">
+            <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.6" y="5" width="3" height="6" rx="1"/><rect x="9.2" y="2.6" width="3" height="8.4" rx="1"/><rect x="13.8" y="0" width="3" height="11" rx="1"/></svg>
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.4 4.2a9.3 9.3 0 0 1 13.2 0M3.8 6.6a6 6 0 0 1 8.4 0M6.2 8.9a2.7 2.7 0 0 1 3.6 0"/></svg>
+            <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".7" y=".7" width="20" height="10.6" rx="3.2" stroke="currentColor" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="14.6" height="7.6" rx="1.8" fill="currentColor"/><path d="M22.5 4v4a2 2 0 0 0 0-4Z" fill="currentColor" fill-opacity=".45"/></svg>
+          </span>
+        </div>
+
+        <div class="page">
+          <div class="page-top">
+            <span class="brand">发现音乐</span>
+            <span class="avatar"></span>
+          </div>
+
+          <div class="section-head">
+            <span class="st">私人甄选</span>
+            <span class="sd">12/22 · 每天更新</span>
+            <span class="sp"></span>
+            <button class="refresh" data-role="refresh" aria-label="刷新私人甄选">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+              <span>刷新</span>
+            </button>
+          </div>
+
+          <article class="daily-card" data-role="card" aria-label="每日精选，30 首，点击查看歌单详情">
+            <div class="aurora">
+              <div class="base"></div>
+              <div class="blob b1"></div>
+              <div class="blob b2"></div>
+              <div class="blob b3"></div>
+              <div class="blob b4"></div>
+            </div>
+            <svg class="arcs" viewBox="0 0 369 160" preserveAspectRatio="none" aria-hidden="true">
+              <circle cx="286" cy="58" r="70" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/>
+              <circle cx="286" cy="58" r="96" fill="none" stroke="currentColor" stroke-width="1" opacity=".4" stroke-dasharray="2 7"/>
+              <circle cx="286" cy="58" r="124" fill="none" stroke="currentColor" stroke-width="1" opacity=".22"/>
+            </svg>
+            <div class="gloss"></div>
+            <div class="scrim-l"></div>
+            <div class="scrim-b"></div>
+
+            <div class="halo"></div>
+            <div class="cover d"><div class="art-grad g4"></div><div class="art-logo"><span>L</span><span>X</span></div></div>
+            <div class="cover b"><div class="art-grad g2"></div><div class="art-logo"><span>L</span><span>X</span></div></div>
+            <div class="cover a"><div class="art-grad g1"></div><div class="art-logo"><span>L</span><span>X</span></div></div>
+            <div class="cover c"><div class="art-grad g3"></div><div class="art-logo"><span>L</span><span>X</span></div></div>
+
+            <div class="content">
+              <div class="title-row">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="color:var(--spark)"><path d="M12 1.8c.5 4.9 2.3 7.4 8.2 8.2v.1c-5.9.8-7.7 3.3-8.2 8.2h-.1c-.5-4.9-2.3-7.4-8.1-8.2V10c5.8-.8 7.6-3.3 8.1-8.2h.1Z"/><circle cx="19.2" cy="18.2" r="1.6" opacity=".75"/></svg>
+                <span class="t">每日精选</span>
+              </div>
+              <div class="hint">根据你的听歌记录生成</div>
+              <div class="meta">30 首 · 周杰伦 / 林俊杰</div>
+            </div>
+
+            <button class="play" data-role="play" aria-label="播放每日精选">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7.2 4.6c0-1.2 1.3-1.9 2.3-1.3l10 6.6c.9.6.9 1.9 0 2.5l-10 6.6c-1 .6-2.3-.1-2.3-1.3V4.6Z"/></svg>
+            </button>
+          </article>
+
+          <div class="foot-note"><i></i>点整卡进详情 · 点右下角播放 · 刷新留在标题行</div>
+
+          <div class="sub-head">
+            <span class="st">猜你喜欢</span>
+            <span class="sd">宽卡 236 × 160 · 与本卡同高</span>
+          </div>
+          <div class="ghost-row">
+            <div class="ghost-card">
+              <b>猜你喜欢</b>
+              <span class="tag">TX · WIDE</span>
+              <span class="sub">根据口味推荐</span>
+              <span class="dot"></span>
+            </div>
+            <div class="ghost-card">
+              <b>私人雷达</b>
+              <span class="tag">RADAR</span>
+            </div>
+          </div>
+
+          <div class="sub-head">
+            <span class="st">推荐歌单</span>
+            <span class="sd">页面语境占位</span>
+          </div>
+          <div class="tile-row">
+            <div class="tile t1"></div>
+            <div class="tile t2"></div>
+            <div class="tile t3"></div>
+          </div>
+        </div>
+
+        <nav class="tabbar">
+          <span class="tab on"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3.5 10.6 12 3.6l8.5 7v9.2a1 1 0 0 1-1 1h-4.8v-6h-5.4v6H4.5a1 1 0 0 1-1-1v-9.2Z"/></svg>首页</span>
+          <span class="tab"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m16.4 16.4 4 4"/></svg>搜索</span>
+          <span class="tab"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>榜单</span>
+          <span class="tab"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4.2l2 2.2h6.8A1.5 1.5 0 0 1 20 8.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11Z"/></svg>本地音乐</span>
+          <span class="tab"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8.2" r="3.5"/><path d="M4.8 19.4c.9-3.4 3.7-5.1 7.2-5.1s6.3 1.7 7.2 5.1"/></svg>我的</span>
+        </nav>
+        <div class="toast" data-role="toast"></div>
+      </div>
+      <div class="cap"><b>亮色主题</b> · 同一首曲子的主色重新换算为浅色极光</div>
+    </section>
+  </main>
+
+  <!-- ================= 设计说明 ================= -->
+  <div class="spec-title">
+    <h2>设计说明</h2>
+    <span>尺寸为 393dp 宽屏基准；实现时沿用项目 scaleSizeW / scaleSizeH</span>
+  </div>
+
+  <section class="spec-grid">
+    <div class="card-spec">
+      <h3><i></i>尺寸与构图</h3>
+      <p><b>卡片</b> 369 × 160（393 − 左右各 12 页边距），圆角 <span class="mono">16</span>（复用 <span class="mono">RADIUS.rowWideCard</span>，与「猜你喜欢」宽卡同级），外描边 1px，overflow hidden。</p>
+      <p><b>文案</b> 左上 16/16：标题 21/26 600 + 星芒 15 + 间距 6；提示 10.5/14（上距 3）；底部信息行 12/16（left 16 / bottom 15，maxWidth 190，单行省略）。</p>
+      <p><b>播放按钮</b> 46 × 46 白玻璃圆（right 16 / bottom 16），外圈 1px 玻璃环（inset −5），热区 ≥ 48。</p>
+      <p><b>四张封面</b> 全部用 right 锚定（宽屏时贴右，不挤压左侧文字）：</p>
+      <ul>
+        <li><b>A 主视觉</b>（第 1 首）：98×98 · r26 · −8° · right 35 / top 2 · z6</li>
+        <li><b>B 圆盘</b>（第 2 首）：64Ø · r32 · +6° · right 131 / top 52 · z5，外圈 74Ø 玻璃光环（right 126 / top 47）</li>
+        <li><b>C 小方卡</b>（第 3 首）：56×56 · r17 · +11° · right 73 / top 102 · z7（压住 A 左下角）</li>
+        <li><b>D 胶囊</b>（第 4 首）：64×36 · r18 · +14° · right 155 / top 10 · z4</li>
+      </ul>
+    </div>
+
+    <div class="card-spec">
+      <h3><i></i>取色与配色算法</h3>
+      <p><b>取色</b>：只分析 <span class="mono">songs[0].meta.picUrl</span>，复用现有 <span class="mono">useCoverPalette()</span>（<span class="mono">coverAnalysis.ts</span>：Skia 降采样 128 → MMCQ 量化 → 色域评分 → <span class="mono">dominantColor</span>，Map 缓存，重复进入不重算）。</p>
+      <p><b>种子</b>：hex → RGB → HSL。无效 / 饱和度 <span class="mono">s &lt; 0.12</span>（黑白灰封面）→ 退回 <span class="mono">theme['c-primary']</span>，走同一套管线。</p>
+      <p><b>暗色</b>：canvas <span class="mono">hsl(h, clamp(s·0.8, .42, .60), .150)</span> → bot <span class="mono">hsl(h+14, clamp(s·0.72, .38, .56), .085)</span>；三枚光斑 <span class="mono">hsl(h+10, 82%, 58%)</span> / <span class="mono">hsl(h−34, 78%, 60%)</span> / <span class="mono">hsl(h+48, 76%, 52%)</span>。</p>
+      <p><b>亮色</b>：同色相抬高亮度，canvas l <span class="mono">.895 → .835</span>，光斑 l <span class="mono">66 / 72 / 62</span>；ink = <span class="mono">hsl(h, 46%, 16%)</span>。</p>
+      <p><b>可读性</b>：暗色底部遮罩 <span class="mono">rgba(5,7,18,.78→0)</span> + 左侧 <span class="mono">.48→0</span>；亮色对应白遮罩 <span class="mono">.80</span> / <span class="mono">.54</span>。标题对底 ≥ 12:1（暗）/ ≥ 7:1（亮），信息行 ≥ 4.5:1；按钮图标固定用 <span class="mono">hsl(h, 64%, 36%)</span> 压在 96% 白圆上。</p>
+      <div class="swatches">
+        <span class="sw"><i style="background:#4C5FD7"></i>seed #4C5FD7</span>
+        <span class="sw"><i style="background:#13183a"></i>暗底 #13183A</span>
+        <span class="sw"><i style="background:#413cec"></i>光斑A #413CEC</span>
+        <span class="sw"><i style="background:#49b9e9"></i>光斑B #49B9E9</span>
+        <span class="sw"><i style="background:#a328e2"></i>光斑C #A328E2</span>
+        <span class="sw"><i style="background:#d8dcf0"></i>亮底 #D8DCF0</span>
+        <span class="sw"><i style="background:#161b3c"></i>亮 ink #161B3C</span>
+      </div>
+    </div>
+
+    <div class="card-spec">
+      <h3><i></i>层级 · 兜底 · 动效</h3>
+      <p><b>z 序</b>：极光 0 → 弧线 1 → 光泽/遮罩 2 → D 4（B 光环 3）→ B 5 → A 6 → C 7 → 文字 10 → 播放 20。所有装饰层 <span class="mono">pointerEvents="none"</span>。</p>
+      <p><b>兜底链</b>：<br>① 无推荐 → 原空态卡（去生成）；<br>② 有歌无封面 / 取色中 → 先用 <span class="mono">theme['c-primary']</span> 作 seed，取到后 320ms 交叉淡入；<br>③ 单张封面加载失败 → 现有 <span class="mono">Cover</span> 的 AppLogo 占位（暗 <span class="mono">#21453A</span> / 亮 <span class="mono">#DCEFE6</span> 底）；<br>④ 不足 4 首 → 只画存在的项，坐标按索引固定，不重排。</p>
+      <p><b>交互</b>：整卡 Pressable → <span class="mono">openDetail()</span>；播放按钮独立 <span class="mono">onPress</span>（stopPropagation 语义同现有嵌套 TouchableOpacity）→ <span class="mono">onPlay(songs, 0, 'personalDaily')</span>；刷新仍在标题行，busy 时禁用。</p>
+      <p><b>动效</b>（Reanimated 3.15，全 transform，无布局）：光斑 16–21s 往复位移 12–16px / 缩放 ±8%；封面上下浮动 ±2.5px，周期 4.8–7.2s 错相位；按压 scale .985；<span class="mono">useReducedMotion()</span> 时全部关闭。</p>
+    </div>
+  </section>
+
+  <!-- 构图蓝图 -->
+  <section class="blueprint-panel">
+    <h3>369 × 160 构图蓝图（1:1 坐标）</h3>
+    <div class="bp-sub">right/top 定位；封面可越界由卡片 overflow hidden 裁切，形成自然出血</div>
+    <div class="bp-flex">
+      <div class="blueprint">
+        <svg viewBox="0 0 369 160" role="img" aria-label="卡片构图蓝图">
+          <defs>
+            <linearGradient id="bpBg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#1a1f3d"/><stop offset="1" stop-color="#0b0d1c"/>
+            </linearGradient>
+          </defs>
+          <rect x="0" y="0" width="369" height="160" rx="16" fill="url(#bpBg)"/>
+          <rect x=".75" y=".75" width="367.5" height="158.5" rx="16" fill="none" stroke="rgba(255,255,255,.28)" stroke-dasharray="4 4"/>
+          <!-- text block -->
+          <rect x="16" y="16" width="112" height="27" rx="6" fill="rgba(255,255,255,.09)" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 3"/>
+          <text x="72" y="33" text-anchor="middle" font-size="10" fill="#dfe3f5" font-weight="600">标题 21/26</text>
+          <rect x="16" y="47" width="100" height="15" rx="4" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.22)" stroke-dasharray="3 3"/>
+          <text x="66" y="58" text-anchor="middle" font-size="8" fill="#aab0cc">提示 10.5/14</text>
+          <rect x="16" y="128" width="190" height="17" rx="5" fill="rgba(255,255,255,.07)" stroke="rgba(255,255,255,.3)" stroke-dasharray="3 3"/>
+          <text x="111" y="140" text-anchor="middle" font-size="8.5" fill="#c8cde6">信息行 12/16 · max 190 · bottom 15</text>
+          <!-- cover D -->
+          <g transform="rotate(14 182 28)">
+            <rect x="150" y="10" width="64" height="36" rx="18" fill="#ef6ca0" fill-opacity=".8" stroke="#fff" stroke-opacity=".6"/>
+            <text x="182" y="32" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">D</text>
+          </g>
+          <!-- halo -->
+          <circle cx="206" cy="84" r="37" fill="none" stroke="#fff" stroke-opacity=".3" stroke-dasharray="3 3"/>
+          <!-- cover B -->
+          <circle cx="206" cy="84" r="32" fill="#35c4c9" fill-opacity=".82" stroke="#fff" stroke-opacity=".6"/>
+          <text x="206" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">B</text>
+          <!-- cover A -->
+          <g transform="rotate(-8 285 51)">
+            <rect x="236" y="2" width="98" height="98" rx="26" fill="#5b63ff" fill-opacity=".78" stroke="#fff" stroke-opacity=".6"/>
+            <text x="285" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">A</text>
+          </g>
+          <!-- cover C -->
+          <g transform="rotate(11 268 130)">
+            <rect x="240" y="102" width="56" height="56" rx="17" fill="#ff9a5c" fill-opacity=".85" stroke="#fff" stroke-opacity=".6"/>
+            <text x="268" y="134" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">C</text>
+          </g>
+          <!-- play -->
+          <circle cx="330" cy="121" r="23" fill="#fff"/>
+          <path d="M325.4 114.6c0-1.1 1.2-1.8 2.2-1.2l9 5.9c.8.6.8 1.8 0 2.4l-9 5.9c-1 .6-2.2-.1-2.2-1.2v-11.8Z" fill="#223196"/>
+        </svg>
+      </div>
+      <div class="legend">
+        <div><span class="k" style="background:#ff9a5c"></span><b>C</b> 56×56 · r17 · +11° · right 73 / top 102 · z7</div>
+        <div><span class="k" style="background:#5b63ff"></span><b>A</b> 98×98 · r26 · −8° · right 35 / top 2 · z6</div>
+        <div><span class="k" style="background:#35c4c9"></span><b>B</b> 64Ø · r32 · +6° · right 131 / top 52 · z5（光环 74Ø）</div>
+        <div><span class="k" style="background:#ef6ca0"></span><b>D</b> 64×36 · r18 · +14° · right 155 / top 10 · z4</div>
+        <div><span class="k" style="background:#fff;border:1px solid rgba(0,0,0,.15)"></span><b>播放</b> 46Ø · right 16 / bottom 16 · z20（独立热区）</div>
+        <div style="margin-top:8px;color:#8b91ad">层级：D/光环 < B < A < C < 文案 < 播放按钮；封面四角可越过卡片边缘，由 <span class="mono">overflow:hidden</span> 裁切。</div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  var SEEDS = {
+    indigo: { hex: '#4C5FD7', text: '当前主色 #4C5FD7（取自首曲封面）' },
+    emerald: { hex: '#1F9E7A', text: '当前主色 #1F9E7A（取自首曲封面）' },
+    amber: { hex: '#E0902F', text: '当前主色 #E0902F（取自首曲封面）' },
+    rose: { hex: '#DB5A84', text: '当前主色 #DB5A84（取自首曲封面）' },
+    fallback: { hex: '#4DAF7C', text: '取色失败 / 无封面 → 兜底 theme[\'c-primary\'] #4DAF7C' }
+  }
+  var phones = [document.getElementById('phoneDark'), document.getElementById('phoneLight')]
+  var seedLabel = document.getElementById('seedLabel')
+  var chips = document.getElementById('chips')
+
+  function setPalette(key) {
+    phones.forEach(function (p) { p.setAttribute('data-palette', key) })
+    Array.prototype.forEach.call(chips.children, function (b) {
+      b.classList.toggle('on', b.getAttribute('data-set') === key)
+    })
+    seedLabel.textContent = SEEDS[key].text
+  }
+  chips.addEventListener('click', function (e) {
+    var btn = e.target.closest('.chip')
+    if (!btn) return
+    setPalette(btn.getAttribute('data-set'))
+  })
+
+  function toast(phone, msg) {
+    var t = phone.querySelector('[data-role="toast"]')
+    t.textContent = msg
+    t.classList.add('show')
+    clearTimeout(t._timer)
+    t._timer = setTimeout(function () { t.classList.remove('show') }, 1500)
+  }
+
+  phones.forEach(function (phone) {
+    var card = phone.querySelector('[data-role="card"]')
+    var play = phone.querySelector('[data-role="play"]')
+    var refresh = phone.querySelector('[data-role="refresh"]')
+
+    card.addEventListener('pointerdown', function () { card.classList.add('pressed') })
+    ;['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
+      card.addEventListener(ev, function () { card.classList.remove('pressed') })
+    })
+    card.addEventListener('click', function () {
+      toast(phone, '整卡点击 → openDetail() 打开歌单详情')
+    })
+    play.addEventListener('click', function (e) {
+      e.stopPropagation()
+      toast(phone, '播放按钮 → onPlay(songs, 0, "personalDaily")')
+    })
+    refresh.addEventListener('click', function (e) {
+      e.stopPropagation()
+      refresh.classList.remove('spinning')
+      void refresh.offsetWidth
+      refresh.classList.add('spinning')
+      setTimeout(function () { refresh.classList.remove('spinning') }, 720)
+      toast(phone, '刷新按钮（仍在标题行）→ refreshPersonalDailyRec()')
+    })
+  })
+})();
+</script>
+</body>
+</html>
