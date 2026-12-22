@@ -4,6 +4,7 @@ import {
   getQualityLabel,
   getSourceLogTag,
   qualityLevels,
+  SOURCE_IGNORED_QUALITIES,
   qualityPriority,
   SIZE_ERROR_MB,
 } from './constants'
@@ -199,11 +200,7 @@ export const testSource = async ({
       }
 
       const quality = qualityLevels[i]
-      if (
-        testRule === 'ignore' &&
-        Object.keys(qualitySizesNum).length > 0 &&
-        !(qualitySizesNum[quality] > 0)
-      ) {
+      if (testRule === 'ignore' && SOURCE_IGNORED_QUALITIES[source.id]?.includes(quality)) {
         skippedQualities.add(quality)
         continue
       }

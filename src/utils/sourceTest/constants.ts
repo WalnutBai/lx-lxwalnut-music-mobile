@@ -11,6 +11,11 @@ export const sources = [
 
 export type SourceId = (typeof sources)[number]['id']
 
+export const SOURCE_IGNORED_QUALITIES: Partial<Record<SourceId, readonly string[]>> = {
+  mg: ['master', 'atmos_plus', 'atmos'],
+  qs: ['atmos_plus'],
+}
+
 export const qualityLevels = [
   'master',
   'atmos_plus',

@@ -12,10 +12,8 @@ const headers = {
   Accept: 'application/json',
 }
 
-// 服务端只接受 10 / 20 / 30 / 50，其它值会被静默归一化。
-// 实测 real_offset / offset / page 全都不生效（永远返回第 1 页），
-// 所以固定一次取满 50 条，不再做翻页。
-const PAGE_SIZE = 50
+// Server returns up to its own total count for large limits; fetch all in one request since paging params are ignored.
+const PAGE_SIZE = 500
 
 // 聚合搜索不返回逐首音质：列表先留空，真实档位由 core/search/music.ts 的
 // qsFetchActualQualities 按歌曲实际拥有情况补齐；播放/下载取流时由
