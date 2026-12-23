@@ -14,12 +14,28 @@ const CACHE_KEY = 'about_contributors_cache'
 const CACHE_TTL = 10 * 60 * 1000
 const FETCH_TIMEOUT = 8000
 
-export const FALLBACK_CONTRIBUTORS: Contributor[] = [
+export const FIXED_CONTRIBUTORS: Contributor[] = [
   { login: 'WalnutBai', contributions: 0 },
   { login: 'junkaiwei', contributions: 0 },
-  { login: 'souvenp', contributions: 0 },
   { login: 'baiji6', contributions: 0 },
+  { login: 'bbxyz', contributions: 0 },
+  { login: '871616031', contributions: 0 },
+  { login: 'cur000000', contributions: 0 },
+  { login: 'lybhkswl', contributions: 0 },
+  { login: 'souvenp', contributions: 0 },
 ]
+
+const mergeFixedContributors = (list: Contributor[]): Contributor[] => {
+  const merged = FIXED_CONTRIBUTORS.map((item) => ({ ...item }))
+  const seen = new Set(merged.map((item) => item.login.toLowerCase()))
+  for (const item of list) {
+    const key = item.login.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    merged.push(item)
+  }
+  return merged
+}
 
 let cached: { list: Contributor[]; at: number } | null = null
 let pending: Promise<Contributor[]> | null = null
@@ -64,7 +80,7 @@ const fetchContributors = () =>
           reject(new Error('invalid body'))
           return
         }
-        resolve(list)
+        resolve(mergeFixedContributors(list))
       }
     )
   })
@@ -74,7 +90,8 @@ const readDiskCache = async (): Promise<Contributor[] | null> => {
     const raw = await AsyncStorage.getItem(CACHE_KEY)
     if (!raw) return null
     const data = JSON.parse(raw)
-    return parseContributors(Array.isArray(data) ? data : null)
+    const list = parseContributors(Array.isArray(data) ? data : null)
+    return list ? mergeFixedContributors(list) : null
   } catch {
     return null
   }
@@ -102,7 +119,7 @@ export const getContributors = async (force = false): Promise<Contributor[]> => 
         cached = { list: disk, at: Date.now() }
         return disk
       }
-      return FALLBACK_CONTRIBUTORS
+      return mergeFixedContributors([])
     })
     .finally(() => {
       pending = null
@@ -111,7 +128,7 @@ export const getContributors = async (force = false): Promise<Contributor[]> => 
 }
 
 export const useContributors = () => {
-  const [list, setList] = useState<Contributor[]>(cached?.list ?? FALLBACK_CONTRIBUTORS)
+  const [list, setList] = useState<Contributor[]>(cached?.list ?? mergeFixedContributors([]))
 
   useEffect(() => {
     let alive = true
