@@ -30,6 +30,7 @@ const List = <T extends ItemT<T>>(props: ListProps<T>, ref: Ref<ListType<T>>) =>
     <FlatList
       removeClippedSubviews={true}
       keyboardShouldPersistTaps={'always'}
+      style={{ flex: 1 }}
       {...props}
       data={list}
     />

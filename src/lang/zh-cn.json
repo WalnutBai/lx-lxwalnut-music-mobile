@@ -495,6 +495,7 @@
   "setting_basic_theme_landscape_stretch": "横屏界面拉伸",
   "setting_basic_theme_font_shadow": "启用字体阴影",
   "setting_basic_theme_bottom_player_bg_opacity": "播放器背景不透明度",
+  "setting_basic_theme_search_tip_opacity": "搜索联想不透明度",
   "setting_basic_theme_bottom_player_bg_radius": "播放器卡片圆角",
   "setting_basic_use_system_file_selector": "使用系统文件选择器",
   "setting_dislike_list_input_tip": "歌曲名@艺术家\n歌曲名\n@艺术家",

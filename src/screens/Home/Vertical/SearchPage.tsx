@@ -36,6 +36,7 @@ import StatusBar from '@/components/common/StatusBar'
 import SonglistDetail from '@/screens/SonglistDetail'
 import type { ListInfoItem } from '@/store/search/songlist/state'
 import SearchList, { type ListType } from '@/screens/Home/Views/Search/List'
+import SearchTip, { type SearchTipType } from './SearchTip'
 import PageTopBar from './PageTopBar'
 import SlideInFromRight from '@/components/common/SlideInFromRight'
 import { SEARCH } from '@/theme/sectionMetrics'
@@ -261,6 +262,7 @@ const SearchPage = memo(() => {
 
   const listRef = useRef<ListType>(null)
   const inputRef = useRef<RNTextInput>(null)
+  const tipRef = useRef<SearchTipType>(null)
   const keywordRef = useRef('')
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -270,6 +272,7 @@ const SearchPage = memo(() => {
   const [curtainOpen, setCurtainOpen] = useState(false)
   const [searchSeq, setSearchSeq] = useState(0)
   const [selectedList, setSelectedList] = useState<ListInfoItem | null>(null)
+  const [tipTop, setTipTop] = useState(0)
 
   const [hotWords, setHotWords] = useState<string[]>(hotCache)
   const [hotLoading, setHotLoading] = useState(false)
@@ -387,6 +390,7 @@ const SearchPage = memo(() => {
     (text: string) => {
       const trimmed = text.trim()
       cancelPendingSearch()
+      tipRef.current?.hide()
       inputRef.current?.blur()
       setSelectedList(null)
       keywordRef.current = trimmed
@@ -406,6 +410,7 @@ const SearchPage = memo(() => {
   const handlePickWord = useCallback(
     (word: string) => {
       cancelPendingSearch()
+      tipRef.current?.hide()
       setCurtainOpen(false)
       setSelectedList(null)
       keywordRef.current = word
@@ -418,9 +423,18 @@ const SearchPage = memo(() => {
     [cancelPendingSearch]
   )
 
+  const handlePickTip = useCallback(
+    (word: string) => {
+      inputRef.current?.blur()
+      handlePickWord(word)
+    },
+    [handlePickWord]
+  )
+
   const handleTypeChange = useCallback(
     (next: SearchType) => {
       cancelPendingSearch()
+      tipRef.current?.hide()
       setCurtainOpen(false)
       setType(next)
       setSelectedList(null)
@@ -453,6 +467,7 @@ const SearchPage = memo(() => {
 
   const handleClearInput = useCallback(() => {
     cancelPendingSearch()
+    tipRef.current?.hide()
     keywordRef.current = ''
     setKeyword('')
     setSelectedList(null)
@@ -484,7 +499,10 @@ const SearchPage = memo(() => {
             </TouchableOpacity>
           }
         />
-        <View style={styles.header}>
+        <View
+          style={styles.header}
+          onLayout={(e) => setTipTop(e.nativeEvent.layout.y + 12 + S.searchBoxHeight)}
+        >
           <View
             style={[
               styles.searchBox,
@@ -513,9 +531,11 @@ const SearchPage = memo(() => {
                 setKeyword(text)
                 if (!text) {
                   cancelPendingSearch()
+                  tipRef.current?.hide()
                   setSelectedList(null)
                   return
                 }
+                tipRef.current?.search(text)
                 scheduleSearch()
               }}
               onSubmitEditing={({ nativeEvent }) => handleSubmit(nativeEvent.text)}
@@ -605,9 +625,10 @@ const SearchPage = memo(() => {
           </View>
         </View>
 
-        {showDiscovery ? (
-          <ScrollView
-            style={styles.content}
+        <View style={styles.contentHost}>
+          {showDiscovery ? (
+            <ScrollView
+              style={styles.content}
             contentContainerStyle={{ paddingBottom: safeBottom }}
             scrollEventThrottle={16}
             keyboardShouldPersistTaps="always"
@@ -708,15 +729,19 @@ const SearchPage = memo(() => {
               </>
             ) : null}
           </ScrollView>
-        ) : (
-          <View style={styles.content}>
-            <SearchList
-              ref={listRef}
-              onSearch={handleSubmit}
-              onOpenDetail={(item) => setSelectedList(item)}
-            />
-          </View>
-        )}
+          ) : (
+            <View style={styles.content}>
+              <SearchList
+                ref={listRef}
+                onSearch={handleSubmit}
+                onOpenDetail={(item) => setSelectedList(item)}
+              />
+            </View>
+          )}
+        </View>
+        <View style={[styles.tipHost, { top: tipTop + 4 }]} pointerEvents="box-none">
+          <SearchTip ref={tipRef} source={source} onSearch={handlePickTip} inset={S.pagePaddingH} />
+        </View>
       </View>
 
       {selectedList ? (
@@ -839,9 +864,19 @@ const styles = createStyle({
 
     overflow: 'hidden',
   },
-  content: {
+  contentHost: {
     flex: 1,
     marginTop: 6,
+  },
+  tipHost: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 20,
+  },
+  content: {
+    flex: 1,
   },
   sectionRow: {
     flexDirection: 'row',

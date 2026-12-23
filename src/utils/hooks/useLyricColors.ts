@@ -22,10 +22,10 @@ export default function useLyricColors(): LyricColors | null {
     const rgba = (alpha: number) => toCssRgba(rgb, alpha)
     return {
       active: ink,
-      inactive: rgba(isLightText ? 0.8 : 0.74),
-      activeTranslation: rgba(isLightText ? 0.82 : 0.76),
-      inactiveTranslation: rgba(isLightText ? 0.62 : 0.56),
-      wordUnplayed: rgba(isLightText ? 0.44 : 0.38),
+      inactive: rgba(isLightText ? 0.46 : 0.44),
+      activeTranslation: rgba(isLightText ? 0.78 : 0.72),
+      inactiveTranslation: rgba(isLightText ? 0.42 : 0.36),
+      wordUnplayed: rgba(isLightText ? 0.34 : 0.3),
     }
   }, [ink])
 }

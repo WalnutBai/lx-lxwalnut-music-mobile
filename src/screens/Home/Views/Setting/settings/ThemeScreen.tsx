@@ -11,6 +11,7 @@ import IsFontShadow from './Theme/IsFontShadow'
 import CustomBg from './Theme/CustomBg'
 import BottomPlayerOpacity from './Theme/BottomPlayerOpacity'
 import BottomPlayerRadius from './Theme/BottomPlayerRadius'
+import SearchTipOpacity from './Theme/SearchTipOpacity'
 import FloatingPlayerPosition from './FloatingPlayerPosition'
 import HideNavigationBar from './Basic/HideNavigationBar'
 
@@ -32,6 +33,7 @@ export default memo(() => {
       <BottomPlayerOpacity />
       <BottomPlayerRadius />
       <FloatingPlayerPosition />
+      <SearchTipOpacity />
     </Section>
   )
 })

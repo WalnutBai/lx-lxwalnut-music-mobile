@@ -144,6 +144,7 @@ export const SETTING_SEARCH_MAP: Record<string, GroupId> = {
   setting_basic_theme_auto_theme: 'theme',
   setting_basic_theme_bottom_player_bg_opacity: 'theme',
   setting_basic_theme_bottom_player_bg_radius: 'theme',
+  setting_basic_theme_search_tip_opacity: 'theme',
   setting_basic_theme_dark_theme: 'theme',
   setting_basic_theme_dynamic_bg: 'theme',
   setting_basic_theme_dynamic_bg_global: 'theme',

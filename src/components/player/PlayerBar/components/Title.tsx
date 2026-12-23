@@ -1,15 +1,18 @@
 import { View } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { createStyle, formatMusicName } from '@/utils/tools'
+import { useTrackChangeAnimation } from '@/components/player/useTrackChangeAnimation'
 
 export default () => {
   const musicInfo = usePlayerMusicInfo()
   const downloadFileName = useSettingValue('download.fileName')
   const castEnabled = useSettingValue('common.xiaoai_cast')
   const theme = useTheme()
+  const trackAnimation = useTrackChangeAnimation(musicInfo.id)
 
   const title = musicInfo.id
     ? musicInfo.singer
@@ -25,15 +28,17 @@ export default () => {
           </Text>
         </View>
       ) : null}
-      <Text
-        style={styles.title}
-        color={
-          theme['c-music-bar-font'] || (theme.isDark ? theme['c-font'] : theme['c-font-label'])
-        }
-        numberOfLines={1}
-      >
-        {title}
-      </Text>
+      <Animated.View style={[styles.titleWrap, trackAnimation]}>
+        <Text
+          style={styles.title}
+          color={
+            theme['c-music-bar-font'] || (theme.isDark ? theme['c-font'] : theme['c-font-label'])
+          }
+          numberOfLines={1}
+        >
+          {title}
+        </Text>
+      </Animated.View>
     </View>
   )
 }
@@ -44,6 +49,10 @@ const styles = createStyle({
     paddingHorizontal: 2,
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  titleWrap: {
+    flexShrink: 1,
+    minWidth: 0,
   },
   title: {
     flexShrink: 1,
