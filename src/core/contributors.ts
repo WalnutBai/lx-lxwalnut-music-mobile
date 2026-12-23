@@ -16,8 +16,8 @@ const FETCH_TIMEOUT = 8000
 
 export const FALLBACK_CONTRIBUTORS: Contributor[] = [
   { login: 'WalnutBai', contributions: 0 },
+  { login: 'junkaiwei', contributions: 0 },
   { login: 'souvenp', contributions: 0 },
-  { login: 'lyswhut', contributions: 0 },
   { login: 'baiji6', contributions: 0 },
 ]
 
