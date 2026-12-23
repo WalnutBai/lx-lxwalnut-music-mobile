@@ -119,9 +119,10 @@ const ListHeader = ({
         : kgSubscribed
   const showBackButton = Boolean(onBack)
 
-  const platformName = SOURCE_TAG_SOURCES.includes(info.source)
-    ? t(`source_real_${info.source}`)
-    : ''
+  const platformName =
+    info.id !== 'personal-daily' && SOURCE_TAG_SOURCES.includes(info.source)
+      ? t(`source_real_${info.source}`)
+      : ''
 
   const isWyCreator = useMemo(() => {
     return (

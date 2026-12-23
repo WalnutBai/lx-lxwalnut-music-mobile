@@ -59,6 +59,8 @@ import RoamModal from './RoamModal'
 import { useRecommendationDay } from './recommendationDay'
 import { loadStylizedSelection, stylizedLabelOf, type StylizedSelection } from './stylizedRec'
 import { roamLabelOf, type RoamSelection } from './roamRec'
+import PersonalDailySection from '@/features/personal-daily/ui/PersonalDailySection'
+import type { MusicInfo as PersonalDailyMusicInfo } from '@/features/personal-daily/core/personalDailyRec'
 import {
   BOARD_ROW_LIMIT,
   FEATURE_CARD_BG,
@@ -94,6 +96,7 @@ import {
 */
 const homeSectionListId = (source: string, section: string) => `home__${source}__${section}`
 const homeCardListId = (source: string, id: string) => `home_card__${source}__${id}`
+const PERSONAL_DAILY_LIST_ID = 'personal-daily'
 
 const DAILY_CARD_ID = 'wy:每日推荐'
 const DAILY_CARD_LABEL = '每日推荐'
@@ -266,6 +269,7 @@ type Props = {
 
 type Section =
   | { key: 'recBar' }
+  | { key: 'personalDaily' }
   | { key: 'feature'; cards: FeatureCard[] }
   | { key: 'playlists'; items: ListInfoItem[] }
   | { key: 'boards'; items: BoardCard[] }
@@ -771,6 +775,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     [feed.source, handleStartHeartbeat, t]
   )
 
+
   const handleQQDaily = useCallback(
     async (
       card: FeatureCard,
@@ -819,6 +824,64 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     [openCardDetail, playCardSongs, t]
   )
 
+
+  const openPersonalDailyDetail = useCallback(
+    (
+      id: string,
+      meta: {
+        title: string
+        subtitle: string
+        songs: PersonalDailyMusicInfo[]
+        cover: string
+      },
+      scrollInfo: PersonalDailyMusicInfo | null = null
+    ) => {
+      openCardDetail(
+        id,
+        {
+          title: meta.title,
+          subtitle: meta.subtitle,
+          songs: meta.songs as unknown as OnlineSong[],
+          cover: meta.cover,
+        },
+        scrollInfo as unknown as LX.Music.MusicInfoOnline
+      )
+    },
+    [openCardDetail]
+  )
+
+  const playPersonalDaily = useCallback(
+    async (songs: PersonalDailyMusicInfo[], startIndex: number, _section: string) => {
+      if (playingRef.current || !songs.length) return
+      playingRef.current = true
+      try {
+        await setTempList(PERSONAL_DAILY_LIST_ID, songs as unknown as OnlineSong[])
+        clearPlayedList()
+        setActiveList(LIST_IDS.TEMP)
+        void playList(LIST_IDS.TEMP, startIndex)
+      } catch (e: any) {
+        toast(t('play_failed_detail', { message: e?.message ?? e }))
+      } finally {
+        playingRef.current = false
+      }
+    },
+    [t]
+  )
+
+  const registerPersonalDailyLocator = useCallback(
+    (id: string, activate: (song: PersonalDailyMusicInfo) => void) =>
+      registerListLocator(id, {
+        navId: 'nav_love' as const,
+        isActive: () => getActiveNavId() === 'nav_love',
+        activate: (mi) => {
+          activate(mi as unknown as PersonalDailyMusicInfo)
+          return true
+        },
+        scroll: () => {},
+      }),
+    []
+  )
+
   const openBoard = useCallback(
     (b: BoardCard, scrollInfo: LX.Music.MusicInfoOnline | null = null) => {
       setBoardScrollInfo(scrollInfo)
@@ -840,6 +903,8 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     const list: Section[] = []
     const failed = (block: FeedBlock) => !showSkeleton && feed.failures?.[block] === true
     const blockError = (block: FeedBlock) => list.push({ key: 'blockError', block })
+    // 私人甄选固定在首页顶部（与企鹅平台布局一致），所有平台统一置顶。
+    list.push({ key: 'personalDaily' })
     if (feed.source === 'wy') list.push({ key: 'recBar' })
     if (RICH_SOURCES.includes(feed.source)) {
       if (feed.featureCards.length) list.push({ key: 'feature', cards: feed.featureCards })
@@ -1458,6 +1523,15 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         switch (item.key) {
           case 'recBar':
             return renderRecBar()
+          case 'personalDaily':
+            return (
+              <PersonalDailySection
+                listId={PERSONAL_DAILY_LIST_ID}
+                onOpenDetail={openPersonalDailyDetail}
+                onPlay={playPersonalDaily}
+                onRegisterLocator={registerPersonalDailyLocator}
+              />
+            )
           case 'feature':
             return (
               <HorizontalRow
@@ -1625,6 +1699,9 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
       feed.source,
       handleRetryLoad,
       onOpenBoards,
+      openPersonalDailyDetail,
+      playPersonalDaily,
+      registerPersonalDailyLocator,
       renderAlbum,
       renderArtistColumn,
       renderBoard,
