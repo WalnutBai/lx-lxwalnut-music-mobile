@@ -196,6 +196,12 @@ export const setSystemBarsVisibility = (
   UtilsModule.setSystemBarsVisibility(navigationBarHidden, statusBarHidden)
 }
 
+/** 沉浸式全屏开关。原生侧会写入 SharedPreferences 供冷启动时 MainActivity 读取。 */
+export const setImmersiveFullscreen = (enabled: boolean): void => {
+  if (typeof UtilsModule.setImmersiveFullscreen !== 'function') return
+  UtilsModule.setImmersiveFullscreen(enabled)
+}
+
 export const setStartupThemeMode = (mode: 'system' | 'dark' | 'light'): void => {
   UtilsModule.setStartupThemeMode(mode)
 }

@@ -3,7 +3,7 @@ import { getNextPlayMusicInfo } from '@/core/player/player'
 
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
-import { preloadLog } from '@/utils/log'
+import { preloadLog } from '@/utils/preloadLog'
 
 let isPreloading = false
 

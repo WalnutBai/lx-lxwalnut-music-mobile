@@ -12,6 +12,7 @@ import CustomBg from './Theme/CustomBg'
 import BottomPlayerOpacity from './Theme/BottomPlayerOpacity'
 import BottomPlayerRadius from './Theme/BottomPlayerRadius'
 import HideNavigationBar from './Basic/HideNavigationBar'
+import ImmersiveFullscreen from './Basic/ImmersiveFullscreen'
 
 export default memo(() => {
   const t = useI18n()
@@ -21,6 +22,7 @@ export default memo(() => {
     <Section title={t('setting_theme')} showTitle={!isFlatPage}>
       <Theme />
       <HideNavigationBar />
+      <ImmersiveFullscreen />
       <IsDarkTheme />
       <IsFontShadow />
       <IsLandscapeStretch />

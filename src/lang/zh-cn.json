@@ -541,6 +541,7 @@
   "setting_other": "其他",
   "setting_other_hide_navigation_bar": "隐藏小白条",
   "setting_other_hide_status_bar": "隐藏状态栏",
+  "setting_other_immersive_fullscreen": "沉浸式全屏",
   "setting_other_cache": "缓存管理（包括歌曲、歌词、错误日志等缓存，若没有歌曲播放相关的问题则不建议清理）",
   "setting_other_cache_clear_success_tip": "缓存清理完成",
   "setting_other_cache_getting": "统计缓存中...",

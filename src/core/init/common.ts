@@ -1,8 +1,9 @@
 import playerState from '@/store/player/state'
 import { prefetch } from '@/components/common/ImageBackground'
 import { setBgPic } from '@/core/common'
-import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
+import { setSystemBarsVisibility, setImmersiveFullscreen } from '@/utils/nativeModules/utils'
 import { initPlatformUserData } from '@/core/platformPlaylists'
+
 import listState from '@/store/list/state'
 import { getListMusics, overwriteListMusics } from '@/core/list'
 import {
@@ -60,6 +61,9 @@ export default async (setting: LX.AppSetting) => {
 
   let hideNavigationBar = setting['common.hideNavigationBar'] === true
   let hideStatusBar = setting['common.hideStatusBar'] === true
+  let immersiveFullscreen = setting['common.immersiveFullscreen'] !== false
+  // MainActivity.onCreate 早于 JS，只能读 SharedPreferences；启动时把设置同步过去
+  setImmersiveFullscreen(immersiveFullscreen)
   const applySystemBars = () => setSystemBarsVisibility(hideNavigationBar, hideStatusBar)
   const handleSystemBarsUpdate = (
     keys: Array<keyof LX.AppSetting>,
@@ -71,7 +75,15 @@ export default async (setting: LX.AppSetting) => {
     if (keys.includes('common.hideStatusBar')) {
       hideStatusBar = settings['common.hideStatusBar'] === true
     }
-    if (keys.includes('common.hideNavigationBar') || keys.includes('common.hideStatusBar'))
+    if (keys.includes('common.immersiveFullscreen')) {
+      immersiveFullscreen = settings['common.immersiveFullscreen'] !== false
+      setImmersiveFullscreen(immersiveFullscreen)
+    }
+    if (
+      keys.includes('common.hideNavigationBar') ||
+      keys.includes('common.hideStatusBar') ||
+      keys.includes('common.immersiveFullscreen')
+    )
       applySystemBars()
   }
 

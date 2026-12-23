@@ -45,6 +45,7 @@ export default forwardRef<ModalType, ModalProps>(
     const [visible, setVisible] = useState(false)
     const statusBarHeight = useStatusbarHeight()
     const hideNavigationBar = useSettingValue('common.hideNavigationBar')
+  const immersiveFullscreen = useSettingValue('common.immersiveFullscreen') ?? true
     const hideStatusBar = useSettingValue('common.hideStatusBar')
     const handleRequestClose = () => {
       if (keyHide) {
@@ -82,8 +83,8 @@ export default forwardRef<ModalType, ModalProps>(
         animationType="fade"
         transparent={true}
         hardwareAccelerated={true}
-        statusBarTranslucent={true}
-        navigationBarTranslucent={true}
+        statusBarTranslucent={immersiveFullscreen}
+        navigationBarTranslucent={immersiveFullscreen}
         visible={visible}
         onRequestClose={handleRequestClose}
         {...props}

@@ -114,6 +114,7 @@ declare global {
 
       'common.hideNavigationBar': boolean
       'common.hideStatusBar': boolean
+      'common.immersiveFullscreen': boolean
 
       'playStats.minListenSeconds': number
       'playStats.enableOnline': boolean
