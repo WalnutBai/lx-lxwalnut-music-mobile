@@ -31,6 +31,7 @@ import { getPlayStatsList, loadPlayStats } from '@/core/player/playStatsStore'
 import { getListMusics } from '@/utils/listManage'
 import { LIST_IDS } from '@/config/constant'
 import musicSdk from '@/utils/musicSdk'
+import { toNewMusicInfo } from '@/utils'
 
 /* ---------------------------------------------------------------------------
  * 最小数据类型：核心引擎只依赖这些字段，不依赖任何全局 LX.* 命名空间。
@@ -77,17 +78,33 @@ export interface PersonalRecDeps {
 }
 
 /* ---------------------------------------------------------------------------
- * 搜索结果规范化：
- * musicSdk 的 tx(QQ音乐) musicSearch.handleResult 不产出 meta 字段（songId/img/types
- * 都在顶层），而 wy/kg 产出完整 meta。缺 meta 的歌曲进入播放列表会崩，也会丢封面/音质。
+ * 搜索结果规范化：必须转成 App 规范的 LX.Music.MusicInfoOnline。
+ * 各平台 musicSearch 返回的是旧格式：kw 没有 id、tx 是裸数字 id 且缺 meta、
+ * kg 的 id 缺 source 前缀；而播放列表写入 (listMusicOverwrite) 会丢弃无 id 的歌，
+ * 详情点击定位又按 id 匹配下标，导致「30 首未全部入队」和「点 A 歌播 B 歌」。
  * ------------------------------------------------------------------------- */
-const normalizeSong = (raw: RecMusicInfo): RecMusicInfo => {
-  if (raw?.meta && typeof raw.meta === 'object') return raw
+const isCanonicalSong = (r: any): boolean => {
+  const meta = r?.meta
+  if (!r?.id || !meta || typeof meta !== 'object' || !meta.songId) return false
+  if (r.source === 'kg') return r.id === `${meta.songId}_${meta.hash}` && !!meta.hash
+  return r.id === `${r.source}_${meta.songId}`
+}
+
+export const normalizeRecSong = (raw: RecMusicInfo): RecMusicInfo | null => {
+  if (!raw || typeof raw !== 'object') return null
   const r = raw as any
+  if (isCanonicalSong(r)) return r
+  const converted = toNewMusicInfo(r) as RecMusicInfo | null
+  if (converted?.id) return converted
+  // 兜底：缺少 songmid 的异常结果，尽力补出规范 id / meta；实在不行就丢弃。
+  const songId = r.meta?.songId ?? r.songId ?? r.songmid ?? r.mid ?? r.id ?? ''
+  const source = r.source ?? ''
+  if (!songId || !source) return null
   return {
     ...r,
+    id: r.id || `${source}_${songId}`,
     meta: {
-      songId: r.songId ?? r.songmid ?? r.mid ?? r.id ?? '',
+      songId,
       albumName: r.albumName ?? '',
       albumId: r.albumId ?? r.albumMid ?? '',
       picUrl: r.picUrl ?? r.img ?? null,
@@ -353,7 +370,7 @@ export const deps: PersonalRecDeps = {
         const res = await sdk.musicSearch.search(keyword, page, limit)
         const list = res?.list ?? res
         return Array.isArray(list)
-          ? (list as RecMusicInfo[]).map(normalizeSong)
+          ? (list as RecMusicInfo[]).map(normalizeRecSong).filter((s): s is RecMusicInfo => s != null)
           : []
       }
 
