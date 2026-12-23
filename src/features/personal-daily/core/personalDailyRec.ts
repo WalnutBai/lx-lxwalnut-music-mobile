@@ -1,4 +1,4 @@
-import { deps, type RecMusicInfo, type RecPlayStatsItem } from './deps'
+import { deps, normalizeRecSong, type RecMusicInfo, type RecPlayStatsItem } from './deps'
 
 /**
  * 个性化每日推荐引擎（平台无关）
@@ -610,6 +610,8 @@ const build = async (date: string, batch: number): Promise<PersonalDailyRec> => 
   const recent = await loadRecentKeys()
   const candidates = await pullCandidates(profile, recent, batch)
   const songs = pickSongs(candidates)
+    .map(normalizeRecSong)
+    .filter((s): s is RecMusicInfo => s != null)
 
   // 记住本次结果，供下一批降权。
   await saveRecentKeys([...recent, ...songs.map(infoKey)])
@@ -632,11 +634,22 @@ export const getPersonalDailyRec = async (force = false): Promise<PersonalDailyR
     try {
       const stored = await deps.getData<PersonalDailyRec>(STORAGE_KEY)
       if (stored?.date === date && Array.isArray(stored.songs)) {
+        const songs = stored.songs
+          .map(normalizeRecSong)
+          .filter((s): s is RecMusicInfo => s != null)
         memory = {
           date: stored.date,
-          songs: stored.songs,
+          songs,
           savedAt: stored.savedAt ?? 0,
           batch: stored.batch ?? 1,
+        }
+        // 旧版缓存里存有 kw 无 id / tx 裸 id 的歌曲，读出来后回写规范化结果。
+        if (songs.length !== stored.songs.length || songs.some((s, i) => s !== stored.songs[i])) {
+          try {
+            await deps.saveData(STORAGE_KEY, memory)
+          } catch {
+            // 回写失败不影响本次会话
+          }
         }
         return memory
       }
