@@ -1,6 +1,6 @@
 import { getListUpdateInfo, saveListUpdateInfo } from '@/utils/data'
 import { overwriteListMusics, setFetchingListStatus } from './list'
-import { getListDetailAll } from '@/core/songlist'
+import { capturePlaylistDetailRead, getListDetailAll } from '@/core/songlist'
 import { getListDetailAll as getBoardListAll } from '@/core/leaderboard'
 import { log } from '@/utils/log'
 import { logListHead } from '@/utils/debugLog'
@@ -67,9 +67,13 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
     if (!/^board__/.test(sourceListId)) {
       setFetchingListStatus(targetListInfo.id, true)
       try {
-        //
-        //
-        const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
+        const request = fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
+        const isFresh = capturePlaylistDetailRead(
+          targetListInfo.source,
+          getSourceListId(targetListInfo.source, sourceListId)
+        )
+        const list = await request
+        if (!isFresh()) throw new Error('歌单读取期间发生修改，请重试')
         await overwriteListMusics(targetListInfo.id, list)
         logListHead(
           'update_write_done',

@@ -4,7 +4,12 @@
 
 import { httpFetch } from '../../request'
 import { stringMd5 } from 'react-native-quick-md5'
-import { signAndroidParams, getDeviceInfo, buildHeaders, SIGN_SALT } from './utils/shared'
+import {
+  signAndroidParams,
+  getRecommendationDeviceInfo,
+  buildHeaders,
+  SIGN_SALT,
+} from './utils/shared'
 import topCard, { transformSongList } from './topCard'
 import { log } from '@/utils/log'
 
@@ -18,9 +23,13 @@ const singerCover = (item) => {
 }
 
 const kugouRecommend = async (path, { dataMap = {}, extraParams = {}, platform, router } = {}) => {
-  const device = getDeviceInfo()
+  const device = getRecommendationDeviceInfo()
   const clienttimeMs = Date.now()
-  const body = { ...dataMap, key: stringMd5(`1005${SIGN_SALT}20489${clienttimeMs}`) }
+  const body = {
+    ...dataMap,
+    ...('mid' in dataMap ? { mid: device.mid } : {}),
+    key: stringMd5(`1005${SIGN_SALT}20489${clienttimeMs}`),
+  }
   const bodyStr = JSON.stringify(body)
   const paramsMap = {
     dfid: device.dfid || '-',

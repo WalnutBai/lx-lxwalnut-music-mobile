@@ -1,19 +1,33 @@
+import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
+import { createManualCookieReplacement, type ManualCookieResult } from './manualCookieReplacement'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState } from 'react'
+import { AppState } from 'react-native'
 import settingState from '@/store/setting/state'
-import { sanitizeCookie, sanitizeCookieWithLog } from '@/utils/cookie'
+import { normalizeWyCookie, sanitizeCookie, sanitizeCookieWithLog } from '@/utils/cookie'
 import wyUser from '@/utils/musicSdk/wy/user'
-import { refreshQQCredential, parseQQCookieCredential } from '@/utils/musicSdk/tx/login'
+import { requestQQCredentialRenewal } from '@/utils/musicSdk/tx/login'
+import {
+  fingerprintQQMusicKey,
+  normalizeQQCookie,
+  QQAuthenticationError,
+  QQ_CHECK_INTERVAL,
+  readQQCookie,
+} from '@/utils/musicSdk/tx/qqCookie'
+import { createQQSession, type QQCheckTrigger } from '@/utils/musicSdk/tx/qqSession'
+import { bindQQSession } from '@/utils/musicSdk/tx/qqSessionAccess'
+import settingActions from '@/store/setting/action'
 import txUser from '@/utils/musicSdk/tx/user'
 import kgUser from '@/utils/musicSdk/kg/user'
 import { toMD5 } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
-import { log, devLog } from '@/utils/log'
+import { txLog } from '@/utils/log'
 
 type PlatformAccountId = 'wy' | 'tx' | 'kg'
 export type PlatformCookieStatus =
   | 'loggedOut'
   | 'unchecked'
+  | 'incomplete'
   | 'checking'
   | 'valid'
   | 'expired'
@@ -52,8 +66,9 @@ const getCookie = (platform: PlatformAccountId) => {
     | 'common.wy_cookie'
     | 'common.tx_cookie'
     | 'common.kg_cookie'
-  // Sanitize before use: a 36KB dirty cookie would blow past the request-header limit.
-  return sanitizeCookieWithLog(settingState.setting[key], `account/${platform}`) || ''
+  return platform === 'tx'
+    ? normalizeQQCookie(settingState.setting[key])
+    : sanitizeCookieWithLog(settingState.setting[key], `account/${platform}`) || ''
 }
 
 const loadRecords = async () => {
@@ -78,18 +93,10 @@ const isExpiredError = (error: unknown) => {
   return /过期|无效|未设置|缺少\s*(?:userid|token)|Cookie中未找到/i.test(message)
 }
 
-const fetchAccount = async (platform: PlatformAccountId, cookie: string) => {
+const fetchAccount = async (platform: Exclude<PlatformAccountId, 'tx'>, cookie: string) => {
   switch (platform) {
     case 'wy':
       return wyUser.getUserInfo(cookie) as Promise<PlatformAccountProfile>
-    case 'tx': {
-      const profile = await txUser.getUserInfo()
-      return {
-        name: profile.name,
-        avatar: profile.avatar,
-        userId: profile.userId || profile.uin,
-      } as PlatformAccountProfile
-    }
     case 'kg':
       return kgUser.getUserInfo(cookie) as Promise<PlatformAccountProfile>
   }
@@ -106,18 +113,22 @@ const getPlatformAccountView = (
     The two hashes can never match, so the status never leaves `unchecked`.
     Normalize here so the read path uses the same normalization as the write path.
   */
-  const normalized = sanitizeCookie(cookie)
+  const normalized = platform === 'tx' ? normalizeQQCookie(cookie) : sanitizeCookie(cookie)
   if (!normalized) return { status: 'loggedOut', profile: null }
   const record = records[platform]
   if (!record || record.cookieHash !== toMD5(normalized)) {
-    return { status: 'unchecked', profile: record?.profile ?? null }
+    return { status: 'unchecked', profile: null }
   }
   return { status: record.status, profile: record.profile }
 }
 
-export const checkPlatformAccount = async (platform: PlatformAccountId) => {
+const checkLegacyPlatformAccount = async (
+  platform: Exclude<PlatformAccountId, 'tx'>,
+  account: ReturnType<typeof capturePlaylistAccount>,
+  cookie: string
+) => {
   await loadRecords()
-  const cookie = getCookie(platform)
+  if (!isCurrentPlaylistAccount(account) || getCookie(platform) !== cookie) return
   if (!cookie) {
     checkSeq.set(platform, (checkSeq.get(platform) ?? 0) + 1)
     delete records[platform]
@@ -147,7 +158,11 @@ export const checkPlatformAccount = async (platform: PlatformAccountId) => {
 
   try {
     const profile = await fetchAccount(platform, cookie)
-    if (checkSeq.get(platform) !== seq) {
+    if (
+      checkSeq.get(platform) !== seq ||
+      !isCurrentPlaylistAccount(account) ||
+      getCookie(platform) !== cookie
+    ) {
       console.log(`[ACCOUNT] check_discarded platform=${platform} seq=${seq} reason=stale_result`)
       return
     }
@@ -167,7 +182,11 @@ export const checkPlatformAccount = async (platform: PlatformAccountId) => {
       },
     }
   } catch (error) {
-    if (checkSeq.get(platform) !== seq) {
+    if (
+      checkSeq.get(platform) !== seq ||
+      !isCurrentPlaylistAccount(account) ||
+      getCookie(platform) !== cookie
+    ) {
       console.log(`[ACCOUNT] check_discarded platform=${platform} seq=${seq} reason=stale_error`)
       return
     }
@@ -187,73 +206,116 @@ export const checkPlatformAccount = async (platform: PlatformAccountId) => {
   emitUpdate()
 }
 
-const refreshPlatformAccounts = async () => {
-  await Promise.all([
-    checkPlatformAccount('wy'),
-    checkPlatformAccount('tx'),
-    checkPlatformAccount('kg'),
-  ])
+const checking = new Map<
+  PlatformAccountId,
+  {
+    version: number
+    cookie: string
+    task: Promise<void>
+  }
+>()
+
+export const checkPlatformAccount = (platform: PlatformAccountId): Promise<void> => {
+  if (platform === 'tx')
+    return loadRecords()
+      .then(() => qqAccount.run('verify'))
+      .then(() => {})
+  const account = capturePlaylistAccount(platform)
+  const cookie = getCookie(platform)
+  const current = checking.get(platform)
+  if (current?.version === account.version && current.cookie === cookie) return current.task
+  const task = checkLegacyPlatformAccount(platform, account, cookie).finally(() => {
+    if (checking.get(platform)?.task === task) checking.delete(platform)
+  })
+  checking.set(platform, { version: account.version, cookie, task })
+  return task
 }
 
-const CK_TAIL_LEN = 24
-const ckTail = (ck: string): string => {
-  const key = /(?:qm_keyst|qqmusic_key)=([^;]*)/.exec(ck)?.[1] ?? ''
-  const tail = key.length > CK_TAIL_LEN ? `…${key.slice(-CK_TAIL_LEN)}` : key || '(none)'
-  return `mk=${tail} h=${toMD5(ck).slice(0, 8)}`
-}
-
-const silentStartupRefresh = () => {
-  const wyCookie = getCookie('wy')
-  if (wyCookie) void wyUser.refreshLoginToken(wyCookie, true)
-  const txCookie = getCookie('tx')
-  if (txCookie) {
-    const hasRefreshKey = Boolean(parseQQCookieCredential(txCookie)?.refreshKey)
-    devLog(
-      `ACCOUNT startup_refresh platform=tx cookie_present=true refresh_key=${hasRefreshKey ? 'yes' : 'no'} ck_before=${ckTail(txCookie)}`
-    )
-    void refreshQQCredential(txCookie, true)
-      .then((r) => {
-        if (r.skipped)
-          devLog(
-            `ACCOUNT startup_refresh platform=tx result=skipped reason=${r.reason ?? 'unknown'}`
-          )
-        else if (r.success)
-          devLog(
-            `ACCOUNT startup_refresh platform=tx result=${r.rotated ? 'rotated' : 'refreshed_unchanged'}`
-          )
-        else
-          log.warn(
-            `ACCOUNT startup_refresh platform=tx result=failed reason=${r.reason ?? 'unknown'}`
-          )
-      })
-      .catch((e: unknown) =>
-        log.error(
-          `ACCOUNT startup_refresh platform=tx result=exception`,
-          e instanceof Error ? e.message : String(e)
-        )
-      )
-  } else {
-    devLog('ACCOUNT startup_refresh platform=tx cookie_present=false reason=no_cookie')
+let writingQQCookie = false
+const writeQQCookie = (
+  cookie: string,
+  source = settingState.setting['common.tx_cookie_source']
+) => {
+  writingQQCookie = true
+  try {
+    updateSetting({
+      'common.tx_cookie': normalizeQQCookie(cookie),
+      'common.tx_cookie_source': cookie ? source : '',
+    })
+    settingActions.flushSetting()
+  } finally {
+    writingQQCookie = false
   }
 }
 
-let txCookiePersistRegistered = false
-const registerTxCookiePersistence = () => {
-  if (txCookiePersistRegistered) return
-  txCookiePersistRegistered = true
-  type CookieEvent = { on: (event: string, handler: (cookie: string) => void) => void }
-  ;(global.app_event as unknown as CookieEvent).on('tx-cookie-set', (cookie: string) => {
-    const ckBefore = getCookie('tx')
-    updateSetting({ 'common.tx_cookie': cookie })
-    if (cookie) {
-      devLog(
-        `ACCOUNT cookie_persist platform=tx action=set cookie_len=${cookie.length} ck_before=${ckTail(ckBefore)} ck_after=${ckTail(cookie)} rotated=${ckBefore !== cookie}`
-      )
-      void checkPlatformAccount('tx')
-    } else {
-      devLog('ACCOUNT cookie_persist platform=tx action=clear')
+const qqAccount = createQQSession<PlatformAccountProfile>({
+  getCookie: () => settingState.setting['common.tx_cookie'],
+  getLoginSource: () => settingState.setting['common.tx_cookie_source'] || undefined,
+  writeCookie: writeQQCookie,
+  async verify(cookie, mode) {
+    const profile = await txUser.getUserInfo(cookie, mode)
+    return { name: profile.name, avatar: profile.avatar, userId: profile.uin }
+  },
+  renew: requestQQCredentialRenewal,
+  onCheckResult(trigger, snapshot, active, result) {
+    if (result.skipped && result.reason !== 'unknown') return
+    const sameAccount = active.accountVersion === snapshot.accountVersion
+    const status = sameAccount ? getPlatformAccountView('tx', active.cookie).status : 'stale'
+    txLog?.info?.(
+      'qq_check_result',
+      `trigger=${trigger} status=${status} result=${result.success ? 'renewed' : (result.reason ?? 'checked')} old_key=${fingerprintQQMusicKey(readQQCookie(snapshot.cookie).musickey)} active_key=${sameAccount ? fingerprintQQMusicKey(readQQCookie(active.cookie).musickey) : '-'}`
+    )
+  },
+  setStatus(snapshot, status, profile, previousCookie) {
+    if (status === 'loggedOut') delete records.tx
+    else {
+      const hash = toMD5(snapshot.cookie)
+      const record = records.tx
+      const existing =
+        record?.cookieHash === (previousCookie ? toMD5(previousCookie) : hash) ? record : undefined
+      if (status === 'checking' && existing?.status === 'valid') return
+      records.tx = {
+        cookieHash: hash,
+        status: previousCookie && existing?.status === 'valid' ? 'valid' : status,
+        profile: profile ?? existing?.profile ?? null,
+      }
     }
+    if (status !== 'checking') void saveRecords()
+    emitUpdate()
+  },
+})
+
+const checkQQAccount = async (trigger: QQCheckTrigger) => {
+  await loadRecords()
+  return qqAccount.run(trigger)
+}
+
+export const renewCurrentQQAccount = () => checkQQAccount('manual')
+
+const registerQQAccount = () => {
+  bindQQSession(qqAccount)
+  let version = qqAccount.observe().version
+  global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>) => {
+    if (!keys.includes('common.tx_cookie') && !keys.includes('common.tx_cookie_source')) return
+    const next = qqAccount.observe()
+    if (next.version === version) return
+    version = next.version
+    if (writingQQCookie) return
+    delete records.tx
+    emitUpdate()
+    void checkQQAccount('cookie')
   })
+  global.app_event.on('tx-cookie-set', (cookie: string, source?: 'web' | 'native') => {
+    cancelManualCookieReplacement('tx')
+    writeQQCookie(cookie, source ?? '')
+    void checkQQAccount('cookie')
+  })
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void checkQQAccount('foreground')
+  })
+  setInterval(() => {
+    if (AppState.currentState === 'active') void checkQQAccount('hourly')
+  }, QQ_CHECK_INTERVAL)
 }
 
 const registeredCookieEvents = new Set<PlatformAccountId>()
@@ -265,33 +327,128 @@ const registerCookiePersistence = (
   registeredCookieEvents.add(platform)
   type CookieEvent = { on: (event: string, handler: (cookie: string) => void) => void }
   ;(global.app_event as unknown as CookieEvent).on(`${platform}-cookie-set`, (cookie: string) => {
+    if (platform === 'wy' && !cookie) cancelManualCookieReplacement('wy')
     updateSetting({ [settingKey]: cookie } as Partial<LX.AppSetting>)
     if (cookie) void checkPlatformAccount(platform)
   })
 }
 
+type ManualCookiePlatform = 'wy' | 'tx'
+const manualReplacement = createManualCookieReplacement<ManualCookiePlatform>()
+export const cancelManualCookieReplacement = manualReplacement.cancel
+
+export const replaceManualPlatformCookie = (
+  platform: ManualCookiePlatform,
+  raw: string,
+  onInstalled?: (cookie: string) => void
+): Promise<ManualCookieResult> | undefined => {
+  const key = platform === 'tx' ? 'common.tx_cookie' : 'common.wy_cookie'
+  const previous = settingState.setting[key]
+  if (!raw.trim()) {
+    manualReplacement.cancel(platform)
+    if (!previous) return
+    updateSetting({ [key]: '' })
+    onInstalled?.('')
+    if (platform === 'wy') void checkPlatformAccount('wy')
+    return Promise.resolve('saved')
+  }
+
+  const cookie = platform === 'tx' ? normalizeQQCookie(raw) : sanitizeCookie(normalizeWyCookie(raw))
+  if (!cookie) {
+    manualReplacement.cancel(platform)
+    return Promise.resolve('invalid')
+  }
+  if (cookie === getCookie(platform)) {
+    manualReplacement.cancel(platform)
+    return
+  }
+
+  const handleAccountChange = (keys: Array<keyof LX.AppSetting>) => {
+    if (keys.includes(key) || (platform === 'tx' && keys.includes('common.tx_cookie_source')))
+      manualReplacement.cancel(platform)
+  }
+  const request = manualReplacement.begin(platform, cookie, {
+    async verify() {
+      await loadRecords()
+      if (platform === 'wy') {
+        return (await wyUser.getUserInfo(cookie, true)) as PlatformAccountProfile
+      }
+      const profile = await txUser.getUserInfo(cookie, 'manual')
+      return { name: profile.name, avatar: profile.avatar, userId: profile.uin }
+    },
+    isCurrent: () => settingState.setting[key] === previous,
+    isInvalid: (error) =>
+      platform === 'tx' ? error instanceof QQAuthenticationError : isExpiredError(error),
+    commit(profile: PlatformAccountProfile) {
+      if (platform === 'tx') writeQQCookie(cookie, '')
+      else updateSetting({ 'common.wy_cookie': cookie })
+      onInstalled?.(settingState.setting[key])
+
+      records[platform] = {
+        cookieHash: toMD5(getCookie(platform)),
+        status: 'valid',
+        profile,
+      }
+      void saveRecords()
+      emitUpdate()
+    },
+  })
+  if (!request) return
+
+  global.state_event.on('configUpdated', handleAccountChange)
+  return request.finally(() => global.state_event.off('configUpdated', handleAccountChange))
+}
+
 export const initPlatformAccounts = async () => {
   if (startupCheckStarted) return
   startupCheckStarted = true
-  registerTxCookiePersistence()
+  registerQQAccount()
   registerCookiePersistence('wy', 'common.wy_cookie')
   registerCookiePersistence('kg', 'common.kg_cookie')
   await loadRecords()
-  silentStartupRefresh()
-  await refreshPlatformAccounts()
+  const wyCookie = getCookie('wy')
+  if (wyCookie) void wyUser.refreshLoginToken(wyCookie, true)
+  await Promise.all([
+    checkPlatformAccount('wy'),
+    checkQQAccount('startup'),
+    checkPlatformAccount('kg'),
+  ])
 }
 
-export const usePlatformAccount = (platform: PlatformAccountId, cookie: string) => {
-  const [view, setView] = useState(() => getPlatformAccountView(platform, cookie))
+export const usePlatformAccount = (
+  platform: PlatformAccountId,
+  cookie: string,
+  visible = false
+) => {
+  const [, setRevision] = useState(0)
 
   useEffect(() => {
-    const update = () => setView(getPlatformAccountView(platform, cookie))
+    const update = () => setRevision((revision) => revision + 1)
     listeners.add(update)
     update()
     return () => {
       listeners.delete(update)
     }
-  }, [cookie, platform])
+  }, [])
 
-  return view
+  useEffect(() => {
+    if (platform !== 'tx' || !visible || !cookie) return
+    let active = true
+    void loadRecords().then(async () => {
+      if (!active || getCookie(platform) !== normalizeQQCookie(cookie)) return
+      const view = getPlatformAccountView(platform, cookie)
+      if (
+        view.status === 'expired' ||
+        view.status === 'incomplete' ||
+        (view.status !== 'error' && (view.profile?.name || view.profile?.avatar))
+      )
+        return
+      await checkPlatformAccount(platform)
+    })
+    return () => {
+      active = false
+    }
+  }, [cookie, platform, visible])
+
+  return getPlatformAccountView(platform, cookie)
 }

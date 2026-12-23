@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { BackHandler, PanResponder } from 'react-native'
+import { Navigation } from 'react-native-navigation'
+import { PLAY_DETAIL_SCREEN } from '@/navigation/screenNames'
+import { createPlaybackReturnTracker } from './playbackReturn'
 import MusicList, { type MusicListType, type PlaylistLoader } from './MusicList'
 import MusicPositionModal, {
   type MusicPositionModalType,
@@ -12,6 +15,13 @@ import type { ListInfoItem } from '@/store/songlist/state'
 import { ListInfoContext } from './state'
 import ActionBar from './ActionBar'
 import syncSourceList from '@/core/syncSourceList'
+import {
+  arePlatformPlaylistsReady,
+  commitPlaylistWrite,
+  ensurePlatformPlaylists,
+  removePlatformPlaylistFromStore,
+} from '@/core/platformPlaylists'
+import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import listState from '@/store/list/state'
 import CollectChoiceSheet, { type CollectChoiceSheetType } from '@/components/CollectChoiceSheet'
 import { findCollectedList, handleCollect } from './listAction'
@@ -28,17 +38,14 @@ import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
 
 import { setPlaylistTitle, requestFullscreenDetail, releaseFullscreenDetail } from '@/core/common'
 import commonState from '@/store/common/state'
-import { useIsWyPlaylistSubscribed, useWySubscribedPlaylists, useWyUid } from '@/store/user/hook'
+import { useIsWyPlaylistSubscribed, useTxSubscribedPlaylists, useWyUid } from '@/store/user/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import kgUserApi from '@/utils/musicSdk/kg/user'
 import settingState from '@/store/setting/state'
-import {
-  addWySubscribedPlaylist,
-  removeWySubscribedPlaylist,
-  setTxSubscribedPlaylists,
-} from '@/store/user/action'
+import userState from '@/store/user/state'
+import { addWySubscribedPlaylist, addTxSubscribedPlaylist } from '@/store/user/action'
 import { COMPONENT_IDS } from '@/config/constant'
 import { type DetailInfo } from './state'
 import songlistState from '@/store/songlist/state'
@@ -99,14 +106,17 @@ const ListHeader = ({
   const statusBarHeight = useStatusbarHeight()
   const loggedInUserId = useWyUid()
   const wySubscribed = useIsWyPlaylistSubscribed(info.id)
-  /*
-    2026-11-05 user requirement: NetEase / QQ / KuGou may all collect a playlist to the platform.
-    NetEase has a subscription store, so it knows whether a playlist is already collected;
-    QQ / KuGou have none, so the outcome of this session's action is kept in local state.
-  */
-  const [txKgSubscribed, setTxKgSubscribed] = useState(false)
-  const isSubscribed = info.source === 'wy' ? wySubscribed : txKgSubscribed
+  const txPlaylists = useTxSubscribedPlaylists()
+  const [kgSubscribed, setKgSubscribed] = useState(false)
   const txCookie = useSettingValue('common.tx_cookie')
+  const txPlaylistId = String(info.id).replace(/^tx__/, '')
+  const isSubscribed =
+    info.source === 'wy'
+      ? wySubscribed
+      : info.source === 'tx'
+        ? Boolean(txCookie) &&
+          txPlaylists.some((p) => p.isCollected && String(p.tid) === txPlaylistId)
+        : kgSubscribed
   const showBackButton = Boolean(onBack)
 
   const platformName = SOURCE_TAG_SOURCES.includes(info.source)
@@ -140,6 +150,7 @@ const ListHeader = ({
   }, [showSubscribe, info.source, isWyCreator, txCookie])
 
   const collectSheetRef = useRef<CollectChoiceSheetType>(null)
+  const qqCollectionPending = useRef(false)
 
   const platformCollectEnabled =
     showSubscribeButton && (info.source === 'wy' || info.source === 'tx')
@@ -148,94 +159,6 @@ const ListHeader = ({
     () => Boolean(findCollectedList(info.id, info.source)),
     [info.id, info.source]
   )
-
-  /** QQ subscribed playlists -> store mapping (same field shape as the My page / playlist manage) */
-  const mapTxPlaylists = useCallback(
-    (playlists: any[]) =>
-      playlists.map((p: any) => ({
-        id: `tx__${p.id}`,
-        name: p.name,
-        cover: p.cover,
-        songCount: p.songCount,
-        creator: { nickname: p.creator?.nickname ?? 'QQ音乐' },
-        dirid: p.dirid,
-        tid: p.tid,
-        desc: p.desc,
-        isFavorites: p.isFavorites,
-        isCollected: p.isCollected,
-      })),
-    []
-  )
-
-  /**
-   * Pull QQ subscribed playlists once (self-created + collected), write them back to the store,
-   * and verify whether one playlist really is collected.
-   *
-   * 2026-11-05 fix for "collect on QQ succeeds but verification never finds it":
-   * `txUserApi.getUserPlaylists()` hits `fcg_user_created_diss`, i.e. self-created playlists only,
-   * which never contain somebody else's playlist, so a lookup there always comes back empty.
-   * The collected list must come from `getFavPlaylists()` (`PlaylistFavRead`, the pair of
-   * `favPlaylist`).
-   * @returns whether the playlist was found in the collected list
-   */
-  const syncTxPlaylists = useCallback(
-    async (expectPlaylistId?: number) => {
-      const [created, fav] = await Promise.all([
-        txUserApi.getUserPlaylists().catch((err: any) => {
-          console.warn(`[ACCOUNT] favlist_created_failed platform=tx reason=${err?.message ?? err}`)
-          return [] as any[]
-        }),
-        txUserApi.getFavPlaylists(1, 200).catch((err: any) => {
-          console.warn(`[ACCOUNT] favlist_fav_failed platform=tx reason=${err?.message ?? err}`)
-          return { list: [] as any[], total: 0 }
-        }),
-      ])
-      const favList: any[] = (fav as any)?.list ?? []
-      // Merge back: self-created (isCollected=false) + collected (isCollected=true)
-      const mapped = mapTxPlaylists([...(created ?? []), ...favList])
-      setTxSubscribedPlaylists(mapped)
-
-      let found = false
-      if (expectPlaylistId != null) {
-        found = favList.some((p) => String(p.id) === String(expectPlaylistId))
-        console.log(
-          `[ACCOUNT] fav_verify platform=tx playlistId=${expectPlaylistId} created=${(created ?? []).length} fav_total=${(fav as any)?.total ?? favList.length} found_in_fav=${found}`
-        )
-      } else {
-        console.log(
-          `[ACCOUNT] favlist_synced platform=tx created=${(created ?? []).length} fav=${favList.length}`
-        )
-      }
-      return found
-    },
-    [mapTxPlaylists]
-  )
-
-  /*
-    Show the real collected state when the playlist opens. It used to live only in this
-    session's local state, so "just collected it, reopen, it is gone" was the visible result.
-    Only applies to a home-recommend playlist (`showSubscribe`) on QQ.
-  */
-  useEffect(() => {
-    if (!showSubscribe || info.source !== 'tx') return
-    const numericId = Number(String(info.id).split('__').pop())
-    if (!Number.isFinite(numericId) || numericId <= 0) return
-    let cancelled = false
-    void syncTxPlaylists(numericId)
-      .then((collected) => {
-        if (cancelled) return
-        console.log(
-          `[ACCOUNT] fav_state_hydrated platform=tx playlistId=${numericId} collected=${collected}`
-        )
-        setTxKgSubscribed(collected)
-      })
-      .catch((err: any) => {
-        console.warn(`[ACCOUNT] fav_state_failed platform=tx reason=${err?.message ?? err}`)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [showSubscribe, info.source, info.id, syncTxPlaylists])
 
   const toggleSubscribe = useCallback(() => {
     const newSubState = !isSubscribed
@@ -247,35 +170,43 @@ const ListHeader = ({
         toast('这个歌单不支持收藏（缺少 QQ 歌单 id）')
         return
       }
-      console.log(
-        `[ACCOUNT] fav_request platform=tx playlistId=${numericId} isFav=${newSubState} cookie_len=${String(txCookie).length}`
-      )
-      txUserApi
-        .favPlaylist(numericId, newSubState)
-        .then(async (res: any) => {
-          console.log(
-            `[ACCOUNT] fav_ok platform=tx playlistId=${numericId} isFav=${newSubState} server=${JSON.stringify(res)}`
-          )
-          setTxKgSubscribed(newSubState)
-          // Verify after writing: pull the subscribed list once (which also refreshes the My page)
-          // and check that the playlist really is collected.
-          try {
-            const found = await syncTxPlaylists(numericId)
-            if (newSubState && !found) {
-              toast('接口返回成功，但 QQ 收藏列表里没找到这个歌单', 'long')
-            } else {
-              toast(newSubState ? '已收藏到 QQ 音乐' : '已取消收藏')
-            }
-          } catch (verifyErr: any) {
-            console.warn(
-              `[ACCOUNT] fav_verify_failed platform=tx reason=${verifyErr?.message ?? verifyErr}`
-            )
-            toast(newSubState ? '已收藏到 QQ 音乐' : '已取消收藏')
-          }
+      if (qqCollectionPending.current) return
+      qqCollectionPending.current = true
+      const account = capturePlaylistAccount('tx')
+      void (async () => {
+        if (!arePlatformPlaylistsReady(account, false))
+          await ensurePlatformPlaylists('tx', false, account)
+        if (!isCurrentPlaylistAccount(account) || !arePlatformPlaylistsReady(account, false)) return
+        const add = !userState.tx_subscribed_playlists.some(
+          (p) => p.isCollected && Number(p.tid) === numericId
+        )
+        await txUserApi.favPlaylist(numericId, add)
+        if (
+          !commitPlaylistWrite(account, () => {
+            if (add) {
+              addTxSubscribedPlaylist({
+                id: 'tx__' + numericId,
+                tid: numericId,
+                dirid: 0,
+                name: detailInfo.name,
+                cover: detailInfo.imgUrl || '',
+                songCount: Number(info.total) || 0,
+                desc: detailInfo.desc,
+                isFavorites: false,
+                isCollected: true,
+              })
+            } else removePlatformPlaylistFromStore('tx', numericId, true)
+          })
+        )
+          return
+        toast(add ? '已收藏到 QQ 音乐' : '已取消收藏')
+      })()
+        .catch((err: unknown) => {
+          if (isCurrentPlaylistAccount(account))
+            toast('操作失败：' + (err instanceof Error ? err.message : String(err)))
         })
-        .catch((err: any) => {
-          console.warn(`[ACCOUNT] fav_failed platform=tx reason=${err?.message ?? err}`)
-          toast(`操作失败：${err?.message ?? err}`)
+        .finally(() => {
+          qqCollectionPending.current = false
         })
       return
     }
@@ -332,7 +263,7 @@ const ListHeader = ({
           console.log(
             `[ACCOUNT] fav_ok platform=kg playlistId=${kgListId} isFav=${newSubState} authorId=${authorId}`
           )
-          setTxKgSubscribed(newSubState)
+          setKgSubscribed(newSubState)
           toast(newSubState ? '已收藏到酷狗音乐' : '已取消收藏')
         } catch (err: any) {
           console.warn(`[ACCOUNT] fav_failed platform=kg reason=${err?.message ?? err}`)
@@ -342,25 +273,31 @@ const ListHeader = ({
       return
     }
 
-    // ---- NetEase: subscribe to the account (existing logic, goes through the subscription store) ----
+    const account = capturePlaylistAccount('wy')
     wyApi
-      .subPlaylist(String(info.id), newSubState)
+      .subPlaylist(String(info.id), newSubState, account)
       .then(() => {
-        toast(newSubState ? '收藏成功' : '取消收藏成功')
-        if (newSubState) {
-          addWySubscribedPlaylist({
-            id: info.id,
-            userId: detailInfo.userId as number,
-            name: detailInfo.name,
-            coverImgUrl: detailInfo.imgUrl || '',
-            trackCount: info.total || 0,
+        if (
+          !commitPlaylistWrite(account, () => {
+            if (newSubState) {
+              addWySubscribedPlaylist({
+                id: info.id,
+                userId: Number(detailInfo.userId),
+                name: detailInfo.name,
+                coverImgUrl: detailInfo.imgUrl || '',
+                trackCount: Number(info.total) || 0,
+              })
+            } else {
+              removePlatformPlaylistFromStore('wy', info.id, true)
+            }
           })
-        } else {
-          removeWySubscribedPlaylist(info.id)
-        }
+        )
+          return
+        toast(newSubState ? '收藏成功' : '取消收藏成功')
       })
-      .catch((err) => {
-        toast(`操作失败: ${err.message}`)
+      .catch((err: unknown) => {
+        if (isCurrentPlaylistAccount(account))
+          toast('操作失败：' + (err instanceof Error ? err.message : String(err)))
       })
   }, [isSubscribed, info, detailInfo])
 
@@ -469,6 +406,7 @@ const ListHeader = ({
 
 export default ({
   info,
+  componentId,
   onBack,
   initialScrollToInfo,
   showPlaylistTitle = false,
@@ -484,6 +422,7 @@ export default ({
   collectedView = false,
 }: {
   info: ListInfoItem
+  componentId?: string
   onBack?: () => void
   initialScrollToInfo: MusicInfoOnline | null
   showPlaylistTitle?: boolean
@@ -515,9 +454,6 @@ export default ({
   const [showSearchBar, setShowSearchBar] = useState(false)
   const [searchText, setSearchText] = useState('')
   const [isFuzzySearch, setIsFuzzySearch] = useState(true)
-  const playlists = useWySubscribedPlaylists()
-  const isInitialMount = useRef(true)
-  const loggedInUserId = useWyUid()
   const playerMusicInfo = usePlayerMusicInfo()
   /** Id of the list already scrolled to `initialScrollToInfo`. */
   const initialScrollDoneRef = useRef('')
@@ -540,9 +476,12 @@ export default ({
   }, [isDetailOverlay, fullscreen])
   useEffect(() => {
     if (!showPlaylistTitle) return
-    setPlaylistTitle(info.name)
+    setPlaylistTitle(detailInfo.name || info.name)
+  }, [detailInfo.name, info.name, showPlaylistTitle])
+  useEffect(() => {
+    if (!showPlaylistTitle) return
     return () => setPlaylistTitle(playlistTitleFallback)
-  }, [info.name, playlistTitleFallback, showPlaylistTitle])
+  }, [playlistTitleFallback, showPlaylistTitle])
 
   const handleBack = onBack
   const edgeSwipeResponder = useMemo(
@@ -565,27 +504,68 @@ export default ({
     [handleBack, info.id, info.source]
   )
 
+  const detailRef = useRef({ source: info.source, id: info.id })
+  const seedIdentity = useRef({ source: info.source, id: info.id })
+  detailRef.current = { source: info.source, id: info.id }
+  useLayoutEffect(() => {
+    if (seedIdentity.current.id === info.id && seedIdentity.current.source === info.source) return
+    seedIdentity.current = { source: info.source, id: info.id }
+    setDetailInfo({
+      name: info.name,
+      desc: info.desc ?? '',
+      playCount: info.play_count ?? '',
+      imgUrl: info.img,
+      userId: info.userId,
+      total: Number(info.total) || 0,
+    })
+  }, [info])
+
+  const updateDetail = useCallback(
+    (detail: DetailInfo | undefined) => {
+      if (!detail) return
+      const current = detailRef.current
+      if (current.id !== info.id || current.source !== info.source) return
+      setDetailInfo(detail)
+    },
+    [info.id, info.source]
+  )
+
   const refreshList = useCallback(
-    (isRefresh = false) => {
-      console.log(
-        `[LIST][load] detail_page_refresh_triggered source=${info.source} id=${info.id} isRefresh=${isRefresh}`
-      )
-      musicListRef.current
-        ?.loadList(info.source, info.id, isRefresh)
-        .then((detail) => {
-          setDetailInfo((prev) => ({ ...detail, imgUrl: detail.imgUrl || prev.imgUrl }))
-        })
-        .catch((err) => {
-          console.error(
-            `[LIST][detail] refresh_failed source=${info.source} id=${info.id} isRefresh=${isRefresh} name=${
-              err?.name
-            } message=${err?.message} stack=${err?.stack}`,
-            err instanceof Error ? err.message : err
-          )
+    (force = false) => {
+      void musicListRef.current
+        ?.loadList(info.source, info.id, force)
+        .then(updateDetail)
+        .catch((err: unknown) => {
+          console.error('[LIST][detail] refresh failed', err instanceof Error ? err.message : err)
         })
     },
-    [info.source, info.id]
+    [info.id, info.source, updateDetail]
   )
+
+  const hostId =
+    componentId ?? commonState.componentIds.find(({ name }) => name === COMPONENT_IDS.home)?.id
+  const hostNavId = useRef(commonState.navActiveId).current
+  const isDetailVisible = useCallback(
+    () =>
+      commonState.componentIds[commonState.componentIds.length - 1]?.id === hostId &&
+      (!!componentId || commonState.navActiveId === hostNavId),
+    [componentId, hostId, hostNavId]
+  )
+  useEffect(() => {
+    if (!hostId || useLocalData || loader || playListContext !== 'playlist') return
+    const navId = commonState.navActiveId
+    const onHost = () => !!componentId || commonState.navActiveId === navId
+    const last = commonState.componentIds[commonState.componentIds.length - 1]
+    const onAppear = createPlaybackReturnTracker(
+      hostId,
+      PLAY_DETAIL_SCREEN,
+      last?.id === hostId && onHost()
+    )
+    const subscription = Navigation.events().registerComponentDidAppearListener((event) => {
+      if (onAppear(event, onHost())) refreshList(true)
+    })
+    return () => subscription.remove()
+  }, [componentId, hostId, loader, playListContext, refreshList, useLocalData])
 
   useEffect(() => {
     if (useLocalData) {
@@ -594,7 +574,7 @@ export default ({
       )
       return
     }
-    refreshList(false)
+    refreshList()
   }, [refreshList, useLocalData])
 
   useEffect(() => {
@@ -624,37 +604,6 @@ export default ({
   }, [info.img])
 
   useEffect(() => {
-    if (useLocalData) return
-    // Normalize ID for event matching: strip all known prefixes so different ID formats match
-    const normalizeId = (id: string) =>
-      id.toString().replace('kg__', '').replace('collection_', '').replace('id_', '')
-
-    const handlePlaylistUpdate = ({
-      source,
-      listId,
-      addedSong,
-    }: {
-      source: string
-      listId: string
-      addedSong?: any
-    }) => {
-      if (info.source === source && normalizeId(info.id) === normalizeId(listId)) {
-        if (addedSong) {
-          musicListRef.current?.addSongToList(addedSong)
-        } else {
-          setTimeout(() => {
-            refreshList(true)
-          }, 100)
-        }
-      }
-    }
-    global.app_event.on('playlist_updated', handlePlaylistUpdate)
-    return () => {
-      global.app_event.off('playlist_updated', handlePlaylistUpdate)
-    }
-  }, [info.id, info.source, refreshList, useLocalData])
-
-  useEffect(() => {
     const onBackPress = () => {
       if (overlayNavIdRef.current && commonState.navActiveId !== overlayNavIdRef.current) {
         return false
@@ -672,27 +621,6 @@ export default ({
     const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
     return () => subscription.remove()
   }, [handleBack])
-
-  useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false
-      return
-    }
-    const updatedPlaylist = playlists.find((p) => String(p.id) === String(info.id))
-    if (!updatedPlaylist) {
-      return
-    }
-    if (
-      updatedPlaylist.name !== detailInfo.name ||
-      (updatedPlaylist.description !== detailInfo.desc && updatedPlaylist.description != null)
-    ) {
-      setDetailInfo((prev) => ({
-        ...prev,
-        name: updatedPlaylist.name,
-        desc: updatedPlaylist.description || '',
-      }))
-    }
-  }, [playlists, handleBack, info.id, detailInfo.name, detailInfo.desc])
 
   useEffect(() => {
     // Track per list: the same overlay can switch to another list without remounting.
@@ -822,6 +750,8 @@ export default ({
           isFuzzySearch={isFuzzySearch}
           useLocalData={useLocalData}
           onListUpdate={handleListUpdate}
+          onDetailLoaded={updateDetail}
+          isDetailVisible={isDetailVisible}
           loader={loader}
           playListContext={playListContext}
           ListHeaderComponent={ListHeaderComponent}

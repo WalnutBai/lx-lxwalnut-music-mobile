@@ -24,7 +24,7 @@ import { updateSetting, setComponentId, removeComponentId } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
 import { recheckAllQualities } from '@/screens/Home/Views/LocalMusic/store'
 import wyApi from '@/utils/musicSdk/wy/user'
-import { refreshQQCredential } from '@/utils/musicSdk/tx/login'
+import { renewCurrentQQAccount } from '@/core/platformAccount'
 import { getPlayStatsList, flushPlayStats } from '@/core/player/playStatsStore'
 import { COMPONENT_IDS } from '@/config/constant'
 import announcementActions from '@/store/announcement/action'
@@ -296,13 +296,13 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
         )
       }
       if (txCookie) {
-        const result = await refreshQQCredential(txCookie, true)
+        const result = await renewCurrentQQAccount()
         let txMsg = 'QQ:续期失败'
         if (result.skipped) {
           txMsg =
-            result.reason === 'not musickey credential'
+            result.reason === 'incomplete'
               ? 'QQ:该凭证类型不支持续期'
-              : result.reason?.startsWith('no refresh_key')
+              : result.reason === 'no_refresh_key'
                 ? 'QQ:缺少续期密钥，需重新登录'
                 : 'QQ:已跳过'
         } else if (result.success) {

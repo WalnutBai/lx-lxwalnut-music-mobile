@@ -1,3 +1,4 @@
+import { useOnDemandPlatformPlaylists } from '@/store/user/hook'
 import { useMemo, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
@@ -90,15 +91,18 @@ export default ({
   const txPlaylists = useTxSubscribedPlaylists()
   const kgPlaylists = useKgSubscribedPlaylists()
   const uid = useWyUid()
+  useOnDemandPlatformPlaylists(playlistType, { createdOnly: true })
 
   const allList = useMemo(() => {
     let sourceList
     if (playlistType === 'wy') {
       sourceList = onlinePlaylists.filter((p) => String(p.userId) === String(uid))
     } else if (playlistType === 'tx') {
-      sourceList = txPlaylists
+      sourceList = txPlaylists.filter((p) => !p.isCollected)
     } else if (playlistType === 'kg') {
-      sourceList = kgPlaylists.map((p) => ({ ...p, id: `kg__${p.listid}` }))
+      sourceList = kgPlaylists
+        .filter((p) => !p.isCollected)
+        .map((p) => ({ ...p, id: `kg__${p.listid}` }))
     } else {
       sourceList = localLists
     }

@@ -1,8 +1,7 @@
-import { memo, useState, useCallback, useEffect } from 'react'
+import { refreshPlatformAlbums } from '@/core/platformPlaylists'
+import { memo, useState, useCallback } from 'react'
 import { View, FlatList, RefreshControl, Keyboard } from 'react-native'
 import { useWySubscribedAlbums } from '@/store/user/hook'
-import wyApi from '@/utils/musicSdk/wy/user'
-import { setWySubscribedAlbums } from '@/store/user/action'
 import { toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import ListItem from './ListItem'
@@ -15,17 +14,9 @@ export const useSubscribedAlbumRows = () => {
   const cookie = useSettingValue('common.wy_cookie') as string
 
   const onRefresh = useCallback(() => {
-    if (!cookie) {
-      setLoading(false)
-      setWySubscribedAlbums([])
-      return
-    }
+    if (!cookie) return
     setLoading(true)
-    wyApi
-      .getAllSubAlbumList()
-      .then((albums) => {
-        setWySubscribedAlbums(albums)
-      })
+    void refreshPlatformAlbums('wy')
       .catch((err) => {
         toast(`刷新失败: ${err.message}`)
       })
@@ -33,12 +24,6 @@ export const useSubscribedAlbumRows = () => {
         setLoading(false)
       })
   }, [cookie])
-
-  useEffect(() => {
-    if (!albums.length && cookie) {
-      onRefresh()
-    }
-  }, [onRefresh, albums.length, cookie])
 
   return { albums, loading, onRefresh, enabled: !!cookie }
 }

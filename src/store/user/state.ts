@@ -23,6 +23,7 @@ export interface SubscribedPlaylistInfo {
   trackCount: number
   description?: string
   subscribed?: boolean
+  specialType?: number | string
 }
 
 export interface TxPlaylistInfo {
@@ -45,6 +46,7 @@ export interface KgPlaylistInfo {
   songCount: number
   desc: string
   isCollected?: boolean
+  isFavorites?: boolean
 }
 
 export interface InitState {
@@ -56,8 +58,10 @@ export interface InitState {
   wy_vip_type: number
   tx_liked_song_ids: Set<string>
   tx_subscribed_playlists: TxPlaylistInfo[]
+  tx_playlist_account_version: number | null
   tx_subscribed_albums: SubscribedAlbumInfo[]
   kg_liked_song_ids: Set<string>
+  kg_liked_files: { accountVersion: number; listId: string; ids: Map<string, number> } | null
   kg_subscribed_playlists: KgPlaylistInfo[]
 }
 const state: InitState = {
@@ -69,9 +73,19 @@ const state: InitState = {
   wy_vip_type: 0,
   tx_liked_song_ids: new Set(),
   tx_subscribed_playlists: [],
+  tx_playlist_account_version: null,
   tx_subscribed_albums: [],
   kg_liked_song_ids: new Set(),
+  kg_liked_files: null,
   kg_subscribed_playlists: [],
 }
+
+export const getCachedOwnedPlaylist = (
+  accountVersion: number,
+  matches: (playlist: TxPlaylistInfo) => boolean
+) =>
+  state.tx_playlist_account_version === accountVersion
+    ? state.tx_subscribed_playlists.find((item) => item.isCollected === false && matches(item))
+    : undefined
 
 export default state

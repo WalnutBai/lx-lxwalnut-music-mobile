@@ -1,19 +1,28 @@
 import forge from 'node-forge'
 import { zzcSign } from './utils/crypto'
 import { httpFetch } from '@/utils/request'
-import { log, devLog } from '@/utils/log'
+import { log, devLog, txLog } from '@/utils/log'
+import {
+  fingerprintQQMusicKey,
+  mergeQQCookie,
+  normalizeQQAccountId,
+  parseQQCookieCredential,
+} from './qqCookie'
+import { postQQAuth } from './qqAuthRequest'
+import type { QQRenewal } from './qqSession'
+export { parseQQCookieCredential } from './qqCookie'
 
 const QIMEI_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDEIxgwoutfwoJxcGQeedgP7FG9qaIuS0qzfR8gWkrkTZKM2iWHn2ajQpBRZjMSoSf6+KJGvar2ORhBfpDXyVtZCKpqLQ+FLkpncClKVIrBwv6PHyUvuCb0rIarmgDnzkfQAqVufEtR64iazGDKatvJ9y6B9NMbHddGSAUmRTCrHQIDAQAB\n-----END PUBLIC KEY-----`
 const QIMEI_APP_KEY = '0AND0HD6FE4HY80F'
 const QIMEI_SECRET = 'ZdJqM15EeO2zWc08'
 const QIMEI_PACKAGE = 'com.tencent.qqmusic'
 const QIMEI_CHANNEL = '10003505'
-const QQ_LOGIN_URL = 'https://u.y.qq.com/cgi-bin/musicu.fcg'
 
 interface QQCredential {
-  musicid: number
+  musicid: string
   musickey: string
   loginType?: number
+  legacyLoginType?: number
   encryptUin?: string
   refreshKey?: string
 }
@@ -96,6 +105,7 @@ export const getQQQimei = async (device: QQDevice): Promise<QQQimei> => {
   const extra = JSON.stringify({ appKey: QIMEI_APP_KEY })
   const { body } = await httpFetch('https://api.tencentmusic.com/tme/trpc/proxy', {
     method: 'post',
+    sensitive: true,
     headers: {
       Host: 'api.tencentmusic.com',
       method: 'GetQimei',
@@ -123,7 +133,7 @@ export const getQQQimei = async (device: QQDevice): Promise<QQQimei> => {
     try {
       responseData = JSON.parse(responseData)
     } catch (error) {
-      log.error('ACCOUNT qimei_parse_failed platform=tx stage=parse reason=parse_failed', error)
+      log.error('ACCOUNT qimei_parse_failed platform=tx stage=parse reason=parse_failed')
       throw new Error('QIMEI 响应格式错误')
     }
   }
@@ -146,7 +156,7 @@ export const getQQQimei = async (device: QQDevice): Promise<QQQimei> => {
 export const buildQQComm = (
   device: QQDevice,
   qimei: QQQimei,
-  credential: QQCredential = { musicid: 0, musickey: '' }
+  credential: QQCredential = { musicid: '', musickey: '' }
 ) => ({
   ct: 11,
   cv: 14090008,
@@ -155,7 +165,7 @@ export const buildQQComm = (
   qq: credential.musicid ? String(credential.musicid) : undefined,
   authst: credential.musickey || undefined,
   tmeAppID: 'qqmusic',
-  tmeLoginType: credential.loginType,
+  tmeLoginType: credential.legacyLoginType ?? credential.loginType,
   QIMEI: qimei.q16,
   QIMEI36: qimei.q36,
   OpenUDID: device.openUdid,
@@ -191,20 +201,23 @@ const qqCgi = async (
   param: Record<string, unknown>,
   comm: Record<string, unknown> = {},
   allowError = false,
-  cookie?: string
+  cookie?: string,
+  numericMusicId?: string
 ) => {
   const payload = {
     comm: { ...buildQQComm(device, qimei), ...comm },
     req_0: { module, method, param },
   }
-  const sign = await zzcSign(JSON.stringify(payload))
-  const { body } = await httpFetch(QQ_LOGIN_URL, {
-    method: 'post',
-    params: { sign, _: String(Date.now()) },
-    headers: cookie ? { Cookie: cookie } : undefined,
-    body: payload,
-  }).promise
+  const serialized = JSON.stringify(payload)
+  const requestBody = numericMusicId
+    ? serialized.replace('"musicid":0', `"musicid":${numericMusicId}`)
+    : serialized
+  const sign = await zzcSign(requestBody)
+  const query = `?sign=${encodeURIComponent(sign)}&_=${Date.now()}`
+  const { body, statusCode } = await postQQAuth(cookie ?? '', requestBody, query)
+  if (statusCode !== 200) throw new Error('QQ音乐认证请求失败')
   const result = body?.req_0
+  if (numericMusicId && body?.code !== 0) return { code: body?.code }
   if (!allowError && (body?.code !== 0 || result?.code)) {
     const code = result?.code ?? body?.code
     const data = result?.data as Record<string, unknown> | undefined
@@ -216,8 +229,7 @@ const qqCgi = async (
       (result?.message as string) ||
       `QQ ${method} 失败(code=${code})`
     log.error(
-      `ACCOUNT cgi_request_failed platform=tx code=${code ?? 'unknown'} reason=unknown`,
-      message
+      `ACCOUNT cgi_request_failed platform=tx reason=unknown code=${typeof code === 'number' ? code : 'unknown'}`
     )
     throw new Error(message)
   }
@@ -272,8 +284,7 @@ export const sendQQPhoneCode = async (
     (result?.message as string) ||
     'QQ验证码发送失败'
   log.error(
-    `ACCOUNT send_captcha_failed platform=tx code=${code ?? 'unknown'} reason=unknown`,
-    message
+    `ACCOUNT send_captcha_failed platform=tx reason=unknown code=${typeof code === 'number' ? code : 'unknown'}`
   )
   throw new Error(message)
 }
@@ -297,7 +308,7 @@ export const loginQQPhone = async (
     throw new Error('QQ 登录凭证字段不完整')
   }
   return {
-    musicid: Number(credential.musicid),
+    musicid: String(credential.musicid),
     musickey: credential.musickey,
     loginType: Number(credential.loginType || 0),
     encryptUin: String(credential.encryptUin || ''),
@@ -317,68 +328,60 @@ export const qqCredentialToCookie = (credential: QQCredential) => {
   return parts.join('; ')
 }
 
-export const parseQQCookieCredential = (cookie: string): QQCredential | null => {
-  if (!cookie) return null
-  const getVal = (name: string) => cookie.match(new RegExp(`(?:^|;)\\s*${name}=([^;]*)`))?.[1] || ''
-  const musickey = getVal('qqmusic_key') || getVal('qm_keyst')
-  const musicid = getVal('qqmusic_uin') || getVal('uin')
-  if (!musickey || !musicid) return null
-  return {
-    musicid: Number(musicid),
-    musickey,
-    loginType: Number(getVal('login_type') || 0),
-    encryptUin: getVal('euin'),
-    refreshKey: getVal('refresh_key'),
-  }
-}
-
-const QQ_REFRESH_INTERVAL = 24 * 60 * 60 * 1000
-const QQ_RETRY_BACKOFF = 10 * 60 * 1000
-let lastQQRefreshAt = 0
-let qqLastAttemptAt = 0
-let qqRefreshTimer: ReturnType<typeof setInterval> | null = null
-let lastQQRefreshCookie = ''
-
-interface QQRefreshResult {
-  success: boolean
-  rotated?: boolean
-  skipped?: boolean
-  reason?: string
-}
-
-export const refreshQQCredential = async (
-  cookie: string,
-  force = false
-): Promise<QQRefreshResult> => {
-  if (!cookie) {
-    devLog('ACCOUNT cookie_refresh_skipped platform=tx reason=no_cookie')
-    return { success: false, reason: 'no cookie' }
-  }
+// The native service keeps its existing loginMode:2 contract. Neither transport owns scheduling
+// or persistence; the session manager verifies that the result still belongs to this account.
+export const requestQQCredentialRenewal = async (cookie: string): Promise<QQRenewal> => {
   const credential = parseQQCookieCredential(cookie)
-  if (!credential) {
-    devLog('ACCOUNT cookie_refresh_skipped platform=tx reason=not_musickey_credential')
-    return { success: false, skipped: true, reason: 'not musickey credential' }
-  }
-  if (!credential.refreshKey) {
-    devLog(
-      'ACCOUNT cookie_refresh_skipped platform=tx reason=no_refresh_key (need phone login to gain renewal ability)'
-    )
-    return {
-      success: false,
-      skipped: true,
-      reason: 'no refresh_key (need re-login to gain renewal ability)',
+  if (!credential || credential.identityConflict) return { result: 'unknown' }
+  const {
+    musicid,
+    musickey,
+    refreshKey,
+    encryptUin,
+    loginType,
+    legacyLoginType,
+    kind,
+    webRefresh,
+    get,
+  } = credential
+  if (!webRefresh && (kind !== 'phone' || !refreshKey)) return { result: 'unknown' }
+  if (!/^\d+$/.test(musicid)) return { result: 'unknown' }
+  const decimalId = musicid.replace(/^0+(?=\d)/, '')
+  const start = Date.now()
+  let envelope
+  if (webRefresh) {
+    const payload = {
+      comm: { uin: 0, format: 'json', ct: 24, cv: 0, authst: musickey, tmeLoginType: loginType },
+      req_0: {
+        module: 'QQConnectLogin.LoginServer',
+        method: 'QQLogin',
+        param: {
+          onlyNeedAccessToken: 0,
+          forceRefreshToken: 0,
+          psrf_qqopenid: get('psrf_qqopenid'),
+          refresh_token: get('psrf_qqrefresh_token'),
+          access_token: get('psrf_qqaccess_token'),
+          expired_at: Number(get('psrf_access_token_expiresat')) || 0,
+          musicid: 0,
+          musickey,
+          musickeyCreateTime: Number(get('psrf_musickey_createtime')) || 0,
+          unionid: get('psrf_qqunionid'),
+          str_musicid: musicid,
+          encryptUin,
+        },
+      },
     }
-  }
-  if (!force && Date.now() - lastQQRefreshAt < QQ_REFRESH_INTERVAL) {
-    return { success: true, skipped: true }
-  }
-  if (!force && Date.now() - qqLastAttemptAt < QQ_RETRY_BACKOFF) {
-    return { success: false, skipped: true, reason: 'backoff (recent attempt failed)' }
-  }
-  qqLastAttemptAt = Date.now()
-  try {
+    // QQ expects numeric IDs on the wire, but a Number conversion can round long IDs.
+    const requestBody = JSON.stringify(payload).replace(
+      /"(uin|musicid)":0/g,
+      (_, field) => `"${field}":${decimalId}`
+    )
+    const { statusCode, body } = await postQQAuth(cookie, requestBody)
+    if (statusCode === 200 && body?.code === 0) envelope = body.req_0
+    else if (statusCode === 200 && typeof body?.code === 'number') envelope = { code: body.code }
+  } else {
     const { device, qimei } = await getQQAuthContext()
-    const result = await qqCgi(
+    envelope = await qqCgi(
       device,
       qimei,
       'music.login.LoginServer',
@@ -388,53 +391,72 @@ export const refreshQQCredential = async (
         access_token: '',
         refresh_token: '',
         expired_in: 0,
-        musicid: credential.musicid,
-        musickey: credential.musickey,
-        refresh_key: credential.refreshKey,
+        musicid: 0,
+        musickey,
+        refresh_key: refreshKey,
         loginMode: 2,
       },
-      {
-        tmeLoginType: credential.loginType || 2,
-        qq: String(credential.musicid),
-        authst: credential.musickey,
-      },
+      { tmeLoginType: legacyLoginType || 2, qq: musicid, authst: musickey },
       true,
-      cookie
+      cookie,
+      decimalId
     )
-    const code = result?.code
-    const data = (result?.data || {}) as Record<string, unknown>
-    if (code !== 0 || !data.musickey) {
-      const reason = String(data.message || result?.message || `接口返回 code=${code ?? 'unknown'}`)
-      log.error(
-        `ACCOUNT cookie_refresh_failed platform=tx stage=refresh reason=unknown code=${code ?? 'unknown'}`,
-        reason
-      )
-      return { success: false, reason }
-    }
-
-    lastQQRefreshAt = Date.now()
-    if (!qqRefreshTimer) {
-      qqRefreshTimer = setInterval(() => {
-        if (lastQQRefreshCookie) void refreshQQCredential(lastQQRefreshCookie)
-      }, QQ_REFRESH_INTERVAL)
-    }
-    const newCredential: QQCredential = {
-      musicid: Number(data.musicid || credential.musicid),
-      musickey: String(data.musickey),
-      loginType: Number(data.loginType || credential.loginType || 2),
-      encryptUin: String(data.encryptUin || credential.encryptUin || ''),
-      refreshKey: String(data.refresh_key || credential.refreshKey || ''),
-    }
-    const newCookie = qqCredentialToCookie(newCredential)
-    const rotated = newCookie !== cookie
-    if (rotated) {
-      lastQQRefreshCookie = newCookie
-      global.app_event.emit('tx-cookie-set', newCookie)
-    }
-    return { success: true, rotated }
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error ?? 'unknown error')
-    log.error('ACCOUNT cookie_refresh_failed platform=tx stage=refresh reason=unknown', reason)
-    return { success: false, reason }
   }
+
+  const code = typeof envelope?.code === 'number' ? envelope.code : undefined
+  const data = envelope?.data
+  const nextKey: string = typeof data?.musickey === 'string' ? data.musickey.trim() : ''
+  txLog?.info?.(
+    'qq_refresh_reply',
+    `status=${code === 0 && nextKey ? 'key_received' : code != null && code !== 0 ? 'rejected' : 'unknown'} login=${kind} code=${code ?? '-'} old_key=${fingerprintQQMusicKey(musickey)} received_key=${fingerprintQQMusicKey(nextKey)} elapsed_ms=${Date.now() - start}`
+  )
+  if (
+    code !== 0 ||
+    !nextKey ||
+    /[;\u0000-\u001f\u007f]/.test(nextKey) ||
+    /^(?:0|null|undefined|false)$/i.test(nextKey)
+  ) {
+    const rejected = webRefresh ? typeof code === 'number' && code !== 0 : code === 1000
+    return { result: rejected ? 'rejected' : 'unknown' }
+  }
+  const returnedId = data.str_musicid ?? data.musicid
+  if (
+    returnedId != null &&
+    ((typeof returnedId !== 'string' && !Number.isSafeInteger(returnedId)) ||
+      normalizeQQAccountId(String(returnedId).trim()) !== decimalId)
+  )
+    return { result: 'unknown' }
+  if (
+    webRefresh &&
+    typeof data.openid === 'string' &&
+    data.openid &&
+    data.openid !== get('psrf_qqopenid')
+  )
+    return { result: 'unknown' }
+
+  const createdAt = Number(data.musickeyCreateTime) || Math.floor(Date.now() / 1000)
+  const validFor = Number(data.keyExpiresIn ?? data.key_expires_in)
+  const nonEmpty = (value: unknown) => (typeof value === 'string' ? value : '')
+  const updated = mergeQQCookie(cookie, {
+    qqmusic_key: nextKey,
+    qm_keyst: nextKey,
+    euin: nonEmpty(data.encryptUin),
+    psrf_musickey_createtime: String(createdAt),
+    psrf_musickey_expiresAt: validFor > 0 ? String(createdAt + validFor) : null,
+    key_expires_in: null,
+    keyExpiresIn: null,
+    ...(webRefresh
+      ? {
+          psrf_qqrefresh_token: nonEmpty(data.refresh_token),
+          psrf_qqaccess_token: nonEmpty(data.access_token),
+          psrf_access_token_expiresAt: Number(data.expired_at) > 0 ? String(data.expired_at) : '',
+          psrf_qqopenid: nonEmpty(data.openid),
+          psrf_qqunionid: nonEmpty(data.unionid),
+        }
+      : {
+          refresh_key: nonEmpty(data.refresh_key),
+          login_type: String(Number(data.loginType || legacyLoginType || 2) || 0),
+        }),
+  })
+  return { result: 'ok', cookie: updated }
 }

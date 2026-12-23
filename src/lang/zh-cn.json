@@ -1254,6 +1254,7 @@
   "songlist_fetch_failed_retry": "获取歌单失败，请稍后重试",
   "cookie_status_logged_out": "未登录",
   "cookie_status_unchecked": "Cookie待检查",
+  "cookie_status_incomplete": "Cookie 凭证不完整",
   "cookie_status_checking": "正在检查Cookie…",
   "cookie_status_valid": "Cookie有效",
   "cookie_status_expired": "Cookie已过期",
