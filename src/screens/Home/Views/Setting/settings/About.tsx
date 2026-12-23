@@ -9,7 +9,6 @@ import Modal, { type ModalType } from '@/components/common/Modal'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
-import { useSurface } from '@/store/theme/hook'
 import { useVersionInfo } from '@/store/version/hook'
 import { useAboutConfig } from '@/core/aboutConfig'
 import { useContributors } from '@/core/contributors'
@@ -27,8 +26,6 @@ import Section from '../components/Section'
 const HEADER_ACTIONS_NAV_ID = 'nav_setting'
 const DETAIL_TITLE = '应用信息'
 
-const APP_NAME = 'LX-X MUSIC'
-const HERO_NO = 'NO.006 / APPLICATION'
 const REPO_LABEL = 'github.com/WalnutBai/lx-lxwalnut-music-mobile'
 
 const REPO = 'https://github.com/WalnutBai/lx-lxwalnut-music-mobile'
@@ -69,13 +66,6 @@ const REF_REPOS = [
 const REF_LICENSES = ['Apache-2.0', 'AGPL-3.0', 'MIT']
 const REF_LICENSE_TEXT = REF_LICENSES.join(' / ')
 
-const LOGO_BARS = [
-  { height: 18, opacity: 0.45 },
-  { height: 38, opacity: 0.85 },
-  { height: 26, opacity: 0.65 },
-  { height: 50, opacity: 1 },
-]
-
 const HAIRLINE = StyleSheet.hairlineWidth
 const MONO_FAMILY = Platform.select({ android: 'monospace', ios: 'Menlo', default: 'monospace' })
 
@@ -105,87 +95,6 @@ const Chev = memo(() => {
         marginRight: s(2),
       }}
     />
-  )
-})
-
-const LogoMark = memo(() => {
-  const { ak, s } = useAk()
-  const size = s(88)
-  return (
-    <View style={{ width: size, height: size }}>
-      <View
-        style={{
-          flex: 1,
-          flexDirection: 'row',
-          alignItems: 'flex-end',
-          justifyContent: 'center',
-          gap: s(7),
-          paddingBottom: s(20),
-          borderWidth: HAIRLINE,
-          borderColor: ak.borderStrong,
-          backgroundColor: ak.accentSubtle,
-        }}
-      >
-        {LOGO_BARS.map((bar) => (
-          <View
-            key={bar.height}
-            style={{
-              width: s(6),
-              height: s(bar.height),
-              backgroundColor: ak.accent,
-              opacity: bar.opacity,
-            }}
-          />
-        ))}
-      </View>
-      <View
-        style={{
-          position: 'absolute',
-          left: s(18),
-          right: s(18),
-          bottom: s(18),
-          height: HAIRLINE,
-          backgroundColor: ak.borderStrong,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          left: -s(5),
-          top: -s(5),
-          width: s(14),
-          height: s(14),
-          borderLeftWidth: s(2),
-          borderTopWidth: s(2),
-          borderColor: ak.accent,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          right: -s(5),
-          bottom: -s(5),
-          width: s(14),
-          height: s(14),
-          borderRightWidth: s(2),
-          borderBottomWidth: s(2),
-          borderColor: ak.accent,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          right: 0,
-          top: 0,
-          width: 0,
-          height: 0,
-          borderTopWidth: s(10),
-          borderLeftWidth: s(10),
-          borderTopColor: ak.accent,
-          borderLeftColor: 'transparent',
-        }}
-      />
-    </View>
   )
 })
 
@@ -238,75 +147,6 @@ const KvTable = memo(({ rows }: { rows: KvRowData[] }) => {
           </View>
         </View>
       ))}
-    </View>
-  )
-})
-
-const Hero = memo(({ version }: { version: string }) => {
-  const { ak, s } = useAk()
-  const surface = useSurface()
-  const t = useI18n()
-  return (
-    <View
-      style={{
-        borderWidth: HAIRLINE,
-        borderColor: surface.border,
-        borderRadius: s(10),
-        backgroundColor: surface.surface,
-        overflow: 'hidden',
-        marginBottom: s(14),
-      }}
-    >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: s(16),
-          paddingVertical: s(14),
-          paddingHorizontal: s(14),
-        }}
-      >
-        <LogoMark />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text
-            size={9.5}
-            color={ak.accent}
-            numberOfLines={1}
-            style={{
-              fontFamily: MONO_FAMILY,
-              fontWeight: '700',
-              letterSpacing: s(9.5) * 0.18,
-            }}
-          >
-            {HERO_NO}
-          </Text>
-          <Text
-            size={30}
-            color={ak.fg}
-            numberOfLines={1}
-            style={{ fontFamily: MONO_FAMILY, fontWeight: '800', marginTop: s(9) }}
-          >
-            {version}
-          </Text>
-          <Text
-            size={10}
-            color={ak.fgMuted}
-            numberOfLines={1}
-            style={{ fontFamily: MONO_FAMILY, marginTop: s(7) }}
-          >
-            BUILD {String(buildInfo.versionCode)} · {shortenCommit(buildInfo.gitCommit)}
-          </Text>
-          <Text
-            size={10.5}
-            color={ak.fgSecondary}
-            numberOfLines={1}
-            style={{ marginTop: s(8) }}
-          >
-            {APP_NAME}
-          </Text>
-        </View>
-      </View>
-
     </View>
   )
 })
@@ -490,10 +330,6 @@ export default memo(() => {
     <>
       {subPage === null ? (
         <>
-          <EnterBlock>
-            <Hero version={version} />
-          </EnterBlock>
-
           <EnterBlock>
             <Section title={t('setting_about_dossier')} titleEn="DOSSIER" index="01" count={kvRows.length} sectionId="setting_about_dossier" radius={16}>
               <KvTable rows={kvRows} />
