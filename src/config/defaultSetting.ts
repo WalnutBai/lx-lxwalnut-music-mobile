@@ -49,6 +49,7 @@ const defaultSetting: LX.AppSetting = {
   'common.xiaomi_default_source': 'wy',
   'common.alwaysKeepStatusbarHeight': true,
   'common.lockLandscape': false,
+  'common.autoLandscapeOnCar': true,
   'common.hideNavigationBar': false,
   'common.hideStatusBar': false,
   // 沉浸式全屏：开启=内容铺到系统栏下（当前默认）；关闭=系统自动避让，内容排在导航栏上方
@@ -60,6 +61,7 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableSyncLog': false,
   'common.isEnableXiaoaiLog': false,
   'common.isEnablePluginLog': false,
+  'common.isEnableCarLog': false,
   'debug.showRelaySetting': false,
   'debug.showPlaybackIdentity': false,
   'debug.showCkRefresh': false,

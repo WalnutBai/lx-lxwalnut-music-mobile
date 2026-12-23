@@ -19,6 +19,7 @@ interface GlobalData {
   fontSize: number
   gettingUrlId: string
   isCarMode: boolean
+  isLandscapeEnvironment: boolean
 
   playerError: boolean
   // event_app: AppType

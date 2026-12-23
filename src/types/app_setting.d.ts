@@ -112,6 +112,8 @@ declare global {
 
       'common.lockLandscape': boolean
 
+      'common.autoLandscapeOnCar': boolean
+
       'common.hideNavigationBar': boolean
       'common.hideStatusBar': boolean
       'common.immersiveFullscreen': boolean
@@ -128,6 +130,7 @@ declare global {
       'common.isEnableSyncLog': boolean
       'common.isEnableXiaoaiLog': boolean
       'common.isEnablePluginLog': boolean
+      'common.isEnableCarLog': boolean
       'player.isEnableAudioFxLog': boolean
 
       'common.navStatus': Partial<Record<SidebarToggleId, boolean>>

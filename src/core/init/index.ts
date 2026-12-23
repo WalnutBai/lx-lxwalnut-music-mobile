@@ -72,13 +72,19 @@ export default async () => {
   bootLog('Initing...')
   commonActions.setFontSize(global.lx.fontSize)
   bootLog('Font size changed.')
+  await initUiMode()
+  const {
+    shouldLockLandscape,
+    applyLandscapeOrientation,
+  } = require('@/utils/landscape') as {
+    shouldLockLandscape: () => boolean
+    applyLandscapeOrientation: () => boolean
+  }
+  applyLandscapeOrientation()
   const { Navigation } = require('react-native-navigation')
-  const lockLandscape = setting['common.lockLandscape']
-  const { setScreenOrientation } = require('@/utils/nativeModules/utils')
-  setScreenOrientation(lockLandscape ? 'landscape' : 'auto')
   Navigation.setDefaultOptions({
     layout: {
-      orientation: ['portrait', 'landscape'],
+      orientation: shouldLockLandscape() ? ['landscape'] : [],
     },
   })
 
@@ -89,7 +95,7 @@ export default async () => {
   }
   bootLog('Statusbar height restored.')
 
-  await Promise.all([initTheme(setting), initUiMode()])
+  await Promise.all([initTheme(setting)])
   if (restored && setting['player.startupAutoPlay']) startForegroundAutoPlay()
   await dataInit(setting)
   bootLog('Data inited.')
