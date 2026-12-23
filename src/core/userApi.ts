@@ -4,10 +4,14 @@ import {
   getUserApiScript,
   removeUserApi as removeUserApiFromStore,
   replaceUserApiListCache,
+  replaceUserApiScript,
   setUserApiAllowShowUpdateAlert as setUserApiAllowShowUpdateAlertFromStore,
   setUserApiIgnoredUpdate as setUserApiIgnoredUpdateFromStore,
   setUserApiList as setUserApiListFromStore,
+  updateUserApiMeta,
 } from '@/utils/data'
+import { fetchUserApiScript, runUserApiUpdates } from '@/utils/userApiImport'
+import { httpFetch } from '@/utils/request'
 import { destroy, destroyScript, loadScript, updateScriptInfo } from '@/utils/nativeModules/userApi'
 import { log as writeLog } from '@/utils/log'
 import { getAllKeys, removeDataMultiple, saveDataMultiple } from '@/plugins/storage'
@@ -240,11 +244,63 @@ export const setUserApiList: (typeof action)['setUserApiList'] = (list) => {
   action.setUserApiList(list)
 }
 
-export const importUserApi = async (script: string) => {
+// 2026-12-03: sourceUrl 记录来源链接（从网络安装时传入），供音源自动更新使用。
+export const importUserApi = async (script: string, sourceUrl?: string) => {
   const info = await addUserApi(script)
   action.addUserApi(info)
+  if (sourceUrl) await updateUserApiMeta(info.id, { sourceUrl })
   await setUserApi(info.id)
   global.app_event.webdavSyncChanged('settings')
+}
+
+// 2026-12-03: 音源自动更新（参考 Q-music）。从 sourceUrl 拉取脚本、对比替换；
+// 若替换的音源已加载运行时则销毁后重载，使新脚本立即生效。
+export const hasUserApiRuntime = (apiId: string) => runtimes.has(apiId) || loadingIds.has(apiId)
+
+export const updateUserApiSourceUrl = async (id: string, sourceUrl: string) => {
+  const list = await updateUserApiMeta(id, { sourceUrl })
+  action.setUserApiList(list)
+  return list
+}
+
+export const setUserApiAutoUpdate = async (id: string, enable: boolean) => {
+  const list = await updateUserApiMeta(id, { autoUpdate: enable })
+  action.setUserApiList(list)
+  return list
+}
+
+export const replaceUserApiScriptContent = async (
+  id: string,
+  script: string
+): Promise<{
+  changed: boolean
+  apiInfo: LX.UserApi.UserApiInfo
+  apiList: LX.UserApi.UserApiInfo[]
+}> => {
+  const result = await replaceUserApiScript(id, script)
+  action.setUserApiList(result.apiList)
+  if (result.changed) {
+    global.app_event.webdavSyncChanged('settings')
+    if (hasUserApiRuntime(id)) {
+      destroyUserApi(id)
+      await setUserApi(id)
+    }
+  }
+  return result
+}
+
+export const updateUserApisFromUrls = async (targetIds?: string[]) => {
+  const targets = targetIds?.length
+    ? state.list.filter((api) => targetIds.includes(api.id))
+    : state.list
+  return runUserApiUpdates<LX.UserApi.UserApiInfo>({
+    apis: targets,
+    fetchScript: (url) => httpFetch(url),
+    replaceScript: async (id, script) => {
+      const result = await replaceUserApiScriptContent(id, script)
+      return { changed: result.changed, apiInfo: result.apiInfo }
+    },
+  })
 }
 
 const reconcileApiSourceSettings = (list: LX.UserApi.UserApiInfo[]) => {

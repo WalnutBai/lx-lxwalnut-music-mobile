@@ -13,9 +13,10 @@ import topCard from './topCard'
 import homeFeed from './homeFeed'
 import user from './user'
 import { resolveQualityAlias } from '@/utils/musicSdk/utils'
+import tipSearch from './tipSearch'
 
 const kg = {
-  // tipSearch,
+  tipSearch,
   leaderboard,
   songList,
   musicSearch,

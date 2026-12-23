@@ -101,7 +101,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
         const script = typeof body === 'string' ? body : ''
         if (!script.length) throw new Error('内容为空')
         if (script.length > 9_000_000) throw new Error('脚本过大')
-        await handleImportScript(script)
+        await handleImportScript(script, target)
         close()
         setUrl('')
       } catch (err: any) {

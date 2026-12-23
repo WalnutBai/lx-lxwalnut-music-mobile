@@ -10,6 +10,7 @@ import {
 import { DEFAULT_SETTING, LIST_IDS, storageDataPrefix, type NAV_ID_Type } from '@/config/constant'
 import { AppState } from 'react-native'
 import { throttle } from './common'
+import { normalizeUserApiUrl } from './userApiImport'
 
 const fontSizeKey = storageDataPrefix.fontSize
 const themeKey = storageDataPrefix.theme
@@ -654,6 +655,51 @@ export const setUserApiIgnoredUpdate = async (id: string, signature: string | nu
   if (!targetApi) return
   targetApi.ignoredUpdateSignature = signature || undefined
   await saveData(userApiPrefix, userApis)
+}
+
+// 2026-12-03: 音源自动更新支持（参考 Q-music）。存储层新增脚本替换与元信息更新。
+// replaceUserApiScript 对比新旧脚本，仅在内容变化时写入并刷新元信息（name/version 等）。
+export const replaceUserApiScript = async (
+  id: string,
+  script: string
+): Promise<{
+  changed: boolean
+  apiInfo: LX.UserApi.UserApiInfo
+  apiList: LX.UserApi.UserApiInfo[]
+}> => {
+  const targetApi = userApis?.find((api) => api.id == id)
+  if (!targetApi) throw new Error('API not found')
+  const result = /^\/\*[\S|\s]+?\*\//.exec(script)
+  if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
+
+  const currentScript = await getUserApiScript(id)
+  if (currentScript === script)
+    return { changed: false, apiInfo: { ...targetApi }, apiList: [...userApis] }
+
+  const scriptInfo = matchInfo(result[0])
+  scriptInfo.name ||= targetApi.name
+  Object.assign(targetApi, scriptInfo)
+  await saveDataMultiple([
+    [userApiPrefix, userApis],
+    [`${userApiPrefix}${id}`, script],
+  ])
+  return { changed: true, apiInfo: { ...targetApi }, apiList: [...userApis] }
+}
+
+export const updateUserApiMeta = async (
+  id: string,
+  patch: { sourceUrl?: string; autoUpdate?: boolean }
+): Promise<LX.UserApi.UserApiInfo[]> => {
+  const targetApi = userApis?.find((api) => api.id == id)
+  if (!targetApi) return [...(userApis ?? [])]
+  if (patch.sourceUrl !== undefined) {
+    const trimmed = patch.sourceUrl.trim()
+    if (!trimmed) delete targetApi.sourceUrl
+    else targetApi.sourceUrl = normalizeUserApiUrl(trimmed)
+  }
+  if (patch.autoUpdate !== undefined) targetApi.autoUpdate = patch.autoUpdate
+  await saveData(userApiPrefix, userApis)
+  return [...userApis]
 }
 
 const stripLegacyScript = (list: LX.UserApi.UserApiInfo[]): LX.UserApi.UserApiInfo[] =>

@@ -58,9 +58,12 @@ interface Props {
   title: string
   height: number
   children: ReactNode
+  /** Lift the panel above the soft keyboard when an input inside it is focused. */
+  keyboardAware?: boolean
 }
 
-const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, ref) => {
+const SubPanel = forwardRef<SubPanelType, Props>((props, ref) => {
+  const { title, height, children } = props
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
 
   const hostContext = useContext(SubPanelHostContext)
@@ -91,6 +94,7 @@ const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, r
       ref={panelRef}
       height={panelHeight}
       inline
+      keyboardAware={props.keyboardAware}
       onHide={() => (hostContext ? hostContext.show : parentShow)?.()}
     >
       <View style={[styles.container, { backgroundColor: theme['c-root-background'] }]}>

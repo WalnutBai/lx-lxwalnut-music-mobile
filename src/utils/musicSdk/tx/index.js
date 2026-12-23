@@ -11,9 +11,10 @@ import user from './user'
 import dailyRec from './dailyRec'
 import homeFeed from './homeFeed'
 import { resolveQualityAlias } from '@/utils/musicSdk/utils'
+import tipSearch from './tipSearch'
 
 const tx = {
-  // tipSearch,
+  tipSearch,
   leaderboard,
   songList,
   musicSearch,
