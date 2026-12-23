@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react'
+import { useI18n } from '@/lang'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import Modal, { type ModalType } from '@/components/common/Modal'
 import Text from '@/components/common/Text'
@@ -10,6 +11,7 @@ export interface QQLoginChoiceModalType {
 export default forwardRef<QQLoginChoiceModalType, object>((_, ref) => {
   const modalRef = useRef<ModalType>(null)
   const theme = useTheme()
+  const t = useI18n()
   useImperativeHandle(ref, () => ({ show: () => modalRef.current?.setVisible(true) }), [])
   const choose = (event: 'showTxPhoneLogin' | 'showTxWebLogin') => {
     modalRef.current?.setVisible(false)
@@ -28,16 +30,16 @@ export default forwardRef<QQLoginChoiceModalType, object>((_, ref) => {
         ]}
       >
         <Text size={18} weight="600">
-          选择QQ音乐登录方式
+          {t('choose_qq_login')}
         </Text>
         <TouchableOpacity style={styles.button} onPress={() => choose('showTxPhoneLogin')}>
-          <Text>手机号登录</Text>
+          <Text>{t('login_phone_method')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.button} onPress={() => choose('showTxWebLogin')}>
-          <Text>网页登录</Text>
+          <Text>{t('login_web_method')}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => modalRef.current?.setVisible(false)}>
-          <Text color={theme['c-font-label']}>取消</Text>
+          <Text color={theme['c-font-label']}>{t('cancel')}</Text>
         </TouchableOpacity>
       </View>
     </Modal>

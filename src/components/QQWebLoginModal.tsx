@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useCallback, useState } from 'react'
+import { useI18n } from '@/lang'
 import { StyleSheet } from 'react-native'
 import WebView, { type WebViewNavigation } from 'react-native-webview'
 import {
@@ -22,6 +23,7 @@ export interface QQWebLoginModalType {
 }
 
 const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => {
+  const t = useI18n()
   const frameRef = useRef<WebLoginFrameType>(null)
   const webViewRef = useRef<WebView>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -63,7 +65,7 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         log.warn(
           'ACCOUNT cookie_empty_detected platform=tx stage=extract reason=empty_result action=manual_retry_required'
         )
-        toast('未获取到Cookie，请确认QQ登录已完成后重试')
+        toast(t('qq_cookie_missing'))
         return
       }
       const { musicid, musickey, skey } = readQQCookie(cookieString)
@@ -71,15 +73,15 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         log.warn(
           'ACCOUNT cookie_rejected platform=tx stage=validate reason=invalid_param action=keep_old_cookie'
         )
-        toast('未检测到 QQ 登录态，请等登录完全完成（约 3 秒）后再点获取Cookie', 'long')
+        toast(t('qq_login_state_missing'), 'long')
         return
       }
       global.app_event.emit('tx-cookie-set', cookieString, 'web')
-      toast('Cookie获取成功！')
+      toast(t('cookie_get_success'))
       handleClose()
     } catch {
       log.error('ACCOUNT cookie_read_failed platform=tx stage=extract reason=unknown')
-      toast('Cookie获取失败，请手动输入')
+      toast(t('cookie_get_failed_manual'))
     }
   }
   const handleLogout = async () => {
@@ -87,25 +89,25 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
     try {
       await clearCookiesByDomains(QQ_COOKIE_DOMAINS)
       global.app_event.emit('tx-cookie-set', '')
-      toast('已退出登录')
+      toast(t('logout_success'))
       if (webViewRef.current) webViewRef.current.reload()
     } catch {
       log.error('ACCOUNT logout_failed platform=tx stage=clear_cookie reason=unknown')
-      toast('退出登录失败')
+      toast(t('logout_failed'))
     }
   }
 
   return (
     <WebLoginFrame
       ref={frameRef}
-      title="QQ音乐网页登录"
+      title={t('qq_web_login_title')}
       onClose={handleClose}
-      rightAction={{ label: '退出登录', icon: 'exit', color: '#ff6b6b', onPress: handleLogout }}
+      rightAction={{ label: t('logout'), icon: 'exit', color: '#ff6b6b', onPress: handleLogout }}
       loading={isLoading}
       footer={
         <WebLoginFooter
-          tip="请等待登录完全完成后再获取Cookie，否则会获取错误（约等待3秒）"
-          actionLabel="获取Cookie"
+          tip={t('web_cookie_tip')}
+          actionLabel={t('get_cookie')}
           actionColor="#1677ff"
           onAction={handleGetCookie}
         />

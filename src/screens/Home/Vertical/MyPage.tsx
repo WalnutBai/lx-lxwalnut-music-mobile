@@ -1121,9 +1121,9 @@ export default memo(
           <SheetFrame
             title={
               sheetView === 'list'
-                ? '账号与登录'
+                ? t('login_account_title')
                 : sheetView === 'cookie'
-                  ? 'Cookie'
+                  ? t('cookie_label')
                   : (MY_PAGE_SOURCES.find((item) => item.id === sheetPlatform)?.title ?? '')
             }
             onDragClose={closePlatformSheet}
@@ -1190,24 +1190,24 @@ export default memo(
                 <>
                   <View style={styles.sheetRowWrap}>
                     <SheetCard>
-                      <SheetRow label="返回" onPress={() => setSheetView('list')} />
+                      <SheetRow label={t('back')} onPress={() => setSheetView('list')} />
                     </SheetCard>
                   </View>
                   {sheetPlatform === 'kg' ? null : (
                     <View style={styles.sheetRowWrap}>
                       <SheetCard>
-                        <SheetRow label="手机号登录" onPress={() => startPlatformLogin('phone')} />
+                        <SheetRow label={t('login_phone_method')} onPress={() => startPlatformLogin('phone')} />
                       </SheetCard>
                     </View>
                   )}
                   <View style={styles.sheetRowWrap}>
                     <SheetCard>
-                      <SheetRow label="网页登录" onPress={() => startPlatformLogin('web')} />
+                      <SheetRow label={t('login_web_method')} onPress={() => startPlatformLogin('web')} />
                     </SheetCard>
                   </View>
                   <View style={styles.sheetRowWrap}>
                     <SheetCard>
-                      <SheetRow label="Cookie" onPress={() => setSheetView('cookie')} />
+                      <SheetRow label={t('cookie_label')} onPress={() => setSheetView('cookie')} />
                     </SheetCard>
                   </View>
                 </>
@@ -1216,7 +1216,7 @@ export default memo(
                 <>
                   <View style={styles.sheetRowWrap}>
                     <SheetCard>
-                      <SheetRow label="返回" onPress={() => setSheetView('methods')} />
+                      <SheetRow label={t('back')} onPress={() => setSheetView('methods')} />
                     </SheetCard>
                   </View>
                   <View
@@ -1233,7 +1233,7 @@ export default memo(
                       <TextInput
                         value={kgCookie}
                         onChangeText={(text) => updateSetting({ 'common.kg_cookie': text })}
-                        placeholder="Cookie"
+                        placeholder={t('cookie_label')}
                         placeholderTextColor={palette.fg3}
                         multiline
                         textAlignVertical="top"
@@ -1245,7 +1245,7 @@ export default memo(
                       <InputItem
                         key={sheetPlatform}
                         compact
-                        label="Cookie"
+                        label={t('cookie_label')}
                         value={sheetPlatform === 'wy' ? wyCookie : txCookie}
                         onEdited={() => cancelManualCookieReplacement(sheetPlatform)}
                         onChanged={(text, restore) => {
@@ -1256,7 +1256,7 @@ export default memo(
                           )
                           handleManualCookieEdit(sheetPlatform, pending, restore)
                         }}
-                        placeholder="Cookie"
+                        placeholder={t('cookie_label')}
                         placeholderTextColor={palette.fg3}
                         multiline
                         textAlignVertical="top"

@@ -1,4 +1,5 @@
 import { Children, Fragment, type ComponentProps, type ReactNode } from 'react'
+import { useI18n } from '@/lang'
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import WebView from 'react-native-webview'
 
@@ -24,6 +25,7 @@ interface LoginPageProps {
 }
 
 export const LoginPage = ({ title, onClose, children }: LoginPageProps) => {
+  const t = useI18n()
   const theme = useTheme()
   const surface = useSurface()
   const statusBarHeight = useStatusbarHeight()
@@ -53,7 +55,7 @@ export const LoginPage = ({ title, onClose, children }: LoginPageProps) => {
           style={[styles.headerBtn, { width: s(36), height: s(36) }]}
           activeOpacity={0.5}
           accessibilityRole="button"
-          accessibilityLabel="返回"
+          accessibilityLabel={t('back')}
         >
           <Icon name="chevron-left" rawSize={s(20)} color={theme['c-font']} />
         </TouchableOpacity>
@@ -276,12 +278,13 @@ export const LoginVerifyOverlay = ({
   hint,
   footer,
 }: LoginVerifyOverlayProps) => {
+  const t = useI18n()
   const theme = useTheme()
   const s = useScale()
 
   return (
     <View style={styles.overlay}>
-      <LoginPage title="安全验证" onClose={onClose}>
+      <LoginPage title={t('security_verify')} onClose={onClose}>
         <View style={[styles.webWrap, { backgroundColor: '#fff' }]}>
           <WebView
             source={source}

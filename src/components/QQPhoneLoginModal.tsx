@@ -1,4 +1,5 @@
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState, useEffect } from 'react'
+import { useI18n } from '@/lang'
 import Modal, { type ModalType } from '@/components/common/Modal'
 import {
   LoginButton,
@@ -82,7 +83,7 @@ const buildCaptchaHtml = (captchaPageUrl: string) => {
       initiativeCloseCb: function(){ sweep(); notify(); }
     });
   } catch (e) {
-    document.getElementById('captcha-wrapper').innerText = '验证组件加载失败，请返回重试';
+    document.getElementById('captcha-wrapper').innerText = global.i18n.t('verify_component_failed');
   }
   setTimeout(sweep, 600);
 })();
@@ -97,6 +98,7 @@ const toCaptchaPageUrl = (securityUrl: string) => {
 }
 
 export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
+  const t = useI18n()
   const modalRef = useRef<ModalType>(null)
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
@@ -169,7 +171,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
       log.warn(
         'ACCOUNT send_captcha_skipped platform=tx stage=validate reason=invalid_param action=input_required'
       )
-      return toast('请输入正确手机号')
+      return toast(t('phone_invalid'))
     }
     if (cooldown > 0) return
     setSending(true)
@@ -193,16 +195,16 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
           )
           setVerifyUrl(result.securityUrl)
         } else {
-          toast('需要安全验证，但未返回验证页地址', 'long')
+          toast(t('security_verify_missing'), 'long')
         }
         return
       }
       if (result.event === 'frequency') {
-        toast('操作过于频繁，请稍后再试', 'long')
+        toast(t('too_many_requests'), 'long')
         return
       }
       captchaRetryRef.current = 0
-      toast('QQ验证码已发送')
+      toast(t('code_sent'))
       setCooldown(60)
       timer.current = setInterval(
         () =>
@@ -242,7 +244,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
       log.warn(
         'ACCOUNT login_skipped platform=tx stage=validate reason=invalid_param action=input_required'
       )
-      return toast('请输入手机号和验证码')
+      return toast(t('phone_code_required'))
     }
     setLogging(true)
     try {
@@ -250,7 +252,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
       const credential = await loginQQPhone(auth.device, auth.qimei, phone, code)
       const cookie = qqCredentialToCookie(credential)
       global.app_event.emit('tx-cookie-set', cookie, 'native')
-      toast('QQ音乐登录成功')
+      toast(t('login_success_platform', { name: t('platform_qq_music') }))
       handleClose()
     } catch (error) {
       log.error('ACCOUNT login_failed platform=tx reason=unknown')
@@ -262,16 +264,16 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
 
   return (
     <Modal ref={modalRef} statusBarPadding={false} bgHide={false} bgColor="rgba(0,0,0,0.5)">
-      <LoginPage title="QQ音乐登录" onClose={handleClose}>
+      <LoginPage title={t('login_title_platform', { name: t('platform_qq_music') })} onClose={handleClose}>
         <LoginScroll>
-          <LoginCard title="手机号登录">
+          <LoginCard title={t('login_phone_method')}>
             <LoginField
               prefix="+86"
               value={phone}
               onChangeText={setPhone}
               onClearText={() => setPhone('')}
               clearBtn
-              placeholder="请输入手机号"
+              placeholder={t('phone_placeholder')}
               keyboardType="phone-pad"
               maxLength={11}
               editable={!logging}
@@ -279,19 +281,19 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
             <LoginField
               value={code}
               onChangeText={setCode}
-              placeholder="请输入验证码"
+              placeholder={t('code_placeholder')}
               keyboardType="number-pad"
               maxLength={6}
               editable={!logging}
               accessory={
                 <LoginCodeButton onPress={sendCode} disabled={cooldown > 0 || sending || logging}>
-                  {cooldown > 0 ? `${cooldown}s` : sending ? '发送中' : '获取验证码'}
+                  {cooldown > 0 ? `${cooldown}s` : sending ? t('sending') : t('get_code')}
                 </LoginCodeButton>
               }
             />
           </LoginCard>
-          <LoginButton label={logging ? '登录中...' : '登录'} disabled={logging} onPress={login} />
-          <LoginTip>手机号仅用于接收官方验证码，不会保存在本地。</LoginTip>
+          <LoginButton label={logging ? t('logging_in') : t('login')} disabled={logging} onPress={login} />
+          <LoginTip>{t('phone_only_tip')}</LoginTip>
         </LoginScroll>
         {verifyUrl ? (
           <LoginVerifyOverlay
@@ -309,8 +311,8 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
                 )
               },
             }}
-            footer={<LoginButton label="完成验证" onPress={handleVerifyDone} />}
-            hint="完成上方安全验证后可继续获取验证码"
+            footer={<LoginButton label={t('verify_complete')} onPress={handleVerifyDone} />}
+            hint={t('verify_hint_send_code')}
           />
         ) : null}
       </LoginPage>

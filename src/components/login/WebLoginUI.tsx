@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
+import { useI18n } from '@/lang'
 import Animated, {
   cancelAnimation,
   Easing,
@@ -116,10 +117,11 @@ export const WebLoginFrame = forwardRef<WebLoginFrameType, WebLoginFrameProps>((
     onClose,
     rightAction,
     loading = false,
-    loadingText = '正在加载登录页面...',
+    loadingText,
     footer,
     children,
   } = props
+  const t = useI18n()
   const modalRef = useRef<ModalType>(null)
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
@@ -171,7 +173,7 @@ export const WebLoginFrame = forwardRef<WebLoginFrameType, WebLoginFrameProps>((
         </View>
         <View style={styles.body}>
           {children}
-          {loading ? <WebLoginLoading text={loadingText} /> : null}
+          {loading ? <WebLoginLoading text={loadingText ?? t('loading_web_login')} /> : null}
         </View>
         {footer}
       </View>

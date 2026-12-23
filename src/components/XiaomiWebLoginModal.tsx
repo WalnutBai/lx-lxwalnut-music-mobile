@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useCallback, useState } from 'react'
+import { useI18n } from '@/lang'
 import { StyleSheet } from 'react-native'
 import WebView, { type WebViewNavigation } from 'react-native-webview'
 import {
@@ -33,6 +34,7 @@ export interface XiaomiWebLoginModalType {
 }
 
 const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, ref) => {
+  const t = useI18n()
   const frameRef = useRef<WebLoginFrameType>(null)
   const webViewRef = useRef<WebView>(null)
   const stsWebViewRef = useRef<WebView>(null)
@@ -167,11 +169,11 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
       console.log('[XIAOAI][login] cookie_manager_captured:', cookieString)
 
       if (!cookieString || cookieString.length < 10) {
-        if (!silent) toast('未获取到Cookie，可能是尚未登录成功，请重新登录')
+        if (!silent) toast(t('cookie_missing_relogin'))
         return false
       }
       if (!/passToken=/.test(cookieString) || !/userId=/.test(cookieString)) {
-        if (!silent) toast('Cookie 缺少必要字段，请确认已登录成功后再获取')
+        if (!silent) toast(t('cookie_fields_missing'))
         return false
       }
 
@@ -210,7 +212,7 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
       if (!serviceToken) {
         updateSetting({ 'common.xiaomi_cookie': cookieString, 'common.xiaomi_service_token': '' })
         global.app_event.emit('xiaomi-cookie-set', cookieString)
-        if (!silent) toast('已保存账号 Cookie，但 MiNA serviceToken 获取失败，音箱控制暂不可用')
+        if (!silent) toast(t('xiaomi_token_failed'))
         return false
       }
 
@@ -220,11 +222,11 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
       })
       global.app_event.emit('xiaomi-cookie-set', cookieString)
       handleClose()
-      if (!silent) toast('登录成功，已获取 MiNA serviceToken')
+      if (!silent) toast(t('xiaomi_token_success'))
       return true
     } catch (err) {
       console.error('[XIAOAI][login] cookie_fetch_failed:', err)
-      if (!silent) toast('Cookie获取失败，请手动输入')
+      if (!silent) toast(t('cookie_get_failed_manual'))
       return false
     }
   }
@@ -235,25 +237,25 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
       await clearCookiesByDomains(XIAOMI_COOKIE_DOMAINS)
       global.app_event.emit('xiaomi-cookie-set', '')
       updateSetting({ 'common.xiaomi_service_token': '' })
-      toast('已退出登录')
+      toast(t('logout_success'))
       setWebUrl(LOGIN_URL)
     } catch (err) {
       console.error('[XIAOAI][login] logout_failed:', err)
-      toast('退出登录失败')
+      toast(t('logout_failed'))
     }
   }
 
   return (
     <WebLoginFrame
       ref={frameRef}
-      title="小米账号登录"
+      title={t('xiaomi_login_title')}
       onClose={handleClose}
-      rightAction={{ label: '退出登录', icon: 'exit', color: '#ff6900', onPress: handleLogout }}
+      rightAction={{ label: t('logout'), icon: 'exit', color: '#ff6900', onPress: handleLogout }}
       loading={isLoading}
       footer={
         <WebLoginFooter
-          tip="请等待登录完全完成后再获取Cookie，否则会获取失败（约等待3秒）"
-          actionLabel="获取Cookie"
+          tip={t('web_cookie_tip')}
+          actionLabel={t('get_cookie')}
           actionColor="#ff6900"
           onAction={handleGetCookie}
         />

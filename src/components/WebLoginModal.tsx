@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useCallback } from 'react'
+import { useI18n } from '@/lang'
 import { StyleSheet } from 'react-native'
 import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview'
 import { WebLoginFrame, type WebLoginFrameType } from '@/components/login/WebLoginUI'
@@ -21,6 +22,7 @@ export interface WebLoginModalType {
 }
 
 export default forwardRef<WebLoginModalType, object>((props, ref) => {
+  const t = useI18n()
   const frameRef = useRef<WebLoginFrameType>(null)
   const webViewRef = useRef<WebView>(null)
   const loggedInRef = useRef(false)
@@ -77,7 +79,7 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
         if (!profile?.userId) throw new Error('网页里还没有登录态')
         loggedInRef.current = true
         global.app_event.emit('wy-cookie-set', candidate)
-        toast(`登录成功${profile.name ? `：${profile.name}` : '，已自动获取Cookie'}！`)
+        toast(profile.name ? t('login_success_name', { name: profile.name }) : t('login_success_cookie'))
         handleClose()
       } catch (error) {
         log.warn(
@@ -89,7 +91,7 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
         const now = Date.now()
         if (now - lastRejectAtRef.current > 5000) {
           lastRejectAtRef.current = now
-          toast('网页里尚未检测到登录状态，请先在页面里完成登录', 'long')
+          toast(t('web_login_not_detected'), 'long')
         }
       } finally {
         isCheckingRef.current = false
@@ -202,7 +204,7 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
   const injectedJavaScript = `true;`
 
   return (
-    <WebLoginFrame ref={frameRef} title="网易云网页登录" onClose={handleClose}>
+    <WebLoginFrame ref={frameRef} title={t('wy_web_login_title')} onClose={handleClose}>
       <WebView
         ref={webViewRef}
         source={{ uri: LOGIN_URL }}

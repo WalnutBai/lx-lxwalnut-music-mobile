@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react'
+import { useI18n } from '@/lang'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import Modal, { type ModalType } from '@/components/common/Modal'
 import Text from '@/components/common/Text'
@@ -11,6 +12,7 @@ export interface WyLoginChoiceModalType {
 export default forwardRef<WyLoginChoiceModalType, object>((_, ref) => {
   const modalRef = useRef<ModalType>(null)
   const theme = useTheme()
+  const t = useI18n()
   useImperativeHandle(ref, () => ({ show: () => modalRef.current?.setVisible(true) }), [])
   const choose = (event: 'showWyPhoneLogin' | 'showWebLogin') => {
     modalRef.current?.setVisible(false)
@@ -29,22 +31,22 @@ export default forwardRef<WyLoginChoiceModalType, object>((_, ref) => {
         ]}
       >
         <Text size={18} weight="600">
-          选择网易云登录方式
+          {t('choose_wy_login')}
         </Text>
         <TouchableOpacity
           style={[styles.button, { borderColor: theme['c-border-background'] }]}
           onPress={() => choose('showWyPhoneLogin')}
         >
-          <Text>手机号登录</Text>
+          <Text>{t('login_phone_method')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.button, { borderColor: theme['c-border-background'] }]}
           onPress={() => choose('showWebLogin')}
         >
-          <Text>网页登录</Text>
+          <Text>{t('login_web_method')}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => modalRef.current?.setVisible(false)}>
-          <Text color={theme['c-font-label']}>取消</Text>
+          <Text color={theme['c-font-label']}>{t('cancel')}</Text>
         </TouchableOpacity>
       </View>
     </Modal>
