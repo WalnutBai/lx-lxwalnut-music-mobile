@@ -988,7 +988,7 @@ export const retryTask = (taskId: string) => {
       toast('请从本地曲库重新选择歌曲下载')
       return
     }
-    void addTask(task.musicInfo, task.quality, task.isForceCookie, getTaskTarget(task), 'overwrite')
+    void addTask(task.musicInfo, task.quality, task.isForceCookie, getTaskTarget(task), 'ask', task)
     return
   }
 
@@ -1158,7 +1158,8 @@ export const addTask = async (
   quality: LX.Quality,
   isForceCookie: boolean = false,
   target: DownloadTarget = 'local',
-  duplicateMode: DuplicateDownloadMode = 'ask'
+  duplicateMode: DuplicateDownloadMode = 'ask',
+  retryImportedTask?: DownloadTask
 ) => {
   let extension = getFileExtension(quality, musicInfo.source)
   if (musicInfo.source === 'bilibili') extension = 'mp3'
@@ -1197,7 +1198,8 @@ export const addTask = async (
       toast(`“${musicInfo.name}”正在下载或等待下载`)
       return
     }
-    if (duplicateMode === 'ask') {
+    if (duplicateMode === 'ask' &&
+        !(existingTask === retryImportedTask && existingTask.isRemoteSynced)) {
       const overwrite = await confirmDialog({
         title: '重复下载',
         message: `“${musicInfo.name}”的${quality.toUpperCase()}下载记录已存在，是否重新下载并覆盖？`,
@@ -1243,6 +1245,10 @@ export const addTask = async (
     target,
   }
 
+  if (retryImportedTask?.isRemoteSynced && retryImportedTask.id !== id &&
+      downloadState.tasks.includes(retryImportedTask)) {
+    downloadActions.removeTask(retryImportedTask.id)
+  }
   downloadActions.addTask(task)
   taskQueue.push(task)
   // counted into this round; the drain notice uses the success / failure counts

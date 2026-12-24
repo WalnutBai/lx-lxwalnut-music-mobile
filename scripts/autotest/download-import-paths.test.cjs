@@ -53,7 +53,7 @@ async function fixture(t, options = {}) {
     throw error
   })
   const state = { tasks: [] }
-  const deleted = [], requested = [], written = [], uploads = [], toasts = [], errors = [], coverWrites = []
+  const deleted = [], requested = [], written = [], uploads = [], toasts = [], errors = [], coverWrites = [], confirmations = []
   let stored = []
   const normalize = load('src/utils/data/download.ts', {
     '@/plugins/storage': { getData: async () => stored, saveData: async (_, value) => { stored = value } },
@@ -91,7 +91,7 @@ async function fixture(t, options = {}) {
   const api = load('src/core/download.ts', {
     'rn-fetch-blob': blob,
     buffer: { Buffer },
-    '@/utils/tools': { toMD5, toast: msg => toasts.push(msg), requestStoragePermission: async () => {}, confirmDialog: async () => true },
+    '@/utils/tools': { toMD5, toast: msg => toasts.push(msg), requestStoragePermission: async () => {}, confirmDialog: async args => { confirmations.push(args); return options.confirm ?? true } },
     '@/core/music': {
       getMusicUrl: async ({ musicInfo }) => { requested.push(musicInfo.id); return options.url ?? 'https://example.invalid/song.mp3' },
       getLyricInfo: async () => ({ lyric: freshLyric }),
@@ -155,7 +155,7 @@ async function fixture(t, options = {}) {
     return p
   }
   const preserved = async p => assert.deepEqual(await fs.readFile(safePath(p)), existingBytes)
-  return { api, normalize, state, stored: value => { stored = value }, musicDir, cacheDir, until, plant, preserved, deleted, requested, written, uploads, toasts, errors, coverWrites }
+  return { api, normalize, state, stored: value => { stored = value }, musicDir, cacheDir, until, plant, preserved, deleted, requested, written, uploads, toasts, errors, coverWrites, confirmations }
 }
 
 test('D01 import and restart discard foreign task paths, keep local records and metadata', async t => {
@@ -240,6 +240,7 @@ test('D01 explicit retry does not reuse or unlink the old different extension', 
   f.api.retryTask(imported.id)
   await f.until(() => f.state.tasks[0]?.status === 'completed')
   assert.equal(f.state.tasks[0].filePath, path.join(f.musicDir, 'song.mp3'))
+  assert.equal(f.confirmations.length, 0)
   await f.preserved(original)
   assert.ok(!f.deleted.includes(original))
 })
@@ -350,4 +351,54 @@ test('D01 cover metadata uses a unique task cache file, never touches unrelated 
   await assert.rejects(fs.stat(uniqueCover), { code: 'ENOENT' })
   await f.preserved(oldTemp)
   await f.preserved(oldCache)
+})
+
+for (const extension of ['mp3', 'flac']) {
+  test(`D01 retry imported downgraded record cannot overwrite existing local ${extension} without consent`, async t => {
+    const f = await fixture(t, { confirm: false })
+    const music = createMusic('downgraded')
+    const ownedFile = await f.plant(f.musicDir, `song.${extension}`)
+    const imported = task(music, '', { id: toMD5('downgraded-320k-local') })
+    const local = task(music, ownedFile, { isRemoteSynced: false, status: 'completed' })
+    f.state.tasks = [imported, local]
+    f.api.retryTask(imported.id)
+    // Wait for the asynchronous duplicate handling, not just the dialog to appear.
+    await new Promise(resolve => setTimeout(resolve, 20))
+    assert.equal(f.confirmations.length, 1)
+    assert.equal(f.confirmations[0].title, '重复下载')
+    assert.deepEqual(f.state.tasks, [imported, local])
+    assert.deepEqual(f.requested, [])
+    assert.deepEqual(f.deleted, [])
+    assert.deepEqual(f.written, [])
+    await f.preserved(ownedFile)
+  })
+}
+
+test('D01 confirmed collision follows ordinary duplicate behavior and replaces only the selected imported record', async t => {
+  const f = await fixture(t)
+  const music = createMusic('downgraded')
+  const ownedFile = await f.plant(f.musicDir, 'song.mp3')
+  const imported = task(music, '', { id: toMD5('downgraded-320k-local') })
+  const local = task(music, ownedFile, { isRemoteSynced: false, status: 'completed' })
+  f.state.tasks = [imported, local]
+  f.api.retryTask(imported.id)
+  await f.until(() => f.state.tasks[0]?.status === 'completed')
+  assert.equal(f.confirmations.length, 1)
+  assert.equal(f.state.tasks.length, 1)
+  assert.equal(f.state.tasks[0].id, local.id)
+  assert.equal(f.state.tasks[0].filePath, ownedFile)
+  assert.deepEqual(await fs.readFile(ownedFile), downloadBytes)
+})
+
+test('D01 retry imported downgraded record with no ID collision replaces that record without a prompt', async t => {
+  const f = await fixture(t)
+  const music = createMusic('downgraded')
+  const imported = task(music, '', { id: toMD5('downgraded-320k-local') })
+  f.state.tasks = [imported]
+  f.api.retryTask(imported.id)
+  await f.until(() => f.state.tasks[0]?.status === 'completed')
+  assert.equal(f.confirmations.length, 0)
+  assert.equal(f.state.tasks.length, 1)
+  assert.equal(f.state.tasks[0].id, toMD5('downgraded-128k-local'))
+  assert.ok(!f.state.tasks[0].isRemoteSynced)
 })
