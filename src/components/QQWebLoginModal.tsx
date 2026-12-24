@@ -11,7 +11,7 @@ import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import CookieManager from '@react-native-cookies/cookies'
 import { clearCookiesByDomains } from '@/utils/cookies'
-import { cancelManualCookieReplacement } from '@/core/platformAccount'
+import { clearManualPlatformCookie, cancelManualCookieReplacement } from '@/core/platformAccount'
 import { normalizeQQCookie, readQQCookie } from '@/utils/musicSdk/tx/qqCookie'
 
 const LOGIN_URL = 'https://y.qq.com/n/ryqq/login'
@@ -88,7 +88,7 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
     cancelManualCookieReplacement('tx')
     try {
       await clearCookiesByDomains(QQ_COOKIE_DOMAINS)
-      global.app_event.emit('tx-cookie-set', '')
+      if (await clearManualPlatformCookie('tx') !== 'saved') throw new Error('logout failed')
       toast(t('logout_success'))
       if (webViewRef.current) webViewRef.current.reload()
     } catch {

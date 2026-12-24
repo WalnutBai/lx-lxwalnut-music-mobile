@@ -46,7 +46,7 @@ const fixture = ({ disk = new Map(), now = date(2026, 12, 23) } = {}) => {
     constructor(...args) { super(...(args.length ? args : [state.now])) }
     static now() { return state.now }
   }
-  const app_event = { playStatsUpdated: () => events.push('stats'), playHistoryUpdated: () => events.push('history'),
+  const app_event = { webdavSyncChanged() {}, playStatsUpdated: () => events.push('stats'), playHistoryUpdated: () => events.push('history'),
     on(name, fn) { listeners.set(name, fn) }, off() {} }
   const globals = { Date: DateMock, console: { log() {} }, global: { app_event, state_event: { on() {} } }, setTimeout, clearTimeout }
   const storageModule = load('src/plugins/storage.ts', { '@react-native-async-storage/async-storage': storage, '@/utils/log': { log: { error() {} } } }, globals)
@@ -74,7 +74,19 @@ const fixture = ({ disk = new Map(), now = date(2026, 12, 23) } = {}) => {
   }, globals)
   const cloud = new Map(), toasts = []
   const fmt = load('src/core/sync/webdavBackupFormat.ts', { '@/theme/themes/zipUtils': {} }, globals)
+  const records = new Map()
+  const target = (_, name) => ({ path: '/LX_Music/' + name, key: name })
   const webdav = load('src/core/sync/webdavSync.ts', {
+    'react-native': { AppState: { currentState: 'active', addEventListener() {} } },
+    './webdavSharedState': {
+      contentTarget: target, clearSharedReads() {}, getRecord: async t => records.get(t.key) ?? {},
+      saveRecord: async (t, record) => records.set(t.key, record), digest: JSON.stringify,
+      sharedRecordComplete: (local, remote) => ({ local, remote }), safeWebDAVFailure: e => e.message,
+      readTarget: async t => cloud.has(t.path) ? { kind: 'present', body: cloud.get(t.path) } : { kind: 'missing' },
+      objectRecord: x => x != null && typeof x === 'object' && !Array.isArray(x),
+    },
+    './webdavPlaylistSync': {}, './webdavSharedItems': {}, './webdavCookies': { WEBDAV_COOKIE_PLATFORMS: [] },
+    './webdavReadiness': { isWebDAVLocalDataReady: () => true },
     '@/utils/webdav': { uploadFile: async (path, content) => cloud.set(path, content), downloadFile: async path => cloud.get(path) ?? null },
     '@/core/list': {}, './syncHelpers': helpers, '@/utils/tools': { confirmDialog: async () => true, toast: msg => toasts.push(msg) },
     '@/core/common': { updateSetting }, '@/store/setting/state': setting, '@/config/defaultSetting': {},

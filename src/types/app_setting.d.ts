@@ -408,11 +408,12 @@ declare global {
       'sync.webdav.lastAutoSyncWeek': string
       'sync.webdav.syncLists': boolean
       'sync.webdav.syncPlayStats': boolean
-      'sync.webdav.syncDownloadTasks': boolean
       'sync.webdav.syncSettings': boolean
+      'sync.webdav.syncUserApis'?: boolean
       'sync.webdav.syncThemes': boolean
       'sync.webdav.syncImages': boolean
       'sync.webdav.syncCookies': boolean
+      'sync.webdav.cookieIntents'?: Record<string, { kind: 'login' } | { kind: 'logout'; accountId?: string; accountKind?: 'qq' | 'wechat' }>
       'sync.webdav.url': string
       'sync.webdav.username': string
       'sync.webdav.password': string

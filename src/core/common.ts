@@ -33,7 +33,7 @@ export const initSetting = async () => {
   return setting
 }
 
-export const updateSetting = (setting: Partial<LX.AppSetting>) => {
+export const updateSetting = (setting: Partial<LX.AppSetting>, origin?: 'webdav') => {
   if ('common.tx_cookie' in setting && !('common.tx_cookie_source' in setting)) {
     setting = { ...setting, 'common.tx_cookie_source': '' }
   }
@@ -49,7 +49,8 @@ export const updateSetting = (setting: Partial<LX.AppSetting>) => {
     withActivePlayDetailProfileUpdate(
       withGlobalPlayDetailProfileUpdate(setting, profiles),
       profiles
-    )
+    ),
+    origin,
   )
   const nextSetting = { ...settingState.setting, ...setting }
   const mode = nextSetting['common.isAutoTheme']

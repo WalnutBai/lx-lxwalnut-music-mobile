@@ -5,7 +5,6 @@ const WEBDAV_BACKUP_FILES = {
   settings: 'settings.json',
   userApis: 'user_apis.json',
   playStats: 'play-stats.json',
-  downloadTasks: 'download-tasks.json',
   themes: 'themes.zip',
   images: 'images.zip',
   cookies: 'cookies.json',
@@ -72,7 +71,6 @@ export async function* createWebDAVBackupFiles(
         data: data.lists,
         playHistory: selection.playStats ? data.playHistory : undefined,
         playStats: selection.playStats ? data.playStats : undefined,
-        downloadTasks: selection.downloadTasks ? data.downloadTasks : undefined,
       }),
       binary: false,
     }
@@ -85,25 +83,11 @@ export async function* createWebDAVBackupFiles(
       binary: false,
     }
     await yieldToUI()
-    yield {
-      name: WEBDAV_BACKUP_FILES.userApis,
-      content: legacyJson(lastModified, data.userApis),
-      binary: false,
-    }
-    await yieldToUI()
   }
   if (selection.playStats) {
     yield {
       name: WEBDAV_BACKUP_FILES.playStats,
       content: partJson(lastModified, { playHistory: data.playHistory, playStats: data.playStats }),
-      binary: false,
-    }
-    await yieldToUI()
-  }
-  if (selection.downloadTasks) {
-    yield {
-      name: WEBDAV_BACKUP_FILES.downloadTasks,
-      content: partJson(lastModified, { downloadTasks: data.downloadTasks }),
       binary: false,
     }
     await yieldToUI()
@@ -139,10 +123,9 @@ export const getSelectedWebDAVBackupFileNames = (
   const names: string[] = []
   if (selection.lists) names.push(WEBDAV_BACKUP_FILES.playlists)
   if (selection.settings) {
-    names.push(WEBDAV_BACKUP_FILES.settings, WEBDAV_BACKUP_FILES.userApis)
+    names.push(WEBDAV_BACKUP_FILES.settings)
   }
   if (selection.playStats) names.push(WEBDAV_BACKUP_FILES.playStats)
-  if (selection.downloadTasks) names.push(WEBDAV_BACKUP_FILES.downloadTasks)
   if (selection.themes) names.push(WEBDAV_BACKUP_FILES.themes)
   if (selection.images) names.push(WEBDAV_BACKUP_FILES.images)
   if (selection.cookies) names.push(WEBDAV_BACKUP_FILES.cookies)
@@ -179,9 +162,6 @@ export const parseWebDAVJsonFile = (name: string, content: string): BackupPart =
             : undefined,
           // Keep a present invalid value for the selected statistics restore to reject.
           playStats: value.playStats as LX.Player.PlayStatsItem[] | undefined,
-          downloadTasks: Array.isArray(value.downloadTasks)
-            ? (value.downloadTasks as LX.Download.DownloadTask[])
-            : undefined,
         },
       }
     }

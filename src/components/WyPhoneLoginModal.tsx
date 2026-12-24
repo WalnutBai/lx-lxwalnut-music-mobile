@@ -254,7 +254,7 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
           `登录凭证校验失败：${error instanceof Error ? error.message : String(error)}`
         )
       }
-      global.app_event.emit('wy-cookie-set', cookie)
+      global.app_event.emit('wy-cookie-set', cookie, 'login')
       toast(t('login_success_platform', { name: t('platform_netease_music') }))
       handleClose()
     } catch (error) {

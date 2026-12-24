@@ -44,6 +44,7 @@ const DEEP_KEYS = [
   'localRec.artistWeights',
   'localRec.dailyCache',
   'localRec.pageLayout',
+  'sync.webdav.cookieIntents',
 ]
 
 const mergeSetting = (

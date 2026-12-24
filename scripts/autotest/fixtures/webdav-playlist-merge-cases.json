@@ -1,0 +1,606 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "S01",
+      "base": [
+        "X"
+      ],
+      "local": [
+        "X",
+        "A"
+      ],
+      "remote": [
+        "X",
+        "B"
+      ],
+      "expected": [
+        "X",
+        "B",
+        "A"
+      ]
+    },
+    {
+      "id": "S02",
+      "base": [
+        "X"
+      ],
+      "local": [
+        "A",
+        "X"
+      ],
+      "remote": [
+        "B",
+        "X"
+      ],
+      "expected": [
+        "B",
+        "A",
+        "X"
+      ]
+    },
+    {
+      "id": "S03",
+      "base": [
+        "X"
+      ],
+      "local": [
+        "X",
+        "A"
+      ],
+      "remote": [
+        "X",
+        "A"
+      ],
+      "expected": [
+        "X",
+        "A"
+      ]
+    },
+    {
+      "id": "S04",
+      "base": [
+        "A",
+        "B"
+      ],
+      "local": [
+        "B"
+      ],
+      "remote": [
+        "A",
+        "B",
+        "C"
+      ],
+      "expected": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "S05",
+      "base": [
+        "A",
+        "B",
+        "C"
+      ],
+      "local": [
+        "B",
+        "C"
+      ],
+      "remote": [
+        "A",
+        "C"
+      ],
+      "expected": [
+        "C"
+      ]
+    },
+    {
+      "id": "S06",
+      "base": [
+        "A",
+        "B"
+      ],
+      "local": [
+        "B"
+      ],
+      "remote": [
+        "B"
+      ],
+      "expected": [
+        "B"
+      ]
+    },
+    {
+      "id": "S07",
+      "base": [
+        "A",
+        "B"
+      ],
+      "local": [],
+      "remote": [
+        "A",
+        "B",
+        "C"
+      ],
+      "expected": [
+        "C"
+      ]
+    },
+    {
+      "id": "S08",
+      "base": [
+        "A",
+        "B",
+        "C"
+      ],
+      "local": [
+        "C",
+        "A",
+        "B"
+      ],
+      "remote": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "expected": [
+        "C",
+        "A",
+        "B",
+        "D"
+      ]
+    },
+    {
+      "id": "S09",
+      "base": [
+        "A",
+        "B",
+        "C"
+      ],
+      "local": [
+        "B",
+        "A",
+        "C",
+        "L"
+      ],
+      "remote": [
+        "A",
+        "C",
+        "B",
+        "R"
+      ],
+      "conflict": "order",
+      "chooseLocal": [
+        "B",
+        "A",
+        "C",
+        "R",
+        "L"
+      ],
+      "chooseRemote": [
+        "A",
+        "C",
+        "B",
+        "R",
+        "L"
+      ]
+    },
+    {
+      "id": "S10",
+      "base": [
+        "A",
+        "B",
+        "C"
+      ],
+      "local": [
+        "B",
+        "A",
+        "C",
+        "L"
+      ],
+      "remote": [
+        "B",
+        "A",
+        "C",
+        "R"
+      ],
+      "expected": [
+        "B",
+        "A",
+        "C",
+        "R",
+        "L"
+      ]
+    },
+    {
+      "id": "S11",
+      "base": [
+        "A",
+        "B",
+        "C"
+      ],
+      "local": [
+        "A",
+        "B",
+        "X",
+        "C"
+      ],
+      "remote": [
+        "A",
+        "C"
+      ],
+      "expected": [
+        "A",
+        "X",
+        "C"
+      ]
+    },
+    {
+      "id": "S12",
+      "base": [
+        "A",
+        "B"
+      ],
+      "local": [
+        "A",
+        "X",
+        "B"
+      ],
+      "remote": [
+        "A",
+        "B",
+        "X"
+      ],
+      "expected": [
+        "A",
+        "B",
+        "X"
+      ]
+    },
+    {
+      "id": "S13",
+      "base": [],
+      "local": [
+        "A",
+        "B"
+      ],
+      "remote": [
+        "C",
+        "D"
+      ],
+      "expected": [
+        "C",
+        "D",
+        "A",
+        "B"
+      ]
+    },
+    {
+      "id": "S14",
+      "base": [
+        "A",
+        "B",
+        "C"
+      ],
+      "local": [
+        "B",
+        "A",
+        "C"
+      ],
+      "remote": [
+        "A",
+        "C"
+      ],
+      "expected": [
+        "A",
+        "C"
+      ]
+    },
+    {
+      "id": "S15",
+      "base": [
+        "A",
+        "B",
+        "C"
+      ],
+      "local": [
+        "A",
+        "X",
+        "Y",
+        "B",
+        "C"
+      ],
+      "remote": [
+        "A",
+        "Z",
+        "B",
+        "C"
+      ],
+      "expected": [
+        "A",
+        "Z",
+        "X",
+        "Y",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "S16",
+      "base": [
+        "A",
+        "B"
+      ],
+      "local": [
+        "A",
+        "B",
+        "C"
+      ],
+      "remote": [
+        "B",
+        "A"
+      ],
+      "expected": [
+        "B",
+        "A",
+        "C"
+      ]
+    },
+    {
+      "id": "S17",
+      "base": [
+        "A",
+        "B"
+      ],
+      "local": [
+        "A",
+        "B",
+        "C"
+      ],
+      "remote": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "expected": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ]
+    },
+    {
+      "id": "S18",
+      "base": [
+        "A",
+        "B",
+        "C"
+      ],
+      "local": [
+        "B",
+        "C",
+        "X"
+      ],
+      "remote": [
+        "A",
+        "C",
+        "Y"
+      ],
+      "expected": [
+        "C",
+        "Y",
+        "X"
+      ]
+    }
+  ],
+  "recoveryCases": [
+    {
+      "id": "R01",
+      "base": [],
+      "beforeLocal": [
+        "A"
+      ],
+      "beforeRemote": [
+        "B"
+      ],
+      "planned": [
+        "B",
+        "A"
+      ],
+      "putStatus": "confirmed",
+      "local": [],
+      "remote": [
+        "B",
+        "A"
+      ],
+      "action": "merge",
+      "expected": [
+        "B"
+      ]
+    },
+    {
+      "id": "R02",
+      "base": [],
+      "beforeLocal": [
+        "A"
+      ],
+      "beforeRemote": [
+        "B"
+      ],
+      "planned": [
+        "B",
+        "A"
+      ],
+      "putStatus": "unknown",
+      "local": [],
+      "remote": [
+        "B",
+        "A"
+      ],
+      "action": "merge",
+      "expected": [
+        "B"
+      ]
+    },
+    {
+      "id": "R03",
+      "base": [],
+      "beforeLocal": [
+        "A"
+      ],
+      "beforeRemote": [
+        "B"
+      ],
+      "planned": [
+        "B",
+        "A"
+      ],
+      "putStatus": "confirmed",
+      "local": [
+        "A"
+      ],
+      "remote": [
+        "B",
+        "A"
+      ],
+      "action": "restore",
+      "expected": [
+        "B",
+        "A"
+      ]
+    },
+    {
+      "id": "R04",
+      "base": [],
+      "beforeLocal": [
+        "A"
+      ],
+      "beforeRemote": [
+        "B"
+      ],
+      "planned": [
+        "B",
+        "A"
+      ],
+      "putStatus": "confirmed",
+      "local": [
+        "B",
+        "A"
+      ],
+      "remote": [
+        "B",
+        "A"
+      ],
+      "action": "complete",
+      "expected": [
+        "B",
+        "A"
+      ]
+    },
+    {
+      "id": "R05",
+      "base": [],
+      "beforeLocal": [
+        "A"
+      ],
+      "beforeRemote": [
+        "B"
+      ],
+      "planned": [
+        "B",
+        "A"
+      ],
+      "putStatus": "unknown",
+      "local": [
+        "A"
+      ],
+      "remote": [
+        "B"
+      ],
+      "action": "replan",
+      "expected": [
+        "B",
+        "A"
+      ]
+    },
+    {
+      "id": "R06",
+      "base": [],
+      "beforeLocal": [
+        "A"
+      ],
+      "beforeRemote": [
+        "B"
+      ],
+      "planned": [
+        "B",
+        "A"
+      ],
+      "putStatus": "confirmed",
+      "local": [],
+      "remote": [
+        "B",
+        "A",
+        "C"
+      ],
+      "action": "merge",
+      "expected": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "R07",
+      "base": [],
+      "beforeLocal": [
+        "A"
+      ],
+      "beforeRemote": [
+        "B"
+      ],
+      "planned": [
+        "B",
+        "A"
+      ],
+      "putStatus": "unknown",
+      "local": [],
+      "remote": [
+        "B",
+        "C"
+      ],
+      "action": "review"
+    },
+    {
+      "id": "R08",
+      "base": [],
+      "beforeLocal": [
+        "A"
+      ],
+      "beforeRemote": [
+        "B"
+      ],
+      "planned": [
+        "B",
+        "A"
+      ],
+      "putStatus": "confirmed",
+      "local": [
+        "A",
+        "C"
+      ],
+      "remote": [
+        "B",
+        "A"
+      ],
+      "action": "merge",
+      "expected": [
+        "B",
+        "A",
+        "C"
+      ]
+    }
+  ]
+}

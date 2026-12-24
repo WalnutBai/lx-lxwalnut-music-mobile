@@ -15,8 +15,8 @@ import {
 } from './utils/api'
 
 export default {
-  async getUserInfo(cookie) {
-    const result = await kgGetUserInfo(cookie)
+  async getUserInfo(cookie, isolated = false) {
+    const result = await kgGetUserInfo(cookie, isolated)
     if (!result.success || !result.data)
       throw new Error(result.message || 'Failed to get user info')
     return result.data

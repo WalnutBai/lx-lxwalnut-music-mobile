@@ -1,6 +1,7 @@
 import { action, state } from '@/store/userApi'
 import {
   addUserApi,
+  getUserApiList,
   getUserApiScript,
   removeUserApi as removeUserApiFromStore,
   replaceUserApiListCache,
@@ -14,6 +15,7 @@ import { runUserApiUpdates } from '@/utils/userApiImport'
 import { httpFetch } from '@/utils/request'
 import { destroy, destroyScript, loadScript, updateScriptInfo } from '@/utils/nativeModules/userApi'
 import { log as writeLog } from '@/utils/log'
+import { toast } from '@/utils/tools'
 import { getAllKeys, removeDataMultiple, saveDataMultiple } from '@/plugins/storage'
 import { storageDataPrefix } from '@/config/constant'
 import settingState from '@/store/setting/state'
@@ -271,54 +273,65 @@ export const setUserApiList: (typeof action)['setUserApiList'] = (list) => {
   action.setUserApiList(list)
 }
 
+// Source writes and the in-memory list must commit in the same order.
+let userApiStorageTail: Promise<unknown> = Promise.resolve()
+const withUserApiStorage = <T>(task: () => Promise<T>): Promise<T> => {
+  const result = userApiStorageTail.then(task)
+  userApiStorageTail = result.catch(() => {})
+  return result
+}
+
 export const importUserApi = async (script: string, sourceUrl?: string) => {
-  const info = await addUserApi(script)
-  action.addUserApi(info)
-  if (sourceUrl) {
-    try {
-      await updateUserApiMeta(info.id, { sourceUrl })
-      action.setUserApiList([...state.list])
-    } catch (error) {
-      writeLog.warn('[UserAPI] ', 'failed to record source url', error)
+  const id = await withUserApiStorage(async () => {
+    const info = await addUserApi(script)
+    action.addUserApi(info)
+    if (sourceUrl) {
+      try {
+        await updateUserApiMeta(info.id, { sourceUrl })
+        action.setUserApiList([...state.list])
+      } catch (error) {
+        writeLog.warn('[UserAPI] ', 'failed to record source url', error)
+      }
     }
-  }
-  await setUserApi(info.id)
-  global.app_event.webdavSyncChanged('settings')
+    global.app_event.webdavSyncChanged('userApis')
+    return info.id
+  })
+  await setUserApi(id)
 }
 
 export const hasUserApiRuntime = (apiId: string) => runtimes.has(apiId) || loadingIds.has(apiId)
 
-export const updateUserApiSourceUrl = async (id: string, sourceUrl: string) => {
+export const updateUserApiSourceUrl = (id: string, sourceUrl: string) => withUserApiStorage(async () => {
   const list = await updateUserApiMeta(id, { sourceUrl })
   action.setUserApiList(list)
   return list
-}
+})
 
-export const setUserApiAutoUpdate = async (id: string, enable: boolean) => {
+export const setUserApiAutoUpdate = (id: string, enable: boolean) => withUserApiStorage(async () => {
   const list = await updateUserApiMeta(id, { autoUpdate: enable })
   action.setUserApiList(list)
   return list
-}
+})
 
-export const replaceUserApiScriptContent = async (
+export const replaceUserApiScriptContent = (
   id: string,
   script: string
 ): Promise<{
   changed: boolean
   apiInfo: LX.UserApi.UserApiInfo
   apiList: LX.UserApi.UserApiInfo[]
-}> => {
+}> => withUserApiStorage(async () => {
   const result = await replaceUserApiScript(id, script)
   action.setUserApiList(result.apiList)
   if (result.changed) {
-    global.app_event.webdavSyncChanged('settings')
+    global.app_event.webdavSyncChanged('userApis')
     if (hasUserApiRuntime(id)) {
       destroyUserApi(id)
       await setUserApi(id, false)
     }
   }
   return result
-}
+})
 
 export const updateUserApisFromUrls = async (targetIds?: string[]) => {
   const targets = targetIds?.length
@@ -353,60 +366,134 @@ const reconcileApiSourceSettings = (list: LX.UserApi.UserApiInfo[]) => {
   }
 }
 
-export const removeUserApi = async (ids: string[]) => {
+export const removeUserApi = (ids: string[]) => withUserApiStorage(async () => {
   const removedIds = [...ids]
   const list = await removeUserApiFromStore(ids)
   for (const id of removedIds) destroyUserApi(id)
   action.setUserApiList(list)
   reconcileApiSourceSettings(list)
   refreshUserApiRoutes()
-  global.app_event.webdavSyncChanged('settings')
-}
+  global.app_event.webdavSyncChanged('userApis')
+})
 
-export const setUserApiAllowShowUpdateAlert = async (id: string, enable: boolean) => {
+export const setUserApiAllowShowUpdateAlert = (id: string, enable: boolean) => withUserApiStorage(async () => {
   await setUserApiAllowShowUpdateAlertFromStore(id, enable)
   action.setUserApiAllowShowUpdateAlert(id, enable)
-}
+})
 
-export const setUserApiIgnoredUpdate = async (id: string, signature: string | null) => {
+export const setUserApiIgnoredUpdate = (id: string, signature: string | null) => withUserApiStorage(async () => {
   await setUserApiIgnoredUpdateFromStore(id, signature)
   action.setUserApiIgnoredUpdate(id, signature || undefined)
   updateScriptInfo(id, { ignoredUpdateSignature: signature || undefined })
+})
+
+export const reorderUserApi = (list: LX.UserApi.UserApiInfo[]) => {
+  const requested = [...new Set(list.map(({ id }) => id))]
+  return withUserApiStorage(async () => {
+    const current = new Map(state.list.map(api => [api.id, api]))
+    const ordered = requested.flatMap(id => {
+      const row = current.get(id)
+      return row ? [row] : []
+    })
+    const affected = new Set(ordered.map(({ id }) => id))
+    let index = 0
+    const next = state.list.map(row => affected.has(row.id) ? ordered[index++] : row)
+    if (next.every((row, position) => row.id === state.list[position].id)) return
+    const persisted = await setUserApiListFromStore(next)
+    action.setUserApiList(persisted)
+    global.app_event.webdavSyncChanged('userApis')
+  })
 }
 
-export const reorderUserApi = async (list: LX.UserApi.UserApiInfo[]) => {
-  const persisted = await setUserApiListFromStore(list)
-  action.setUserApiList(persisted)
-  global.app_event.webdavSyncChanged('settings')
-}
-
-export const overwriteUserApis = async (data: {
+type UserApiBackup = {
   list: LX.UserApi.UserApiInfo[]
   scripts: Record<string, string>
-}) => {
-  const allKeys = await getAllKeys()
-  const oldScriptKeys = allKeys.filter(
-    (key) => key.startsWith(storageDataPrefix.userApi) && key !== storageDataPrefix.userApi
-  )
-  const newScriptIds = new Set(Object.keys(data.scripts ?? {}))
-  const keysToRemove = oldScriptKeys.filter((key) => {
-    const scriptId = key.substring(storageDataPrefix.userApi.length)
-    return !newScriptIds.has(scriptId)
-  })
-  if (keysToRemove.length) await removeDataMultiple(keysToRemove)
+}
 
+export const getUserApiBackupSnapshot = (): Promise<UserApiBackup> => withUserApiStorage(async () => {
+  const list = (await getUserApiList()).map(row => ({ ...row }))
+  const scripts = Object.fromEntries(await Promise.all(
+    list.map(async ({ id }) => [id, await getUserApiScript(id)] as const)
+  ))
+  return { list, scripts }
+})
+
+const getRemovedScriptKeys = async (data: UserApiBackup) => {
+  const allKeys = await getAllKeys()
+  const newScriptIds = new Set(Object.keys(data.scripts ?? {}))
+  return allKeys.filter((key) => key.startsWith(storageDataPrefix.userApi) &&
+    key !== storageDataPrefix.userApi && !newScriptIds.has(key.substring(storageDataPrefix.userApi.length)))
+}
+
+const persistUserApiBackup = async (
+  data: UserApiBackup,
+  previous?: Record<string, string>,
+  beforeWrite?: () => void
+) => {
   const saveTasks: Array<[string, unknown]> = [[storageDataPrefix.userApi, data.list]]
   for (const [id, script] of Object.entries(data.scripts ?? {})) {
-    saveTasks.push([`${storageDataPrefix.userApi}${id}`, script])
+    if (!previous || previous[id] !== script) saveTasks.push([`${storageDataPrefix.userApi}${id}`, script])
   }
-  await saveDataMultiple(saveTasks)
+  await saveDataMultiple(saveTasks, beforeWrite)
   replaceUserApiListCache(data.list)
+}
+
+export const overwriteUserApis = (data: UserApiBackup) => withUserApiStorage(async () => {
+  const keysToRemove = await getRemovedScriptKeys(data)
+  if (keysToRemove.length) await removeDataMultiple(keysToRemove)
+  await persistUserApiBackup(data)
   destroyUserApi()
   action.setUserApiList(data.list)
   await Promise.allSettled(data.list.map((api) => setUserApi(api.id)))
   reconcileApiSourceSettings(data.list)
-  global.app_event.webdavSyncChanged('settings')
-}
+  global.app_event.webdavSyncChanged('userApis')
+})
+
+export const applySyncedUserApis = (
+  data: UserApiBackup,
+  previous: Record<string, string>,
+  isCurrent: () => boolean = () => true
+) => withUserApiStorage(async () => {
+  const keysToRemove = await getRemovedScriptKeys(data)
+  const ensureCurrent = () => {
+    if (!isCurrent()) throw new Error('自定义音源已变化，请重新同步')
+  }
+  ensureCurrent()
+  const currentById = new Map(state.list.map(row => [row.id, row]))
+  const list = data.list.map(row => {
+    const current = currentById.get(row.id)
+    if (!current) return row
+    const { allowShowUpdateAlert, autoUpdate, ignoredUpdateSignature, sourceUrl } = current
+    return { ...row, allowShowUpdateAlert, autoUpdate, ignoredUpdateSignature, sourceUrl }
+  })
+  await persistUserApiBackup({ ...data, list }, previous, ensureCurrent)
+  const currentId = settingState.setting['common.apiSource']
+  const current = state.list.find(api => api.id === currentId)
+  const nextIds = new Set(list.map(api => api.id))
+  const refreshIds = list.filter(({ id }) =>
+    Object.prototype.hasOwnProperty.call(previous, id) &&
+    previous[id] !== data.scripts[id] && hasUserApiRuntime(id)
+  ).map(({ id }) => id)
+  const removed = state.list.filter(api => !nextIds.has(api.id))
+  for (const { id } of removed) destroyUserApi(id)
+  for (const id of refreshIds) destroyUserApi(id)
+  action.setUserApiList(list)
+  if (removed.length) reconcileApiSourceSettings(list)
+  refreshUserApiRoutes()
+  if (current && !nextIds.has(current.id)) {
+    const nextId = settingState.setting['common.apiSource']
+    const next = list.find(api => api.id === nextId)
+    toast(next ? `[${current.name}]已在云端移除，已自动选择[${next.name}]` : `[${current.name}]已在云端移除，请重新选择音源`)
+  }
+  await Promise.allSettled(refreshIds.map(id => setUserApi(id, false)))
+  if (keysToRemove.length && isCurrent()) {
+    try {
+      await removeDataMultiple(keysToRemove)
+    } catch (error) {
+      writeLog.warn('[UserAPI] ', 'failed to remove unused source scripts', error)
+    }
+  }
+})
 
 export const log = {
   r_info(..._params: unknown[]) {},

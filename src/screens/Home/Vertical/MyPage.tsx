@@ -24,7 +24,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   TouchableOpacity,
   View,
@@ -49,6 +48,7 @@ import {
   usePlatformAccount,
   checkPlatformAccount,
   cancelManualCookieReplacement,
+  clearManualPlatformCookie,
   replaceManualPlatformCookie,
   type PlatformAccountView,
   type PlatformCookieStatus,
@@ -1229,25 +1229,14 @@ export default memo(
                       },
                     ]}
                   >
-                    {sheetPlatform === 'kg' ? (
-                      <TextInput
-                        value={kgCookie}
-                        onChangeText={(text) => updateSetting({ 'common.kg_cookie': text })}
-                        placeholder={t('cookie_label')}
-                        placeholderTextColor={palette.fg3}
-                        multiline
-                        textAlignVertical="top"
-                        autoCorrect={false}
-                        autoCapitalize="none"
-                        style={[styles.cookieInput, { color: palette.fg }]}
-                      />
-                    ) : (
                       <InputItem
                         key={sheetPlatform}
                         compact
                         label={t('cookie_label')}
-                        value={sheetPlatform === 'wy' ? wyCookie : txCookie}
+                        value={sheetPlatform === 'wy' ? wyCookie : sheetPlatform === 'kg' ? kgCookie : txCookie}
                         onEdited={() => cancelManualCookieReplacement(sheetPlatform)}
+                        clearLabel={t('logout')}
+                        onClear={() => { void clearManualPlatformCookie(sheetPlatform, sheetPlatform === 'wy' ? enqueueWyCookieNativeSync : undefined) }}
                         onChanged={(text, restore) => {
                           const pending = replaceManualPlatformCookie(
                             sheetPlatform,
@@ -1269,12 +1258,11 @@ export default memo(
                             borderWidth: 0,
                             color: palette.fg,
                             flex: 0,
-                            height: Math.max(180, accountSheetHeight - 150),
+                            height: Math.max(145, accountSheetHeight - 184),
                             maxWidth: '100%',
                           },
                         ]}
                       />
-                    )}
                   </View>
                 </>
               ) : null}

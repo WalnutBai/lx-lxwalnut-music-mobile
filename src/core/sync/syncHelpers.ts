@@ -2,7 +2,7 @@ import { getListMusics, overwriteListFull } from '@/core/list'
 import listState from '@/store/list/state'
 import settingState from '@/store/setting/state'
 import { LIST_IDS, storageDataPrefix } from '@/config/constant'
-import { getPlayHistory, getUserApiList, getUserApiScript, savePlayHistory, isPlayStatsStorageKey } from '@/utils/data'
+import { getPlayHistory, savePlayHistory, isPlayStatsStorageKey } from '@/utils/data'
 import { getPlayStatsRange, replacePlayStats } from '@/core/player/playStatsStore'
 import {
   normalizeDownloadTasksForSync,
@@ -12,7 +12,7 @@ import {
 import downloadState from '@/store/download/state'
 import { getOneDriveAuth, saveOneDriveAuth } from '@/core/oneDrive/auth'
 import { updateSetting } from '@/core/common'
-import { overwriteUserApis } from '@/core/userApi'
+import { overwriteUserApis, getUserApiBackupSnapshot } from '@/core/userApi'
 import { getData, importDataSnapshot, saveData } from '@/plugins/storage'
 import {
   existsFile,
@@ -48,7 +48,7 @@ const SENSITIVE_SETTING_KEYS: Array<keyof LX.AppSetting> = [
   'sync.webdav.password',
 ]
 
-const DEVICE_LOCAL_SETTING_KEYS: Array<keyof LX.AppSetting> = ['my_page.localUserAvatar']
+const DEVICE_LOCAL_SETTING_KEYS: Array<keyof LX.AppSetting> = ['my_page.localUserAvatar', 'sync.webdav.cookieIntents']
 
 export const filterSensitiveSettingsForSync = (settings: Partial<LX.AppSetting>) => {
   const nextSettings = { ...settings }
@@ -65,6 +65,14 @@ const filterBackupSettings = (settings: Partial<LX.AppSetting>) => {
   }
   return nextSettings
 }
+
+const DEVICE_SOURCE_KEYS = new Set(['common.apiSource', 'common.apiSourceMode', 'common.apiSourceBySource'])
+
+export const filterWebDAVSystemSettings = (settings: Partial<LX.AppSetting>) =>
+  Object.fromEntries(Object.entries(filterBackupSettings(settings)).filter(([key]) =>
+    !key.startsWith('sync.') && !DEVICE_SOURCE_KEYS.has(key) &&
+    !key.startsWith('common.xiaomi_') && Object.prototype.hasOwnProperty.call(settingState.setting, key),
+  )) as Partial<LX.AppSetting>
 
 const getBackupCookies = (settings: Partial<LX.AppSetting>): Partial<LX.AppSetting> => {
   const cookies: Partial<LX.AppSetting> = {}
@@ -113,6 +121,7 @@ const DATA_SELECTION_KEYS = [
 const shouldExcludeStorageKey = (key: string) =>
   DATA_SELECTION_KEYS.includes(key as (typeof DATA_SELECTION_KEYS)[number]) ||
   isPlayStatsStorageKey(key) ||
+  key.startsWith('@webdav_sync_v2_') ||
   key.startsWith('@list__') ||
   key.startsWith('@user_api__') ||
   key === '@theme' ||
@@ -171,7 +180,7 @@ const getCurrentListData = async (): Promise<LX.List.ListDataFull> => {
 const restoreListsSafely = (value: unknown) =>
   restoreListBackupSafely(value, getCurrentListData, overwriteListFull)
 
-export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelection) => {
+export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelection, webdav = false) => {
   const actualSelection = selection ?? {
     lists: true,
     playStats: true,
@@ -192,14 +201,13 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     data.downloadTasks = normalizeDownloadTasksForSync(downloadState.tasks)
   }
   if (actualSelection.settings) {
-    data.settings = selection
+    data.settings = webdav ? filterWebDAVSystemSettings(settingState.setting) : selection
       ? filterBackupSettings(settingState.setting)
       : filterSensitiveSettingsForSync(settingState.setting)
-    const userApiList = await getUserApiList()
-    const userApiScripts: Record<string, string> = {}
-    for (const api of userApiList) userApiScripts[api.id] = await getUserApiScript(api.id)
-    data.userApis = { list: userApiList, scripts: userApiScripts }
-    data.recognitionSource = await musicRecognition.getRecognitionSource()
+    if (!webdav) {
+      data.userApis = await getUserApiBackupSnapshot()
+      data.recognitionSource = await musicRecognition.getRecognitionSource()
+    }
   }
   const privateDirs: string[] = []
   if (actualSelection.themes) privateDirs.push('fonts')
@@ -228,7 +236,8 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
 
 export const restoreBackupData = async (
   data: LX.ConfigFile.AllDataV3['data'],
-  selection: LX.ConfigFile.BackupSelection
+  selection: LX.ConfigFile.BackupSelection,
+  applyWebDAVSettings?: (settings: Partial<LX.AppSetting>) => void,
 ) => {
   const compatibleStats = selection.playStats ? restoreCompatiblePlayStats(data.playStats, data.playHistory) : []
   if (selection.lists) {
@@ -266,7 +275,7 @@ export const restoreBackupData = async (
   if (selectedPrivateFiles?.length) await restorePrivateFiles(selectedPrivateFiles)
 
   if (selection.settings) {
-    if (data.appStorage) {
+    if (data.appStorage && !applyWebDAVSettings) {
       let snapshot = data.appStorage
       if (data.privateStorageRoot && data.privateStorageRoot !== privateStorageDirectoryPath) {
         snapshot = JSON.parse(
@@ -276,7 +285,7 @@ export const restoreBackupData = async (
       await importDataSnapshot(snapshot, shouldExcludeStorageKey)
     }
     if (data.settings) {
-      const settings = filterBackupSettings(data.settings)
+      const settings = applyWebDAVSettings ? filterWebDAVSystemSettings(data.settings) : filterBackupSettings(data.settings)
       if (data.privateStorageRoot && data.privateStorageRoot !== privateStorageDirectoryPath) {
         for (const key of ['theme.customBgPicPath'] as const) {
           const value = settings[key]
@@ -285,10 +294,11 @@ export const restoreBackupData = async (
           }
         }
       }
-      updateSetting(settings)
+      if (applyWebDAVSettings) applyWebDAVSettings(settings)
+      else updateSetting(settings)
     }
-    if (data.userApis) await overwriteUserApis(data.userApis)
-    if (data.recognitionSource) {
+    if (data.userApis && !applyWebDAVSettings) await overwriteUserApis(data.userApis)
+    if (data.recognitionSource && !applyWebDAVSettings) {
       await musicRecognition.setRecognitionSource(data.recognitionSource)
     }
   }

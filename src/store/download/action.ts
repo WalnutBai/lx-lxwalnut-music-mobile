@@ -13,18 +13,6 @@ AppState.addEventListener('change', (next) => {
   throttledSave.flush()
 })
 
-const shouldSyncTaskChange = (updatedFields: Partial<DownloadTask>) => {
-  const ignoredSyncKeys: Array<keyof DownloadTask> = [
-    'progress',
-    'status',
-    'errorMsg',
-    'metadataStatus',
-  ]
-  return Object.keys(updatedFields).some(
-    (key) => !ignoredSyncKeys.includes(key as keyof DownloadTask)
-  )
-}
-
 export default {
   setTasks(tasks: LX.Download.DownloadTask[]) {
     state.tasks = tasks
@@ -34,7 +22,6 @@ export default {
     state.tasks.unshift(task)
     global.app_event.download_list_changed()
     global.app_event.download_task_add(task)
-    global.app_event.webdavSyncChanged('downloadTasks')
     throttledSave()
   },
   updateTasksStatus(ids: string[], updatedFields: Partial<DownloadTask>) {
@@ -55,7 +42,6 @@ export default {
     }
     if (changed) {
       global.app_event.download_list_changed()
-      if (shouldSyncTaskChange(updatedFields)) global.app_event.webdavSyncChanged('downloadTasks')
       throttledSave()
     }
   },
@@ -85,7 +71,6 @@ export default {
       if (updatedFields.quality) {
         global.app_event.download_quality_update?.({ id, quality: updatedFields.quality })
       }
-      if (shouldSyncTaskChange(updatedFields)) global.app_event.webdavSyncChanged('downloadTasks')
       throttledSave()
     }
   },
@@ -94,7 +79,6 @@ export default {
     if (index > -1) {
       state.tasks.splice(index, 1)
       global.app_event.download_list_changed()
-      global.app_event.webdavSyncChanged('downloadTasks')
       throttledSave()
     }
   },
@@ -105,14 +89,12 @@ export default {
     state.tasks = state.tasks.filter((t) => !idSet.has(t.id))
     if (state.tasks.length !== before) {
       global.app_event.download_list_changed()
-      global.app_event.webdavSyncChanged('downloadTasks')
       throttledSave()
     }
   },
   clearTasks() {
     state.tasks = []
     global.app_event.download_list_changed()
-    global.app_event.webdavSyncChanged('downloadTasks')
     throttledSave()
   },
 }

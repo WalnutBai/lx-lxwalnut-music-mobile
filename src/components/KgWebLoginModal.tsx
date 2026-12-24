@@ -206,7 +206,7 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
       try {
         const r = await loginByPhone(pendingData.mobile, pendingData.code, () => {}, userId)
         if (r.success && r.data) {
-          global.app_event.emit('kg-cookie-set', buildCookieString(r.data))
+          global.app_event.emit('kg-cookie-set', buildCookieString(r.data), 'login')
           toast('登录成功！')
           handleClose()
         } else toast(r.message || '登录失败')
@@ -234,7 +234,7 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
       const r = await loginByPhone(phone, code, () => {})
       console.log('[KgLogin] loginByPhone result:', JSON.stringify(r))
       if (r.success && r.data) {
-        global.app_event.emit('kg-cookie-set', buildCookieString(r.data))
+        global.app_event.emit('kg-cookie-set', buildCookieString(r.data), 'login')
         toast('登录成功！')
         handleClose()
       } else if (r.message?.includes('34175')) {

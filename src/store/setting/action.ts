@@ -9,18 +9,24 @@ const SAVE_DELAY = 500
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let savePending = false
+let settingWriteTail: Promise<void> = Promise.resolve()
+let latestSettingWrite = settingWriteTail
 
-const flushSetting = () => {
+const flushSetting = (requireSuccess = false): Promise<void> => {
   if (saveTimer) {
     clearTimeout(saveTimer)
     saveTimer = null
   }
-  if (!savePending) return
+  if (!savePending) return requireSuccess ? latestSettingWrite : settingWriteTail
   savePending = false
-  void saveData(storageDataPrefix.setting, state.setting).catch((err: any) => {
-    savePending = true
-    log.error(`SETTING save_failed reason=${err?.message ?? err}`)
+  const snapshot = state.setting
+  latestSettingWrite = settingWriteTail.then(() => saveData(storageDataPrefix.setting, snapshot))
+  settingWriteTail = latestSettingWrite.catch((err: unknown) => {
+    if (latestSettingWrite === current) savePending = true
+    log.error(`SETTING save_failed reason=${err instanceof Error ? err.message : String(err)}`)
   })
+  const current = latestSettingWrite
+  return requireSuccess ? current : settingWriteTail
 }
 
 const scheduleSettingSave = () => {
@@ -37,10 +43,10 @@ export default {
   initSetting(newSetting: LX.AppSetting) {
     state.setting = newSetting
   },
-  updateSetting(newSetting: Partial<LX.AppSetting>) {
+  updateSetting(newSetting: Partial<LX.AppSetting>, origin?: 'webdav') {
     const result = mergeSetting(newSetting)
     state.setting = result.setting
-    global.state_event.configUpdated(result.updatedSettingKeys, result.updatedSetting)
+    global.state_event.configUpdated(result.updatedSettingKeys, result.updatedSetting, origin)
     scheduleSettingSave()
   },
   flushSetting,

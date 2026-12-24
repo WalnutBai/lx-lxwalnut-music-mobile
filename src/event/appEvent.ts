@@ -166,7 +166,7 @@ class AppEvent extends Event {
   }
 
   webdavSyncChanged(
-    domain: 'lists' | 'playStats' | 'downloadTasks' | 'settings' | 'themes' | 'images' | 'cookies'
+    domain: 'lists' | 'playStats' | 'settings' | 'themes' | 'images' | 'cookies' | 'userApis'
   ) {
     this.emit('webdavSyncChanged', domain)
   }

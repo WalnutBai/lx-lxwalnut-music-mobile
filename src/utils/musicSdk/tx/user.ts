@@ -131,7 +131,7 @@ export default {
   async getUserInfo(
     cookie = captureQQSession().cookie,
     mode: 'profile' | 'renewed-key' | 'manual' = 'profile'
-  ): Promise<{ name: string; avatar: string; uin: string }> {
+  ): Promise<{ name: string; avatar: string; uin: string; verifiedAccountId?: string }> {
     const { kind, loginType, musicid, musickey, skey, identityConflict } = readQQCookie(cookie)
     if (!musicid || (!musickey && !skey) || (mode === 'manual' && identityConflict)) {
       if (mode === 'manual') throw new QQAuthenticationError()
@@ -234,6 +234,7 @@ export default {
             ? `https://q1.qlogo.cn/g?b=qq&nk=${musicid}&s=640`
             : ''),
         uin: musicid,
+        ...(mode === 'manual' && returnedId ? { verifiedAccountId: returnedId } : {}),
       }
     }
 

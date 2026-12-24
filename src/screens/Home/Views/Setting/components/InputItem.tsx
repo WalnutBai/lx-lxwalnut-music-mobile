@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { Keyboard, StyleSheet, View } from 'react-native'
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native'
 import type { InputType, InputProps } from '@/components/common/Input'
 import Input from '@/components/common/Input'
 import { useTheme } from '@/store/theme/hook'
@@ -14,10 +14,12 @@ export interface InputItemProps extends InputProps {
   onEdited?: () => void
   prefix?: ReactNode
   compact?: boolean
+  onClear?: () => void
+  clearLabel?: string
 }
 
 export default memo(
-  ({ value, label, onChanged, onEdited, prefix, compact = false, ...props }: InputItemProps) => {
+  ({ value, label, onChanged, onEdited, prefix, compact = false, onClear, clearLabel, ...props }: InputItemProps) => {
     const [text, setText] = useState(value)
     const textRef = useRef(value)
     const isMountRef = useRef(false)
@@ -93,6 +95,9 @@ export default memo(
             onBlur={saveValue}
           />
         </View>
+        {onClear && clearLabel && value ? <Pressable onPress={onClear}>
+          <Text size={14}>{clearLabel}</Text>
+        </Pressable> : null}
       </View>
     )
   }

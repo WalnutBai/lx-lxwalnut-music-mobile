@@ -1,0 +1,111 @@
+import CryptoJS from 'crypto-js'
+import { getData, saveData } from '@/plugins/storage'
+import {
+  readSharedFile,
+  writeSharedFile,
+  type SharedFilePresent,
+  type SharedFileRead,
+} from '@/utils/webdav'
+import type { PendingPlaylistWrite, PlaylistBase, AppliedPlaylistWrite } from './webdavPlaylistMerge'
+
+export type WebDAVChoice = 'local' | 'remote'
+export type WebDAVMode = 'sync' | 'upload' | 'download' | 'resolve' | 'inspect'
+export interface WebDAVConflictRow {
+  id: string
+  title: string
+  local: string
+  remote: string
+  localMissing?: boolean
+  remoteMissing?: boolean
+  group?: string
+  hint?: string
+}
+export interface SharedRecord<T = unknown> {
+  local?: string
+  remote?: string
+  base?: PlaylistBase
+  playlistHash?: string
+  pending?: PendingPlaylistWrite
+  applied?: AppliedPlaylistWrite
+  applying?: boolean
+  mapping?: T
+  conflicts?: WebDAVConflictRow[]
+  fence?: string
+}
+export const objectRecord = (x: unknown): x is Record<string, unknown> =>
+  x !== null && typeof x === 'object' && !Array.isArray(x)
+
+const stable = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(stable)
+  if (!objectRecord(value)) return value
+  return Object.fromEntries(Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => [key, stable(value[key])]))
+}
+
+export const digest = (value: unknown) => CryptoJS.SHA256(JSON.stringify(stable(value)) ?? '').toString()
+export const contentTarget = (settings: LX.AppSetting, name: string) => {
+  const folder = (settings['sync.webdav.path'] || '/LX_Music/').trim().split('/').filter(Boolean).join('/')
+  const path = folder ? `/${folder}/${name}` : `/${name}`
+  const server = String(settings['sync.webdav.url']).trim().replace(/\/+$/, '')
+  return { path, key: digest([server, settings['sync.webdav.username'], path]) }
+}
+export type SharedTarget = ReturnType<typeof contentTarget>
+const recordKey = (target: SharedTarget, unit = '') => `@webdav_sync_v2_${target.key}_${unit}`
+export const getRecord = async <T = unknown>(target: SharedTarget, unit?: string) =>
+  (await getData<SharedRecord<T>>(recordKey(target, unit))) ?? {}
+export const saveRecord = <T>(target: SharedTarget, data: SharedRecord<T>, unit?: string) =>
+  saveData(recordKey(target, unit), data)
+
+const reads = new Map<string, SharedFilePresent>()
+const keep = (target: SharedTarget, value: SharedFileRead) => {
+  reads.delete(target.key)
+  if (value.kind !== 'present') return
+  if (reads.size >= 12) {
+    const first = reads.keys().next()
+    if (!first.done) reads.delete(first.value)
+  }
+  reads.set(target.key, value)
+}
+export const clearSharedReads = () => reads.clear()
+export const readTarget = async (target: SharedTarget, refresh = false) => {
+  const result = await readSharedFile(target.path, { cached: reads.get(target.key), refresh })
+  keep(target, result)
+  return result
+}
+export const writeTarget = async (target: SharedTarget, body: string, current: SharedFileRead, isCurrent?: () => boolean | Promise<boolean>) => {
+  const result = await writeSharedFile(target.path, body, current, isCurrent)
+  if (result.kind === 'written') keep(target, result.current)
+  else if (result.kind === 'precondition_failed') reads.delete(target.key)
+  return result.kind
+}
+
+export const decideSharedDirection = (record: SharedRecord, present: boolean, local: string, remote: string, localEmpty: boolean) => {
+  if (!present) return record.remote === undefined ? 'upload' : 'conflict'
+  if (local === remote) return 'equal'
+  if (record.local === undefined || record.remote === undefined) return localEmpty ? 'download' : 'conflict'
+  if (record.local === local) return record.remote === remote ? 'equal' : 'download'
+  return record.remote === remote ? 'upload' : 'conflict'
+}
+
+export const chooseCurrentRows = (
+  rows: WebDAVConflictRow[],
+  group: string,
+  choices: Readonly<Record<string, WebDAVChoice>>,
+  record: SharedRecord,
+  fence: string,
+) => {
+  if (record.fence !== fence) return undefined
+  const current = rows.filter(row => (row.group ?? row.id) === group)
+  if (!current.length || current.some(row => !((choices[row.id] === 'local' && !row.localMissing) || (choices[row.id] === 'remote' && !row.remoteMissing)))) {
+    return undefined
+  }
+  return new Map(current.map(row => [row.id, choices[row.id]]))
+}
+
+export const safeWebDAVFailure = (error: unknown) => {
+  if (error instanceof WebDAVSyncFailure) return error.message
+  const status = objectRecord(error) && typeof error.status === 'number' ? error.status : 0
+  return status ? `请求失败（HTTP ${status}）` : '读取、验证或保存失败'
+}
+export class WebDAVSyncFailure extends Error {}
+export const sharedRecordComplete = <T>(local: string, remote: string | undefined, mapping?: T): SharedRecord<T> =>
+  ({ local, remote, mapping })

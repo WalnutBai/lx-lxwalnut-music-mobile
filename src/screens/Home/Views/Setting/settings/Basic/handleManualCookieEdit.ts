@@ -3,14 +3,15 @@ import settingState from '@/store/setting/state'
 import { toast } from '@/utils/tools'
 
 export const handleManualCookieEdit = (
-  platform: 'wy' | 'tx',
+  platform: 'wy' | 'tx' | 'kg',
   pending: Promise<ManualCookieResult> | undefined,
   restore: (value: string) => void
 ) => {
   void pending?.then((result) => {
     if (result === 'stale') return
-    const cookie = settingState.setting[platform === 'wy' ? 'common.wy_cookie' : 'common.tx_cookie']
+    const cookie = settingState.setting['common.' + platform + '_cookie' as 'common.tx_cookie' | 'common.wy_cookie' | 'common.kg_cookie']
     restore(cookie)
+    if (result === 'unchanged') return
     if (result === 'saved') {
       if (cookie) toast('Cookie 已保存')
     } else {

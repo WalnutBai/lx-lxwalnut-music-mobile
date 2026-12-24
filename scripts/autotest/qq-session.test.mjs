@@ -434,6 +434,8 @@ const accountViewFixture = ({
   }
   const api = load('src/core/platformAccount.ts', {
     './manualCookieReplacement': manualCookieReplacement,
+    './sync/webdavCookieIntent': { cookieIntentPatch: () => ({}), currentCookieIntent: () => undefined },
+    '@/utils/wyCookieNativeSync': { enqueueWyCookieNativeSync() {} },
     '@/core/platformPlaylistSession': {},
     '@react-native-async-storage/async-storage': {
       getItem: async () => cached ? JSON.stringify({ tx: { cookieHash: original, status: 'valid', profile: cached } }) : null,
@@ -3266,6 +3268,7 @@ test('a partial QQ/KG likes write preserves confirmed changes and runs no auto l
 test('KG batch API distinguishes all, partial, explicit zero, and unknown confirmations', async () => {
   let info
   const { addSongsToPlaylist } = load('src/utils/musicSdk/kg/utils/api.ts', {
+    '@/utils/request': {},
     axios: async () => ({ data: { status: 1, data: { info } } }),
     'react-native-quick-md5': { stringMd5: () => 'fake-hash' },
     '@craftzdog/react-native-buffer': { Buffer },

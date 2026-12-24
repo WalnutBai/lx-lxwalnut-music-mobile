@@ -106,7 +106,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }
     String endpoint = target.host() + target.encodedPath();
     boolean allowed = (method.equals("POST") && (endpoint.equals("u.y.qq.com/cgi-bin/musicu.fcg")
-        || endpoint.equals("music.163.com/weapi/nuser/account/get")))
+        || endpoint.equals("music.163.com/weapi/nuser/account/get")
+        || endpoint.equals("relation.user.kugou.com/v1/get_my_userinfo")))
         || (method.equals("GET") && endpoint.equals("c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg"));
     if (!allowed) {
       promise.reject("PROFILE_REQUEST_FAILED", "Account profile request failed");

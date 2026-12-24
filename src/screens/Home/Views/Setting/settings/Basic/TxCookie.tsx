@@ -1,5 +1,5 @@
 import { useSettingValue } from '@/store/setting/hook'
-import { cancelManualCookieReplacement, replaceManualPlatformCookie } from '@/core/platformAccount'
+import { cancelManualCookieReplacement, clearManualPlatformCookie, replaceManualPlatformCookie } from '@/core/platformAccount'
 import InputItem, { type InputItemProps } from '../../components/InputItem'
 import { createStyle } from '@/utils/tools'
 import { handleManualCookieEdit } from './handleManualCookieEdit'
@@ -23,6 +23,8 @@ export default memo(() => {
         label={t('setting_basic_tx_cookie')}
         onChanged={handleTxCookieChanged}
         onEdited={onEdited}
+        clearLabel={t('logout')}
+        onClear={() => { void clearManualPlatformCookie('tx') }}
         placeholder={t('setting_basic_tx_cookie_placeholder')}
       />
     </View>

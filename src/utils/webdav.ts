@@ -1,25 +1,30 @@
 import { createClient, FileStat } from 'webdav'
+import type { Response, WebDAVClient } from 'webdav'
 import { Buffer } from 'buffer'
 import RNFetchBlob from 'rn-fetch-blob'
 import settingState from '@/store/setting/state'
 import { webDAVLog } from '@/core/webdavMusic/logger'
 
 let client: any = null
+let clientConfig: { url: string; username: string; password: string } | null = null
 
 function getClient() {
-  if (client) return client
-
   const settings = settingState.setting
   const url = settings['sync.webdav.url']
   const username = settings['sync.webdav.username']
   const password = settings['sync.webdav.password']
 
   if (!url || !username) {
+    resetClient()
     webDAVLog.warn('client_init_failed stage=get_client reason=invalid_param')
     return null
   }
 
+  if (clientConfig?.url === url && clientConfig.username === username && clientConfig.password === password) {
+    return client
+  }
   client = createClient(url, { username, password })
+  clientConfig = { url, username, password }
   return client
 }
 
@@ -28,6 +33,7 @@ function getClient() {
  */
 export function resetClient() {
   client = null
+  clientConfig = null
 }
 
 export async function testConnection(): Promise<boolean> {
@@ -59,7 +65,7 @@ const retryLocked = async <T>(operation: () => Promise<T>, path: string): Promis
  * @param cli WebDAV client instance
  * @param dirPath directory path to create
  */
-async function ensureDirectoryExists(cli: any, dirPath: string): Promise<void> {
+async function ensureDirectoryExists(cli: any, dirPath: string, shared = false): Promise<void> {
   if (!dirPath || dirPath === '/') return
 
   const segments = dirPath.split('/').filter(Boolean)
@@ -68,8 +74,11 @@ async function ensureDirectoryExists(cli: any, dirPath: string): Promise<void> {
   for (const segment of segments) {
     currentPath += `/${segment}`
     try {
-      if (!(await retryLocked(() => cli.exists(currentPath), currentPath))) {
-        await retryLocked(() => cli.createDirectory(currentPath), currentPath)
+      const execute = <T>(operation: (signal?: AbortSignal) => Promise<T>) => shared
+        ? withSharedRetry(signal => operation(signal))
+        : retryLocked(() => operation(), currentPath)
+      if (!(await execute(signal => cli.exists(currentPath, signal ? { signal } : undefined)))) {
+        await execute(signal => cli.createDirectory(currentPath, signal ? { signal } : undefined))
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error)
@@ -83,41 +92,207 @@ async function ensureDirectoryExists(cli: any, dirPath: string): Promise<void> {
  * @param path full file path, e.g., /LX_Music/playlists.json
  * @param content file content
  */
-export async function uploadFile(path: string, content: string): Promise<void> {
-  const cli = getClient()
-  if (!cli) throw new Error('WebDAV 未配置')
-
-  const dirPath = path.substring(0, path.lastIndexOf('/'))
-
-  await ensureDirectoryExists(cli, dirPath)
-
-  await retryLocked(() => cli.putFileContents(path, content, { overwrite: true }), path)
+export async function uploadFile(path: string, content: string, isCurrent: () => boolean = () => true): Promise<void> {
+  await uploadBackupFile(path, content, isCurrent)
 }
 
-export async function uploadBinaryFile(path: string, content: Uint8Array): Promise<void> {
+export async function uploadBinaryFile(path: string, content: Uint8Array, isCurrent: () => boolean = () => true): Promise<void> {
+  await uploadBackupFile(path, Buffer.from(content), isCurrent)
+}
+
+async function uploadBackupFile(path: string, content: string | Buffer, isCurrent: () => boolean): Promise<void> {
   const cli = getClient()
   if (!cli) throw new Error('WebDAV 未配置')
-  await ensureDirectoryExists(cli, path.substring(0, path.lastIndexOf('/')))
-  await retryLocked(
-    () => cli.putFileContents(path, Buffer.from(content), { overwrite: true }),
-    path
-  )
+  const current = () => getClient() === cli && isCurrent()
+  await ensureDirectoryExists(cli, path.substring(0, path.lastIndexOf('/')), true)
+  const send = () => {
+    if (!current()) throw sharedHttpError(409)
+    return withSharedDeadline(signal => cli.putFileContents(path, content, { overwrite: true, signal }))
+  }
+  try {
+    await send()
+  } catch (error) {
+    if (!isTemporarySharedFailure(error) || !current()) throw error
+    // An ordinary unconditional write has no prior contents to compare unless it was definitely locked.
+    if (requestStatus(error) === 423) {
+      try { await send(); return }
+      catch (retryError) {
+        if (!isTemporarySharedFailure(retryError) || requestStatus(retryError) === 423 || !current()) throw retryError
+        error = retryError
+      }
+    }
+    const raw = await withSharedDeadline(signal => cli.getFileContents(path, { format: typeof content === 'string' ? 'text' : 'binary', signal }))
+    if (!current()) throw error
+    if (typeof content === 'string' ? raw === content : Buffer.from(raw).equals(content)) return
+    throw error
+  }
 }
 
 /**
- * Download file, return null if file does not exist.
- * @param path full file path
+ * Download a backup file; legacy 404/409 means missing.
  */
 export async function downloadFile(path: string): Promise<string | null> {
   const cli = getClient()
   if (!cli) throw new Error('WebDAV 未配置')
   try {
-    return await retryLocked(() => cli.getFileContents(path, { format: 'text' }), path)
+    return await withSharedRetry(signal => cli.getFileContents(path, { format: 'text', signal }))
   } catch (error: any) {
-    if (error.status === 404 || error.status === 409) {
-      return null
+    if (error.status === 404 || error.status === 409) return null
+    webDAVLog.error('downloadFile failed', error)
+    throw error
+  }
+}
+
+export interface SharedFilePresent {
+  readonly kind: 'present'
+  readonly body: string
+  readonly etag?: string
+  readonly lastModified?: string
+}
+
+export type SharedFileRead = SharedFilePresent | { readonly kind: 'missing' }
+export type SharedFileWrite =
+  | { kind: 'written'; current: SharedFilePresent }
+  | { kind: 'precondition_failed' }
+  | { kind: 'missing_validator' }
+
+const sharedVersions = new WeakMap<SharedFileRead, { cli: WebDAVClient; path: string }>()
+
+const registerSharedVersion = <T extends SharedFileRead>(cli: WebDAVClient, path: string, version: T): T => {
+  sharedVersions.set(version, { cli, path })
+  return version
+}
+
+const sharedHttpError = (status: number) => Object.assign(new Error(`WebDAV HTTP ${status}`), { status })
+
+const requestStatus = (error: unknown) =>
+  error && typeof error === 'object' && 'status' in error ? error.status : undefined
+
+const validator = (response: Response, name: string): string | undefined => {
+  const value = response.headers.get(name)
+  const trimmed = value?.trim()
+  return trimmed && (name !== 'etag' || trimmed !== '*') ? value ?? undefined : undefined
+}
+
+const withSharedDeadline = async <T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const controller = new AbortController()
+  const deadline = setTimeout(() => controller.abort(), 15_000)
+  try {
+    return await run(controller.signal)
+  } finally {
+    clearTimeout(deadline)
+  }
+}
+
+const isTemporarySharedFailure = (error: unknown) => {
+  const status = requestStatus(error)
+  return status === undefined || status === 408 || status === 423 || status === 429 ||
+    (typeof status === 'number' && status >= 500 && status < 600)
+}
+
+const withSharedRetry = async <T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  try {
+    return await withSharedDeadline(run)
+  } catch (error) {
+    if (!isTemporarySharedFailure(error)) throw error
+    return withSharedDeadline(run)
+  }
+}
+
+export async function readSharedFile(
+  path: string,
+  { cached, refresh, retry = true }: { cached?: SharedFilePresent; refresh?: boolean; retry?: boolean } = {}
+): Promise<SharedFileRead> {
+  const cli: WebDAVClient | null = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
+
+  const cachedScope = cached ? sharedVersions.get(cached) : undefined
+  const previous = !refresh && cachedScope?.cli === cli && cachedScope.path === path ? cached : undefined
+  const headers: Record<string, string> = { 'Cache-Control': 'no-cache' }
+  if (previous?.etag) headers['If-None-Match'] = previous.etag
+  else if (previous?.lastModified) headers['If-Modified-Since'] = previous.lastModified
+
+  return (retry ? withSharedRetry : withSharedDeadline)(async (signal) => {
+    if (getClient() !== cli) throw sharedHttpError(409)
+    let response: Response
+    try {
+      response = await cli.customRequest(path, { method: 'GET', headers, signal })
+    } catch (error: unknown) {
+      if (requestStatus(error) === 404) return registerSharedVersion(cli, path, { kind: 'missing' })
+      throw error
     }
-    webDAVLog.error(`downloadFile: Unexpected error for "${path}":`, error)
+
+    if (response.status === 404) return registerSharedVersion(cli, path, { kind: 'missing' })
+    if (response.status === 304 && previous && (previous.etag || previous.lastModified)) {
+      return registerSharedVersion(cli, path, {
+        ...previous,
+        etag: validator(response, 'etag') ?? previous.etag,
+        lastModified: validator(response, 'last-modified') ?? previous.lastModified,
+      })
+    }
+    if (response.status !== 200) throw sharedHttpError(response.status)
+    return registerSharedVersion(cli, path, {
+      kind: 'present',
+      body: await response.text(),
+      etag: validator(response, 'etag'),
+      lastModified: validator(response, 'last-modified'),
+    })
+  })
+}
+
+export async function writeSharedFile(
+  path: string, body: string, current: SharedFileRead,
+  isCurrent: () => boolean | Promise<boolean> = () => true,
+): Promise<SharedFileWrite> {
+  const cli: WebDAVClient | null = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
+  const sameTarget = () => getClient() === cli
+  const scope = sharedVersions.get(current)
+  if (scope?.cli !== cli || scope.path !== path) throw new Error('shared_target_changed')
+
+  const send = async (version: SharedFileRead): Promise<SharedFileWrite> => {
+    const headers: Record<string, string> = {
+      'Cache-Control': 'no-cache',
+      'Content-Type': 'application/json; charset=utf-8',
+    }
+    if (version.kind === 'missing') headers['If-None-Match'] = '*'
+    else if (version.etag && !/^W\//i.test(version.etag)) headers['If-Match'] = version.etag
+    else if (version.lastModified) headers['If-Unmodified-Since'] = version.lastModified
+    else return { kind: 'missing_validator' }
+    if (!await isCurrent() || !sameTarget()) return { kind: 'precondition_failed' }
+    sharedVersions.delete(version)
+    return withSharedDeadline(async signal => {
+      let response: Response
+      try {
+        response = await cli.customRequest(path, { method: 'PUT', headers, data: body, signal })
+      } catch (error) {
+        if (requestStatus(error) === 412) return { kind: 'precondition_failed' }
+        throw error
+      }
+      if (response.status === 412) return { kind: 'precondition_failed' }
+      if (![200, 201, 204].includes(response.status)) throw sharedHttpError(response.status)
+      return { kind: 'written', current: registerSharedVersion(cli, path, {
+        kind: 'present', body, etag: validator(response, 'etag'), lastModified: validator(response, 'last-modified'),
+      }) }
+    })
+  }
+
+  if (current.kind === 'missing') await ensureDirectoryExists(cli, path.substring(0, path.lastIndexOf('/')), true)
+  if (!sameTarget() || !sharedVersions.has(current)) throw new Error('shared_target_changed')
+  try {
+    return await send(current)
+  } catch (error) {
+    if (!isTemporarySharedFailure(error) || !sameTarget()) throw error
+    const observed = await readSharedFile(path, { refresh: true, retry: false })
+    if (!sameTarget()) throw error
+    if (observed.kind === 'present' && observed.body === body) return { kind: 'written', current: observed }
+    const unchanged = current.kind === 'missing' ? observed.kind === 'missing'
+      : observed.kind === 'present' && observed.body === current.body &&
+        observed.etag === current.etag && observed.lastModified === current.lastModified
+    if (!unchanged || !await isCurrent()) throw error
+    // The first write may still complete. Any uncertain second outcome keeps the caller's receipt.
+    const result = await send(observed)
+    if (result.kind === 'written') return result
     throw error
   }
 }
@@ -126,7 +301,7 @@ export async function downloadBinaryFile(path: string): Promise<string | null> {
   const cli = getClient()
   if (!cli) throw new Error('WebDAV 未配置')
   try {
-    const content = await retryLocked(() => cli.getFileContents(path, { format: 'binary' }), path)
+    const content = await withSharedRetry(signal => cli.getFileContents(path, { format: 'binary', signal }))
     if (typeof content === 'string') return Buffer.from(content, 'binary').toString('base64')
     if (content instanceof ArrayBuffer) return Buffer.from(content).toString('base64')
     return Buffer.from(content).toString('base64')
