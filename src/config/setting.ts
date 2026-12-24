@@ -60,7 +60,8 @@ const mergeSetting = (
   const updatedSetting: Partial<LX.AppSetting> = {}
 
   if (targetSetting) {
-    const targetSettingKeys = Object.keys(targetSetting)
+    const targetSettingKeys = Object.keys(targetSetting).filter(key =>
+      !['sync.webdav.autoSyncFrequency', 'sync.webdav.lastAutoSyncDay', 'sync.webdav.lastAutoSyncWeek'].includes(key))
 
     const processKey = (key: keyof LX.AppSetting) => {
       const rawValue = targetSetting[key]
@@ -404,6 +405,14 @@ export const initSetting = async () => {
     }
   }
 
+  if (setting) {
+    const legacy = setting as Record<string, unknown>
+    if (legacy['sync.webdav.autoSyncFrequency'] === 'off') setting['sync.webdav.autoSync'] = false
+    if (setting['sync.webdav.syncUserApis'] === undefined) setting['sync.webdav.syncUserApis'] = !!setting['sync.webdav.syncSettings']
+    delete legacy['sync.webdav.autoSyncFrequency']
+    delete legacy['sync.webdav.lastAutoSyncDay']
+    delete legacy['sync.webdav.lastAutoSyncWeek']
+  }
   const updatedSetting = updateSetting(setting, true)
   void saveData(storageDataPrefix.setting, updatedSetting.setting)
 

@@ -272,11 +272,14 @@ export const createZip = (files: { name: string; data: string | Uint8Array }[]):
 }
 
 export const parseZip = (
-  zipBase64: string
+  zipBase64: string, strict = false
 ): { name: string; data: Uint8Array; dataStr: string }[] => {
   const bytes = base64ToUint8(zipBase64)
   const files: { name: string; data: Uint8Array; dataStr: string }[] = []
   let pos = 0
+  const offsets = new Map<number, { name: string; crc: number; size: number }>()
+  const names = new Set<string>()
+  const invalid = () => { throw new Error('资源 ZIP 损坏或格式不受支持') }
 
   const readU16 = (offset: number): number => bytes[offset] | (bytes[offset + 1] << 8)
   const readU32 = (offset: number): number =>
@@ -297,6 +300,7 @@ export const parseZip = (
       break
     }
 
+    if (strict && pos + 30 > bytes.length) invalid()
     const flags = readU16(pos + 6)
     const method = readU16(pos + 8)
     const compressedSize = readU32(pos + 18)
@@ -308,10 +312,18 @@ export const parseZip = (
     const name = uint8ToStr(nameBytes)
 
     const dataStart = pos + 30 + nameLen + extraLen
-    let actualSize = method === 0 ? uncompressedSize : compressedSize
+    const actualSize = method === 0 ? uncompressedSize : compressedSize
 
+    if (strict && (method !== 0 || flags & 0x09 || compressedSize !== uncompressedSize ||
+        dataStart + compressedSize > bytes.length || !name || names.has(name))) invalid()
     if (method === 0) {
       const fileData = bytes.subarray(dataStart, dataStart + actualSize)
+      if (strict) {
+        const crc = readU32(pos + 14)
+        if (crc32(fileData) !== crc) invalid()
+        offsets.set(pos, { name, crc, size: actualSize })
+        names.add(name)
+      }
       files.push({
         name,
         data: fileData,
@@ -327,5 +339,25 @@ export const parseZip = (
     }
   }
 
+  if (strict) {
+    const centralStart = pos
+    let count = 0
+    while (pos + 46 <= bytes.length && readU32(pos) === 0x02014b50) {
+      const nameLen = readU16(pos + 28)
+      const next = pos + 46 + nameLen + readU16(pos + 30) + readU16(pos + 32)
+      const offset = readU32(pos + 42)
+      const local = offsets.get(offset)
+      const name = uint8ToStr(bytes.subarray(pos + 46, pos + 46 + nameLen))
+      if (next > bytes.length || !local || local.name !== name || local.crc !== readU32(pos + 16) ||
+          local.size !== readU32(pos + 20) || local.size !== readU32(pos + 24)) invalid()
+      offsets.delete(offset)
+      count++
+      pos = next
+    }
+    if (pos + 22 > bytes.length || readU32(pos) !== 0x06054b50 || offsets.size ||
+        readU16(pos + 4) || readU16(pos + 6) || count !== readU16(pos + 8) ||
+        count !== readU16(pos + 10) || pos - centralStart !== readU32(pos + 12) ||
+        readU32(pos + 16) !== centralStart || pos + 22 + readU16(pos + 20) !== bytes.length) invalid()
+  }
   return files
 }

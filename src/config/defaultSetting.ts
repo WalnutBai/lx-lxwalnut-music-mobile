@@ -267,12 +267,10 @@ const defaultSetting: LX.AppSetting = {
 
   'sync.enable': false,
   'sync.webdav.autoSync': false,
-  'sync.webdav.autoSyncFrequency': 'daily',
-  'sync.webdav.lastAutoSyncDay': '',
-  'sync.webdav.lastAutoSyncWeek': '',
   'sync.webdav.syncLists': true,
   'sync.webdav.syncPlayStats': false,
   'sync.webdav.syncSettings': false,
+  'sync.webdav.syncUserApis': false,
   'sync.webdav.syncThemes': false,
   'sync.webdav.syncImages': false,
   'sync.webdav.syncCookies': false,

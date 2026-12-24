@@ -482,8 +482,8 @@ export const savePlayHistory = async (history: LX.Player.PlayHistoryItem[]) => {
   return saveData(playHistoryStorageKey, history)
 }
 
-export const getPlayHistory = async () => {
-  return getData<LX.Player.PlayHistoryItem[] | null>(playHistoryStorageKey).then(
+export const getPlayHistory = async (strict = false) => {
+  return getData<LX.Player.PlayHistoryItem[] | null>(playHistoryStorageKey, strict).then(
     (history) => history ?? []
   )
 }
@@ -529,8 +529,11 @@ export const removeLegacyPlayStats = () => removeData(playStatsStorageKey)
 export const getPlayStatsMonth = (month: string) => readStats(playStatsMonthPrefix + month)
 export const savePlayStatsMonth = (month: string, list: LX.Player.PlayStatsItem[]) =>
   saveData(playStatsMonthPrefix + month, list)
-export const savePlayStatsMonths = (months: Map<string, LX.Player.PlayStatsItem[]>) =>
-  months.size ? saveDataMultiple([...months].map(([month, list]) => [playStatsMonthPrefix + month, list])) : Promise.resolve()
+export const savePlayStatsMonths = (months: Map<string, LX.Player.PlayStatsItem[]>, metadata?: [string, unknown]) => {
+  const data: Array<[string, unknown]> = [...months].map(([month, list]) => [playStatsMonthPrefix + month, list])
+  if (metadata) data.push(metadata)
+  return data.length ? saveDataMultiple(data) : Promise.resolve()
+}
 export const getPlayStatsMonths = async () => (await getAllKeys())
   .filter(key => key.startsWith(playStatsMonthPrefix) &&
     validStatsMonth.test(key.slice(playStatsMonthPrefix.length)))

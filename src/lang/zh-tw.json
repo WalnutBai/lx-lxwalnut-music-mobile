@@ -713,7 +713,7 @@
   "setting_sync_webdav_syncing": "同步中…",
   "setting_sync_webdav_system_settings": "系統設定",
   "setting_sync_webdav_custom_sources": "自訂音源",
-  "setting_sync_webdav_sync_scope_hint": "歌單、音源和 Cookie 雙向同步；其他已選內容僅備份。",
+  "setting_sync_webdav_sync_scope_hint": "已勾選內容雙向同步；聽歌統計按月自動合併。",
   "setting_sync_webdav_backup_scope_hint": "將備份已選內容。",
   "setting_sync_webdav_failed_status": "同步未完成",
   "setting_sync_webdav_action_failed": "操作失敗：{reason}",

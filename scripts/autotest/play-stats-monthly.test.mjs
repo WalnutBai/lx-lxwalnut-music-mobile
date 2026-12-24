@@ -26,7 +26,7 @@ const item = (id, playedAt, playTime = 30, source = 'tx', musicId = id) => ({
 })
 const json = value => JSON.parse(JSON.stringify(value))
 const keys = (...months) => months.map(month => '@play_stats:' + month)
-const fixture = ({ disk = new Map(), now = date(2026, 12, 23) } = {}) => {
+const fixture = ({ disk = new Map(), cloud = new Map(), records = new Map(), now = date(2026, 12, 23) } = {}) => {
   const reads = [], keyScans = [], writes = [], removed = [], events = [], listeners = new Map(), timers = new Map()
   let failWrite, failRemove, failKeys, waitWrite, timer = 0
   const state = { now }
@@ -58,43 +58,63 @@ const fixture = ({ disk = new Map(), now = date(2026, 12, 23) } = {}) => {
   }, globals)
   const timerModule = { setTimeout(fn) { timers.set(++timer,fn); return timer }, clearTimeout(id) { timers.delete(id) } }
   const store = load('src/core/player/playStatsStore.ts', {
-    'react-native-background-timer': timerModule, '@/utils/data': data,
+    'react-native-background-timer': timerModule, '@/utils/data': data, '@/plugins/storage': storageModule,
   }, globals)
   const projects = load('src/core/player/playStatsQuery.ts', { './playStatsStore': store }, globals)
   const agg = load('src/utils/playStatsAggregation.ts', {}, globals)
   const setting = { setting: { 'sync.webdav.url': 'test://scratch', 'sync.webdav.syncPlayStats': true, 'sync.webdav.autoSync': true, 'sync.webdav.autoSyncFrequency': 'startup' } }
   const updateSetting = patch => Object.assign(setting.setting, patch)
   const compat = load('src/core/sync/playHistoryCompat.ts', {'@/utils/data':data})
+  const history = load('src/core/player/playHistory.ts', { '@/config/constant': constant, '@/utils/data': data }, globals)
   const helpers = load('src/core/sync/syncHelpers.ts', {
     '@/core/list': {}, '@/store/list/state': {}, '@/store/setting/state': setting, '@/config/constant': constant,
-    '@/utils/data': data, '@/core/player/playStatsStore': store, '@/utils/data/download': {}, '@/store/download/state': { tasks: [] },
+    '@/utils/data': data, '@/core/player/playStatsStore': store, '@/core/player/playHistory': history, '@/utils/data/download': {}, '@/store/download/state': { tasks: [] },
     '@/core/oneDrive/auth': {}, '@/core/common': { updateSetting }, '@/core/userApi': {},
     '@/plugins/storage': storageModule, '@/utils/fs': { privateStorageDirectoryPath: '/scratch' },
     '@/utils/nativeModules/musicRecognition': {}, './playHistoryCompat': compat, './listBackupCompat': {},
   }, globals)
-  const cloud = new Map(), toasts = []
+  const toasts = [], requests = [], transport = { onWrite: undefined, failList: false }
   const fmt = load('src/core/sync/webdavBackupFormat.ts', { '@/theme/themes/zipUtils': {} }, globals)
-  const records = new Map()
   const target = (_, name) => ({ path: '/LX_Music/' + name, key: name })
+  const transportModule = {
+    listSharedFiles: async path => {
+      requests.push(['LIST', path])
+      if (transport.failList) throw Error('directory failure')
+      const names = [...cloud.keys()].filter(x => x.startsWith(path + '/')).map(x => x.slice(path.length + 1))
+      return names.length ? names : null
+    },
+    ensureSharedDirectory: async path => requests.push(['MKCOL', path]),
+    deleteExpiredStatsFile: async path => { requests.push(['DELETE', path]); cloud.delete(path) },
+  }
+  const sharedState = {
+    contentTarget: target, clearSharedReads() {}, getRecord: async t => records.get(t.key) ?? {},
+    saveRecord: async (t, record) => records.set(t.key, json(record)), removeRecord: async t => records.delete(t.key), digest: JSON.stringify,
+    safeWebDAVFailure: e => e.message,
+    WebDAVSyncFailure: Error,
+    readTarget: async t => {
+      requests.push(['GET', t.path])
+      return cloud.has(t.path) ? { kind: 'present', body: cloud.get(t.path) } : { kind: 'missing' }
+    },
+    writeTarget: async (t, body) => { requests.push(['PUT',t.path]); cloud.set(t.path, body); await transport.onWrite?.(t.path); return 'written' },
+    objectRecord: x => x != null && typeof x === 'object' && !Array.isArray(x),
+  }
+  const stats = load('src/core/sync/webdavStats.ts', {
+    '@/store/setting/state': setting, '@/utils/webdav': transportModule, '@/utils/data': data,
+    '@/core/player/playStatsStore': store, '@/core/player/playHistory': history,
+    './playHistoryCompat': compat, './webdavBackupFormat': fmt, './webdavSharedState': sharedState,
+  }, globals)
   const webdav = load('src/core/sync/webdavSync.ts', {
     'react-native': { AppState: { currentState: 'active', addEventListener() {} } },
-    './webdavSharedState': {
-      contentTarget: target, clearSharedReads() {}, getRecord: async t => records.get(t.key) ?? {},
-      saveRecord: async (t, record) => records.set(t.key, record), digest: JSON.stringify,
-      sharedRecordComplete: (local, remote) => ({ local, remote }), safeWebDAVFailure: e => e.message,
-      readTarget: async t => cloud.has(t.path) ? { kind: 'present', body: cloud.get(t.path) } : { kind: 'missing' },
-      objectRecord: x => x != null && typeof x === 'object' && !Array.isArray(x),
-    },
+    'react-native-background-timer': timerModule,
+    './webdavSharedState': sharedState,
     './webdavPlaylistSync': {}, './webdavSharedItems': {}, './webdavCookies': { WEBDAV_COOKIE_PLATFORMS: [] },
     './webdavReadiness': { isWebDAVLocalDataReady: () => true },
-    '@/utils/webdav': { uploadFile: async (path, content) => cloud.set(path, content), downloadFile: async path => cloud.get(path) ?? null },
-    '@/core/list': {}, './syncHelpers': helpers, '@/utils/tools': { confirmDialog: async () => true, toast: msg => toasts.push(msg) },
-    '@/core/common': { updateSetting }, '@/store/setting/state': setting, '@/config/defaultSetting': {},
-    '@/core/webdavMusic/logger': { webDAVLog: { error() {} } }, '@/utils/common': { debounce: fn => fn },
-    './opQueue': {}, '@/utils/listManage': {}, '@/core/userApi': {}, '@/utils/data/download': {}, '@/store/download/state': { tasks: [] },
-    './webdavBackupFormat': fmt, './playHistoryCompat': compat, './listBackupCompat': {},
+    './webdavStats': stats, './webdavOrdinarySync': {},
+    './syncHelpers': helpers, '@/utils/tools': { confirmDialog: async () => true, toast: msg => toasts.push(msg) },
+    '@/core/common': { updateSetting }, '@/store/setting/state': setting,
+    '@/utils/common': { debounce: fn => () => {} },
   }, globals)
-  return { disk, reads, keyScans, writes, removed, events, timers, state, storageModule, data, store, projects, agg, helpers, webdav, fmt, cloud, toasts,
+  return { disk, reads, keyScans, writes, removed, events, timers, state, storageModule, data, store, projects, agg, helpers, webdav, fmt, cloud, toasts, stats, history, requests, transport, records,
     fail(key) { failWrite = key }, failKeys(value) { failKeys = value }, failRemove(key) { failRemove = key }, hold(promise) { waitWrite = promise }, setting }
 }
 const selection = { playStats: true, lists: false, settings: false, themes: false, images: false, downloadTasks: false, cookies: false, webAccounts: false }
@@ -159,8 +179,8 @@ test('A06: normal startup and 120 saves read/write only current month, including
   f.reads.length=0; f.writes.length=0
   const a=await f.store.addPlayStatsItem(item('current',f.state.now))
   for(let i=1;i<=120;i++){ a.playTime=30+i*5; f.store.markPlayStatsDirty(a); await f.store.flushPlayStats() }
-  assert.ok(f.reads.every(x=>x==='@play_stats:2026-12'))
-  assert.ok(f.writes.flat().every(([k])=>k==='@play_stats:2026-12'))
+  assert.ok(f.reads.every(x=>x==='@play_stats:2026-12'||x==='@webdav_sync_v2_stats_changes'))
+  assert.ok(f.writes.flat().every(([k])=>k==='@play_stats:2026-12'||k==='@webdav_sync_v2_stats_changes'))
   const reboot=fixture({disk:f.disk})
   await reboot.store.loadPlayStats()
   assert.equal((await reboot.store.readPlayStatsMonth('2026-12')).find(x=>x.id==='current').playTime,630)
@@ -220,20 +240,21 @@ test('A10/A18: in-flight saves cannot resurrect active record after delete, clea
   }
 })
 
-test('A11/A13: actual backup entry points retain >30k, old format, settings-only restore excludes monthly chunks',async()=>{
+test('A11/A13: actual full local export and new month WebDAV upload/download retain >30k',async()=>{
   const f=fixture()
   const records=Array.from({length:30001},(_,i)=>item(i,date(2026,1+i%12),i%200))
   await f.store.replacePlayStats(records)
-  for (const upload of [()=>f.webdav.triggerScheduledWebDAVSync(),()=>f.webdav.manualUploadBackup()]){
-    await upload()
-    const file=JSON.parse(f.cloud.get('/LX_Music/play-stats.json'))
-    assert.equal(file.data.playStats.length,30001)
-    await f.store.clearPlayStats()
-    await f.webdav.manualDownloadBackup()
-    const restored=await f.store.getPlayStatsRange()
-    assert.equal(restored.length,30001)
-    assert.equal(restored.reduce((n,x)=>n+x.playTime,0),records.reduce((n,x)=>n+x.playTime,0))
-  }
+  const exportData=await f.helpers.getAllDataForSync(selection)
+  assert.equal(exportData.playStats.length,30001)
+  await f.webdav.triggerScheduledWebDAVSync()
+  const cloudItems=[...f.cloud].filter(([path])=>path.includes('/play-stats/')).flatMap(([,file])=>JSON.parse(file).data.playStats)
+  assert.equal(cloudItems.length,30001)
+  assert.equal(f.cloud.has('/LX_Music/play-stats.json'),false)
+  await f.store.clearPlayStats()
+  await f.webdav.manualDownloadBackup()
+  const restored=await f.store.getPlayStatsRange()
+  assert.equal(restored.length,30001)
+  assert.equal(restored.reduce((n,x)=>n+x.playTime,0),records.reduce((n,x)=>n+x.playTime,0))
   await f.helpers.restoreBackupData({appStorage:{'@play_stats:2026-01':[], '@___PART_A___@play_stats:2026-010':{__lxRawStorageValue:'bad'},'@another':7}}, {...selection,playStats:false,settings:true})
   assert.equal((await f.store.getPlayStatsRange()).length,30001)
   assert.equal(f.disk.get('@another'),'7')
@@ -260,7 +281,10 @@ test('A14: valid empty and missing distinguished from JSON/missing chunk; no par
   await assert.rejects(f.helpers.getAllDataForSync(selection))
   assert.equal(f.disk.get(nov),'@___PART_A___["missing"]')
   await f.webdav.manualUploadBackup()
-  assert.equal(f.cloud.size,0)
+  assert.equal(f.cloud.has('/LX_Music/play-stats/2026-11.json'),false)
+  assert.ok(f.webdav.getWebDAVSyncStatus().failures.length)
+  // Independent valid months may upload; corrupted ones remain untouched.
+  assert.ok(f.cloud.has('/LX_Music/play-stats/2026-12.json'))
   f.reads.length=0
   await f.helpers.getAllDataForSync({...selection,playStats:false})
   assert.equal(f.reads.length,0)
@@ -416,7 +440,7 @@ test('A08: actual async stats hook ignores old query result after switching sele
   cleanup()
 })
 
-test('A18: multi-month restore batch failure retains old pending data; cleanup failure never revives committed months',async()=>{
+test('A18/B08: multi-month replacement batch includes empty obsolete months and preserves pending data on failure',async()=>{
   const f=fixture()
   const oldDec=item('oldDec',date(2026,12)),oldOct=item('oldOct',date(2026,10))
   await f.store.replacePlayStats([oldDec,oldOct])
@@ -428,15 +452,16 @@ test('A18: multi-month restore batch failure retains old pending data; cleanup f
   await f.store.flushPlayStats()
   assert.equal((await f.data.getPlayStatsMonth('2026-12')).length,2)
   f.fail(undefined)
-  f.failRemove('@play_stats:2026-10')
+  f.fail('@play_stats:2026-10')
   await assert.rejects(f.store.replacePlayStats([newDec,newNov]))
+  assert.equal((await f.store.readPlayStatsMonth('2026-10')).length,1)
+  f.fail(undefined)
+  await f.store.replacePlayStats([newDec,newNov])
   pending.playTime=999; f.store.markPlayStatsDirty(pending)
   await f.store.flushPlayStats()
   assert.deepEqual(json(await f.data.getPlayStatsMonth('2026-12')).map(x=>x.id),['newDec'])
   assert.deepEqual(json(await f.store.readPlayStatsMonth('2026-12')).map(x=>x.id),['newDec'])
-  assert.equal((await f.store.readPlayStatsMonth('2026-10')).length,1)
-  f.failRemove(undefined)
-  await f.store.replacePlayStats([newDec,newNov])
+  assert.equal(f.disk.get('@play_stats:2026-10'),'[]')
   assert.equal((await f.store.getPlayStatsRange()).length,2)
 })
 
@@ -521,13 +546,15 @@ test('A15: month membership follows new dirty data, saves, empty months, restore
   await f.store.replacePlayStats([item('restored', date(2025,2))])
   f.reads.length = 0
   assert.equal((await f.store.readPlayStatsMonth(november)).length, 0)
-  assert.equal(f.reads.length, 0)
+  assert.ok(f.reads.every(k=>k==='@play_stats:2026-11'))
+  assert.equal(f.disk.get('@play_stats:2026-11'),'[]')
   assert.equal((await f.store.getPlayStatsRange())[0].id, 'restored')
   await f.store.clearPlayStats()
   f.reads.length = 0
   assert.equal(await f.store.hasPlayStats(), false)
   assert.equal((await f.store.getPlayStatsRange()).length, 0)
-  assert.equal(f.reads.length, 0)
+  assert.ok(f.reads.every(k=>k==='@play_stats:2025-02'||k==='@play_stats:2026-11'))
+  assert.equal(f.disk.get('@play_stats:2025-02'),'[]')
   assert.equal(f.keyScans.length, 1)
 })
 
@@ -545,4 +572,203 @@ test('A14: failed key scan or uncertain write never masquerades as an absent mon
   // Model an ambiguous write reaching disk despite its rejected result.
   setMonth(f.disk, '2026-11', [introduced])
   assert.equal((await f.store.readPlayStatsMonth('2026-11'))[0].id, 'new')
+})
+
+const monthPath = month => '/LX_Music/play-stats/' + month + '.json'
+const monthBody = playStats => JSON.stringify({version:'3', data:{playStats}})
+const monthCloud = (f, month, items) => f.cloud.set(monthPath(month), monthBody(items))
+const cloudIds = (f, month) => JSON.parse(f.cloud.get(monthPath(month))).data.playStats.map(x=>x.id).sort()
+const localIds = async (f, month) => Array.from(await f.store.readPlayStatsMonth(month), x=>x.id).sort()
+
+test('B01/B02/B03: first union, same-ID max, explicit empty deletion and no repeat PUT', async()=>{
+  const f=fixture()
+  const a=item('A',f.state.now,5), b=item('B',f.state.now,10), c=item('C',f.state.now,20)
+  setMonth(f.disk,'2026-12',[a,b])
+  monthCloud(f,'2026-12',[{...b,playTime:30},c])
+  await f.webdav.manualSyncBackup()
+  assert.deepEqual(await localIds(f,'2026-12'),['A','B','C'])
+  assert.equal((await f.store.readPlayStatsMonth('2026-12')).find(x=>x.id==='B').playTime,30)
+  assert.deepEqual(cloudIds(f,'2026-12'),['A','B','C'])
+  f.requests.length=0
+  await f.webdav.manualSyncBackup()
+  assert.equal(f.requests.filter(x=>x[0]==='PUT').length,0)
+  await f.store.clearPlayStats()
+  monthCloud(f,'2026-12',[a,b,c,item('D',f.state.now)])
+  await f.webdav.manualSyncBackup()
+  assert.deepEqual(await localIds(f,'2026-12'),['D'])
+  assert.deepEqual(cloudIds(f,'2026-12'),['D'])
+})
+
+test('B04/B05: migration interrupted on one month, marker only after remaining month, no old resurrection',async()=>{
+  const f=fixture()
+  f.cloud.set('/LX_Music/play-stats.json',monthBody([item('A',date(2026,1)), item('B',date(2026,2)), item('C',date(2026,3))]))
+  f.transport.onWrite=(path)=>{if(path===monthPath('2026-02'))throw Error('lost reply')}
+  await f.webdav.manualSyncBackup()
+  assert.ok(f.cloud.has(monthPath('2026-01')))
+  assert.notEqual(JSON.parse(f.cloud.get('/LX_Music/play-history.json')).statsMigrated,true)
+  const reboot=fixture({disk:f.disk,cloud:f.cloud,records:f.records})
+  await reboot.webdav.manualSyncBackup()
+  assert.equal(JSON.parse(reboot.cloud.get('/LX_Music/play-history.json')).statsMigrated,true)
+  assert.deepEqual(await localIds(reboot,'2026-02'),['B'])
+  await reboot.store.removePlayStatsItem('A',date(2026,1),'2026-01')
+  await reboot.webdav.manualSyncBackup()
+  reboot.cloud.delete(monthPath('2026-01'))
+  reboot.requests.length=0
+  await reboot.webdav.triggerScheduledWebDAVSync()
+  assert.deepEqual(cloudIds(reboot,'2026-01'),[])
+  assert.equal(reboot.requests.some(x=>x[1]==='/LX_Music/play-stats.json'),false)
+})
+
+test('B06/B08/B13/B14: automatic history skip and explicit empty survives offline; missing source month not deleted',async()=>{
+  const f=fixture()
+  setMonth(f.disk,'2026-01',[item('A',date(2026,1))])
+  setMonth(f.disk,'2026-02',[item('B',date(2026,2))])
+  await f.webdav.manualSyncBackup()
+  f.requests.length=0
+  await f.webdav.triggerScheduledWebDAVSync()
+  assert.equal(f.requests.filter(x=>x[0]==='LIST').length,1)
+  assert.equal(f.requests.filter(x=>x[0]==='GET'&&x[1].includes('/play-stats/')).length,0)
+  await f.store.removePlayStatsItem('A',date(2026,1),'2026-01')
+  const reboot=fixture({disk:f.disk,cloud:f.cloud,records:f.records})
+  await reboot.webdav.triggerScheduledWebDAVSync()
+  assert.deepEqual(cloudIds(reboot,'2026-01'),[])
+  assert.deepEqual(cloudIds(reboot,'2026-02'),['B'])
+  monthCloud(reboot,'2025-01',[item('remote',date(2025,1))])
+  await reboot.webdav.manualUploadBackup()
+  assert.deepEqual(cloudIds(reboot,'2025-01'),['remote'])
+  reboot.transport.failList=true
+  monthCloud(reboot,'2023-01',[item('expired',date(2023,1))])
+  reboot.requests.length=0
+  await reboot.webdav.triggerScheduledWebDAVSync()
+  assert.equal(reboot.requests.some(x=>x[0]==='DELETE'),false)
+  reboot.transport.failList=false
+  await reboot.webdav.triggerScheduledWebDAVSync()
+  assert.equal(reboot.cloud.has(monthPath('2023-01')),false)
+})
+
+test('B07/B09/B11: uploaded merge plus local deletion, unknown result and true storage bucket',async()=>{
+  const f=fixture()
+  const a=item('A',date(2026,12,1)), b=item('B',date(2026,12,2))
+  setMonth(f.disk,'2026-12',[a])
+  monthCloud(f,'2026-12',[b])
+  f.transport.onWrite=async path=>{
+    if(path===monthPath('2026-12')) {
+      await f.store.removePlayStatsItem('A',a.playedAt,'2026-12')
+      throw Error('unknown PUT')
+    }
+  }
+  await f.webdav.manualSyncBackup()
+  const reboot=fixture({disk:f.disk,cloud:f.cloud,records:f.records})
+  await reboot.webdav.triggerScheduledWebDAVSync()
+  assert.deepEqual(await localIds(reboot,'2026-12'),['B'])
+  assert.deepEqual(cloudIds(reboot,'2026-12'),['B'])
+  // A received month may differ from the local date calculation.
+  monthCloud(reboot,'2026-11',[item('cross',date(2026,12,1))])
+  await reboot.webdav.manualSyncBackup()
+  await reboot.store.removePlayStatsItem('cross',date(2026,12,1),'2026-11')
+  await reboot.webdav.manualSyncBackup()
+  assert.deepEqual(cloudIds(reboot,'2026-11'),[])
+})
+
+test('B12: a concurrent play during recent-history download survives in the existing write queue',async()=>{
+  const f=fixture()
+  const info=id=>({id,name:id,source:'tx',singer:'test'})
+  const old={id:'old',musicInfo:info('A'),playedAt:f.state.now-60000,source:'List',playTime:1,maxTime:2,listId:null}
+  const recent={...old,id:'recent',playedAt:f.state.now}
+  const before=[old]
+  await f.data.savePlayHistory(before)
+  await f.history.addPlayHistory({musicInfo:info('B'),playTime:3,maxTime:4,listId:null})
+  const result=await f.history.applyPlayHistory([recent],before,true)
+  assert.deepEqual(Array.from(result,x=>x.musicInfo.id).sort(),['A','B'])
+  assert.equal(result.find(x=>x.musicInfo.id==='A').playedAt,recent.playedAt)
+})
+
+test('B04 manual upload must not mark old remote-only months migrated', async()=>{
+  const f=fixture()
+  f.cloud.set('/LX_Music/play-stats.json',monthBody([item('OLD',date(2026,1),90)]))
+  setMonth(f.disk,'2026-12',[item('LOCAL',date(2026,12),15)])
+  await f.webdav.manualUploadBackup()
+  assert.notEqual(JSON.parse(f.cloud.get('/LX_Music/play-history.json')).statsMigrated,true)
+  const reboot=fixture({disk:f.disk,cloud:f.cloud,records:f.records})
+  await reboot.webdav.manualSyncBackup()
+  assert.deepEqual(await localIds(reboot,'2026-01'),['OLD'])
+})
+test('B11 cross-month dedup retains larger duration if canonical destination PUT fails', async()=>{
+  const f=fixture()
+  const richer=item('SAME',date(2026,11),100)
+  setMonth(f.disk,'2026-11',[richer])
+  monthCloud(f,'2026-12',[{...richer,playTime:10}])
+  f.transport.onWrite=async path=>{
+    if(path===monthPath('2026-12')) { monthCloud(f,'2026-12',[{...richer,playTime:10}]); throw Error('PUT failed before server') }
+  }
+  await f.webdav.manualSyncBackup()
+  assert.equal((await f.store.readPlayStatsMonth('2026-11'))[0].playTime,100)
+  const reboot=fixture({disk:f.disk,cloud:f.cloud,records:f.records})
+  await reboot.webdav.manualSyncBackup()
+  assert.equal(JSON.parse(reboot.cloud.get(monthPath('2026-12'))).data.playStats[0].playTime,100)
+  assert.deepEqual(await localIds(reboot,'2026-11'),[])
+})
+test('B09 ambiguous pending write must allow confirmed manual recovery',async()=>{
+  const f=fixture()
+  setMonth(f.disk,'2026-12',[item('LOCAL',date(2026,12))])
+  monthCloud(f,'2026-12',[item('REMOTE',date(2026,12))])
+  f.transport.onWrite=async path=>{ if(path===monthPath('2026-12')) throw Error('response lost after success') }
+  await f.webdav.manualSyncBackup()
+  monthCloud(f,'2026-12',[...JSON.parse(f.cloud.get(monthPath('2026-12'))).data.playStats,item('NEW',date(2026,12))])
+  const reboot=fixture({disk:f.disk,cloud:f.cloud,records:f.records})
+  await reboot.webdav.manualSyncBackup()
+  assert.ok(reboot.webdav.getWebDAVSyncStatus().failures.length)
+  await reboot.webdav.manualDownloadBackup()
+  assert.deepEqual(await localIds(reboot,'2026-12'),['LOCAL','NEW','REMOTE'])
+  assert.equal(reboot.webdav.getWebDAVSyncStatus().failures.length,0)
+})
+
+test('B08 corrupt sync change metadata cannot discard a new local play',async()=>{
+  const disk=new Map([['@webdav_sync_v2_stats_changes','{broken']])
+  const f=fixture({disk})
+  await f.store.addPlayStatsItem(item('new',date(2026,12)),false)
+  await f.store.flushPlayStats()
+  const reboot=fixture({disk})
+  assert.deepEqual(await localIds(reboot,'2026-12'),['new'])
+})
+
+test('B08 full replacement stores prior month as empty so cloud cannot resurrect it', async()=>{
+  const f=fixture()
+  const old=item('OLD',date(2026,11)), keep=item('KEEP',date(2026,12))
+  await f.store.replacePlayStats([old,keep])
+  await f.webdav.manualSyncBackup()
+  await f.store.replacePlayStats([keep])
+  assert.equal(f.disk.get('@play_stats:2026-11'),'[]')
+  await f.webdav.manualSyncBackup()
+  assert.deepEqual(await localIds(f,'2026-11'),[])
+  assert.deepEqual(cloudIds(f,'2026-11'),[])
+})
+
+test('B11 received month-boundary record stays visible and deletable in actual stored bucket',async()=>{
+  const f=fixture()
+  const crossed=item('crossed',date(2026,12,1))
+  monthCloud(f,'2026-11',[crossed])
+  await f.webdav.manualSyncBackup()
+  const list=await f.store.readPlayStatsMonth('2026-11')
+  const calendar=f.agg.buildCalendarMonth(list,2026,10,true)
+  assert.equal(calendar.totalCount,1)
+  const day=calendar.cells.find(x=>x?.count===1)
+  const result=f.agg.buildDayDetail(list,day.ts,f.agg.getMonthRange(2026,10))
+  assert.equal(result.items[0].playedAt,crossed.playedAt)
+  await f.store.removePlayStatsItem(result.items[0].id,result.items[0].playedAt,'2026-11')
+  assert.deepEqual(await localIds(f,'2026-11'),[])
+})
+
+test('B08 applying another target updates the local stamp without reupload to same target',async()=>{
+  const f=fixture()
+  setMonth(f.disk,'2026-11',[item('OLD',date(2026,11))])
+  await f.webdav.manualSyncBackup()
+  const other=fixture({disk:f.disk})
+  await other.webdav.manualSyncBackup()
+  monthCloud(other,'2026-11',[])
+  await other.webdav.manualSyncBackup()
+  assert.deepEqual(await localIds(other,'2026-11'),[])
+  const reboot=fixture({disk:other.disk,cloud:f.cloud,records:f.records})
+  await reboot.webdav.triggerScheduledWebDAVSync()
+  assert.deepEqual(cloudIds(reboot,'2026-11'),[])
 })

@@ -1,16 +1,15 @@
 import { AppState, type AppStateStatus } from 'react-native'
-import * as webdav from '@/utils/webdav'
 import { confirmDialog, toast } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
 import { debounce } from '@/utils/common'
-import { getAllDataForSync, restoreBackupData, filterWebDAVSystemSettings } from './syncHelpers'
+import { webdavSettingDomain } from './syncHelpers'
+import { syncOrdinary } from './webdavOrdinarySync'
+import { syncPlayStatsMonths } from './webdavStats'
+import BackgroundTimer from 'react-native-background-timer'
 import {
-  createWebDAVBackupFiles, getSelectedWebDAVBackupFileNames, parseWebDAVJsonFile, parseWebDAVZipFile,
-} from './webdavBackupFormat'
-import {
-  clearSharedReads, contentTarget, digest, getRecord, objectRecord, readTarget, safeWebDAVFailure,
-  saveRecord, sharedRecordComplete, WebDAVSyncFailure, writeTarget, type WebDAVChoice,
+  clearSharedReads, contentTarget, getRecord, objectRecord, readTarget, safeWebDAVFailure,
+  WebDAVSyncFailure, type WebDAVChoice,
   type WebDAVConflictRow, type WebDAVMode,
 } from './webdavSharedState'
 import { syncSharedPlaylists } from './webdavPlaylistSync'
@@ -20,7 +19,6 @@ import { isWebDAVLocalDataReady } from './webdavReadiness'
 
 type BackupData = LX.ConfigFile.AllDataV3['data']
 type Domain = 'lists' | 'userApis' | 'cookies' | 'playStats' | 'settings' | 'themes' | 'images'
-type OrdinaryDomain = Exclude<Domain, 'lists' | 'userApis' | 'cookies'>
 const labels: Record<Domain, string> = {
   lists: '歌单', userApis: '自定义音源', cookies: 'Cookie', playStats: '听歌统计',
   settings: '系统设置', themes: '主题', images: '导入的图片',
@@ -44,6 +42,31 @@ const setStatus = (patch: Partial<Status>) => {
   for (const listener of listeners) listener()
 }
 const pendingDomains = new Set<Domain>()
+const failedDomains = new Set<Domain>()
+let statsTimer: number | null = null
+const stopStatsTimer = () => {
+  if (statsTimer !== null) BackgroundTimer.clearTimeout(statsTimer)
+  statsTimer = null
+}
+const queueDomains = (domains: Domain[]) => {
+  if (!autoEnabled()) return
+  for (const domain of [...domains, ...failedDomains]) if (enabled()[domain]) pendingDomains.add(domain)
+  failedDomains.clear()
+  if (!status.busy && pendingDomains.size) debouncedSync()
+}
+const queueStats = (immediate: boolean) => {
+  if (!autoEnabled() || !enabled().playStats) return
+  if (immediate) {
+    stopStatsTimer()
+    queueDomains(['playStats'])
+  } else if (statsTimer === null) {
+    statsTimer = BackgroundTimer.setTimeout(() => {
+      statsTimer = null
+      queueDomains(['playStats'])
+    }, 2 * 60 * 60 * 1000) as unknown as number
+  }
+}
+
 const pendingFences = new Map<string, string | undefined>()
 const revision = new Map<Domain, number>()
 const enabled = (): Record<Domain, boolean> => {
@@ -60,9 +83,7 @@ const enabled = (): Record<Domain, boolean> => {
 }
 const selectedDomains = () => Object.entries(enabled()).filter(([, yes]) => yes).map(([domain]) => domain as Domain)
 const autoEnabled = () => isWebDAVLocalDataReady() && settingState.setting['sync.webdav.autoSync'] &&
-  settingState.setting['sync.webdav.autoSyncFrequency'] !== 'off' &&
   !!settingState.setting['sync.webdav.url'] && selectedDomains().length > 0
-const realtime = () => settingState.setting['sync.webdav.autoSyncFrequency'] === 'realtime'
 const connectionFence = () => {
   const s = settingState.setting
   return JSON.stringify([s['sync.webdav.url'], s['sync.webdav.username'], s['sync.webdav.password'], s['sync.webdav.path']])
@@ -75,27 +96,29 @@ const sharedGroup = (row: WebDAVConflictRow) => row.group ?? row.id
 const domainForRow = (row: WebDAVConflictRow): Domain | undefined => {
   const key = sharedGroup(row)
   if (key.startsWith('cookies:')) return 'cookies'
-  return key === 'lists' || key === 'userApis' ? key : undefined
+  return key === 'lists' || key === 'userApis' || key === 'settings' || key === 'themes' || key === 'images' ? key : undefined
 }
-const mark = (domain: Domain) => {
+const mark = (domain: Domain, _months?: string[], immediate = false) => {
   revision.set(domain, (revision.get(domain) ?? 0) + 1)
   if (status.pending.some(row => domainForRow(row) === domain)) {
     setStatus({ pendingRevision: status.pendingRevision + 1 })
   }
-  if (!autoEnabled() || !realtime() || !enabled()[domain]) return
-  pendingDomains.add(domain)
-  if (!status.busy) debouncedSync()
+  if (domain === 'playStats') queueStats(immediate)
+  else if (autoEnabled() && enabled()[domain]) queueDomains([domain])
 }
 export const markListsChanged = () => mark('lists')
 global.app_event.on('webdavSyncChanged', mark)
-global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>, values: Partial<LX.AppSetting>, origin?: 'webdav') => {
+global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>, _values: Partial<LX.AppSetting>, origin?: 'webdav') => {
   const modified = keys.map(String)
   if (modified.some(key => ['sync.webdav.url', 'sync.webdav.username', 'sync.webdav.password', 'sync.webdav.path'].includes(key))) {
     clearSharedReads()
     pendingDomains.clear()
+    failedDomains.clear()
+    stopStatsTimer()
     pendingFences.clear()
     setStatus({ pending: [], failures: [], pendingRevision: status.pendingRevision + 1 })
     void loadWebDAVSyncStatus()
+    queueDomains(selectedDomains())
   } else if (modified.some(key => key.startsWith('sync.webdav.sync'))) {
     const pending = status.pending.filter(row => {
       const domain = domainForRow(row)
@@ -106,27 +129,25 @@ global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>, values
   }
   if (origin === 'webdav') return
   if (modified.some(key => cookieSettingKeys.has(key))) mark('cookies')
-  if (modified.some(key => key.startsWith('theme.'))) mark('themes')
-  const settingsChanges = Object.fromEntries(Object.entries(values ?? {}).filter(([key]) => !key.startsWith('theme.')))
-  if (Object.keys(filterWebDAVSystemSettings(settingsChanges)).length) mark('settings')
+  if (modified.includes('sync.webdav.autoSync')) {
+    if (!autoEnabled()) { pendingDomains.clear(); failedDomains.clear(); stopStatsTimer() }
+    else queueDomains(selectedDomains())
+  }
+  if (modified.some(key => key.startsWith('sync.webdav.sync'))) queueDomains(selectedDomains())
+  for (const domain of new Set(modified.map(webdavSettingDomain))) if (domain) mark(domain)
 })
 
 const filesFor = {
   lists: 'playlists.json', userApis: 'user_apis.json', cookies: 'cookies.json',
-  settings: 'settings.json', playStats: 'play-stats.json',
+  settings: 'settings.json', playStats: 'play-history.json',
   themes: 'themes.zip', images: 'images.zip',
 } satisfies Record<Domain, string>
-const selectOne = (domain: OrdinaryDomain): LX.ConfigFile.BackupSelection => ({
-  lists: false, cookies: false, webAccounts: false, playStats: false, downloadTasks: false,
-  settings: false, themes: false, images: false, [domain]: true,
-})
-
-export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Set(['lists', 'userApis', 'cookies'])) => {
+export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Set(['lists', 'userApis', 'cookies', 'settings', 'themes', 'images'])) => {
   if (!settingState.setting['sync.webdav.url']) return
   const fence = connectionFence()
   const s = settingState.setting
   const select = enabled()
-  const refreshed: Domain[] = [...domains].filter(domain => domain === 'lists' || domain === 'userApis' || domain === 'cookies')
+  const refreshed: Domain[] = [...domains].filter(domain => domain !== 'playStats')
   if (!refreshed.length) return
   const entries = refreshed.flatMap<{ group: string; target: ReturnType<typeof contentTarget>; unit?: string }>(domain => !select[domain] ? [] :
     domain === 'cookies' ? WEBDAV_COOKIE_PLATFORMS.map(p => ({ group: 'cookies:' + p, target: contentTarget(s, filesFor.cookies), unit: 'cookies:' + p })) :
@@ -152,89 +173,6 @@ export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Se
   if (changed) setStatus({ pending: rows, pendingRevision: status.pendingRevision + 1 })
 }
 
-const runOrdinary = async (
-  domain: OrdinaryDomain,
-  mode: WebDAVMode,
-  isCurrent: () => boolean,
-  getRevision: () => number,
-  readLegacyBackup: () => Promise<BackupData | undefined>,
-) => {
-  const selection = selectOne(domain)
-  const target = contentTarget(settingState.setting, filesFor[domain])
-  const timestamp = Date.now()
-  const start = getRevision()
-  const record = await getRecord(target)
-  if (mode === 'download') {
-    const [name] = getSelectedWebDAVBackupFileNames(selection)
-    const binary = name.endsWith('.zip')
-    const raw = binary ? await webdav.downloadBinaryFile(target.path) : await webdav.downloadFile(target.path)
-    let incoming: BackupData | undefined
-    if (raw) {
-      incoming = (binary ? parseWebDAVZipFile(name, raw) : parseWebDAVJsonFile(name, raw)).data
-    } else if (record.remote === undefined) {
-      if (domain === 'playStats') {
-        for (const alias of ['playlists.json', 'lists.json']) {
-          const file = await readTarget(contentTarget(settingState.setting, alias))
-          if (file.kind !== 'present') continue
-          const candidate = parseWebDAVJsonFile(alias, file.body).data
-          if (candidate.playStats || candidate.playHistory) {
-            incoming = candidate
-            break
-          }
-        }
-      }
-      if (!incoming && isCurrent()) incoming = await readLegacyBackup()
-    }
-    if (!incoming || !isCurrent() || start !== getRevision()) return
-    const markAt = start
-    await restoreBackupData(incoming, selection, next => {
-      if (isCurrent() && markAt === getRevision()) updateSetting(next, 'webdav')
-    })
-    if (markAt === getRevision() && isCurrent()) {
-      const { selection: _, ...data } = await getAllDataForSync(selection, true)
-      if (markAt === getRevision() && isCurrent()) await saveRecord(target, sharedRecordComplete(digest(data), raw ? 'present' : undefined))
-    }
-    return
-  }
-  const { selection: _, ...data } = await getAllDataForSync(selection, true)
-  const hash = digest(data)
-  if (mode !== 'upload' && record.local === hash) return
-  for await (const file of createWebDAVBackupFiles(data, selection, timestamp)) {
-    if (start !== getRevision() || !isCurrent()) return
-    if (domain === 'settings') {
-      const current = await readTarget(target)
-      if (start !== getRevision() || !isCurrent()) return
-      if (current.kind === 'present') {
-        const envelope: unknown = JSON.parse(current.body)
-        if (!objectRecord(envelope) || !objectRecord(envelope.data)) {
-          throw new WebDAVSyncFailure('设置备份格式无效，未覆盖')
-        }
-        const previous = envelope.data
-        const mixed = 'settings' in previous ||
-          Object.keys(previous).some(key => !Object.prototype.hasOwnProperty.call(data.settings ?? {}, key)) ||
-          Object.keys(envelope).some(key => !['version', 'lastModified', 'data'].includes(key))
-        if (mixed) {
-          if ('settings' in previous && !objectRecord(previous.settings)) throw new WebDAVSyncFailure('设置备份格式无效，未覆盖')
-          const nextData = objectRecord(previous.settings)
-            ? { ...previous, settings: { ...previous.settings, ...data.settings } }
-            : { ...previous, ...data.settings }
-          const written = await writeTarget(target, JSON.stringify({ ...envelope, lastModified: timestamp, data: nextData }), current, () => isCurrent() && getRevision() === start)
-          if (written !== 'written') {
-            if (written === 'precondition_failed' && isCurrent()) await readTarget(target, true)
-            throw new WebDAVSyncFailure(written === 'missing_validator'
-              ? '旧混合备份缺少写入版本，已保留原文件'
-              : '云端设置已变化，请重新同步')
-          }
-          continue
-        }
-      }
-      await webdav.uploadFile(target.path, file.content as string, () => isCurrent() && start === getRevision())
-    } else if (file.binary) await webdav.uploadBinaryFile(target.path, file.content as Uint8Array, () => isCurrent() && start === getRevision())
-    else await webdav.uploadFile(target.path, file.content as string, () => isCurrent() && start === getRevision())
-  }
-  if (isCurrent() && start === getRevision()) await saveRecord(target, sharedRecordComplete(hash, 'present'))
-}
-
 const run = async (
   mode: WebDAVMode,
   domains: Domain[],
@@ -245,8 +183,8 @@ const run = async (
   const fence = connectionFence()
   const wanted = new Set(domains.filter(domain => enabled()[domain]))
   if (!wanted.size) return false
-  const roundStarts = new Map([...wanted].map(domain => [domain, revision.get(domain) ?? 0]))
-  for (const domain of wanted) pendingDomains.delete(domain)
+  for (const domain of wanted) { pendingDomains.delete(domain); failedDomains.delete(domain) }
+  if (wanted.has('playStats')) stopStatsTimer()
   const failures: string[] = []
   const rows: WebDAVConflictRow[] = []
   const s = settingState.setting
@@ -284,13 +222,17 @@ const run = async (
           })
           rows.push(...result.rows)
           failures.push(...result.failures)
-          if (result.failures.length && realtime() && autoEnabled() && isCurrent()) pendingDomains.add(domain)
-        } else if (mode !== 'resolve' && mode !== 'inspect') {
-          await runOrdinary(domain, mode, isCurrent, getRevision, readLegacyBackup)
-        }
+          if (result.failures.length && autoEnabled() && isCurrent()) failedDomains.add(domain)
+        } else if (domain === 'playStats') {
+          if (mode !== 'resolve' && mode !== 'inspect') {
+            const errors = await syncPlayStatsMonths({ target, mode, automatic, isCurrent, readLegacyBackup })
+            failures.push(...errors.map(error => labels[domain] + '：' + error))
+            if (errors.length && autoEnabled() && isCurrent()) failedDomains.add(domain)
+          }
+        } else rows.push(...await syncOrdinary({ domain, target, mode, choices, isCurrent, getRevision, readLegacyBackup }))
       } catch (error) {
         failures.push(`${labels[domain]}：${safeWebDAVFailure(error)}`)
-        if (realtime() && autoEnabled() && isCurrent()) pendingDomains.add(domain)
+        if (autoEnabled() && isCurrent()) failedDomains.add(domain)
       }
     }
     if (fence !== connectionFence()) return false
@@ -303,7 +245,7 @@ const run = async (
     setStatus({
       pending: nextPending, failures,
     })
-    if (!failures.length) updateSetting({ 'sync.webdav.lastSyncTimeLists': Date.now() })
+    if (!failures.length && !nextPending.length && !rows.length) updateSetting({ 'sync.webdav.lastSyncTimeLists': Date.now() })
     if (!automatic) {
       if (failures.length) toast(failures[0], 'long')
       else if (!nextPending.length && !rows.length) {
@@ -313,54 +255,31 @@ const run = async (
     return !failures.length
   } finally {
     setStatus({ busy: null })
-    // Retry only when there is genuinely new work, not as a tight loop on failures.
-    if (autoEnabled() && realtime() && [...pendingDomains].some(domain =>
-      !roundStarts.has(domain) || (revision.get(domain) ?? 0) !== roundStarts.get(domain),
-    )) debouncedSync()
+    // Only requests that arrived during the round are pending; failed work waits for a new trigger.
+    if (autoEnabled() && pendingDomains.size) debouncedSync()
   }
 }
 
 const debouncedSync = debounce(() => {
-  if (!autoEnabled() || !realtime() || status.busy || !pendingDomains.size) return
+  if (!autoEnabled() || status.busy || !pendingDomains.size) return
   void run('sync', [...pendingDomains], true)
 }, 3000)
 
 export const triggerScheduledWebDAVSync = async () => {
-  if (!autoEnabled() || status.busy) return false
-  const frequency = settingState.setting['sync.webdav.autoSyncFrequency']
-  const now = new Date()
-  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  const thursday = new Date(now)
-  thursday.setDate(now.getDate() + (4 - (now.getDay() || 7)))
-  const weekYear = thursday.getFullYear()
-  const weekOne = new Date(weekYear, 0, 4)
-  const weekOneMonday = weekOne.getDate() - (weekOne.getDay() || 7) + 1
-  weekOne.setDate(weekOneMonday)
-  const weekNumber = Math.floor((Date.UTC(weekYear, thursday.getMonth(), thursday.getDate()) -
-    Date.UTC(weekYear, weekOne.getMonth(), weekOne.getDate())) / 604800000) + 1
-  const week = `${weekYear}-W${String(weekNumber).padStart(2, '0')}`
-  const shouldRun = frequency === 'startup' || frequency === 'realtime' ||
-    (frequency === 'daily' && settingState.setting['sync.webdav.lastAutoSyncDay'] !== day) ||
-    (frequency === 'weekly' && settingState.setting['sync.webdav.lastAutoSyncWeek'] !== week)
-  if (!shouldRun) return false
-  const success = await run('sync', selectedDomains(), true)
-  if (success) updateSetting({
-    ...(frequency === 'daily' ? { 'sync.webdav.lastAutoSyncDay': day } : {}),
-    ...(frequency === 'weekly' ? { 'sync.webdav.lastAutoSyncWeek': week } : {}),
-  })
-  return success
+  if (!autoEnabled()) return false
+  if (status.busy) {
+    queueDomains(selectedDomains())
+    return true
+  }
+  return run('sync', selectedDomains(), true)
 }
 
 let appState = AppState.currentState
 AppState.addEventListener('change', (next: AppStateStatus) => {
   const was = appState
   appState = next
-  if (next === 'active' && was !== 'active' && realtime() && autoEnabled()) {
-    for (const domain of ['lists', 'userApis', 'cookies'] as const) if (enabled()[domain]) pendingDomains.add(domain)
-    if (status.busy) {
-      // A foreground read requested during a round must survive that round.
-      for (const domain of pendingDomains) revision.set(domain, (revision.get(domain) ?? 0) + 1)
-    } else debouncedSync()
+  if (next === 'active' && was !== 'active') {
+    queueDomains(['lists', 'userApis', 'cookies', 'settings'])
   }
 })
 

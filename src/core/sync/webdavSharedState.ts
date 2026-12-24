@@ -1,5 +1,5 @@
 import CryptoJS from 'crypto-js'
-import { getData, saveData } from '@/plugins/storage'
+import { getData, removeData, saveData } from '@/plugins/storage'
 import {
   readSharedFile,
   writeSharedFile,
@@ -51,9 +51,10 @@ export const contentTarget = (settings: LX.AppSetting, name: string) => {
 export type SharedTarget = ReturnType<typeof contentTarget>
 const recordKey = (target: SharedTarget, unit = '') => `@webdav_sync_v2_${target.key}_${unit}`
 export const getRecord = async <T = unknown>(target: SharedTarget, unit?: string) =>
-  (await getData<SharedRecord<T>>(recordKey(target, unit))) ?? {}
+  (await getData<SharedRecord<T>>(recordKey(target, unit), true)) ?? {}
 export const saveRecord = <T>(target: SharedTarget, data: SharedRecord<T>, unit?: string) =>
   saveData(recordKey(target, unit), data)
+export const removeRecord = (target: SharedTarget, unit?: string) => removeData(recordKey(target, unit))
 
 const reads = new Map<string, SharedFilePresent>()
 const keep = (target: SharedTarget, value: SharedFileRead) => {
@@ -71,8 +72,8 @@ export const readTarget = async (target: SharedTarget, refresh = false) => {
   keep(target, result)
   return result
 }
-export const writeTarget = async (target: SharedTarget, body: string, current: SharedFileRead, isCurrent?: () => boolean | Promise<boolean>) => {
-  const result = await writeSharedFile(target.path, body, current, isCurrent)
+export const writeTarget = async (target: SharedTarget, body: string, current: SharedFileRead, isCurrent?: () => boolean | Promise<boolean>, allowUnconditional = false, parentReady = false) => {
+  const result = await writeSharedFile(target.path, body, current, isCurrent, allowUnconditional, parentReady)
   if (result.kind === 'written') keep(target, result.current)
   else if (result.kind === 'precondition_failed') reads.delete(target.key)
   return result.kind

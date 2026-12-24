@@ -154,7 +154,7 @@ const tick = async () => {
       if (activeSession === sessionId) recordedItem = savedItem
       else if (savedItem) finishPlayStatsItem(savedItem)
     } else if (isRecorded && recordedItem) {
-      recordedItem.playTime = Math.floor(accumulatedMs / 1000)
+      recordedItem.playTime = Math.max(recordedItem.playTime, Math.floor(accumulatedMs / 1000))
       markPlayStatsDirty(recordedItem)
     }
   } catch {

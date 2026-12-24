@@ -1,5 +1,5 @@
 ﻿import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
+import { Switch, View } from 'react-native'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
@@ -22,7 +22,6 @@ import Section from '../../components/Section'
 import AkButton from '../../prts/AkButton'
 import { useAk } from '../../prts/useAk'
 import AkField from './AkField'
-import FrequencySlider from './FrequencySlider'
 import IsEnable from './IsEnable'
 import History from './History'
 import CheckGrid, { type CheckGridItem } from '../Backup/CheckGrid'
@@ -35,7 +34,6 @@ export default memo(() => {
   const t = useI18n()
   const { ak, s } = useAk()
   const isAutoSync = useSettingValue('sync.webdav.autoSync')
-  const autoSyncFrequency = useSettingValue('sync.webdav.autoSyncFrequency')
   const isSyncLists = useSettingValue('sync.webdav.syncLists')
   const isSyncPlayStats = useSettingValue('sync.webdav.syncPlayStats')
   const isSyncSettings = useSettingValue('sync.webdav.syncSettings')
@@ -63,19 +61,11 @@ export default memo(() => {
     return unsubscribe
   }, [])
 
-  const effectiveFrequency = isAutoSync ? autoSyncFrequency : 'off'
   const active = screenTask ?? sync.busy
   const disabled = active !== null
   const pendingGroups = new Set(sync.pending.map(({ group, id }) => group ?? id)).size
 
   const setSyncOption = (key: keyof LX.AppSetting) => (enable: boolean) => {
-    if (key === 'sync.webdav.syncSettings' && isSyncUserApis === undefined) {
-      updateSetting({
-        'sync.webdav.syncSettings': enable,
-        'sync.webdav.syncUserApis': isSyncSettings,
-      })
-      return
-    }
     updateSetting({ [key]: enable })
   }
 
@@ -162,7 +152,7 @@ export default memo(() => {
     {
       key: 'userApis',
       label: t('setting_sync_webdav_custom_sources'),
-      value: isSyncUserApis ?? isSyncSettings,
+      value: isSyncUserApis,
       onChange: setSyncOption('sync.webdav.syncUserApis'),
     },
   ]
@@ -258,9 +248,7 @@ export default memo(() => {
             </View>
           </View>
           <Text size={11} color={ak.fgSecondary} style={{ marginTop: s(6) }}>
-            {t(isSyncLists || isSyncCookies || (isSyncUserApis ?? isSyncSettings)
-              ? 'setting_sync_webdav_sync_scope_hint'
-              : 'setting_sync_webdav_backup_scope_hint')}
+            {t('setting_sync_webdav_sync_scope_hint')}
           </Text>
           {sync.pending.length || sync.failures.length ? (
             <ProgressRow
@@ -273,17 +261,10 @@ export default memo(() => {
               onPress={openConflicts}
             />
           ) : null}
-          <FrequencySlider
-            label={t('setting_sync_webdav_frequency')}
-            value={effectiveFrequency}
-            onChange={(id) => {
-              updateSetting({
-                'sync.webdav.autoSync': id !== 'off',
-                'sync.webdav.autoSyncFrequency':
-                  id as LX.AppSetting['sync.webdav.autoSyncFrequency'],
-              })
-            }}
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: s(8) }}>
+            <Text color={ak.fg}>{t('setting_sync_webdav_auto')}</Text>
+            <Switch value={isAutoSync} onValueChange={value => updateSetting({ 'sync.webdav.autoSync': value })} />
+          </View>
         </View>
 
         <CheckGrid items={syncItems} />

@@ -233,7 +233,7 @@ export async function readSharedFile(
     if (response.status !== 200) throw sharedHttpError(response.status)
     return registerSharedVersion(cli, path, {
       kind: 'present',
-      body: await response.text(),
+      body: path.endsWith('.zip') ? Buffer.from(await response.arrayBuffer()).toString('base64') : await response.text(),
       etag: validator(response, 'etag'),
       lastModified: validator(response, 'last-modified'),
     })
@@ -243,6 +243,7 @@ export async function readSharedFile(
 export async function writeSharedFile(
   path: string, body: string, current: SharedFileRead,
   isCurrent: () => boolean | Promise<boolean> = () => true,
+  allowUnconditional = false, parentReady = false,
 ): Promise<SharedFileWrite> {
   const cli: WebDAVClient | null = getClient()
   if (!cli) throw new Error('WebDAV 未配置')
@@ -253,18 +254,18 @@ export async function writeSharedFile(
   const send = async (version: SharedFileRead): Promise<SharedFileWrite> => {
     const headers: Record<string, string> = {
       'Cache-Control': 'no-cache',
-      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Type': path.endsWith('.zip') ? 'application/zip' : 'application/json; charset=utf-8',
     }
     if (version.kind === 'missing') headers['If-None-Match'] = '*'
     else if (version.etag && !/^W\//i.test(version.etag)) headers['If-Match'] = version.etag
     else if (version.lastModified) headers['If-Unmodified-Since'] = version.lastModified
-    else return { kind: 'missing_validator' }
+    else if (!allowUnconditional) return { kind: 'missing_validator' }
     if (!await isCurrent() || !sameTarget()) return { kind: 'precondition_failed' }
     sharedVersions.delete(version)
     return withSharedDeadline(async signal => {
       let response: Response
       try {
-        response = await cli.customRequest(path, { method: 'PUT', headers, data: body, signal })
+        response = await cli.customRequest(path, { method: 'PUT', headers, data: path.endsWith('.zip') ? Buffer.from(body, 'base64') : body, signal })
       } catch (error) {
         if (requestStatus(error) === 412) return { kind: 'precondition_failed' }
         throw error
@@ -277,7 +278,7 @@ export async function writeSharedFile(
     })
   }
 
-  if (current.kind === 'missing') await ensureDirectoryExists(cli, path.substring(0, path.lastIndexOf('/')), true)
+  if (current.kind === 'missing' && !parentReady) await ensureDirectoryExists(cli, path.substring(0, path.lastIndexOf('/')), true)
   if (!sameTarget() || !sharedVersions.has(current)) throw new Error('shared_target_changed')
   try {
     return await send(current)
@@ -294,6 +295,41 @@ export async function writeSharedFile(
     const result = await send(observed)
     if (result.kind === 'written') return result
     throw error
+  }
+}
+
+// An absent directory is distinct from a failed listing.
+export async function listSharedFiles(path: string): Promise<string[] | null> {
+  const cli: WebDAVClient | null = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
+  try {
+    const result = await withSharedRetry(signal => cli.getDirectoryContents(path, { signal }))
+    if (getClient() !== cli) throw sharedHttpError(409)
+    if (!Array.isArray(result)) throw new Error('无效的 WebDAV 目录')
+    return result.filter(item => item.type === 'file').map(item => item.basename)
+  } catch (error) {
+    if (requestStatus(error) === 404 && getClient() === cli) return null
+    throw error
+  }
+}
+
+export async function ensureSharedDirectory(path: string, isCurrent: () => boolean) {
+  const cli = getClient()
+  if (!cli || !isCurrent()) throw sharedHttpError(409)
+  await ensureDirectoryExists(cli, path, true)
+  if (getClient() !== cli || !isCurrent()) throw sharedHttpError(409)
+}
+
+export async function deleteExpiredStatsFile(path: string, isCurrent: () => boolean) {
+  const cli = getClient()
+  if (!cli || !isCurrent() || !/\/play-stats\/\d{4}-(0[1-9]|1[0-2])\.json$/.test(path)) throw sharedHttpError(409)
+  try {
+    await withSharedRetry(signal => {
+      if (getClient() !== cli || !isCurrent()) throw sharedHttpError(409)
+      return cli.deleteFile(path, { signal })
+    })
+  } catch (error) {
+    if (requestStatus(error) !== 404) throw error
   }
 }
 

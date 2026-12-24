@@ -1,4 +1,5 @@
 import BackgroundTimer from 'react-native-background-timer'
+import { getData } from '@/plugins/storage'
 import {
   getLegacyPlayStats, removeLegacyPlayStats,
   getPlayStatsMonth, savePlayStatsMonth, savePlayStatsMonths, getPlayStatsMonths, removePlayStatsMonths,
@@ -38,6 +39,35 @@ let retainedYear = -1
 let migrationFailed = false
 let initialized = false
 let revision = 0
+// Local change stamps live with the existing WebDAV records, independent of the current target.
+const CHANGE_KEY = '@webdav_sync_v2_stats_changes'
+type Stamp = string | number
+let changeStamps: Record<string, Stamp> | undefined
+const newStamp = () => Date.now().toString(36) + ':' + Math.random().toString(36).slice(2)
+const getChangeStamps = async () => {
+  if (changeStamps) return changeStamps
+  try {
+    const saved = await getData<Record<string, Stamp>>(CHANGE_KEY, true)
+    if (saved !== null && (!saved || typeof saved !== 'object' || Array.isArray(saved) ||
+        Object.values(saved).some(value => typeof value !== 'string' && typeof value !== 'number'))) throw new Error('invalid sync stamps')
+    changeStamps = saved ?? {}
+  } catch {
+    // The bookkeeping is disposable. Invalidate previous skips without blocking local recording.
+    changeStamps = Object.fromEntries([...(storedMonths ?? []), ...dirty].map(month => [month, newStamp()]))
+  }
+  return changeStamps
+}
+const saveLocalMonths = async (months: Map<string, Item[]>) => {
+  if (!months.size) return
+  const next = { ...await getChangeStamps() }
+  for (const month of months.keys()) next[month] = newStamp()
+  for (const month of Object.keys(next)) if (month < statsMonth(retentionStart())) delete next[month]
+  // The same storage batch records changed data and its stamp; a restart cannot miss the change.
+  await savePlayStatsMonths(months, [CHANGE_KEY, next])
+  changeStamps = next
+}
+const scheduleSync = (months: string[], immediate = false) => global.app_event.webdavSyncChanged('playStats', months, immediate)
+
 let saveTimer: number | null = null
 let queue: Promise<unknown> = Promise.resolve()
 
@@ -98,8 +128,9 @@ const persist = async () => {
     if (!list) continue
     dirty.delete(month)
     try {
-      await savePlayStatsMonth(month, list)
+      await saveLocalMonths(new Map([[month, list]]))
       storedMonths?.add(month)
+      scheduleSync([month])
     } catch (error) {
       storedMonths = null
       dirty.add(month)
@@ -242,15 +273,15 @@ export const flushPlayStats = () => {
   }).catch(report)
 }
 
-export const removePlayStatsItem = (id: string, playedAt: number) => serial(async () => {
+export const removePlayStatsItem = (id: string, playedAt: number, storedMonth?: string) => serial(async () => {
   await ready()
-  const month = statsMonth(playedAt)
+  const month = storedMonth ?? statsMonth(playedAt)
   const list = await readMonth(month)
   const next = list.filter(item => item.id !== id)
   if (next.length === list.length) return
   const savedRevision = playStatsMonthRevision(month)
   try {
-    await savePlayStatsMonth(month, next)
+    await saveLocalMonths(new Map([[month, next]]))
     storedMonths?.add(month)
   } catch (error) {
     storedMonths = null
@@ -262,18 +293,23 @@ export const removePlayStatsItem = (id: string, playedAt: number) => serial(asyn
   invalidate(month)
   discardUnused()
   notify()
+  scheduleSync([month], true)
 })
 
 export const replacePlayStats = (items: Item[]) => serial(async () => {
   await ready()
   if (migrationFailed) throw new Error('Playback statistics migration incomplete')
-  const existing = new Set([...(storedMonths ?? await getPlayStatsMonths()), ...resident.keys()])
+  const existing = new Set([...(storedMonths ?? await getPlayStatsMonths()), ...dirty])
+  if (active) existing.add(active.month)
   const next = group(items.map(item => ({ ...item })))
   // Check existing touched months before overwriting any of them.
-  for (const month of existing) await readMonth(month)
+  for (const month of existing) {
+    await readMonth(month)
+    if (!next.has(month)) next.set(month, [])
+  }
   for (const list of next.values()) newest(list)
   try {
-    await savePlayStatsMonths(next)
+    await saveLocalMonths(next)
     for (const month of next.keys()) storedMonths?.add(month)
   } catch (error) {
     storedMonths = null
@@ -288,22 +324,75 @@ export const replacePlayStats = (items: Item[]) => serial(async () => {
     invalidate(month)
   }
 
-  // Reflect committed months even if removing obsolete months subsequently fails.
+  // Full local restore is an explicit replacement; absent prior months become valid empty months.
   for (const [month, list] of next) applyMonth(month, list)
-  try {
-    const obsolete = [...existing].filter(month => !next.has(month))
-    await removePlayStatsMonths(obsolete)
-    for (const month of obsolete) {
-      storedMonths?.delete(month)
-      applyMonth(month, [])
-    }
-  } catch (error) {
-    storedMonths = null
-    throw error
-  } finally {
-    if (!dirty.size) stopSave()
-    notify()
-  }
+  if (!dirty.size) stopSave()
+  notify()
+  if (next.size) scheduleSync([...next.keys()], true)
 })
 
 export const clearPlayStats = () => replacePlayStats([])
+
+export const getPlayStatsSyncInventory = () => serial(async () => {
+  await ready()
+  if (!storedMonths) throw new Error('Playback statistics inventory unavailable')
+  if (migrationFailed) throw new Error('Playback statistics migration incomplete')
+  const stamps = await getChangeStamps()
+  const months = new Set([...(storedMonths ?? await getPlayStatsMonths()), ...dirty])
+  if (active) months.add(active.month)
+  return Object.fromEntries([...months].map(month => [month, { stamp: stamps[month] ?? 0, dirty: dirty.has(month) }]))
+})
+
+const readActualMonth = async (month: string): Promise<Item[] | null> => {
+  if (!storedMonths?.has(month) && !dirty.has(month) && active?.month !== month) return null
+  return (await readMonth(month)).map(item => ({ ...item }))
+}
+export const readPlayStatsSyncMonth = (month: string) => serial(async () => {
+  await ready()
+  if (!storedMonths) throw new Error('Playback statistics inventory unavailable')
+  if (migrationFailed) throw new Error('Playback statistics migration incomplete')
+  return { items: await readActualMonth(month), stamp: (await getChangeStamps())[month] ?? 0, dirty: dirty.has(month) }
+})
+
+// Network waits stay outside this queue; compute the final list against the latest local data.
+export const applyPlayStatsMonth = (month: string, decide: (latest: Item[] | null) => Promise<Item[] | undefined>) => serial(async () => {
+  await ready()
+  if (!storedMonths) throw new Error('Playback statistics inventory unavailable')
+  if (migrationFailed) throw new Error('Playback statistics migration incomplete')
+  const current = await readActualMonth(month)
+  const selected = await decide(current)
+  if (!selected) return undefined
+  const items = newest(selected.map(item => ({ ...item })))
+  const activeItem = active?.month === month ? active.item : undefined
+  const activeMatch = activeItem && items.find(item => item.id === activeItem.id)
+  if (activeMatch && activeItem) activeMatch.playTime = Math.max(activeMatch.playTime, activeItem.playTime)
+  if (current !== null && JSON.stringify(newest([...current])) === JSON.stringify(items)) return { items, stamp: (await getChangeStamps())[month] ?? 0 }
+  const before = playStatsMonthRevision(month)
+  try {
+    await saveLocalMonths(new Map([[month, items]]))
+    storedMonths?.add(month)
+  } catch (error) {
+    storedMonths = null
+    throw error
+  }
+  if (activeItem && active?.item === activeItem) {
+    if (!activeMatch) active = null
+    else {
+      const time = Math.max(activeItem.playTime, activeMatch.playTime)
+      Object.assign(activeItem, activeMatch, { playTime: time })
+      items[items.indexOf(activeMatch)] = activeItem
+    }
+  }
+  resident.set(month, items)
+  const changedWhileWriting = activeMatch && activeItem && (playStatsMonthRevision(month) !== before || activeItem.playTime !== activeMatch.playTime)
+  if (changedWhileWriting) {
+    dirty.add(month)
+    scheduleSave()
+    scheduleSync([month])
+  } else dirty.delete(month)
+  invalidate(month)
+  discardUnused()
+  notify()
+  return { items: items.map(item => ({ ...item })), stamp: (await getChangeStamps())[month] ?? 0 }
+})
+

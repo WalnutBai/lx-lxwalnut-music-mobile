@@ -14,6 +14,7 @@ import {
   formatClock,
   formatDuration,
   getDayStart,
+  getMonthRange,
   type HeatmapDay,
 } from '@/utils/playStatsAggregation'
 
@@ -39,7 +40,7 @@ export default memo(({ now }: Props) => {
   const t = useI18n()
   const bottomSafePadding = useBottomPlayerSafePadding()
   const confirmRef = useRef<ConfirmAlertType>(null)
-  const pendingDeleteRef = useRef<StatsItem | null>(null)
+  const pendingDeleteRef = useRef<{ item: StatsItem; month: string } | null>(null)
 
   const [cursor, setCursor] = useState(() => {
     const d = new Date(now)
@@ -68,7 +69,7 @@ export default memo(({ now }: Props) => {
   const todayStart = useMemo(() => getDayStart(now), [now])
 
   const calendar = useMemo(
-    () => buildCalendarMonth(list, cursor.year, cursor.month),
+    () => buildCalendarMonth(list, cursor.year, cursor.month, true),
     [list, cursor.year, cursor.month]
   )
 
@@ -83,8 +84,8 @@ export default memo(({ now }: Props) => {
   }, [calendar, selectedDayTs])
 
   const dayDetail = useMemo(
-    () => (selectedDay == null ? null : buildDayDetail(list, selectedDay)),
-    [list, selectedDay]
+    () => (selectedDay == null ? null : buildDayDetail(list, selectedDay, getMonthRange(cursor.year, cursor.month))),
+    [list, selectedDay, cursor.year, cursor.month]
   )
 
   const changeMonth = useCallback((offset: number) => {
@@ -108,15 +109,15 @@ export default memo(({ now }: Props) => {
   )
 
   const handleDelete = useCallback((item: StatsItem) => {
-    pendingDeleteRef.current = item
+    pendingDeleteRef.current = { item, month }
     confirmRef.current?.setVisible(true)
-  }, [])
+  }, [month])
 
   const confirmDelete = useCallback(() => {
-    const item = pendingDeleteRef.current
+    const pending = pendingDeleteRef.current
     pendingDeleteRef.current = null
-    if (!item) return
-    void removePlayStatsItem(item.id, item.playedAt).catch(() => showToast(t('play_stats_read_failed')))
+    if (!pending) return
+    void removePlayStatsItem(pending.item.id, pending.item.playedAt, pending.month).catch(() => showToast(t('play_stats_read_failed')))
   }, [t])
 
   const monthTitle = t('play_stats_calendar_month', {

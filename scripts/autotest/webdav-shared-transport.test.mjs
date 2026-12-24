@@ -19,6 +19,7 @@ const httpError = status => Object.assign(new Error(`HTTP ${status}`), { status 
 const response = (status, data, headers = {}) => ({
   status,
   headers: new Headers(headers),
+  arrayBuffer: async () => Uint8Array.from(data).buffer,
   text: async () => {
     assert.equal(status, 200, 'only an actual GET body is parsed')
     return data
@@ -39,6 +40,7 @@ const fixture = () => {
   const exports = {}
   load(name => {
     switch (name) {
+      case 'buffer': return { Buffer }
       case 'webdav':
         return {
           createClient(url, options) {
@@ -282,4 +284,31 @@ test('temporary lock then ambiguous ordinary PUT confirms result without a third
   ordinaryReplies.push(httpError(423), httpError(503), 'mine')
   await transport.uploadFile(path, 'mine')
   assert.equal(legacyCalls.filter(x => x[0] === 'put').length,2)
+})
+
+test('ZIP uses identical version checks and byte-preserving readback after lost PUT', async()=>{
+  const {transport,calls,replies}=fixture()
+  const file='/LX_Music/themes.zip'
+  const old=Uint8Array.from([80,75,0,255])
+  const next=Uint8Array.from([80,75,1,254,0])
+  replies.push(response(200,old,{etag:'old'}),new Error('lost response'),response(200,next,{etag:'new'}))
+  const current=await transport.readSharedFile(file)
+  assert.equal(current.body,Buffer.from(old).toString('base64'))
+  const result=await transport.writeSharedFile(file,Buffer.from(next).toString('base64'),current)
+  assert.equal(result.kind,'written')
+  assert.equal(calls[1].headers['If-Match'],'old')
+  assert.equal(calls[1].headers['Content-Type'],'application/zip')
+  assert.deepEqual([...calls[1].data],[...next])
+  assert.deepEqual(calls.map(x=>x.method),['GET','PUT','GET'])
+})
+test('only explicit manual overwrite permits absent validator and still honors a usable ETag',async()=>{
+  for (const headers of [{},{etag:'available'}]) {
+    const {transport,calls,replies}=fixture()
+    replies.push(response(200,'old',headers),httpError(412))
+    const current=await transport.readSharedFile(path)
+    const result=await transport.writeSharedFile(path,'new',current,()=>true,true)
+    assert.equal(result.kind,'precondition_failed')
+    assert.equal(calls[1].headers['If-Match'],headers.etag)
+    assert.deepEqual(calls.map(x=>x.method),['GET','PUT'])
+  }
 })

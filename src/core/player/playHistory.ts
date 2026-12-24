@@ -83,3 +83,33 @@ export const addPlayHistory = (params: AddPlayHistoryParams) => {
   )
   return nextTask
 }
+
+export const mergePlayHistory = (...lists: LX.Player.PlayHistoryItem[][]) => {
+  const cutoff = Date.now() - MAX_HISTORY_TIME
+  const byDay = new Map<string, LX.Player.PlayHistoryItem>()
+  for (const list of lists) for (const item of list) {
+    if (item.playedAt < cutoff) continue
+    const key = JSON.stringify([item.musicInfo.id, getHistoryDay(item.playedAt)])
+    const old = byDay.get(key)
+    if (!old || item.playedAt >= old.playedAt) byDay.set(key, item)
+  }
+  return [...byDay.values()].sort((a, b) => b.playedAt - a.playedAt).slice(0, MAX_HISTORY_SIZE)
+}
+
+export const readPlayHistoryForSync = () => getPlayHistory(true)
+export const applyPlayHistory = (incoming: LX.Player.PlayHistoryItem[], before?: LX.Player.PlayHistoryItem[], overwrite = false, isCurrent: () => boolean = () => true) => {
+  const task = addPlayHistoryQueue.then(async () => {
+    const latest = overwrite && before === undefined ? await getPlayHistory() : await readPlayHistoryForSync()
+    if (!isCurrent()) throw new Error('最近播放同步目标已变化')
+    const priorIds = new Set(before?.map(item => item.id))
+    const keep = overwrite ? latest.filter(item => before && !priorIds.has(item.id)) : latest
+    const result = overwrite && before === undefined ? incoming : mergePlayHistory(incoming, keep)
+    if (JSON.stringify(result) !== JSON.stringify(latest)) {
+      await savePlayHistory(result)
+      global.app_event.playHistoryUpdated()
+    }
+    return result
+  })
+  addPlayHistoryQueue = task.then(() => undefined, () => undefined)
+  return task
+}

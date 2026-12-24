@@ -6,6 +6,10 @@ import ts from 'typescript'
 
 const require = createRequire(import.meta.url)
 const source = readFileSync(new URL('../../src/core/sync/webdavSources.ts', import.meta.url), 'utf8')
+const mergeModule = { exports: {} }
+new Function('exports', 'require', 'module', ts.transpileModule(readFileSync(new URL('../../src/core/sync/webdavPlaylistMerge.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+}).outputText)(mergeModule.exports, require, mergeModule)
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText
@@ -22,6 +26,7 @@ function fixture() {
   const module = { exports: {} }
   const calls = []
   const mockRequire = name => {
+    if (name === './webdavPlaylistMerge') return mergeModule.exports
     if (name === '@/core/userApi') return {
       getUserApiBackupSnapshot: async () => ({ list: [lx('a')], scripts: { a: script('A') } }),
       async applySyncedUserApis(data, before, isCurrent) {

@@ -53,6 +53,7 @@ function fixture() {
           assert.ok(await isCurrent())
           state.sourceRemote = JSON.parse(body).data
           state.sourcePuts = (state.sourcePuts ?? 0) + 1
+          await state.afterSourcePut?.()
           return { kind:'written', current:{kind:'present',body} }
         }
         assert.equal(path, target.path)
@@ -95,7 +96,7 @@ function fixture() {
     },
     '@/core/userApi': {
       getUserApiBackupSnapshot: async () => state.sourceLocal,
-      applySyncedUserApis: async data => { state.sourceLocal = data; state.sourceInstalls = (state.sourceInstalls ?? 0) + 1 },
+      applySyncedUserApis: async data => { state.sourceLocal = data; state.sourceInstalls = (state.sourceInstalls ?? 0) + 1; await state.afterSourceInstall?.() },
     },
   }
   function load(id) {
@@ -103,6 +104,7 @@ function fixture() {
     const paths = {
       './webdavCookies': 'core/sync/webdavCookies.ts',
       './webdavSources': 'core/sync/webdavSources.ts',
+      './webdavPlaylistMerge': 'core/sync/webdavPlaylistMerge.ts',
       './webdavSharedState': 'core/sync/webdavSharedState.ts',
       './webdavCookieIntent': 'core/sync/webdavCookieIntent.ts',
       '@/utils/musicSdk/tx/qqCookie': 'utils/musicSdk/tx/qqCookie.ts',
@@ -126,7 +128,7 @@ function fixture() {
   const api = load('core/sync/webdavSharedItems.ts')
   return {
     state, saved, target,
-    runSources: () => api.syncSharedSources({ target:contentTarget(state.settings,'user_apis.json'), legacy:contentTarget(state.settings,'settings.json'), mode:'sync', choices:{}, isCurrent:()=>true,getRevision:()=>state.revision }),
+    runSources: (mode = 'sync', choices = {}) => api.syncSharedSources({ target:contentTarget(state.settings,'user_apis.json'), legacy:contentTarget(state.settings,'settings.json'), mode, choices, isCurrent:()=>true,getRevision:()=>state.revision }),
     setIntent: (platform, intent) => Object.assign(state.settings, load('core/sync/webdavCookieIntent.ts').cookieIntentPatch(platform, intent)),
     local: (platform, cookie) => { state.settings[key(platform)] = cookie; if (platform === 'tx') state.settings[srcKey] = 'web' },
     run: (mode = 'sync', choices = {}) => api.syncSharedCookies({
@@ -404,18 +406,214 @@ test('same source scripts preserve cross-device mapping without digest recomputa
   f.state.sourceRemote = { list:[{id:'cloud',name:'cloud'}], scripts:{cloud:body} }
   await f.runSources()
   const [id, record] = [...f.saved.entries()][0]
-  // Historical mapping digest must be tolerated without rewriting unchanged state.
+  // A legacy mapping is enriched once, then the unchanged round reuses it.
+  assert.match(record.mapping[0].digest, /^[a-f0-9]{64}$/)
   f.saved.set(id, {...record,mapping:record.mapping.map(row=>({...row,digest:'old'}))})
+  await f.runSources()
   const saves = f.state.saves
+  const scriptHashes = f.state.scriptHashes
   await f.runSources()
   assert.equal(f.state.saves,saves)
-  assert.equal(f.state.scriptHashes??0,0)
+  assert.equal(f.state.scriptHashes,scriptHashes)
   assert.equal(f.state.sourcePuts??0,0)
   assert.equal(f.state.sourceInstalls??0,0)
   f.state.sourceLocal.scripts.user_api_local = body + '2'
   await f.runSources()
   assert.equal(f.state.sourceRemote.scripts.cloud,body+'2')
-  assert.equal(f.state.scriptHashes??0,0)
+  assert.equal(f.state.scriptHashes,scriptHashes + 1)
   assert.equal(f.state.sourcePuts,1)
-  assert.equal(f.saved.get(id).mapping[0].digest,undefined)
+  assert.match(f.saved.get(id).mapping[0].digest, /^[a-f0-9]{64}$/)
+})
+
+const sourceBody = value => `/* @name Test */\nlet value = '${value}'`
+const sourceBackup = entries => ({
+  list: entries.map(([id, , type, name]) => ({ id, name: name ?? id, ...(type ? { type } : {}) })),
+  scripts: Object.fromEntries(entries.map(([id, value, type]) => [id, type === 'musicfree' ? value : sourceBody(value)])),
+})
+const sharedSourceValues = backup => backup.list.filter(row => row.type !== 'musicfree').map(row =>
+  backup.scripts[row.id].match(/let value = '(.*)'/)[1])
+
+test('S01 saved L↔C pair survives missing side: unchanged deletion propagates while other independent changes merge', async () => {
+  const f = fixture()
+  f.state.sourceLocal = sourceBackup([['user_api_a','A'], ['user_api_b','B']])
+  f.state.sourceRemote = sourceBackup([['cloud_a','A'], ['cloud_b','B'], ['private','opaque','musicfree']])
+  await f.runSources()
+  f.state.sourceLocal = sourceBackup([['user_api_a','A'], ['user_api_b','B'], ['user_api_d','D']])
+  f.state.sourceRemote = sourceBackup([['cloud_b','B'], ['cloud_e','E'], ['private','opaque','musicfree']])
+  assert.deepEqual(await f.runSources(), [])
+  assert.deepEqual(sharedSourceValues(f.state.sourceLocal), ['B','E','D'])
+  assert.deepEqual(sharedSourceValues(f.state.sourceRemote), ['B','E','D'])
+  assert.equal(f.state.sourceLocal.list[0].id, 'user_api_b')
+  assert.equal(f.state.sourceRemote.scripts.private, 'opaque')
+  assert.equal(f.state.sourceRemote.scripts.cloud_a, undefined)
+  const puts = f.state.sourcePuts
+  const saves = f.state.saves
+  await f.runSources()
+  assert.equal(f.state.sourcePuts, puts)
+  assert.equal(f.state.saves, saves)
+})
+
+test('S01 delete vs edit on the same saved pair conflicts only on that script and preserves unrelated additions', async () => {
+  const f = fixture()
+  f.state.sourceLocal = sourceBackup([['user_api_a','A'], ['user_api_b','B']])
+  f.state.sourceRemote = sourceBackup([['cloud_a','A'], ['cloud_b','B']])
+  await f.runSources()
+  f.state.sourceLocal = sourceBackup([['user_api_a','A edited'], ['user_api_b','B'], ['user_api_d','D']])
+  f.state.sourceRemote = sourceBackup([['cloud_b','B'], ['cloud_e','E']])
+  const rows = await f.runSources()
+  assert.equal(rows.length, 1)
+  assert.match(rows[0].title, /user_api_a/)
+  assert.equal(rows[0].remote, '删除此音源')
+  assert.equal(rows[0].remoteMissing, undefined)
+  assert.equal(f.state.sourcePuts??0, 0)
+  await f.runSources('resolve', { [rows[0].id]: 'local' })
+  assert.deepEqual(sharedSourceValues(f.state.sourceLocal), ['A edited','B','E','D'])
+  assert.deepEqual(sharedSourceValues(f.state.sourceRemote), ['A edited','B','E','D'])
+  assert.equal(f.state.sourceRemote.scripts.cloud_a, sourceBody('A edited'))
+  assert.equal(f.state.sourceLocal.scripts.user_api_a, sourceBody('A edited'))
+})
+
+test('S02 divergent edits of same known script, stale choice and distinct same-name additions', async () => {
+  const f = fixture()
+  f.state.sourceLocal = sourceBackup([['user_api_a','A']])
+  f.state.sourceRemote = sourceBackup([['cloud_a','A']])
+  await f.runSources()
+  f.state.sourceLocal = sourceBackup([['user_api_a','A left'], ['user_api_x','X',undefined,'same']])
+  f.state.sourceRemote = sourceBackup([['cloud_a','A right'], ['cloud_y','Y',undefined,'same']])
+  const rows = await f.runSources()
+  assert.equal(rows.length, 1)
+  assert.notEqual(rows[0].local, rows[0].remote)
+  f.state.sourceRemote.scripts.cloud_a = sourceBody('A changed again')
+  await assert.rejects(f.runSources('resolve', { [rows[0].id]: 'local' }), /已变化/)
+  assert.equal(f.state.sourcePuts??0, 0)
+  const fresh = await f.runSources()
+  await f.runSources('resolve', { [fresh[0].id]: 'remote' })
+  assert.deepEqual(sharedSourceValues(f.state.sourceLocal), ['A changed again','Y','X'])
+  assert.deepEqual(sharedSourceValues(f.state.sourceRemote), ['A changed again','Y','X'])
+})
+
+test('S02 order by shared IDs: concurrent incompatible reorder prompts once, chosen core order preserves both new sources', async () => {
+  const f = fixture()
+  f.state.sourceLocal = sourceBackup([['user_api_a','A'], ['user_api_b','B'], ['user_api_c','C']])
+  f.state.sourceRemote = sourceBackup([['cloud_a','A'], ['cloud_b','B'], ['cloud_c','C']])
+  await f.runSources()
+  f.state.sourceLocal = sourceBackup([['user_api_b','B'], ['user_api_a','A'], ['user_api_c','C'], ['user_api_d','D']])
+  f.state.sourceRemote = sourceBackup([['cloud_c','C'], ['cloud_a','A'], ['cloud_b','B'], ['cloud_e','E']])
+  const rows = await f.runSources()
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].title, '自定义音源顺序')
+  await f.runSources('resolve', { [rows[0].id]: 'remote' })
+  assert.deepEqual(sharedSourceValues(f.state.sourceRemote), ['C','A','B','E','D'])
+  assert.deepEqual(sharedSourceValues(f.state.sourceLocal), ['C','A','B','E','D'])
+  assert.deepEqual(f.state.sourceLocal.list.slice(0,3).map(row => row.id), ['user_api_c','user_api_a','user_api_b'])
+})
+
+test('S02 mapped same-script duplicates use IDs for reordering, and a known ID occupied by a private row is never overwritten', async () => {
+  const f = fixture()
+  f.state.sourceLocal = sourceBackup([['user_api_a','A'], ['user_api_b','A']])
+  f.state.sourceRemote = sourceBackup([['user_api_a','A'], ['user_api_b','A']])
+  await f.runSources()
+  f.state.sourceLocal = sourceBackup([['user_api_b','A'], ['user_api_a','A']])
+  await f.runSources()
+  assert.deepEqual(f.state.sourceRemote.list.map(row => row.id), ['user_api_b','user_api_a'])
+  f.state.sourceLocal = sourceBackup([['user_api_b','A'], ['user_api_a','changed']])
+  f.state.sourceRemote = sourceBackup([['user_api_b','A'], ['user_api_a','private opaque','musicfree']])
+  const rows = await f.runSources()
+  assert.equal(rows.length, 1)
+  await f.runSources('resolve', { [rows[0].id]: 'local' })
+  assert.equal(f.state.sourceRemote.scripts.user_api_a, 'private opaque')
+  assert.deepEqual(sharedSourceValues(f.state.sourceRemote), ['A','changed'])
+  assert.equal(f.state.sourceLocal.scripts.user_api_a, sourceBody('changed'))
+})
+
+test('S02 first differing sources are selected as a whole and cloud-file deletion never reads an old alias', async () => {
+  const f = fixture()
+  f.state.sourceLocal = sourceBackup([['user_api_a','A']])
+  f.state.sourceRemote = sourceBackup([['cloud_b','B']])
+  const rows = await f.runSources()
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].id, 'userApis')
+  await f.runSources('resolve', { userApis: 'local' })
+  assert.deepEqual(sharedSourceValues(f.state.sourceRemote), ['A'])
+  f.state.sourceRemote = undefined
+  const missing = await f.runSources()
+  assert.equal(missing[0].remoteMissing, true)
+  await assert.rejects(f.runSources('download'), /未找到/)
+})
+
+test('manual source upload/download remains explicitly directional even if both changes could auto-merge', async () => {
+  for (const mode of ['upload', 'download']) {
+    const f = fixture()
+    f.state.sourceLocal = sourceBackup([['user_api_a','A']])
+    f.state.sourceRemote = sourceBackup([['cloud_a','A']])
+    await f.runSources()
+    f.state.sourceLocal = sourceBackup([['user_api_a','A'], ['user_api_x','X']])
+    f.state.sourceRemote = sourceBackup([['cloud_a','A'], ['cloud_y','Y']])
+    await f.runSources(mode)
+    const expected = ['A', mode === 'upload' ? 'X' : 'Y']
+    assert.deepEqual(sharedSourceValues(f.state.sourceLocal), expected)
+    assert.deepEqual(sharedSourceValues(f.state.sourceRemote), expected)
+  }
+})
+
+test('source merge upload succeeds while user deletes a newly added source: receipt makes next round honor deletion', async () => {
+  for (const lostResponse of [false, true]) {
+    const f = fixture()
+    f.state.sourceLocal = sourceBackup([['user_api_a','A']])
+    f.state.sourceRemote = sourceBackup([['cloud_a','A']])
+    await f.runSources()
+    f.state.sourceLocal = sourceBackup([['user_api_a','A'], ['user_api_x','X']])
+    f.state.sourceRemote = sourceBackup([['cloud_a','A'], ['cloud_y','Y']])
+    f.state.afterSourcePut = () => {
+      f.state.sourceLocal = sourceBackup([['user_api_a','A']])
+      f.state.revision++
+      if (lostResponse) throw new Error('response lost')
+    }
+    await assert.rejects(f.runSources())
+    assert.deepEqual(sharedSourceValues(f.state.sourceRemote), ['A','Y','X'])
+    assert.deepEqual(sharedSourceValues(f.state.sourceLocal), ['A'])
+    const [recordKey, unfinished] = [...f.saved.entries()][0]
+    assert.equal(unfinished.mapping.pending.confirmed ?? false, !lostResponse)
+    f.state.afterSourcePut = undefined
+    assert.deepEqual(await f.runSources(), [])
+    assert.deepEqual(sharedSourceValues(f.state.sourceRemote), ['A','Y'])
+    assert.deepEqual(sharedSourceValues(f.state.sourceLocal), ['A','Y'])
+    assert.ok(Array.isArray(f.saved.get(recordKey).mapping))
+    assert.equal(f.saved.get(recordKey).local, f.saved.get(recordKey).remote)
+  }
+})
+
+test('source merge unknown PUT outcome with changed cloud content, and ambiguous interrupted apply, never guesses deletions', async () => {
+  for (const midApply of [false, true]) {
+    const f = fixture()
+    f.state.sourceLocal = sourceBackup([['user_api_a','A']])
+    f.state.sourceRemote = sourceBackup([['cloud_a','A']])
+    await f.runSources()
+    f.state.sourceLocal = sourceBackup([['user_api_a','A'], ['user_api_x','X']])
+    f.state.sourceRemote = sourceBackup([['cloud_a','A'], ['cloud_y','Y']])
+    if (midApply) f.state.afterSourceInstall = () => {
+      f.state.sourceLocal = sourceBackup([['user_api_a','A'], ['user_api_x','X']])
+      f.state.revision++
+      throw new Error('interrupted apply')
+    }
+    else f.state.afterSourcePut = () => {
+      f.state.sourceRemote = sourceBackup([['cloud_a','A'], ['cloud_z','Z']])
+      throw new Error('unknown PUT')
+    }
+    await assert.rejects(f.runSources())
+    const local = structuredClone(f.state.sourceLocal)
+    const remote = structuredClone(f.state.sourceRemote)
+    const puts = f.state.sourcePuts
+    const installs = f.state.sourceInstalls
+    f.state.afterSourcePut = undefined
+    f.state.afterSourceInstall = undefined
+    const rows = await f.runSources()
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].id, 'userApis')
+    assert.match(rows[0].hint, /上次同步未完成/)
+    assert.deepEqual(f.state.sourceLocal, local)
+    assert.deepEqual(f.state.sourceRemote, remote)
+    assert.equal(f.state.sourcePuts, puts)
+    assert.equal(f.state.sourceInstalls, installs)
+  }
 })

@@ -227,7 +227,7 @@ export const syncSharedPlaylists = async ({
       ...cloud, version: '2', lastModified: Date.now(),
       data: retainListProperties(merged, cloud?.data, false),
     })
-    const written = await writeTarget(target, body, original, sameLocal)
+    const written = await writeTarget(target, body, original, sameLocal, mode === 'upload')
     if (written !== 'written') {
       await saveRecord(target, record)
       if (written === 'precondition_failed' && isCurrent()) {

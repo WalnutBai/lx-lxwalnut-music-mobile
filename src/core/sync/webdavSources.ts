@@ -1,5 +1,7 @@
 import SHA256 from 'crypto-js/sha256'
 import { applySyncedUserApis, getUserApiBackupSnapshot } from '@/core/userApi'
+import { mergeOrder } from './webdavPlaylistMerge'
+import type { WebDAVChoice, WebDAVConflictRow } from './webdavSharedState'
 
 type SourceInfo = LX.UserApi.UserApiInfo
 export type WebDAVSourceBackup = NonNullable<LX.ConfigFile.AllDataV3['data']['userApis']>
@@ -64,7 +66,7 @@ export function pairSources(local: SharedWebDAVSource[], cloud: SharedWebDAVSour
     cloudToLocal.set(cloudId, localId)
   }
   for (const { localId, cloudId } of mapping) {
-    if (localById.has(localId) && cloudById.has(cloudId)) pair(localId, cloudId)
+    if (localById.has(localId) || cloudById.has(cloudId)) pair(localId, cloudId)
   }
   for (const row of local) {
     if (cloudById.get(row.id)?.script === row.script) pair(row.id, row.id)
@@ -133,12 +135,15 @@ export const buildWebDAVSourceUpload = (
   const localRecords = new Map(localData.backup.list.map(row => [row.id, row]))
   const { backup: remote, rows: cloud } = remoteData
   const cloudRecords = new Map(remote.list.map(row => [row.id, row]))
-  const occupied = new Set([...Object.keys(remote.scripts), ...remote.list.map(row => row.id)])
+  const occupied = new Set([...Object.keys(remote.scripts), ...remote.list.map(row => row.id), ...localToCloud.values()])
+  const sharedIds = new Set(cloud.map(row => row.id))
   const scripts = { ...remote.scripts }
   for (const { id } of cloud) delete scripts[id]
   const nextMapping: WebDAVSourceMapping = []
   const shared = rows.map(row => {
-    const cloudId = localToCloud.get(row.id) ?? takeId(row.id, occupied, `${row.id}\0${row.script}`)
+    const mapped = localToCloud.get(row.id)
+    const cloudId = mapped !== undefined && (sharedIds.has(mapped) || !cloudRecords.has(mapped) && !own(remote.scripts, mapped))
+      ? mapped : takeId(row.id, occupied, `${row.id}\0${row.script}`)
     scripts[cloudId] = row.script
     nextMapping.push({ localId: row.id, cloudId })
     const priorRow = cloudRecords.get(cloudId)
@@ -153,18 +158,22 @@ export const applyWebDAVSourceDownload = async (
 ): Promise<WebDAVSourceMapping> => {
   const { backup: before, rows: localRows } = localData
   const cloudRows = cloudData.rows
-  if (localRows.length === cloudRows.length && localRows.every((row, index) => row.script === cloudRows[index].script)) {
+  if (localRows.length === cloudRows.length && localRows.every((row, index) =>
+    row.script === cloudRows[index].script && pairs.cloudToLocal.get(cloudRows[index].id) === row.id)) {
     return sourceMapping(localRows, pairs)
   }
   const cloudRecords = new Map(cloudData.backup.list.map(row => [row.id, row]))
   const localRecords = new Map(before.list.map(row => [row.id, row]))
   const { cloudToLocal } = pairs
-  const occupied = new Set([...Object.keys(before.scripts), ...localRecords.keys()])
+  const occupied = new Set([...Object.keys(before.scripts), ...localRecords.keys(), ...cloudToLocal.values()])
+  const sharedIds = new Set(localRows.map(row => row.id))
   const scripts = { ...before.scripts }
   for (const { id } of localRows) delete scripts[id]
   const nextMapping: WebDAVSourceMapping = []
   const shared = cloudRows.map(row => {
-    const localId = cloudToLocal.get(row.id) ?? takeId(
+    const mapped = cloudToLocal.get(row.id)
+    const localId = mapped !== undefined && (sharedIds.has(mapped) || /^user_api_[A-Za-z0-9_-]{1,180}$/.test(mapped) &&
+      !localRecords.has(mapped) && !own(before.scripts, mapped)) ? mapped : takeId(
       /^user_api_[A-Za-z0-9_-]{1,180}$/.test(row.id) ? row.id : `user_api_sync_${digest(row.id).slice(0, 24)}`,
       occupied, `${row.id}\0${row.script}`)
     const existing = localRecords.get(localId)
@@ -181,4 +190,111 @@ export const applyWebDAVSourceDownload = async (
     isCurrent
   )
   return nextMapping
+}
+
+export const sourceScriptDigests = () => {
+  const memo = new Map<string, string>()
+  return (script: string) => {
+    let value = memo.get(script)
+    if (!value) memo.set(script, value = digest(script))
+    return value
+  }
+}
+
+const validDigest = (value?: string) => !!value && /^[a-f0-9]{64}$/.test(value)
+
+export const sourceMappingComplete = (mapping: WebDAVSourceMapping, rows: SharedWebDAVSource[]) =>
+  mapping.length === rows.length && mapping.every((entry, i) => entry.localId === rows[i].id && validDigest(entry.digest))
+
+export const withSourceDigests = (mapping: WebDAVSourceMapping, rows: SharedWebDAVSource[], hashScript: ReturnType<typeof sourceScriptDigests>): WebDAVSourceMapping => {
+  const scripts = new Map(rows.map(row => [row.id, row.script]))
+  return mapping.map(entry => ({ ...entry, digest: hashScript(scripts.get(entry.localId)!) }))
+}
+
+// Work in cloud IDs; the upload and local apply keep their own private records and local IDs.
+export const mergeWebDAVSources = (
+  local: PreparedSources,
+  remote: PreparedSources,
+  mapping: WebDAVSourceMapping,
+  paired: ReturnType<typeof pairSources>,
+  hashScript: ReturnType<typeof sourceScriptDigests>,
+  choices?: ReadonlyMap<string, WebDAVChoice>,
+) => {
+  const conflicts: WebDAVConflictRow[] = []
+  const choose = (id: string, title: string, describe: () => [string, string]): WebDAVChoice => {
+    id = 'userApis:' + id
+    const side = choices?.get(id)
+    if (side) return side
+    const [local, remote] = describe()
+    conflicts.push({ id, group: 'userApis', title, local, remote })
+    return 'local'
+  }
+  const lRecords = new Map(local.backup.list.map(row => [row.id, row]))
+  const rRecords = new Map(remote.backup.list.map(row => [row.id, row]))
+  const remoteIds = new Set(remote.rows.map(row => row.id))
+  const reserved = new Set([...rRecords.keys(), ...Object.keys(remote.backup.scripts), ...paired.localToCloud.values()])
+  const localIds = new Map<string, string>()
+  const remoteIdsForBase = new Map<string, string>()
+  for (const row of local.rows) {
+    const prior = paired.localToCloud.get(row.id)
+    const cloudId = prior !== undefined && (remoteIds.has(prior) || !rRecords.has(prior) && !own(remote.backup.scripts, prior))
+      ? prior : takeId(row.id, reserved, `${row.id}\0${row.script}`)
+    localIds.set(row.id, cloudId)
+    if (prior !== undefined) remoteIdsForBase.set(prior, cloudId)
+  }
+  const L = new Map(local.rows.map(row => [localIds.get(row.id)!, row]))
+  const R = new Map(remote.rows.map(row => [row.id, row]))
+  const base = new Map(mapping.map(row => [remoteIdsForBase.get(row.cloudId) ?? row.cloudId, row]))
+  const result = new Map<string, { row: SharedWebDAVSource, info: SourceRecord }>()
+  for (const id of new Set([...base.keys(), ...L.keys(), ...R.keys()])) {
+    const left = L.get(id)
+    const right = R.get(id)
+    if (!left && !right) continue
+    const previous = base.get(id)
+    const leftDigest = left && hashScript(left.script)
+    const rightDigest = right && hashScript(right.script)
+    let side: WebDAVChoice
+    if (leftDigest === rightDigest) side = 'remote'
+    else if (!previous) side = left ? 'local' : 'remote'
+    else if (validDigest(previous.digest) && previous.digest === leftDigest) side = 'remote'
+    else if (validDigest(previous.digest) && previous.digest === rightDigest) side = 'local'
+    else side = choose(hashScript(id), `自定义音源 · ${left?.name ?? right!.name}`, () => {
+      const label = (row: SharedWebDAVSource | undefined, hash?: string) => row
+        ? `保留「${row.name}」 · 脚本 ${hash!.slice(0, 12)}`
+        : '删除此音源'
+      return [label(left, leftDigest), label(right, rightDigest)]
+    })
+    const selected = side === 'local' ? left : right
+    if (!selected) continue
+    const info = (side === 'local' ? lRecords : rRecords).get(selected.id)!
+    result.set(id, { row: selected, info })
+  }
+  const leftOrder = [...L.keys()]
+  const rightOrder = [...R.keys()]
+  const label = (ids: string[]) => ids.map(id => {
+    const row = result.get(id)!.row
+    return `${row.name} (${id})`
+  }).join('、')
+  const order = mergeOrder([...base.keys()], leftOrder, rightOrder, new Set(result.keys()), (l, r) =>
+    choose('order', '自定义音源顺序', () => [label(l), label(r)]))
+  const scripts = { ...remote.backup.scripts }
+  for (const id of remoteIds) delete scripts[id]
+  const shared = order.map(id => {
+    const { row, info } = result.get(id)!
+    const prior = rRecords.get(id)
+    scripts[id] = row.script
+    return prior && R.get(id)?.script === row.script ? prior
+      : { ...prior, ...commonFields(info, id), allowShowUpdateAlert: prior?.allowShowUpdateAlert ?? true }
+  })
+  const merged = prepareWebDAVSources({
+    ...remote.backup, list: replaceSharedRows(remote.backup.list, shared), scripts,
+  })
+  const knownPairs = [...localIds].map(([localId, cloudId]) => ({ localId, cloudId }))
+  return {
+    data: merged,
+    pairs: pairSources(local.rows, merged.rows, [
+      ...knownPairs, ...mapping.filter(row => !localIds.has(row.localId)),
+    ]),
+    conflicts,
+  }
 }

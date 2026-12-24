@@ -2,7 +2,7 @@ import { getListMusics, overwriteListFull } from '@/core/list'
 import listState from '@/store/list/state'
 import settingState from '@/store/setting/state'
 import { LIST_IDS, storageDataPrefix } from '@/config/constant'
-import { getPlayHistory, savePlayHistory, isPlayStatsStorageKey } from '@/utils/data'
+import { getPlayHistory, isPlayStatsStorageKey } from '@/utils/data'
 import { getPlayStatsRange, replacePlayStats } from '@/core/player/playStatsStore'
 import {
   normalizeDownloadTasksForSync,
@@ -68,11 +68,27 @@ const filterBackupSettings = (settings: Partial<LX.AppSetting>) => {
 
 const DEVICE_SOURCE_KEYS = new Set(['common.apiSource', 'common.apiSourceMode', 'common.apiSourceBySource'])
 
-export const filterWebDAVSystemSettings = (settings: Partial<LX.AppSetting>) =>
-  Object.fromEntries(Object.entries(filterBackupSettings(settings)).filter(([key]) =>
-    !key.startsWith('sync.') && !DEVICE_SOURCE_KEYS.has(key) &&
-    !key.startsWith('common.xiaomi_') && Object.prototype.hasOwnProperty.call(settingState.setting, key),
-  )) as Partial<LX.AppSetting>
+export type WebDAVOrdinaryDomain = 'settings' | 'themes' | 'images'
+const DEVICE_WEBDAV_KEYS = new Set([
+  ...BACKUP_COOKIE_KEYS, ...BACKUP_WEBDAV_KEYS, ...DEVICE_LOCAL_SETTING_KEYS, ...DEVICE_SOURCE_KEYS,
+  'version', 'download.path',
+  'common.localMusic.scanFolders', 'common.localMusic.blockFolders', 'common.localMusic.onlyScanFolders',
+  'localRec.favorites', 'localRec.dislikes', 'localRec.dailyCache',
+  'common.xiaomusic_did', 'common.xiaomusic_last_url', 'common.xiaomusic_last_time',
+  'common.lastOnlinePlaylistNavId', 'common.lastDriveNavId',
+])
+export const webdavSettingDomain = (key: string): WebDAVOrdinaryDomain | undefined => {
+  if (!Object.prototype.hasOwnProperty.call(settingState.setting, key) ||
+      key.startsWith('sync.') || key.startsWith('common.xiaomi_') || DEVICE_WEBDAV_KEYS.has(key)) return
+  if (key === 'theme.customBgPicPath') return 'images'
+  if (key.startsWith('theme.') || key === 'common.isAutoTheme' || key === 'common.isDarkTheme') return 'themes'
+  return 'settings'
+}
+
+const filterWebDAVSettings = (settings: Partial<LX.AppSetting>, domain: WebDAVOrdinaryDomain) =>
+  Object.fromEntries(Object.entries(settings).filter(([key]) => webdavSettingDomain(key) === domain)) as Partial<LX.AppSetting>
+
+export const filterWebDAVSystemSettings = (settings: Partial<LX.AppSetting>) => filterWebDAVSettings(settings, 'settings')
 
 const getBackupCookies = (settings: Partial<LX.AppSetting>): Partial<LX.AppSetting> => {
   const cookies: Partial<LX.AppSetting> = {}
@@ -166,6 +182,130 @@ const restorePrivateFiles = async (files: LX.ConfigFile.BackupPrivateFile[]) => 
   }
 }
 
+type BackupData = LX.ConfigFile.AllDataV3['data']
+const resourceDirs = (domain: 'themes' | 'images') => domain === 'themes' ? ['fonts'] : ['theme_images', 'backgrounds']
+const relativeResourcePath = (path: string, roots: string[]) => {
+  const clean = path.replace(/\\/g, '/')
+  const segments = clean.split('/')
+  if (!roots.includes(segments[0]) || segments.length < 2 ||
+      segments.some(segment => !segment || segment === '.' || segment === '..' || segment.includes(':'))) return
+  return segments.join('/')
+}
+
+// Older mobile backups used absolute file URIs. Only recover the managed suffix,
+// never transfer the source device's private storage prefix.
+const managedPath = (value: string, roots: string[]) => {
+  const path = value.replace(/^file:\/\//, '').replace(/\\/g, '/')
+  if (!path.startsWith('/')) return relativeResourcePath(path, roots)
+  const rootIndex = roots.reduce((index, root) => Math.max(index, path.lastIndexOf('/' + root + '/')), -1)
+  return rootIndex < 0 ? undefined : relativeResourcePath(path.slice(rootIndex + 1), roots)
+}
+
+const portableThemes = (value: unknown): LX.Theme[] => {
+  if (!Array.isArray(value)) throw new Error('主题数据格式无效')
+  return value.map(item => {
+    if (!item || typeof item.id !== 'string' || typeof item.name !== 'string' ||
+        typeof item.isDark !== 'boolean' || !item.config?.themeColors || !item.config?.extInfo) {
+      throw new Error('主题数据格式无效')
+    }
+    const theme: LX.Theme = JSON.parse(JSON.stringify(item))
+    for (const config of [theme.config, theme.darkConfig]) {
+      if (!config) continue
+      for (const [key, dir] of [['font-family', 'fonts'], ['bg-image', 'theme_images'], ['bg-image-landscape', 'theme_images']] as const) {
+        const info = config.extInfo as Record<string, unknown>
+        const ref = info[key]
+        if (typeof ref !== 'string' || !ref) continue
+        if (key !== 'font-family' && /^https?:\/\//i.test(ref)) continue
+        const relative = ref.startsWith('/') || ref.startsWith('file://')
+          ? managedPath(ref, [dir])
+          : relativeResourcePath(ref.startsWith(dir + '/') ? ref : dir + '/' + ref, [dir])
+        info[key] = relative?.slice(dir.length + 1) ?? ''
+      }
+    }
+    return theme
+  })
+}
+
+const portableFiles = (files: BackupData['privateFiles'], domain: 'themes' | 'images') => {
+  if (files !== undefined && !Array.isArray(files)) throw new Error('资源备份格式无效')
+  const roots = resourceDirs(domain)
+  const result = new Map<string, LX.ConfigFile.BackupPrivateFile>()
+  for (const file of files ?? []) {
+    if (!file || typeof file.path !== 'string' || typeof file.data !== 'string') throw new Error('资源备份格式无效')
+    const normalized = file.path.replace(/\\/g, '/')
+    if (!roots.includes(normalized.split('/')[0])) continue
+    const path = relativeResourcePath(normalized, roots)
+    if (!path || result.has(path) || file.data.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(file.data))
+      throw new Error('资源路径或内容无效')
+    result.set(path, { path, data: file.data })
+  }
+  return [...result.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+}
+
+// Project every side through the same ownership rule before comparing or applying.
+export const projectWebDAVOrdinaryData = (domain: WebDAVOrdinaryDomain, data: BackupData): BackupData => {
+  if (data.settings !== undefined && (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings))) {
+    throw new Error('设置备份格式无效')
+  }
+  const settings = filterWebDAVSettings(data.settings ?? {}, domain)
+  for (const [key, value] of Object.entries(settings)) {
+    const current = settingState.setting[key as keyof LX.AppSetting]
+    const kind = (item: unknown) => item === null ? 'null' : Array.isArray(item) ? 'array' : typeof item
+    if (key === 'common.langId' ? value !== null && typeof value !== 'string' : kind(value) !== kind(current))
+      throw new Error(`设置备份格式无效：${key}`)
+  }
+  if (domain === 'settings') return { settings }
+  const privateFiles = portableFiles(data.privateFiles, domain)
+  if (domain === 'themes') return {
+    settings,
+    ...(data.themesData == null ? {} : { themesData: portableThemes(data.themesData) }),
+    privateFiles,
+  }
+  const background = settings['theme.customBgPicPath']
+  if (background !== undefined && typeof background !== 'string') throw new Error('背景设置格式无效')
+  if (background) {
+    const relative = managedPath(background, resourceDirs('images'))
+    if (relative) settings['theme.customBgPicPath'] = relative
+    else delete settings['theme.customBgPicPath']
+  }
+  return { settings, privateFiles }
+}
+
+export const applyWebDAVResourceData = async (
+  domain: 'themes' | 'images', data: BackupData, isCurrent: () => boolean,
+  applySettings: (settings: Partial<LX.AppSetting>) => Promise<void>,
+) => {
+  const check = () => { if (!isCurrent()) throw new Error('同步内容已变化，请重新查看') }
+  const selected = projectWebDAVOrdinaryData(domain, data)
+  const { replaceSyncedThemes, getTheme } = await import('@/theme/themes')
+  await replaceSyncedThemes(domain === 'themes' ? selected.themesData : undefined, isCurrent, async () => {
+    for (const file of selected.privateFiles ?? []) {
+      check()
+      const path = `${privateStorageDirectoryPath}/${file.path}`
+      await mkdir(path.slice(0, path.lastIndexOf('/')))
+      check()
+      // Restore only received paths; files not in the pack remain untouched.
+      await writeFile(path, file.data, 'base64')
+    }
+  })
+  check()
+  const settings = selected.settings ?? {}
+  if (domain === 'images' && settings['theme.customBgPicPath']) {
+    const background = settings['theme.customBgPicPath']
+    const localPath = `${privateStorageDirectoryPath}/${background}`
+    if (selected.privateFiles?.some(file => file.path === background) && await existsFile(localPath))
+      settings['theme.customBgPicPath'] = 'file://' + localPath
+    else delete settings['theme.customBgPicPath']
+  }
+  check()
+  if (Object.keys(settings).length) await applySettings(settings)
+  const { applyTheme } = await import('@/core/theme')
+  check()
+  const theme = await getTheme()
+  check()
+  await applyTheme(theme)
+}
+
 const getCurrentListData = async (): Promise<LX.List.ListDataFull> => {
   const defaultList = await getListMusics(listState.defaultList.id)
   const loveList = await getListMusics(listState.loveList.id)
@@ -213,11 +353,23 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
   if (actualSelection.themes) privateDirs.push('fonts')
   if (actualSelection.images) privateDirs.push('theme_images', 'backgrounds')
   if (privateDirs.length) {
-    data.privateStorageRoot = privateStorageDirectoryPath
+    if (!webdav) data.privateStorageRoot = privateStorageDirectoryPath
     data.privateFiles = await collectPrivateFiles(privateDirs)
   }
   if (actualSelection.themes) {
-    data.themesData = (await getData('@theme')) as LX.Theme[] | undefined
+    data.themesData = (await getData('@theme', webdav)) as LX.Theme[] | undefined
+    if (webdav) {
+      data.themesData = portableThemes(data.themesData ?? [])
+      data.settings = { ...data.settings, ...filterWebDAVSettings(settingState.setting, 'themes') }
+    }
+  }
+  if (webdav && actualSelection.images) {
+    const settings = projectWebDAVOrdinaryData('images', {
+      settings: settingState.setting, privateFiles: data.privateFiles,
+    }).settings ?? {}
+    const background = settings['theme.customBgPicPath']
+    if (background && !data.privateFiles?.some(file => file.path === background)) delete settings['theme.customBgPicPath']
+    data.settings = { ...data.settings, ...settings }
   }
   if (actualSelection.cookies) data.cookies = getBackupCookies(settingState.setting)
   if (actualSelection.webAccounts) {
@@ -254,8 +406,8 @@ export const restoreBackupData = async (
       await replacePlayStats(compatibleStats)
     }
     if (Array.isArray(data.playHistory)) {
-      await savePlayHistory(data.playHistory)
-      global.app_event.playHistoryUpdated()
+      const { applyPlayHistory } = await import('@/core/player/playHistory')
+      await applyPlayHistory(data.playHistory, undefined, true)
     }
   }
 
@@ -330,6 +482,7 @@ export const restoreBackupData = async (
   }
 
   if (selection.themes && data.themesData) {
-    await saveData('@theme', data.themesData)
+    const { replaceSyncedThemes } = await import('@/theme/themes')
+    await replaceSyncedThemes(data.themesData, () => true)
   }
 }

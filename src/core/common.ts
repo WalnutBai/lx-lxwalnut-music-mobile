@@ -45,8 +45,11 @@ export const updateSetting = (setting: Partial<LX.AppSetting>, origin?: 'webdav'
     setting = { ...setting, 'playDetail.bgTuneRev': BG_TUNE_REV }
   }
   const profiles = settingState.setting['playDetail.profiles']
+  // WebDAV has already compared each top-level key, including the whole profile
+  // object. UI shadow-field propagation must not replace that decision or touch
+  // a profile key whose conflict was deliberately left unresolved.
   settingActions.updateSetting(
-    withActivePlayDetailProfileUpdate(
+    origin === 'webdav' ? setting : withActivePlayDetailProfileUpdate(
       withGlobalPlayDetailProfileUpdate(setting, profiles),
       profiles
     ),

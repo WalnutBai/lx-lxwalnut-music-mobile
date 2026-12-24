@@ -2,7 +2,7 @@ import settingState from '@/store/setting/state'
 import { updateSetting } from '@/core/common'
 import {
   applyWebDAVSourceDownload, buildWebDAVSourceUpload, getLocalWebDAVSources, sourceMapping, pairSources,
-  prepareWebDAVSources, type WebDAVSourceMapping,
+  prepareWebDAVSources, mergeWebDAVSources, sourceScriptDigests, sourceMappingComplete, withSourceDigests, type WebDAVSourceMapping,
 } from './webdavSources'
 import {
   applyWebDAVCookieDownload, applyWebDAVLogout, buildWebDAVCookieUpload, buildWebDAVLogoutUpload,
@@ -39,93 +39,176 @@ const missing = () => new WebDAVSyncFailure('云端未找到备份文件')
 const failedWrite = (kind: 'missing_validator' | 'precondition_failed') =>
   new WebDAVSyncFailure(kind === 'missing_validator' ? '云端没有可用的写入版本，未覆盖' : '云端已变化，请重新同步')
 const SOURCE = 'userApis'
+type SourcePending = {
+  before: WebDAVSourceMapping
+  beforeRemote: string
+  plannedRemote: string
+  recoverable: boolean
+  confirmed?: boolean
+  applying?: boolean
+}
+type SourceMappingState = WebDAVSourceMapping | { base: WebDAVSourceMapping; pending: SourcePending; mergeBase?: boolean }
 
 export const syncSharedSources = async (options: Options) => {
   const { target, legacy, mode, choices, isCurrent, getRevision } = options
-  const record = await getRecord<WebDAVSourceMapping>(target)
+  const record = await getRecord<SourceMappingState>(target)
+  const pendingState = record.mapping && !Array.isArray(record.mapping) ? record.mapping : undefined
+  const pending = pendingState?.pending
+  const storedMapping = pendingState?.base ?? (Array.isArray(record.mapping) ? record.mapping : [])
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
   const parsed = current.kind === 'present' ? parseEnvelope(current.body, '2') : undefined
   if (!isCurrent()) throw changed()
-  const old = !parsed && record.remote === undefined ? await readTarget(legacy, mode === 'resolve') : undefined
+  const old = !parsed && record.remote === undefined && !pending?.confirmed ? await readTarget(legacy, mode === 'resolve') : undefined
   const oldSources = old?.kind === 'present' ? parseEnvelope(old.body).data.userApis : undefined
   const backupSources = !parsed && old && oldSources === undefined && isCurrent()
     ? (await options.readLegacyBackup?.())?.userApis : undefined
   const remote = parsed?.data ?? oldSources ?? backupSources
   const revision = getRevision()
-  const local = await getLocalWebDAVSources()
-  const localData = prepareWebDAVSources(local)
+  const localData = prepareWebDAVSources(await getLocalWebDAVSources())
   const remoteData = remote === undefined ? undefined : prepareWebDAVSources(remote)
   const L = localData.rows
   const R = remoteData?.rows
-  const pairs = R ? pairSources(L, R, record.mapping ?? []) : undefined
-  if (!isCurrent() || getRevision() !== revision) throw changed()
-  const hash = (entries: typeof L) => digest(entries.map(entry => entry.script))
-  const LHash = hash(L)
-  const RHash = R ? hash(R) : ''
-  const fence = digest([L.map(x => x.id), R?.map(x => x.id), LHash, RHash, record.mapping?.map(({ localId, cloudId }) => ({ localId, cloudId }))])
-  let direction = decideSharedDirection(record, !!R, LHash, RHash, L.length === 0)
-  if (R && remote !== undefined && mode !== 'upload' && mode !== 'download' &&
-      pairs?.ambiguous) direction = 'conflict'
-  const ids = (list: typeof L) => new Set(list.map(item => item.script))
-  const show = (list: typeof L, other: typeof L) => {
-    const otherSet = ids(other)
-    const changes = list.filter(item => !otherSet.has(item.script))
-    return [`${list.length} 个音源`, ...changes.slice(0, 5).map(item => item.name)].join(' · ')
-  }
-  const rows: WebDAVConflictRow[] = direction === 'conflict' ? [{
-    id: SOURCE, title: '自定义音源', local: show(L, R ?? []),
-    remote: R ? show(R, L) : '云端文件不存在（可以用本地重建）', remoteMissing: R === undefined,
-  }] : []
-  if (mode === 'upload') direction = 'upload'
-  else if (mode === 'download') direction = 'download'
-  else if (mode === 'resolve') {
-    const selected = chooseCurrentRows(rows, SOURCE, choices, record, fence)?.get(SOURCE)
-    if (!selected) {
-      await saveRecord(target, { ...record, conflicts: rows, fence })
-      throw changed()
-    }
-    direction = selected === 'local' ? 'upload' : 'download'
-  }
-  if (mode === 'inspect' || direction === 'conflict') {
-    if (record.fence !== fence || JSON.stringify(record.conflicts ?? []) !== JSON.stringify(rows))
-      await saveRecord(target, { ...record, conflicts: rows, fence })
-    return rows
-  }
-  let mapping = (record.mapping ?? []).map(({ localId, cloudId }) => ({ localId, cloudId }))
-  let next = LHash
   const stillCurrent = () => isCurrent() && revision === getRevision()
   if (!stillCurrent()) throw changed()
-  if (direction === 'download' && !R) throw missing()
-  if (direction === 'download' && R && remote !== undefined) {
-    mapping = LHash === RHash ? sourceMapping(L, pairs!)
-      : await applyWebDAVSourceDownload(localData, remoteData!, pairs!, stillCurrent)
-    next = RHash
-  } else if (direction === 'equal' && R && remote !== undefined) {
-    mapping = sourceMapping(L, pairs!)
+  const hash = (entries: typeof L) => digest(entries.map(entry => entry.script))
+  const hashScript = sourceScriptDigests()
+  const LHash = hash(L)
+  const RHash = R ? hash(R) : ''
+  const ids = (list: typeof L) => list.map(row => row.id)
+  const sameOrder = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i])
+  const sameContent = (a: typeof L, b: typeof L) => a.length === b.length &&
+    a.every((row, i) => row.id === b[i].id && row.script === b[i].script)
+  const cloudProof = (rows: typeof L, bodyHash: string) => digest([ids(rows), bodyHash])
+  const observed = () => parsed && R ? cloudProof(R, RHash) : ''
+  const recovered = pending && (pending.confirmed || observed() === pending.plannedRemote)
+  const previousMapping = recovered ? pending.before : storedMapping
+  const pairs = R ? pairSources(L, R, previousMapping) : undefined
+  const fence = digest([ids(L), R && ids(R), LHash, RHash, record.mapping])
+  const hasBase = record.local !== undefined && record.remote !== undefined && record.local === record.remote && record.mapping !== undefined
+  const localUnchanged = hasBase && record.local === LHash && sameOrder(ids(L), previousMapping.map(row => row.localId))
+  const remoteUnchanged = hasBase && R && record.remote === RHash && sameOrder(ids(R), previousMapping.map(row => row.cloudId))
+  const identical = !!R && LHash === RHash && L.every((row, i) => pairs!.localToCloud.get(row.id) === R[i]?.id)
+  let direction: ReturnType<typeof decideSharedDirection> | 'merge' =
+    decideSharedDirection(record, !!R, LHash, RHash, L.length === 0)
+  if (pending && !identical && (recovered
+    ? !R || !pending.recoverable || pending.applying
+    : observed() !== pending.beforeRemote)) direction = 'conflict'
+  else if (R) {
+    if (pairs!.ambiguous) direction = 'conflict'
+    else if (identical) direction = 'equal'
+    else if (recovered || pendingState?.mergeBase) direction = 'merge'
+    else if (hasBase) direction = localUnchanged ? 'download' : remoteUnchanged ? 'upload' : 'merge'
+    else if (direction === 'equal') direction = 'conflict'
   }
-  const upload = (direction === 'upload' && (!parsed || LHash !== RHash)) ||
-    (mode !== 'download' && current.kind === 'missing' && R !== undefined)
-  if (upload) {
-    if (!isCurrent()) throw changed()
-    const input = await getLocalWebDAVSources()
-    const actual = prepareWebDAVSources(input)
-    if (hash(actual.rows) !== next || !stillCurrent()) throw changed()
+  const show = (list: typeof L, other: typeof L) => {
+    const otherSet = new Set(other.map(item => item.script))
+    const changes = list.filter(item => !otherSet.has(item.script))
+    const visible = changes.length ? changes : list
+    return [`${list.length} 个音源`, ...visible.slice(0, 5).map(item =>
+      `${item.name} (${hashScript(item.script).slice(0, 8)})`)].join(' · ')
+  }
+  const wholeConflict = (): WebDAVConflictRow => {
+    let local = show(L, R ?? [])
+    let remote = R ? show(R, L) : '云端文件不存在（可以用本地重建）'
+    if (R && local === remote) {
+      const index = Math.max(0, L.findIndex((row, i) =>
+        row.script !== R[i]?.script || pairs?.localToCloud.get(row.id) !== R[i]?.id))
+      const aroundChange = (list: typeof L) => [`${list.length} 个音源`, ...list.slice(index, index + 5)
+        .map((item, i) => `#${index + i + 1} ${item.name} (${item.id})`)].join(' · ')
+      local = aroundChange(L)
+      remote = aroundChange(R)
+    }
+    return { id: SOURCE, title: '自定义音源', local, remote, remoteMissing: R === undefined,
+      hint: pending ? '上次同步未完成，请选择保留的数据' : undefined }
+  }
+  let merged = direction === 'merge'
+    ? mergeWebDAVSources(localData, remoteData!, previousMapping, pairs!, hashScript) : undefined
+  const rows: WebDAVConflictRow[] = direction === 'conflict' ? [wholeConflict()] : merged?.conflicts ?? []
+  const saveConflicts = async () => {
+    if (record.fence !== fence || digest(record.conflicts ?? []) !== digest(rows))
+      await saveRecord(target, { ...record, conflicts: rows, fence })
+  }
+  if (mode === 'upload' || mode === 'download') { direction = mode; merged = undefined }
+  else if (mode === 'resolve') {
+    const selected = chooseCurrentRows(rows, SOURCE, choices, record, fence)
+    if (!selected || !stillCurrent()) {
+      if (stillCurrent()) await saveConflicts()
+      throw changed()
+    }
+    if (direction === 'conflict') direction = selected.get(SOURCE) === 'local' ? 'upload' : 'download'
+    else {
+      merged = mergeWebDAVSources(localData, remoteData!, previousMapping, pairs!, hashScript, selected)
+      if (merged.conflicts.length) throw changed()
+    }
+  } else if (mode === 'inspect' || rows.length) {
+    if (!stillCurrent()) throw changed()
+    if (rows.length || record.conflicts?.length) await saveConflicts()
+    return rows
+  }
+  if (!stillCurrent()) throw changed()
+  if (direction === 'download' && !R) throw missing()
+  let mapping: WebDAVSourceMapping
+  let resultData = merged?.data ?? remoteData
+  const resultPairs = merged?.pairs ?? pairs
+  if (direction === 'upload') {
     const previous = remoteData ?? prepareWebDAVSources({ list: [], scripts: {} })
-    const actualPairs = pairSources(actual.rows, previous.rows, mapping)
-    const built = buildWebDAVSourceUpload(actual, previous, actualPairs)
+    const built = buildWebDAVSourceUpload(localData, previous, pairs ?? pairSources(L, previous.rows, previousMapping))
+    resultData = prepareWebDAVSources(built.data)
+    mapping = built.mapping
+  } else {
+    mapping = sourceMapping(L, resultPairs!)
+  }
+  const finalRows = resultData!.rows
+  const next = direction === 'upload' ? LHash : resultData === remoteData ? RHash : hash(finalRows)
+  const upload = mode !== 'download' && (!parsed || !R || !sameContent(finalRows, R))
+  let receipt = pendingState
+  if (upload) {
+    const beforeIds = new Map(previousMapping.map(row => [row.localId, row.cloudId]))
+    for (const [localId, cloudId] of resultPairs?.localToCloud ?? []) beforeIds.set(localId, cloudId)
+    for (const { localId, cloudId } of mapping) beforeIds.set(localId, cloudId)
+    const before = L.flatMap(row => {
+      const cloudId = beforeIds.get(row.id)
+      return cloudId === undefined ? [] : [{ localId: row.id, cloudId, digest: hashScript(row.script) }]
+    })
+    receipt = { base: previousMapping, mergeBase: recovered ? true : pendingState?.mergeBase,
+      pending: { before, beforeRemote: observed(), plannedRemote: cloudProof(finalRows, next), recoverable: before.length === L.length } }
+    if (!sameContent(prepareWebDAVSources(await getLocalWebDAVSources()).rows, L) || !stillCurrent()) throw changed()
+    // A failed local apply must not make an uploaded-then-deleted source look newly added.
+    await saveRecord(target, { ...record, mapping: receipt })
     const result = await writeTarget(target, JSON.stringify({
-      ...parsed?.envelope, version: '2', lastModified: Date.now(), data: built.data,
-    }), current, stillCurrent)
+      ...parsed?.envelope, version: '2', lastModified: Date.now(), data: resultData!.backup,
+    }), current, stillCurrent, mode === 'upload')
     if (result !== 'written') {
+      await saveRecord(target, record)
       if (result === 'precondition_failed' && isCurrent()) await syncSharedSources({ ...options, mode: 'inspect' })
       throw failedWrite(result)
     }
-    mapping = built.mapping
+    receipt = { ...receipt, pending: { ...receipt.pending, confirmed: true } }
+  }
+  if (direction === 'download' || direction === 'merge') {
+    if (!stillCurrent()) {
+      if (receipt && (upload || recovered)) await saveRecord(target, { ...record, mapping: receipt })
+      throw changed()
+    }
+    if (receipt && (upload || recovered)) {
+      receipt = { ...receipt, pending: { ...receipt.pending, applying: true } }
+      await saveRecord(target, { ...record, mapping: receipt })
+    }
+    mapping = await applyWebDAVSourceDownload(localData, resultData!, resultPairs!, stillCurrent)
   }
   if (!isCurrent()) throw changed()
+  // A verified unchanged round can reuse the per-source base, including its ordered IDs.
+  const canReuse = record.local === next && record.remote === next &&
+    !pending && sourceMappingComplete(previousMapping, L) && mapping.every((row, i) =>
+      previousMapping[i]?.localId === row.localId && previousMapping[i]?.cloudId === row.cloudId) &&
+    previousMapping.length === mapping.length
+  if (canReuse) mapping = previousMapping
+  else {
+    const byCloud = new Map(finalRows.map(row => [row.id, row]))
+    mapping = withSourceDigests(mapping, mapping.map(row => ({ ...byCloud.get(row.cloudId)!, id: row.localId })), hashScript)
+  }
   const completed = mode === 'download' && current.kind === 'missing' ? { mapping } : sharedRecordComplete(next, next, mapping)
-  if (digest({ ...record, mapping: record.mapping?.map(({ localId, cloudId }) => ({ localId, cloudId })) }) !== digest(completed))
-    await saveRecord(target, completed)
+  if (digest(record) !== digest(completed)) await saveRecord(target, completed)
   return []
 }
 
@@ -301,7 +384,7 @@ export const syncSharedCookies = async (options: Options) => {
         ...parsed?.data, cookies: { ...buildWebDAVLogoutUpload(buildWebDAVCookieUpload(previous, uploaded), uploads), ...mobileUpload },
         loggedOut: logout,
       },
-    }), current, ready)
+    }), current, ready, mode === 'upload')
     if (result !== 'written') {
       if (result === 'precondition_failed' && isCurrent()) await syncSharedCookies({ ...options, mode: 'inspect' })
       failures.push(failedWrite(result).message)
