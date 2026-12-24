@@ -1,6 +1,5 @@
 import { LIST_IDS } from '@/config/constant'
-import { getListMusics } from '@/core/list'
-import listState from '@/store/list/state'
+import { getStoredListMusics, getStoredUserLists } from '@/utils/data'
 import { validateListBackup } from './listBackupCompat'
 import {
   buildPlaylistBase,
@@ -8,10 +7,11 @@ import {
   mergePlaylists,
   recoverPlaylistWrite,
   type PlaylistWrite,
+  type PlaylistBase,
   type SharedPlaylists,
 } from './webdavPlaylistMerge'
 import {
-  chooseCurrentRows, decideSharedDirection, digest, getRecord, objectRecord, readTarget,
+  chooseCurrentRows, decideSharedDirection, digest, getRecord, localPlaylistBase, objectRecord, readTarget,
   saveRecord, WebDAVSyncFailure, writeTarget, type SharedTarget, type WebDAVChoice,
   type WebDAVConflictRow, type WebDAVMode,
 } from './webdavSharedState'
@@ -44,15 +44,23 @@ const checkDuplicateTracks = (data: SharedPlaylists) => {
     if (new Set(list.map(item => item.id)).size !== list.length) throw new WebDAVSyncFailure('歌单存在重复歌曲 ID')
   }
 }
-const readLocal = async (): Promise<LX.List.ListDataFull> => {
-  const userLists = [...listState.userList]
+// Read storage directly: the UI may already have cached an empty fallback for damaged data.
+const readLocal = async (base: PlaylistBase | undefined): Promise<LX.List.ListDataFull> => {
+  const directory = await getStoredUserLists(true)
+  if (directory == null && base?.userList.length) throw new WebDAVSyncFailure('本地歌单目录缺失')
+  const known = new Set(base?.userList.filter(item => item.list.length).map(item => item.id))
+  const readSongs = async (id: string, hadTracks = false) => {
+    const songs = await getStoredListMusics(id, true)
+    if (songs == null && hadTracks) throw new WebDAVSyncFailure('本地歌单歌曲数据缺失')
+    return songs ?? []
+  }
   const [defaultList, loveList, tempList, userList] = await Promise.all([
-    getListMusics(LIST_IDS.DEFAULT),
-    getListMusics(LIST_IDS.LOVE),
-    getListMusics(LIST_IDS.TEMP),
-    Promise.all(userLists.map(async item => ({ ...item, list: [...await getListMusics(item.id)] }))),
+    readSongs(LIST_IDS.DEFAULT, !!base?.defaultList.length),
+    readSongs(LIST_IDS.LOVE, !!base?.loveList.length),
+    readSongs(LIST_IDS.TEMP),
+    Promise.all((directory ?? []).map(async item => ({ ...item, list: await readSongs(item.id, known.has(item.id)) }))),
   ])
-  return { defaultList: [...defaultList], loveList: [...loveList], tempList: [...tempList], userList }
+  return validateListBackup({ defaultList, loveList, tempList, userList })
 }
 type PlaylistEnvelope = Record<string, unknown> & { data: LX.List.ListDataFull }
 const parse = (body: string, legacy = false): PlaylistEnvelope => {
@@ -118,7 +126,9 @@ export const syncSharedPlaylists = async ({
   }
   const revision = getRevision()
   const current = () => isCurrent() && revision === getRevision()
-  const local = await readLocal()
+  const localBase = localPlaylistBase(record)
+  const read = () => readLocal(localBase)
+  const local = await global.list_event.readWebDAVLists(read)
   if (!current()) throw abortChanged()
   const L = project(local)
   const R = cloud ? project(cloud.data) : undefined
@@ -135,9 +145,9 @@ export const syncSharedPlaylists = async ({
   const LBase = snapshot(L)
   const LHash = LBase.local
   let latestLocal = local
-  const sameLocal = async () => {
+  const sameLocal = async (inQueue = false) => {
     if (!current()) return false
-    latestLocal = await readLocal()
+    latestLocal = inQueue ? await read() : await global.list_event.readWebDAVLists(read)
     return current() && hashLists(project(latestLocal)) === localHash
   }
   const RBase = identical ? LBase : R ? snapshot(R) : undefined
@@ -252,7 +262,7 @@ export const syncSharedPlaylists = async ({
     await saveRecord(target, { ...record, pending: applyingWrite, applied: undefined, applying: true })
     const selectedLists = merged
     const applied = await global.list_event.applyWebDAVLists(async () => {
-      if (!await sameLocal()) return
+      if (!await sameLocal(true)) return
       return { incoming: retainListProperties(selectedLists, latestLocal), previous: latestLocal }
     })
     if (!applied) {

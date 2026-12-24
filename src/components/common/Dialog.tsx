@@ -11,6 +11,7 @@ import Text from './Text'
 
 interface DialogProps {
   onHide?: () => void
+  onRequestHide?: () => void
   keyHide?: boolean
   bgHide?: boolean
   closeBtn?: boolean
@@ -28,6 +29,7 @@ export default forwardRef<DialogType, DialogProps>(
   (
     {
       onHide,
+      onRequestHide,
       keyHide = true,
       bgHide = true,
       closeBtn = true,
@@ -56,22 +58,23 @@ export default forwardRef<DialogType, DialogProps>(
         <TouchableOpacity
           style={[styles.closeBtn, { width: s(32), height: s(32), borderRadius: s(16) }]}
           activeOpacity={0.6}
-          onPress={() => modalRef.current?.setVisible(false)}
+          onPress={onRequestHide ?? (() => modalRef.current?.setVisible(false))}
         >
           <Icon name="close" color={theme['c-font-label']} size={14} />
         </TouchableOpacity>
       ) : null
-    }, [closeBtn, theme, k])
+    }, [closeBtn, theme, k, onRequestHide])
 
     return (
       <Modal
         onHide={onHide}
+        onRequestHide={onRequestHide}
         keyHide={keyHide}
         bgHide={bgHide}
         bgColor="rgba(0,0,0,.5)"
         ref={modalRef}
       >
-        <View style={{ ...styles.centeredView, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
+        <View pointerEvents={onRequestHide ? 'box-none' : undefined} style={{ ...styles.centeredView, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
           <View
             style={{
               ...styles.modalView,

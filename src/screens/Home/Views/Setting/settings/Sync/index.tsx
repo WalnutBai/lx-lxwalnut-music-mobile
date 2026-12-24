@@ -1,11 +1,9 @@
 ﻿import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { Switch, View } from 'react-native'
+import { View } from 'react-native'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { toast } from '@/utils/tools'
-import { getSyncHost } from '@/utils/data'
-import { testConnection, resetClient } from '@/utils/webdav'
 import {
   getWebDAVSyncStatus,
   loadWebDAVSyncStatus,
@@ -15,24 +13,24 @@ import {
   resolveWebDAVSync,
   subscribeWebDAVSyncStatus,
 } from '@/core/sync/webdavSync'
-import Text from '@/components/common/Text'
 import type { ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import { EnterBlock } from '@/components/common/EnterAnim'
 import Section from '../../components/Section'
 import AkButton from '../../prts/AkButton'
+import AkRow from '../../prts/AkRow'
+import AkSwitch from '../../prts/AkSwitch'
 import { useAk } from '../../prts/useAk'
-import AkField from './AkField'
 import IsEnable from './IsEnable'
-import History from './History'
 import CheckGrid, { type CheckGridItem } from '../Backup/CheckGrid'
 import ProgressRow from './ProgressRow'
-import WebDAVConflictDialog from './WebDAVConflictDialog'
+import WebDAVConflictDialog, { groupConflicts } from './WebDAVConflictDialog'
+import WebDAVConfigDialog, { type WebDAVConfigDialogType } from './WebDAVConfigDialog'
 
-type ScreenTask = 'sync' | 'upload' | 'download' | 'test'
+type ScreenTask = 'sync' | 'upload' | 'download'
 
 export default memo(() => {
   const t = useI18n()
-  const { ak, s } = useAk()
+  const { s } = useAk()
   const isAutoSync = useSettingValue('sync.webdav.autoSync')
   const isSyncLists = useSettingValue('sync.webdav.syncLists')
   const isSyncPlayStats = useSettingValue('sync.webdav.syncPlayStats')
@@ -41,19 +39,14 @@ export default memo(() => {
   const isSyncThemes = useSettingValue('sync.webdav.syncThemes')
   const isSyncImages = useSettingValue('sync.webdav.syncImages')
   const isSyncCookies = useSettingValue('sync.webdav.syncCookies')
-  const webdavUrl = useSettingValue('sync.webdav.url')
-  const webdavUsername = useSettingValue('sync.webdav.username')
-  const webdavPassword = useSettingValue('sync.webdav.password')
-  const webdavPath = useSettingValue('sync.webdav.path')
 
   const [screenTask, setScreenTask] = useState<ScreenTask | null>(null)
   const activeTask = useRef<ScreenTask | null>(null)
   const [sync, setSync] = useState(getWebDAVSyncStatus)
   const conflictDialog = useRef<ConfirmAlertType>(null)
-  const [host, setHost] = useState('')
+  const configDialog = useRef<WebDAVConfigDialogType>(null)
 
   useEffect(() => {
-    void getSyncHost().then(setHost)
     const refresh = () => setSync(getWebDAVSyncStatus())
     const unsubscribe = subscribeWebDAVSyncStatus(refresh)
     refresh()
@@ -63,7 +56,7 @@ export default memo(() => {
 
   const active = screenTask ?? sync.busy
   const disabled = active !== null
-  const pendingGroups = new Set(sync.pending.map(({ group, id }) => group ?? id)).size
+  const pendingGroups = groupConflicts(sync.pending).size
 
   const setSyncOption = (key: keyof LX.AppSetting) => (enable: boolean) => {
     updateSetting({ [key]: enable })
@@ -77,17 +70,12 @@ export default memo(() => {
       await worker()
     } catch (error: unknown) {
       const reason = error instanceof Error ? error.message : String(error)
-      toast(t(task === 'test' ? 'setting_sync_webdav_test_failed' : 'setting_sync_webdav_action_failed', { reason }), 'long')
+      toast(t('setting_sync_webdav_action_failed', { reason }), 'long')
     } finally {
       activeTask.current = null
       setScreenTask(null)
     }
   }, [t])
-
-  const handleTestConnection = useCallback(() => runTask('test', async () => {
-    await testConnection()
-    toast(t('setting_sync_webdav_test_ok'))
-  }), [runTask, t])
 
   const openConflicts = () => {
     if (!activeTask.current && !getWebDAVSyncStatus().busy) conflictDialog.current?.setVisible(true)
@@ -99,17 +87,6 @@ export default memo(() => {
       await resolveWebDAVSync(choices)
       if (!getWebDAVSyncStatus().pending.length) conflictDialog.current?.setVisible(false)
     })
-  }
-
-  const handleWebdavSettingChanged =
-    (key: keyof LX.AppSetting) => (text: string, callback: (value: string) => void) => {
-      updateSetting({ [key]: text })
-      resetClient()
-      callback(text)
-    }
-
-  const commitWebdav = (key: keyof LX.AppSetting) => (text: string) => {
-    handleWebdavSettingChanged(key)(text, () => {})
   }
 
   const syncItems: CheckGridItem[] = [
@@ -132,6 +109,12 @@ export default memo(() => {
       onChange: setSyncOption('sync.webdav.syncSettings'),
     },
     {
+      key: 'userApis',
+      label: t('setting_sync_webdav_custom_sources'),
+      value: isSyncUserApis,
+      onChange: setSyncOption('sync.webdav.syncUserApis'),
+    },
+    {
       key: 'themes',
       label: t('setting_backup_option_themes'),
       value: isSyncThemes,
@@ -149,54 +132,16 @@ export default memo(() => {
       value: isSyncCookies,
       onChange: setSyncOption('sync.webdav.syncCookies'),
     },
-    {
-      key: 'userApis',
-      label: t('setting_sync_webdav_custom_sources'),
-      value: isSyncUserApis,
-      onChange: setSyncOption('sync.webdav.syncUserApis'),
-    },
   ]
 
   return (
     <EnterBlock>
-      <Section title={t('setting_sync')} index="02" count={4} sectionId="data_sync">
+      <Section title={t('setting_sync_webdav')} index="02" count={4} sectionId="data_sync">
         <View style={{ paddingHorizontal: s(12), paddingTop: s(2), paddingBottom: s(4) }}>
-          <AkField
-            label={t('setting_sync_webdav_url')}
-            value={webdavUrl}
-            onCommit={commitWebdav('sync.webdav.url')}
-            placeholder="https://example.com/webdav"
-            icon="server"
-            keyboardType="url"
-          />
-          <View style={{ flexDirection: 'row' }}>
-            <View style={{ flex: 1, marginRight: s(8) }}>
-              <AkField
-                label={t('setting_sync_webdav_username')}
-                value={webdavUsername}
-                onCommit={commitWebdav('sync.webdav.username')}
-                placeholder={t('setting_sync_webdav_username_placeholder')}
-                icon="artist"
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <AkField
-                label={t('setting_sync_webdav_password')}
-                value={webdavPassword}
-                onCommit={commitWebdav('sync.webdav.password')}
-                placeholder={t('setting_sync_webdav_password_placeholder')}
-                icon="sync-password"
-                secure
-              />
-            </View>
-          </View>
-          <AkField
-            label={t('setting_sync_webdav_path')}
-            value={webdavPath}
-            onCommit={commitWebdav('sync.webdav.path')}
-            placeholder={t('setting_sync_webdav_path_placeholder')}
-            icon="folder"
-            keyboardType="url"
+          <ProgressRow
+            label={t('setting_sync_webdav_config')}
+            actionLabel={t('setting_sync_webdav_edit_config')}
+            onPress={() => configDialog.current?.open()}
           />
           <View style={{ flexDirection: 'row', gap: s(8), marginTop: s(6) }}>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -216,23 +161,10 @@ export default memo(() => {
                 size="sm"
                 stretch
                 disabled={disabled}
-                accessibilityLabel={t('setting_sync_webdav_test')}
-                onPress={() => { void handleTestConnection() }}
-              >
-                {t(active === 'test' ? 'setting_sync_webdav_testing' : 'setting_sync_webdav_test')}
-              </AkButton>
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: s(8), marginTop: s(8) }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <AkButton
-                size="sm"
-                stretch
-                disabled={disabled}
-                accessibilityLabel={t('setting_data_upload_now')}
+                accessibilityLabel={t('setting_sync_webdav_overwrite_remote')}
                 onPress={() => { void runTask('upload', manualUploadBackup) }}
               >
-                {t(active === 'upload' ? 'setting_sync_webdav_uploading' : 'setting_data_upload_now')}
+                {t(active === 'upload' ? 'setting_sync_webdav_uploading' : 'setting_sync_webdav_overwrite_remote')}
               </AkButton>
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -240,16 +172,13 @@ export default memo(() => {
                 size="sm"
                 stretch
                 disabled={disabled}
-                accessibilityLabel={t('setting_data_download_now')}
+                accessibilityLabel={t('setting_sync_webdav_overwrite_local')}
                 onPress={() => { void runTask('download', manualDownloadBackup) }}
               >
-                {t(active === 'download' ? 'setting_sync_webdav_downloading' : 'setting_data_download_now')}
+                {t(active === 'download' ? 'setting_sync_webdav_downloading' : 'setting_sync_webdav_overwrite_local')}
               </AkButton>
             </View>
           </View>
-          <Text size={11} color={ak.fgSecondary} style={{ marginTop: s(6) }}>
-            {t('setting_sync_webdav_sync_scope_hint')}
-          </Text>
           {sync.pending.length || sync.failures.length ? (
             <ProgressRow
               label={pendingGroups
@@ -261,17 +190,20 @@ export default memo(() => {
               onPress={openConflicts}
             />
           ) : null}
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: s(8) }}>
-            <Text color={ak.fg}>{t('setting_sync_webdav_auto')}</Text>
-            <Switch value={isAutoSync} onValueChange={value => updateSetting({ 'sync.webdav.autoSync': value })} />
-          </View>
         </View>
 
         <CheckGrid items={syncItems} />
-
-        <IsEnable host={host} setHost={setHost} />
-        <History setHost={setHost} />
+        <AkRow
+          label={t('setting_sync_webdav_auto')}
+          active={isAutoSync}
+          last
+          right={<AkSwitch value={isAutoSync} onChange={setSyncOption('sync.webdav.autoSync')} />}
+        />
       </Section>
+      <Section title={t('setting_sync_service')} index="03" count={2} sectionId="data_sync_service">
+        <IsEnable />
+      </Section>
+      <WebDAVConfigDialog ref={configDialog} />
       <WebDAVConflictDialog
         ref={conflictDialog}
         pending={sync.pending}

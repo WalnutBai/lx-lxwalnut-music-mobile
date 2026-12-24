@@ -21,6 +21,7 @@ const fixture = (opts = {}) => {
     'sync.webdav.autoSync': true,
     'sync.webdav.syncLists': true,
     'sync.webdav.syncSettings': true,
+    'sync.webdav.syncUserApis': true,
     'sync.webdav.syncCookies': true,
     ...opts,
   }
@@ -32,23 +33,21 @@ const fixture = (opts = {}) => {
   const toasts = []
   const tasks = []
   const reactState = { currentState: 'active', addEventListener: (_, cb) => { reactState.listener = cb } }
-  const st = { onLists: undefined, onUpload: undefined, localFont: 12, dataReady: true, existingSettings: undefined }
+  const st = { onLists: undefined, localFont: 12, dataReady: true, existingSettings: undefined }
   const update = map => {
+    const changed = Object.keys(map).filter(key => settings[key] !== map[key])
     Object.assign(settings, map)
-    events.emit('configUpdated', Object.keys(map), map)
+    events.emit('configUpdated', changed, map)
   }
   const mock = {
     'react-native': { AppState: reactState },
-    '@/utils/webdav': {
-      uploadFile: async (path, body) => {
-        calls.push(['uploadFile', path, JSON.parse(body)])
-        await st.onUpload?.()
-      },
-    },
     '@/utils/tools': { confirmDialog: async () => true, toast: x => toasts.push(x) },
     '@/core/common': { updateSetting: update },
     '@/store/setting/state': { setting: settings },
-    '@/utils/common': { debounce: fn => () => { if (!tasks.includes(fn)) tasks.push(fn) } },
+    '@/utils/common': { debounce: (fn, delay) => {
+      st.debounceDelay = delay
+      return () => { if (!tasks.includes(fn)) tasks.push(fn) }
+    } },
     'react-native-background-timer': {
       setTimeout: (fn, delay) => { st.statsTask = fn; st.statsDelay = delay; return 1 },
       clearTimeout: () => { st.statsTask = undefined },
@@ -94,7 +93,7 @@ const fixture = (opts = {}) => {
   new Function('require', 'exports', 'global', code)(id => {
     assert.ok(Object.hasOwn(mock, id), id)
     return mock[id]
-  }, api, { app_event: app, state_event: events })
+  }, api, { app_event: app, state_event: events, i18n: { t: key => key } })
   const runDebounced = async () => {
     for (const fn of tasks.splice(0)) fn()
     while (api.getWebDAVSyncStatus().busy) await flush()
@@ -102,10 +101,23 @@ const fixture = (opts = {}) => {
   return { api, app, update, calls, toasts, st, tasks, runDebounced, reactState, records, reads }
 }
 
+test('ordinary auto-sync shares a 15-second debounce without changing manual sync', async () => {
+  const f = fixture()
+  assert.equal(f.st.debounceDelay, 15_000)
+  f.app.emit('webdavSyncChanged', 'lists')
+  f.update({ 'font.fixture': 16 })
+  assert.equal(f.tasks.length, 1)
+  assert.deepEqual(f.calls, [])
+  await f.runDebounced()
+  assert.deepEqual(f.calls, [['lists', 'sync'], ['settings', 'sync']])
+  await f.api.manualSyncBackup()
+  assert.ok(f.calls.length > 2)
+})
+
 test('an old download-record switch cannot schedule or select WebDAV transfers', async () => {
   const f = fixture({
     'sync.webdav.syncDownloadTasks': true,
-    'sync.webdav.syncLists': false, 'sync.webdav.syncCookies': false, 'sync.webdav.syncSettings': false,
+    'sync.webdav.syncLists': false, 'sync.webdav.syncCookies': false, 'sync.webdav.syncSettings': false, 'sync.webdav.syncUserApis': false,
   })
   f.app.emit('webdavSyncChanged', 'downloadTasks')
   assert.equal(f.tasks.length, 0)
@@ -118,15 +130,15 @@ test('an old download-record switch cannot schedule or select WebDAV transfers',
   assert.deepEqual(f.toasts, Array(3).fill('请至少选择一项同步内容'))
 })
 
-test('legacy split preserves explicit false; only selected system settings use ordinary backup', async () => {
+test('system settings and custom sources use their own independent switches', async () => {
   const f = fixture({ 'sync.webdav.syncUserApis': false, 'sync.webdav.syncLists': false, 'sync.webdav.syncCookies': false })
   await f.api.manualSyncBackup()
   assert.deepEqual(f.calls.map(x => x[0]), ['settings'])
   await f.api.manualSyncBackup()
   assert.equal(f.calls.length, 2)
-  const old = fixture({ 'sync.webdav.syncLists': false, 'sync.webdav.syncCookies': false })
-  await old.api.manualSyncBackup()
-  assert.deepEqual(old.calls.map(x => x[0]), ['sources', 'settings'])
+  const sourcesOnly = fixture({ 'sync.webdav.syncLists': false, 'sync.webdav.syncCookies': false, 'sync.webdav.syncSettings': false, 'sync.webdav.syncUserApis': true })
+  await sourcesOnly.api.manualSyncBackup()
+  assert.deepEqual(sourcesOnly.calls.map(x => x[0]), ['sources'])
 })
 
 test('realtime changes sync only that domain; preserve a new user edit during manual sync', async () => {
@@ -246,4 +258,111 @@ test('statistics schedules from first change and clear promotes to next round',a
   assert.equal(f.st.statsTask,undefined)
   await f.runDebounced()
   assert.deepEqual(f.calls.map(x=>x[0]),['playStats'])
+})
+
+test('saving all changed connection fields immediately syncs once with the new target', async () => {
+  const f = fixture()
+  const patch = {
+    'sync.webdav.url': 'https://new.invalid',
+    'sync.webdav.username': 'new',
+    'sync.webdav.password': 'new',
+    'sync.webdav.path': '/new/',
+  }
+  f.st.onLists = options => assert.equal(options.target.path, '/new/playlists.json')
+  f.update(patch)
+  assert.equal(f.calls[0][0], 'lists', 'start before the three-second debounce')
+  while (f.api.getWebDAVSyncStatus().busy) await flush()
+  assert.deepEqual(f.calls.map(x => x[0]), ['lists', 'sources', 'cookies', 'settings'])
+  assert.equal(f.tasks.length, 0)
+  f.update(patch)
+  await flush()
+  assert.equal(f.calls.length, 4, 'same config is not resynced')
+  f.update({ 'font.fixture': 15 })
+  assert.equal(f.calls.length, 4, 'ordinary changes are still debounced')
+  await f.runDebounced()
+  assert.equal(f.calls.at(-1)[0], 'settings')
+})
+
+test('configuration save respects disabled automatic sync and empty scope', async () => {
+  for (const opts of [
+    { 'sync.webdav.autoSync': false },
+    { 'sync.webdav.syncLists': false, 'sync.webdav.syncUserApis': false, 'sync.webdav.syncSettings': false, 'sync.webdav.syncCookies': false },
+  ]) {
+    const f = fixture(opts)
+    f.update({ 'sync.webdav.url': 'https://new.invalid', 'sync.webdav.password': 'new' })
+    await flush()
+    assert.equal(f.calls.length, 0)
+    assert.equal(f.tasks.length, 0)
+  }
+})
+
+test('saving configuration while busy fences the old task and preserves the new queued round', async () => {
+  const f = fixture({ 'sync.webdav.syncUserApis': false, 'sync.webdav.syncCookies': false, 'sync.webdav.syncSettings': false })
+  let release
+  const held = new Promise(resolve => { release = resolve })
+  const targets = []
+  f.st.onLists = async options => {
+    targets.push(options.target.path)
+    if (targets.length === 1) {
+      await held
+      assert.equal(options.isCurrent(), false)
+    } else assert.equal(options.isCurrent(), true)
+  }
+  const previous = f.api.triggerScheduledWebDAVSync()
+  while (!targets.length) await flush()
+  f.update({ 'sync.webdav.url': 'https://new.invalid', 'sync.webdav.path': '/new/' })
+  assert.equal(f.calls.length, 1)
+  release()
+  await previous
+  await f.runDebounced()
+  assert.deepEqual(targets, ['/LX_Music/playlists.json', '/new/playlists.json'])
+})
+
+test('startup settings migration inherits the old switch only if the independent source switch is absent', async () => {
+  const load = (path, mocks) => {
+    const text = readFileSync(new URL('../../src/' + path, import.meta.url), 'utf8')
+    const source = ts.transpileModule(text, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    }).outputText
+    const exports = {}
+    new Function('require', 'exports', source)(id => {
+      assert.ok(Object.hasOwn(mocks, id), id)
+      return mocks[id]
+    }, exports)
+    return exports
+  }
+  const bg = { BG_TUNE_REV: 1, cloneOriginalTune: () => ({}), normalizeBgTune: value => value }
+  const constants = { SIDEBAR_NAV_IDS: [], storageDataPrefix: { setting: 'setting', hotSearchRotation: 'hot' }, storageDataPrefixOld: { setting: 'old' } }
+  const defaults = load('config/defaultSetting.ts', {
+    './constant': constants,
+    '@/core/playDetailProfile': { createDefaultPlayDetailProfiles: () => ({}) },
+    '@/core/bgTune': bg,
+  })
+  const key = 'sync.webdav.syncUserApis'
+  const oldKey = 'sync.webdav.syncSettings'
+  for (const [stored, expected] of [
+    [null, false],
+    [{ [oldKey]: true }, true],
+    [{ [oldKey]: false }, false],
+    [{ [oldKey]: true, [key]: false }, false],
+    [{ [oldKey]: false, [key]: true }, true],
+  ]) {
+    const saved = []
+    const { initSetting } = load('config/setting.ts', {
+      '@/config/constant': constants,
+      '@/config/defaultSetting': { __esModule: true, default: defaults.default },
+      '@/plugins/storage': {
+        getData: async id => id === 'setting' && stored ? { version: '2.15', ...stored } : null,
+        saveData: async (id, value) => saved.push({ id, value }),
+        removeData: async () => {},
+      },
+      '@/core/bgTune': bg, './migrateSetting': {}, './migrate': {},
+      '@/store/setting/state': {}, '@/utils/tools': {}, '@/utils': { compareVer: () => 1 },
+      '@/utils/cookie': { normalizeWyCookie: value => value },
+    })
+    const result = await initSetting()
+    assert.equal(result.setting[key], expected)
+    assert.deepEqual(result.setting['sync.webdav.cookieIntents'], {})
+    assert.equal(saved[0].value[key], expected)
+  }
 })

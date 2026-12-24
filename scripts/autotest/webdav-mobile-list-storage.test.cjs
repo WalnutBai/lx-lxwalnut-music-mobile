@@ -22,6 +22,7 @@ function fixture(pauseRead, failWrite = () => false) {
   const lists = { DEFAULT: 'default', LOVE: 'love', TEMP: 'temp' }
   const settings = { LIST_IDS: lists, storageDataPrefix: { list: 'song_', userList: 'lists_', userApi: 'src_' }, DEFAULT_SETTING: {} }
   const values = new Map([['song_love', '[]'], ['lists_', '[]']])
+  const writes = []
   let enter, release
   const entered = new Promise(resolve => { enter = resolve })
   const hold = new Promise(resolve => { release = resolve })
@@ -39,6 +40,7 @@ function fixture(pauseRead, failWrite = () => false) {
     multiGet: async keys => { await delayRead(keys); return keys.map(key => [key, values.get(key) ?? null]) },
     multiSet: async entries => {
       if (failWrite(entries)) throw new Error('fixture write failed')
+      writes.push(...entries.map(([key, value]) => ({ key, bytes: Buffer.byteLength(value) })))
       for (const [key, value] of entries) values.set(key, value)
     },
     multiRemove: async keys => { for (const key of keys) values.delete(key) },
@@ -47,28 +49,37 @@ function fixture(pauseRead, failWrite = () => false) {
   const storage = load('src/plugins/storage.ts', {
     '@react-native-async-storage/async-storage': disk, '@/utils/log': { log },
   })
+  const webdavSetting = { 'sync.webdav.url': 'fixture', 'sync.webdav.username': 'fixture', 'sync.webdav.path': '/' }
+  const sharedState = load('src/core/sync/webdavSharedState.ts', {
+    'crypto-js': createRequire(resolve(repo, 'package.json'))('crypto-js'),
+    '@/plugins/storage': storage, '@/utils/webdav': {},
+  })
   const data = load('src/utils/data.ts', {
+    '@/core/sync/webdavSharedState': sharedState, '@/store/setting/state': { __esModule: true, default: { setting: webdavSetting } },
     '@/plugins/storage': storage, '@/config/constant': settings, './userApiImport': {},
     'react-native': { AppState: { addEventListener() {} } }, './common': { throttle: fn => fn },
   })
-  return { values, entered, release, storage, data, settings, log }
+  return { values, writes, entered, release, storage, data, settings, log, webdavSetting, sharedState }
 }
 
 function playlistFixture(pauseRead, failWrite) {
   const f = fixture(pauseRead, failWrite)
+  const setting = f.webdavSetting
+  const sharedState = f.sharedState
   const manager = load('src/utils/listManage.ts', {
     '@/utils/data': { ...f.data, overwriteListPosition() {}, overwriteListUpdateInfo() {} },
     '@/utils/common': { arrPush: (dst, src) => dst.push(...src), arrUnshift: (dst, src) => dst.unshift(...src) },
-    '@/config/constant': f.settings,
+    '@/config/constant': f.settings, '@/store/setting/state': { setting },
+    '@/core/sync/webdavSharedState': sharedState,
   })
   let revision = 0
   global.app_event = { webdavSyncChanged() { revision++ }, myListMusicUpdate() {} }
   const { createListEventHub } = load('src/event/listEvent.ts', {
-    './Event': class { emit() {} }, '@/utils/data': f.data, '@/utils/listManage': manager,
+    './Event': load('src/event/Event.ts', {}), '@/utils/data': f.data, '@/utils/listManage': manager,
     '@/config/constant': f.settings, '@/core/list': { setActiveList() {}, setUserList() {} },
-    '@/store/list/state': { allList: [] }, '@/core/sync/opQueue': { logOperation: async () => {} },
+    '@/store/list/state': { allList: [] },
   })
-  return { ...f, manager, events: createListEventHub(), revision: () => revision }
+  return { ...f, manager, events: createListEventHub(), revision: () => revision, setting, sharedState }
 }
 const playlist = (...ids) => ({ defaultList: [], userList: [], loveList: ids.map(id => ({ id, name: id })) })
 const ids = rows => rows.map(row => row.id)
@@ -252,4 +263,318 @@ test('failed targeted song write rolls back all prior song data and list deletio
   assert.deepEqual(ids(await f.manager.getListMusics('love')), ['A'])
   assert.deepEqual(ids(await f.manager.getListMusics('userlist_deleted')), ['X'])
   assert.deepEqual(ids(await f.manager.getListMusics('default')), ['D'])
+})
+
+const music = id => ({ id, name: id, singer: 'fixture', source: 'tx', meta: { songId: id } })
+const syncFixture = (f, domain, initial) => {
+  const target = f.sharedState.contentTarget(f.webdavSetting, domain === 'playlists' ? 'playlists.json' : 'user_apis.json')
+  const legacy = { key: 'unused-legacy', path: '/legacy.json' }
+  const state = { body: JSON.stringify({ version: '2', data: initial }), puts: 0 }
+  const modules = new Map()
+  const dependencies = {
+    '@/plugins/storage': f.storage,
+    '@/utils/data': f.data,
+    '@/config/constant': f.settings,
+    '@/core/userApi': f.user,
+    '@/core/common': {},
+    '@/store/setting/state': {},
+    './webdavCookies': {},
+    './webdavCookieIntent': {},
+    'crypto-js': createRequire(resolve(repo, 'package.json'))('crypto-js'),
+    'crypto-js/sha256': createRequire(resolve(repo, 'package.json'))('crypto-js/sha256'),
+    '@/utils/webdav': {
+      readSharedFile: async path => path === target.path
+        ? { kind: 'present', body: state.body, etag: 'fixture' } : { kind: 'missing' },
+      writeSharedFile: async (_path, body, _version, isCurrent) => {
+        assert.equal(await isCurrent(), true)
+        state.puts++
+        state.body = body
+        return { kind: 'written', current: { kind: 'present', body } }
+      },
+    },
+  }
+  function loadSync(name) {
+    if (modules.has(name)) return modules.get(name)
+    const modulePath = 'src/core/sync/' + name + '.ts'
+    const mod = { exports: {} }
+    modules.set(name, mod.exports)
+    const result = ts.transpileModule(fs.readFileSync(resolve(repo, modulePath), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    })
+    new Function('exports', 'require', 'module', result.outputText)(mod.exports, id => {
+      if (Object.hasOwn(dependencies, id)) return dependencies[id]
+      assert.ok(id.startsWith('./'), 'Unexpected dependency: ' + id)
+      return loadSync(id.slice(2))
+    }, mod)
+    return mod.exports
+  }
+  if (f.events) global.list_event = f.events
+  const run = domain === 'playlists'
+    ? loadSync('webdavPlaylistSync').syncSharedPlaylists
+    : loadSync('webdavSharedItems').syncSharedSources
+  return { state, run: (mode = 'sync') => run({
+    target, legacy, mode, choices: {}, isCurrent: () => true, getRevision: f.revision,
+  }) }
+}
+
+const priorLists = () => ({
+  defaultList: [], loveList: [music('A')], tempList: [],
+  userList: [{ id: 'list-A', name: 'fixture', list: [music('B')] }],
+})
+
+for (const scenario of ['corrupt directory', 'missing directory', 'missing chunk', 'missing populated list']) {
+  test('strict actual playlist sync protects remote against ' + scenario + ' after cache fallback', async () => {
+    const f = playlistFixture(() => false)
+    const prior = priorLists()
+    await f.events.list_data_overwrite(prior, true)
+    const remote = syncFixture(f, 'playlists', prior)
+    await remote.run()
+    const before = remote.state.body
+    if (scenario === 'corrupt directory') f.values.set('lists_', 'broken JSON')
+    if (scenario === 'missing directory') f.values.delete('lists_')
+    if (scenario === 'missing chunk') f.values.set('song_love', '@___PART_A___["missing-part"]')
+    if (scenario === 'missing populated list') f.values.delete('song_list-A')
+    // Simulate a fresh app reading the broken data through its ordinary fallback.
+    await f.manager.getUserLists()
+    f.manager.allMusicList.clear()
+    await f.manager.getListMusics('love')
+    await f.manager.getListMusics('list-A')
+    for (const mode of ['sync', 'upload', 'download']) await assert.rejects(remote.run(mode))
+    assert.equal(remote.state.puts, 0)
+    assert.equal(remote.state.body, before)
+  })
+}
+
+test('strict actual playlist sync still accepts a newly created empty list and intentional clear/delete', async () => {
+  const f = playlistFixture(() => false)
+  const prior = priorLists()
+  await f.events.list_data_overwrite(prior, true)
+  const remote = syncFixture(f, 'playlists', prior)
+  await remote.run()
+  await f.events.list_create(0, [{ id: 'new-empty', name: 'new empty', locationUpdateTime: null }])
+  assert.equal(f.values.has('song_new-empty'), false)
+  await f.events.list_music_clear(['love'])
+  assert.equal(f.values.get('song_love'), '[]')
+  await f.events.list_remove(['list-A'])
+  assert.equal(f.values.has('song_list-A'), false)
+  await remote.run()
+  const data = JSON.parse(remote.state.body).data
+  assert.deepEqual(data.loveList, [])
+  assert.deepEqual(data.userList.map(x => [x.id, x.list]), [['new-empty', []]])
+  assert.equal(remote.state.puts, 1)
+})
+
+for (const scenario of ['corrupt index', 'missing index', 'wrong JSON shape', 'missing script']) {
+  test('strict actual source sync protects remote against ' + scenario + ' after ordinary cache load', async () => {
+    const f = sourceFixture(() => false)
+    const scripts = Object.fromEntries(f.state.list.map(({id}) => [id, '/* fixture */\n// ' + id]))
+    for (const [id, script] of Object.entries(scripts)) f.values.set(f.prefix + id, JSON.stringify(script))
+    const remote = syncFixture(f, 'sources', { list: f.state.list, scripts })
+    await remote.run()
+    const before = remote.state.body
+    if (scenario === 'corrupt index') f.values.set(f.prefix, 'invalid JSON')
+    if (scenario === 'missing index') f.values.delete(f.prefix)
+    if (scenario === 'wrong JSON shape') f.values.set(f.prefix, '""')
+    if (scenario === 'missing script') f.values.delete(f.prefix + f.state.list[0].id)
+    await f.data.getUserApiList()
+    for (const mode of ['sync', 'upload', 'download']) await assert.rejects(remote.run(mode))
+    assert.equal(remote.state.puts, 0)
+    assert.equal(remote.state.body, before)
+  })
+}
+
+test('strict actual source sync accepts intentionally emptied source index', async () => {
+  const f = sourceFixture(() => false)
+  const scripts = Object.fromEntries(f.state.list.map(({id}) => [id, '/* fixture */\n// ' + id]))
+  for (const [id, script] of Object.entries(scripts)) f.values.set(f.prefix + id, JSON.stringify(script))
+  const remote = syncFixture(f, 'sources', { list: f.state.list, scripts })
+  await remote.run()
+  await f.data.setUserApiList([])
+  await remote.run()
+  assert.deepEqual(JSON.parse(remote.state.body).data.list, [])
+  assert.equal(remote.state.puts, 1)
+})
+
+test('startup source-field repair never writes a corrupt empty fallback from another list', async () => {
+  const f = playlistFixture(() => false)
+  const prior = { ...priorLists(), defaultList: [{ ...music('tx_repair'), source: 'wy' }] }
+  await f.events.list_data_overwrite(prior, true)
+  const remote = syncFixture(f, 'playlists', prior)
+  await remote.run()
+  const broken = '@___PART_A___["missing-part"]'
+  f.values.set('song_love', broken)
+  f.manager.allMusicList.clear()
+  const { fixCorruptedSourceFields } = load('src/config/migrate.ts', {
+    '@/utils': {}, '@/config/constant': f.settings, '@/plugins/storage': f.storage,
+    '@/utils/listManage': f.manager, '@/utils/data': f.data,
+  })
+  await fixCorruptedSourceFields()
+  assert.equal(JSON.parse(f.values.get('song_default'))[0].source, 'tx')
+  assert.equal(f.values.get('song_love'), broken)
+  await assert.rejects(remote.run())
+  assert.equal(remote.state.puts, 0)
+})
+
+for (const corrupt of ['invalid JSON', undefined]) {
+  test('adding a source after ordinary fallback cannot overwrite a damaged source index', async () => {
+    const f = sourceFixture(() => false)
+    if (corrupt === undefined) f.values.delete(f.prefix)
+    else f.values.set(f.prefix, corrupt)
+    assert.deepEqual(await f.data.getUserApiList(), [])
+    await assert.rejects(f.data.addUserApi('/* fixture */\n// new'))
+    assert.equal(f.values.get(f.prefix), corrupt)
+    assert.equal(f.values.get(f.prefix + f.state.list[0].id), JSON.stringify(f.scripts[f.state.list[0].id]))
+  })
+}
+
+test('a genuinely fresh source index can be missing, accepts a new source and syncs', async () => {
+  const f = sourceFixture(() => false)
+  for (const key of [...f.values.keys()]) if (key.startsWith(f.prefix)) f.values.delete(key)
+  f.state.list = []
+  assert.deepEqual(await f.data.getUserApiList(), [])
+  const remote = syncFixture(f, 'sources', { list: [], scripts: {} })
+  await remote.run()
+  const newSource = await f.data.addUserApi('/* fixture */\n// new')
+  await remote.run()
+  assert.deepEqual(JSON.parse(remote.state.body).data.list.map(x => x.id), [newSource.id])
+  assert.equal(remote.state.puts, 1)
+})
+
+test('a local-only source without a script does not block shared LX synchronization', async () => {
+  const f = sourceFixture(() => false)
+  const scripts = Object.fromEntries(f.state.list.map(({id}) => [id, '/* fixture */\n// ' + id]))
+  for (const [id, script] of Object.entries(scripts)) f.values.set(f.prefix + id, JSON.stringify(script))
+  const remote = syncFixture(f, 'sources', { list: f.state.list, scripts })
+  f.state.list = [...f.state.list, { id: 'private', name: 'private', type: 'musicfree' }]
+  await f.data.setUserApiList(f.state.list)
+  await remote.run()
+  assert.equal(remote.state.puts, 0)
+  assert.equal(JSON.parse(f.values.get(f.prefix)).at(-1).id, 'private')
+})
+
+for (const missing of [false, true]) {
+  test('a favorite after an ordinary damaged song read does not launder corruption into a valid list', async () => {
+    const f = playlistFixture(() => false)
+    const prior = priorLists()
+    await f.events.list_data_overwrite(prior, true)
+    const remote = syncFixture(f, 'playlists', prior)
+    await remote.run()
+    if (missing) f.values.delete('song_love')
+    else f.values.set('song_love', '@___PART_A___["missing-chunk"]')
+    f.manager.allMusicList.clear()
+    assert.deepEqual(await f.manager.getListMusics('love'), [])
+    await assert.rejects(f.events.list_music_add('love', [music('NEW')], 'bottom'))
+    await assert.rejects(remote.run())
+    assert.equal(remote.state.puts, 0)
+    assert.deepEqual(JSON.parse(remote.state.body).data.loveList, prior.loveList)
+  })
+}
+
+for (const missing of [false, true]) {
+  test('creating a new playlist after an ordinary damaged directory read cannot overwrite the directory', async () => {
+    const f = playlistFixture(() => false)
+    const prior = priorLists()
+    await f.events.list_data_overwrite(prior, true)
+    const remote = syncFixture(f, 'playlists', prior)
+    await remote.run()
+    if (missing) f.values.delete('lists_')
+    else f.values.set('lists_', 'invalid JSON')
+    assert.deepEqual(await f.manager.getUserLists(), [])
+    await assert.rejects(f.events.list_create(0, [{ id: 'NEW', name: 'new', locationUpdateTime: null }]))
+    await assert.rejects(remote.run())
+    assert.equal(remote.state.puts, 0)
+    assert.deepEqual(JSON.parse(remote.state.body).data.userList, prior.userList)
+  })
+}
+
+test('moving into a damaged list rejects before changing the valid source list', async () => {
+  const f = playlistFixture(() => false)
+  const prior = priorLists()
+  await f.events.list_data_overwrite(prior, true)
+  f.values.set('song_list-A', 'invalid JSON')
+  f.manager.allMusicList.delete('list-A')
+  await assert.rejects(f.events.list_music_move('love', 'list-A', prior.loveList, 'bottom'))
+  assert.deepEqual(await f.manager.getListMusics('love'), prior.loveList)
+  assert.deepEqual(JSON.parse(f.values.get('song_love')), prior.loveList)
+})
+
+test('a source edit after the entire previously synced source registry disappears cannot launder the lost keys', async () => {
+  const f = sourceFixture(() => false)
+  const scripts = Object.fromEntries(f.state.list.map(({id}) => [id, '/* fixture */\n// ' + id]))
+  for (const [id, script] of Object.entries(scripts)) f.values.set(f.prefix + id, JSON.stringify(script))
+  const remote = syncFixture(f, 'sources', { list: f.state.list, scripts })
+  await remote.run()
+  for (const key of [...f.values.keys()]) if (key.startsWith(f.prefix)) f.values.delete(key)
+  assert.deepEqual(await f.data.getUserApiList(), [])
+  await assert.rejects(f.data.addUserApi('/* fixture */\n// new'), /本地音源目录缺失/)
+  await assert.rejects(remote.run())
+  assert.equal(remote.state.puts, 0)
+})
+
+test('a linked platform playlist delta cannot turn a damaged local replica into a partial valid list', async () => {
+  const f = playlistFixture(() => false)
+  const prior = priorLists()
+  prior.userList[0].source = 'tx'
+  prior.userList[0].sourceListId = '12'
+  await f.events.list_data_overwrite(prior, true)
+  const remote = syncFixture(f, 'playlists', prior)
+  await remote.run()
+  f.values.set('song_list-A', 'invalid JSON')
+  f.manager.allMusicList.delete('list-A')
+  assert.deepEqual(await f.manager.getListMusics('list-A'), [])
+  const trackChanges = load('src/core/playlistTrackChanges.ts', {
+    './songlist': { markPlaylistDetailStale() {} }, './syncSourceList': { getSourceListIdentity: (_source,id) => id },
+    '@/store/user/state': { kg_subscribed_playlists: [] }, '@/utils/musicSdk/tx/qqTrackIdentity': { getQQLikedSongKey: song => song.id },
+  })
+  const handlers = new Map()
+  global.state_event = { on() {} }
+  global.app_event.on = (key, cb) => handlers.set(key, cb)
+  const failures = []
+  const init = load('src/core/init/common.ts', {
+    '@/store/player/state': { musicInfo: { pic: '' } }, '@/components/common/ImageBackground': {}, '@/core/common': {},
+    '@/utils/nativeModules/utils': { setImmersiveFullscreen() {}, setSystemBarsVisibility() {} },
+    '@/core/platformPlaylists': { initPlatformUserData() {} }, '@/store/list/state': { userList: f.manager.userLists },
+    '@/core/playlistTrackChanges': trackChanges,
+    '@/core/platformPlaylistSession': { capturePlaylistAccount: source => source, isCurrentPlaylistAccount: () => true },
+    '@/utils/log': { log: { error: err => failures.push(err) } }, '@/utils/nativeModules/musicRecognition': {},
+  }).default
+  await init({})
+  handlers.get('playlist_updated')({ source: 'tx', listId: '12', added: [music('NEW')] })
+  await new Promise(setImmediate)
+  assert.equal(failures.length, 1)
+  assert.equal(f.values.get('song_list-A'), 'invalid JSON')
+  await assert.rejects(remote.run())
+  assert.equal(remote.state.puts, 0)
+  assert.deepEqual(JSON.parse(remote.state.body).data.userList, prior.userList)
+})
+
+
+test('100 local favorites preserve persistent songs and native LX events without unused operation-log writes', async () => {
+  const f = playlistFixture(() => false)
+  global.list_event = f.events
+  const sent = []
+  const native = load('src/plugins/sync/listEvent.ts', {
+    '@/config/constant': f.settings, '@/core/list': {}, '@/utils/listManage': f.manager,
+  })
+  const unregister = native.registerListActionEvent(action => { sent.push(action) })
+  try {
+    for (let i = 0; i < 100; i++) {
+      await f.events.list_music_add('love', [{ id: 'song-' + i, name: 'Song ' + i }], 'bottom')
+    }
+    await new Promise(setImmediate)
+    assert.equal(f.revision(), 100)
+    assert.equal(sent.length, 100)
+    assert(sent.every((action, index) => action.action === 'list_music_add' && action.data.musicInfos[0].id === 'song-' + index))
+    assert.equal(f.writes.filter(({ key }) => key === 'song_love').length, 100)
+    assert.equal(f.writes.filter(({ key }) => key.includes('op_queue_v2')).length, 0)
+    f.manager.allMusicList.clear()
+    assert.equal((await f.manager.getListMusics('love')).length, 100)
+    await f.events.list_music_add('love', [{ id: 'remote-song', name: 'Remote' }], 'bottom', true)
+    await new Promise(setImmediate)
+    assert.equal(f.revision(), 100)
+    assert.equal(sent.length, 100)
+    assert.equal((await f.manager.getListMusics('love')).length, 101)
+  } finally {
+    unregister()
+  }
 })

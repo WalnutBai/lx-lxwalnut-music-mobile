@@ -309,6 +309,24 @@ test('W07: themes and images package and restore only their own fields; normaliz
   const actual = await f.record('images')
   assert.notEqual(actual.local, actual.remote)
 })
+test('resource collection preserves raw references; projection excludes a missing local background', async () => {
+  const f = fixture()
+  const original = theme()
+  f.storage.set('@theme', [original])
+  const absent = 'file://' + root + '/backgrounds/missing.jpg'
+  f.updateSetting({ [bg]: absent })
+  const raw = await f.helpers.getAllDataForSync({ themes: true, images: true }, true)
+  assert.equal(raw.themesData[0].config.extInfo['font-family'], original.config.extInfo['font-family'])
+  assert.equal(raw.settings[bg], absent)
+  await f.run('themes', 'upload')
+  await f.run('images', 'upload')
+  const t = format.parseWebDAVZipFile('themes.zip', f.remote.get(f.path('themes'))).data
+  const i = format.parseWebDAVZipFile('images.zip', f.remote.get(f.path('images'))).data
+  assert.equal(t.themesData[0].config.extInfo['font-family'], 'test.ttf')
+  assert.equal(i.settings[bg], undefined)
+  assert.equal(original.config.extInfo['font-family'], 'file://' + root + '/fonts/test.ttf')
+  assert.equal(f.settings[bg], absent)
+})
 test('W08: same resource content despite archive time or ordering does not upload; unknown archive content survives', async () => {
   const f = fixture()
   f.files.set(root + '/backgrounds/a.jpg', file('backgrounds/a.jpg', 'a').data)
@@ -514,4 +532,39 @@ test('resource PUT success followed by local edit advances only the uploaded sna
   const cloud = format.parseWebDAVZipFile('images.zip', f.remote.get(f.path('images'))).data
   assert.deepEqual(cloud.privateFiles.map(x => x.path), ['backgrounds/a.jpg','backgrounds/b.jpg','backgrounds/c.jpg'])
   assert.equal(cloud.settings[bg], 'backgrounds/c.jpg')
+})
+
+test('same-name custom themes retain distinguishable selected theme IDs in conflict details', async () => {
+  const f = fixture()
+  const registry = ['a', 'b', 'c'].map((id, i) => ({
+    ...theme(['#aaa', '#bbb', '#ccc'][i]), id: 'custom-' + id, name: 'Same theme',
+  }))
+  f.storage.set('@theme', registry)
+  f.settings['theme.id'] = 'user_theme_custom-c'
+  await f.run('themes', 'upload')
+  const original = format.parseWebDAVZipFile('themes.zip', f.remote.get(f.path('themes'))).data
+  f.updateSetting({ 'theme.id': 'user_theme_custom-b' })
+  f.putResource('themes', { ...original, settings: { ...original.settings, 'theme.id': 'user_theme_custom-a' } })
+  const rows = await f.run('themes')
+  assert.equal(rows.length, 1)
+  assert.match(rows[0].local, /Same theme \(user_theme_custom-b\)/)
+  assert.match(rows[0].remote, /Same theme \(user_theme_custom-a\)/)
+  await f.run('themes', 'resolve', { themes: 'remote' })
+  assert.equal(f.settings['theme.id'], 'user_theme_custom-a')
+})
+
+test('resource conflict summary reports a changed custom theme beyond the first five unchanged entries', async () => {
+  const f = fixture()
+  const registry = Array.from({ length: 7 }, (_, index) => ({ ...theme(), id: 'theme-' + index, name: 'Theme ' + index }))
+  f.storage.set('@theme', registry)
+  await f.run('themes', 'upload')
+  const original = format.parseWebDAVZipFile('themes.zip', f.remote.get(f.path('themes'))).data
+  f.storage.set('@theme', registry.map((item, i) => i === 6 ? { ...item, config: { ...item.config, themeColors: { 'c-primary': '#aaa' } } } : item))
+  f.putResource('themes', { ...original, themesData: original.themesData.map((item, i) => i === 6 ? { ...item, config: { ...item.config, themeColors: { 'c-primary': '#bbb' } } } : item) })
+  const rows = await f.run('themes')
+  assert.equal(rows.length, 1)
+  assert.match(rows[0].local, /Theme 6 · [a-f0-9]{8}/)
+  assert.match(rows[0].remote, /Theme 6 · [a-f0-9]{8}/)
+  assert.notEqual(rows[0].local, rows[0].remote)
+  assert.doesNotMatch(rows[0].local, /Theme 0/)
 })

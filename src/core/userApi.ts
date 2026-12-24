@@ -410,10 +410,10 @@ type UserApiBackup = {
   scripts: Record<string, string>
 }
 
-export const getUserApiBackupSnapshot = (): Promise<UserApiBackup> => withUserApiStorage(async () => {
-  const list = (await getUserApiList()).map(row => ({ ...row }))
+export const getUserApiBackupSnapshot = (strict = false, expectStored?: boolean): Promise<UserApiBackup> => withUserApiStorage(async () => {
+  const list = (await getUserApiList(strict, expectStored)).map(row => ({ ...row }))
   const scripts = Object.fromEntries(await Promise.all(
-    list.map(async ({ id }) => [id, await getUserApiScript(id)] as const)
+    list.map(async ({ id }) => [id, await getUserApiScript(id, strict)] as const)
   ))
   return { list, scripts }
 })

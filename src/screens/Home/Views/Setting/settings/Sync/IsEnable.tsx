@@ -11,6 +11,7 @@ import { updateSetting } from '@/core/common'
 import { addSyncHostHistory, getSyncHost, setSyncHost } from '@/utils/data'
 import { setSyncMessage } from '@/core/sync'
 import { useSettingValue } from '@/store/setting/hook'
+import settingState from '@/store/setting/state'
 import { useStatus } from '@/store/sync/hook'
 import Text from '@/components/common/Text'
 import { SYNC_CODE } from '@/plugins/sync/constants'
@@ -18,51 +19,14 @@ import AkRow from '../../prts/AkRow'
 import AkSwitch from '../../prts/AkSwitch'
 import { useAk } from '../../prts/useAk'
 import AkField from './AkField'
+import History from './History'
 
-const addressRxp = /^https?:\/\/\S+/i
+const addressRxp = /^https?:\/\/\S+$/i
 
-const HostInput = memo(
-  ({
-    setHost,
-    host,
-    disabled,
-  }: {
-    setHost: (host: string) => void
-    host: string
-    disabled?: boolean
-  }) => {
-    const t = useI18n()
-    const [text, setText] = useState(host)
-
-    useEffect(() => {
-      setText(host)
-    }, [host])
-
-    const handleCommit = useCallback(
-      (value: string) => {
-        const next = addressRxp.test(value) ? value.trim() : ''
-        if (!next && value) toast(t('setting_sync_host_value_error_tip'), 'long')
-        setText(next)
-        setHost(next)
-      },
-      [setHost, t]
-    )
-
-    return (
-      <AkField
-        value={text}
-        onCommit={handleCommit}
-        label={t('setting_sync_host_label')}
-        placeholder={t('setting_sync_host_value_tip')}
-        icon="server"
-        keyboardType="url"
-        editable={!disabled}
-      />
-    )
-  }
-)
-
-export default memo(({ host, setHost }: { host: string; setHost: (host: string) => void }) => {
+export default memo(() => {
+  const [host, setHost] = useState('')
+  const hostRef = useRef({ saved: '', draft: '' })
+  const [canEnable, setCanEnable] = useState(false)
   const t = useI18n()
   const { ak, s } = useAk()
   const setIsEnableSync = useCallback((enable: boolean) => {
@@ -79,7 +43,9 @@ export default memo(({ host, setHost }: { host: string; setHost: (host: string) 
     isUnmountedRef.current = false
     void getSyncHost().then((host) => {
       if (isUnmountedRef.current) return
+      hostRef.current = { saved: host, draft: host }
       setHost(host)
+      setCanEnable(addressRxp.test(host.trim()))
     })
     void getWIFIIPV4Address().then((address) => {
       if (isUnmountedRef.current) return
@@ -106,25 +72,38 @@ export default memo(({ host, setHost }: { host: string; setHost: (host: string) 
     }
   }, [syncStatus.message, t])
 
-  const handleSetEnableSync = useCallback(
-    (enable: boolean) => {
-      setIsEnableSync(enable)
+  const handleDraftHost = useCallback((value: string) => {
+    if (settingState.setting['sync.enable']) return
+    hostRef.current.draft = value
+    setCanEnable(addressRxp.test(value.trim()))
+  }, [])
 
-      if (enable) void addSyncHostHistory(host)
+  const handleUpdateHost = useCallback((value: string) => {
+    if (settingState.setting['sync.enable']) return
+    const next = addressRxp.test(value.trim()) ? value.trim() : ''
+    if (!next && value) toast(t('setting_sync_host_value_error_tip'), 'long')
+    handleDraftHost(next)
+    if (next !== hostRef.current.saved) {
+      hostRef.current.saved = next
+      void setSyncHost(next)
+      setHost(next)
+    }
+    return next
+  }, [handleDraftHost, t])
 
-      void (enable ? connectServer(host) : disconnectServer())
-    },
-    [host, setIsEnableSync]
-  )
-
-  const handleUpdateHost = useCallback(
-    (h: string) => {
-      if (h == host) return
-      void setSyncHost(h)
-      setHost(h)
-    },
-    [host, setHost]
-  )
+  const handleSetEnableSync = useCallback((enable: boolean) => {
+    if (!enable) {
+      setIsEnableSync(false)
+      void disconnectServer()
+      return
+    }
+    // Commit the latest input before connecting, including a pending blur.
+    const target = handleUpdateHost(hostRef.current.draft)
+    if (!target) return
+    setIsEnableSync(true)
+    void addSyncHostHistory(target)
+    void connectServer(target)
+  }, [handleUpdateHost, setIsEnableSync])
 
   const status = useMemo(() => {
     let status
@@ -151,19 +130,34 @@ export default memo(({ host, setHost }: { host: string; setHost: (host: string) 
     confirmAlertRef.current?.setVisible(false)
   }, [])
   const handleSetCode = useCallback(() => {
-    void connectServer(host, authCode)
+    if (settingState.setting['sync.enable'] && hostRef.current.saved) void connectServer(hostRef.current.saved, authCode)
     setAuthCode('')
     confirmAlertRef.current?.setVisible(false)
-  }, [host, authCode])
+  }, [authCode])
 
   return (
     <>
+      <View style={{ paddingHorizontal: s(12), paddingTop: s(4) }}>
+        <Text size={12} color={ak.fgMuted}>{t('setting_sync_service_help')}</Text>
+        <AkField
+          value={host}
+          onChangeText={handleDraftHost}
+          onCommit={handleUpdateHost}
+          label={t('setting_sync_host_label')}
+          placeholder={t('setting_sync_host_value_tip')}
+          icon="server"
+          keyboardType="url"
+          disabled={isEnableSync}
+        />
+      </View>
+      <History setHost={handleUpdateHost} />
       <AkRow
         label={t('setting_sync_enable')}
-        disabled={!host}
+        desc={!canEnable && !isEnableSync ? t('setting_sync_service_address_required') : undefined}
+        disabled={!canEnable && !isEnableSync}
         active={isEnableSync}
         right={
-          <AkSwitch value={isEnableSync} onChange={handleSetEnableSync} disabled={!host} />
+          <AkSwitch value={isEnableSync} onChange={handleSetEnableSync} disabled={!canEnable && !isEnableSync} />
         }
       />
       <View style={{ paddingHorizontal: s(12), paddingTop: s(6), paddingBottom: s(4) }}>
@@ -183,9 +177,6 @@ export default memo(({ host, setHost }: { host: string; setHost: (host: string) 
         >
           {t('setting_sync_status', { status })}
         </Text>
-      </View>
-      <View style={{ paddingHorizontal: s(12), paddingTop: s(4) }}>
-        <HostInput setHost={handleUpdateHost} host={host} disabled={isEnableSync} />
       </View>
       <ConfirmAlert onCancel={handleCancelSetCode} onConfirm={handleSetCode} ref={confirmAlertRef}>
         <View style={{ flexGrow: 1, flexShrink: 1, flexDirection: 'column' }}>

@@ -33,8 +33,13 @@ const changed = () => new WebDAVSyncFailure('同步内容已变化，请重新�
 const missing = () => new WebDAVSyncFailure('未找到对应备份')
 const invalid = () => new WebDAVSyncFailure('备份格式无效，已保留原数据')
 const asSettings = (data: BackupData): Settings => data.settings ?? {}
-const localData = async (domain: WebDAVOrdinaryDomain) =>
-  projectWebDAVOrdinaryData(domain, await getAllDataForSync(selectOne(domain), true))
+const localData = async (domain: WebDAVOrdinaryDomain) => {
+  const data = projectWebDAVOrdinaryData(domain, await getAllDataForSync(selectOne(domain), true))
+  const background = data.settings?.['theme.customBgPicPath']
+  if (domain === 'images' && background && !data.privateFiles?.some(file => file.path === background))
+    delete data.settings!['theme.customBgPicPath']
+  return data
+}
 const parseSettings = (body: string) => {
   const envelope: unknown = JSON.parse(body)
   if (!objectRecord(envelope) || !objectRecord(envelope.data)) throw invalid()
@@ -215,15 +220,30 @@ const resourceEmpty = (data: BackupData) => !data.privateFiles?.length && !data.
 const resourceSummary = (data: BackupData, other: BackupData) => {
   const previous = new Map((other.privateFiles ?? []).map(file => [file.path, file.data]))
   const differences = (data.privateFiles ?? []).filter(file => previous.get(file.path) !== file.data)
-  const settings = Object.entries(data.settings ?? {}).filter(([key, value]) =>
-    digest(value) !== digest((other.settings as Settings | undefined)?.[key]))
+  const S = asSettings(data)
+  const O = asSettings(other)
+  const settings = [...new Set([...Object.keys(S), ...Object.keys(O)])]
+    .filter(key => digest(S[key]) !== digest(O[key]))
   const themes = data.themesData
+  const themeExamples: string[] = []
+  for (const [index, theme] of (themes ?? []).entries()) {
+    const hash = digest(theme)
+    if (hash === digest(other.themesData?.[index])) continue
+    themeExamples.push(theme.name + ' · ' + hash.slice(0, 8))
+    if (themeExamples.length === 5) break
+  }
   return [
     `${data.privateFiles?.length ?? 0} 个资源`,
     ...(themes ? [`${themes.length} 个主题`] : []),
     ...differences.slice(0, 5).map(file => file.path + ' · ' + digest(file.data).slice(0, 8)),
-    ...settings.slice(0, 5).map(([key, value]) => key + '：' + describe(value)),
-    ...(themes && digest(themes) !== digest(other.themesData) ? themes.slice(0, 5).map(theme => theme.name + ' · ' + digest(theme).slice(0, 8)) : []),
+    ...settings.map(key => {
+      const value = S[key]
+      const theme = typeof value === 'string' && ['theme.id', 'theme.lightId', 'theme.darkId'].includes(key)
+        ? themes?.find(theme => value === theme.id || value === 'user_theme_' + theme.id)
+        : undefined
+      return key + '：' + (theme ? theme.name + ' (' + value + ')' : describe(value))
+    }),
+    ...themeExamples,
   ].join(' · ')
 }
 

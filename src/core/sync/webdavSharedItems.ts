@@ -12,7 +12,7 @@ import {
 } from './webdavCookies'
 import { cookieIntentPatch, currentCookieIntent } from './webdavCookieIntent'
 import {
-  chooseCurrentRows, decideSharedDirection, digest, getRecord, objectRecord, readTarget, safeWebDAVFailure,
+  chooseCurrentRows, decideSharedDirection, digest, getRecord, hadStoredSources, objectRecord, readTarget, safeWebDAVFailure,
   saveRecord, sharedRecordComplete, WebDAVSyncFailure, writeTarget, type SharedTarget,
   type WebDAVChoice, type WebDAVConflictRow, type WebDAVMode,
 } from './webdavSharedState'
@@ -64,7 +64,9 @@ export const syncSharedSources = async (options: Options) => {
     ? (await options.readLegacyBackup?.())?.userApis : undefined
   const remote = parsed?.data ?? oldSources ?? backupSources
   const revision = getRevision()
-  const localData = prepareWebDAVSources(await getLocalWebDAVSources())
+  const expectStored = hadStoredSources(record.mapping)
+  const readLocal = async () => prepareWebDAVSources(await getLocalWebDAVSources(expectStored))
+  const localData = await readLocal()
   const remoteData = remote === undefined ? undefined : prepareWebDAVSources(remote)
   const L = localData.rows
   const R = remoteData?.rows
@@ -172,7 +174,7 @@ export const syncSharedSources = async (options: Options) => {
     })
     receipt = { base: previousMapping, mergeBase: recovered ? true : pendingState?.mergeBase,
       pending: { before, beforeRemote: observed(), plannedRemote: cloudProof(finalRows, next), recoverable: before.length === L.length } }
-    if (!sameContent(prepareWebDAVSources(await getLocalWebDAVSources()).rows, L) || !stillCurrent()) throw changed()
+    if (!sameContent((await readLocal()).rows, L) || !stillCurrent()) throw changed()
     // A failed local apply must not make an uploaded-then-deleted source look newly added.
     await saveRecord(target, { ...record, mapping: receipt })
     const result = await writeTarget(target, JSON.stringify({

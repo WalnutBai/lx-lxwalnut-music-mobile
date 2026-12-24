@@ -5,8 +5,10 @@ import RNFetchBlob from 'rn-fetch-blob'
 import settingState from '@/store/setting/state'
 import { webDAVLog } from '@/core/webdavMusic/logger'
 
+type WebDAVConnection = { url: string; username: string; password: string }
+
 let client: any = null
-let clientConfig: { url: string; username: string; password: string } | null = null
+let clientConfig: WebDAVConnection | null = null
 
 function getClient() {
   const settings = settingState.setting
@@ -36,10 +38,68 @@ export function resetClient() {
   clientConfig = null
 }
 
-export async function testConnection(): Promise<boolean> {
-  const cli = getClient()
-  if (!cli) throw new Error('WebDAV 未配置')
-  await cli.getDirectoryContents('/')
+export async function testConnection(config: WebDAVConnection & { path: string }, signal?: AbortSignal): Promise<boolean> {
+  const { url, username, password } = config
+  if (!url || !username) throw new Error('WebDAV 未配置')
+  const cli = createClient(url, { username, password })
+  const folder = (config.path || '/LX_Music/').trim().split('/').filter(Boolean).join('/')
+  const directory = '/' + folder
+  const list = () => withSharedRetry(requestSignal => cli.getDirectoryContents(directory, { signal: requestSignal }), signal)
+  try {
+    await list()
+  } catch (error) {
+    if (requestStatus(error) !== 404) throw error
+    await ensureDirectoryExists(cli, directory, true, signal)
+    await list()
+  }
+
+  const token = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
+  const probe = (folder ? directory : '') + '/.lx-webdav-test-' + token + '.txt'
+  const read = async (requestSignal: AbortSignal) => {
+    const response = await cli.customRequest(probe, { method: 'GET', headers: { 'Cache-Control': 'no-cache' }, signal: requestSignal })
+    if (response.status !== 200) throw sharedHttpError(response.status)
+    return response.text()
+  }
+  let created = false
+  let uncertain = false
+  try {
+    await withSharedRetry(async requestSignal => {
+      try {
+        const response = await cli.customRequest(probe, {
+          method: 'PUT', headers: { 'If-None-Match': '*', 'Content-Type': 'text/plain' },
+          data: token, signal: requestSignal,
+        })
+        if (![200, 201, 204].includes(response.status)) throw sharedHttpError(response.status)
+        created = true
+      } catch (error) {
+        if (isTemporarySharedFailure(error)) uncertain = true
+        throw error
+      }
+    }, signal)
+    if (await withSharedRetry(read, signal) !== token) throw new Error('WebDAV 测试文件内容不一致')
+  } finally {
+    // A cancelled/lost PUT can still have reached the server. Clean up only the
+    // owned probe, with a fresh bounded request rather than the cancelled signal.
+    if (!created && uncertain) {
+      try {
+        created = await withSharedDeadline(read) === token
+      } catch { /* No proof that the probe exists or belongs to this test. */ }
+    }
+    if (created) {
+      let attempted = false
+      await withSharedRetry(async requestSignal => {
+        // Let cleanup finish after cancellation, but do not retry it.
+        if (attempted && signal?.aborted) throw new Error('WebDAV 请求已取消')
+        attempted = true
+        try {
+          await cli.deleteFile(probe, { signal: requestSignal })
+        } catch (error) {
+          if (requestStatus(error) !== 404) throw error
+        }
+      })
+    }
+  }
+  if (signal?.aborted) throw new Error('WebDAV 请求已取消')
   return true
 }
 
@@ -65,7 +125,7 @@ const retryLocked = async <T>(operation: () => Promise<T>, path: string): Promis
  * @param cli WebDAV client instance
  * @param dirPath directory path to create
  */
-async function ensureDirectoryExists(cli: any, dirPath: string, shared = false): Promise<void> {
+async function ensureDirectoryExists(cli: any, dirPath: string, shared = false, signal?: AbortSignal): Promise<void> {
   if (!dirPath || dirPath === '/') return
 
   const segments = dirPath.split('/').filter(Boolean)
@@ -75,7 +135,7 @@ async function ensureDirectoryExists(cli: any, dirPath: string, shared = false):
     currentPath += `/${segment}`
     try {
       const execute = <T>(operation: (signal?: AbortSignal) => Promise<T>) => shared
-        ? withSharedRetry(signal => operation(signal))
+        ? withSharedRetry(requestSignal => operation(requestSignal), signal)
         : retryLocked(() => operation(), currentPath)
       if (!(await execute(signal => cli.exists(currentPath, signal ? { signal } : undefined)))) {
         await execute(signal => cli.createDirectory(currentPath, signal ? { signal } : undefined))
@@ -84,62 +144,6 @@ async function ensureDirectoryExists(cli: any, dirPath: string, shared = false):
       const message = error instanceof Error ? error.message : String(error)
       throw new Error(`创建目录 ${currentPath} 失败: ${message}`)
     }
-  }
-}
-
-/**
- * Upload file, automatically create parent directories if they do not exist.
- * @param path full file path, e.g., /LX_Music/playlists.json
- * @param content file content
- */
-export async function uploadFile(path: string, content: string, isCurrent: () => boolean = () => true): Promise<void> {
-  await uploadBackupFile(path, content, isCurrent)
-}
-
-export async function uploadBinaryFile(path: string, content: Uint8Array, isCurrent: () => boolean = () => true): Promise<void> {
-  await uploadBackupFile(path, Buffer.from(content), isCurrent)
-}
-
-async function uploadBackupFile(path: string, content: string | Buffer, isCurrent: () => boolean): Promise<void> {
-  const cli = getClient()
-  if (!cli) throw new Error('WebDAV 未配置')
-  const current = () => getClient() === cli && isCurrent()
-  await ensureDirectoryExists(cli, path.substring(0, path.lastIndexOf('/')), true)
-  const send = () => {
-    if (!current()) throw sharedHttpError(409)
-    return withSharedDeadline(signal => cli.putFileContents(path, content, { overwrite: true, signal }))
-  }
-  try {
-    await send()
-  } catch (error) {
-    if (!isTemporarySharedFailure(error) || !current()) throw error
-    // An ordinary unconditional write has no prior contents to compare unless it was definitely locked.
-    if (requestStatus(error) === 423) {
-      try { await send(); return }
-      catch (retryError) {
-        if (!isTemporarySharedFailure(retryError) || requestStatus(retryError) === 423 || !current()) throw retryError
-        error = retryError
-      }
-    }
-    const raw = await withSharedDeadline(signal => cli.getFileContents(path, { format: typeof content === 'string' ? 'text' : 'binary', signal }))
-    if (!current()) throw error
-    if (typeof content === 'string' ? raw === content : Buffer.from(raw).equals(content)) return
-    throw error
-  }
-}
-
-/**
- * Download a backup file; legacy 404/409 means missing.
- */
-export async function downloadFile(path: string): Promise<string | null> {
-  const cli = getClient()
-  if (!cli) throw new Error('WebDAV 未配置')
-  try {
-    return await withSharedRetry(signal => cli.getFileContents(path, { format: 'text', signal }))
-  } catch (error: any) {
-    if (error.status === 404 || error.status === 409) return null
-    webDAVLog.error('downloadFile failed', error)
-    throw error
   }
 }
 
@@ -174,13 +178,19 @@ const validator = (response: Response, name: string): string | undefined => {
   return trimmed && (name !== 'etag' || trimmed !== '*') ? value ?? undefined : undefined
 }
 
-const withSharedDeadline = async <T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+const withSharedDeadline = async <T>(run: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal): Promise<T> => {
   const controller = new AbortController()
-  const deadline = setTimeout(() => controller.abort(), 15_000)
+  const cancel = () => controller.abort()
+  if (parent?.aborted) throw new Error('WebDAV 请求已取消')
+  parent?.addEventListener('abort', cancel)
+  const deadline = setTimeout(cancel, 15_000)
   try {
-    return await run(controller.signal)
+    const result = await run(controller.signal)
+    if (parent?.aborted) throw new Error('WebDAV 请求已取消')
+    return result
   } finally {
     clearTimeout(deadline)
+    parent?.removeEventListener('abort', cancel)
   }
 }
 
@@ -190,12 +200,12 @@ const isTemporarySharedFailure = (error: unknown) => {
     (typeof status === 'number' && status >= 500 && status < 600)
 }
 
-const withSharedRetry = async <T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+const withSharedRetry = async <T>(run: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> => {
   try {
-    return await withSharedDeadline(run)
+    return await withSharedDeadline(run, signal)
   } catch (error) {
-    if (!isTemporarySharedFailure(error)) throw error
-    return withSharedDeadline(run)
+    if (signal?.aborted || !isTemporarySharedFailure(error)) throw error
+    return withSharedDeadline(run, signal)
   }
 }
 
@@ -333,26 +343,6 @@ export async function deleteExpiredStatsFile(path: string, isCurrent: () => bool
   }
 }
 
-export async function downloadBinaryFile(path: string): Promise<string | null> {
-  const cli = getClient()
-  if (!cli) throw new Error('WebDAV 未配置')
-  try {
-    const content = await withSharedRetry(signal => cli.getFileContents(path, { format: 'binary', signal }))
-    if (typeof content === 'string') return Buffer.from(content, 'binary').toString('base64')
-    if (content instanceof ArrayBuffer) return Buffer.from(content).toString('base64')
-    return Buffer.from(content).toString('base64')
-  } catch (error: unknown) {
-    const status =
-      error && typeof error === 'object' && 'status' in error ? error.status : undefined
-    if (status === 404 || status === 409) return null
-    throw error
-  }
-}
-
-/**
- * Get file status, return null if file does not exist.
- * @param path full file path
- */
 /**
  * Check if a music info object is a WebDAV music.
  */

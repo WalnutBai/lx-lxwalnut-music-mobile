@@ -42,7 +42,7 @@ const parseBackup = (value: unknown) => {
   return { ...value, list, scripts }
 }
 
-export const getLocalWebDAVSources = getUserApiBackupSnapshot
+export const getLocalWebDAVSources = (expectStored = false) => getUserApiBackupSnapshot(true, expectStored)
 
 export const prepareWebDAVSources = (input: unknown) => {
   const backup = parseBackup(input)

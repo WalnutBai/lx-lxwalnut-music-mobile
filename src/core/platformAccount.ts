@@ -369,15 +369,6 @@ const registerCookiePersistence = (
 
 const manualReplacement = createManualCookieReplacement<PlatformAccountId>()
 
-export const getWebDAVVerifiedAccount = async (platform: PlatformAccountId, cookie: string) => {
-  await loadRecords()
-  const record = records[platform]
-  if (record?.cookieHash !== toMD5(cookie) || record.status !== 'valid') return null
-  return {
-    exactCandidate: record.verifiedForWebDAV === true,
-    userId: record.verifiedForWebDAV ? record.profile?.verifiedAccountId : undefined,
-  }
-}
 export const cancelManualCookieReplacement = manualReplacement.cancel
 
 export type WebDAVCookieProof = { status: 'valid'; cookie: string; profile: PlatformAccountProfile } |

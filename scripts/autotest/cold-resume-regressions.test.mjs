@@ -240,7 +240,7 @@ for (const delayedRead of ['playlist catalog', 'saved playlist', 'event registra
           }
           return [{ id: 'current-catalog' }]
         },
-        getListMusics: () => {
+        getStoredListMusics: () => {
           if (++songReads === 1 && delayedRead === 'saved playlist') {
             entered.resolve()
             return pending.promise
@@ -249,6 +249,7 @@ for (const delayedRead of ['playlist catalog', 'saved playlist', 'event registra
         },
       },
       '@/utils/common': {}, '@/config/constant': constants,
+      '@/store/setting/state': { setting: {} },
     })
     const resumePolicy = load('src/core/init/player/resumePolicy.ts', {})
     const restore = load('src/core/init/player/playInfo.ts', {
@@ -277,6 +278,7 @@ for (const delayedRead of ['playlist catalog', 'saved playlist', 'event registra
       '@/store/player/state': {},
     }, { global }).default
     const playback = load('src/core/init/playback.ts', {
+      '@/core/sync/webdavReadiness': { markWebDAVLocalDataReady: noop },
       '@/core/common': { initSetting: async () => ({}) },
       '@/core/platformAccount': { initPlatformAccounts: asyncNoop },
       '@/core/list': {
@@ -534,6 +536,7 @@ function homePlaybackHarness(restorePlayInfo) {
   const global = { lx: { fontSize: 1 } }
   const bootMessages = []
   const initPlayback = load('src/core/init/playback.ts', {
+    '@/core/sync/webdavReadiness': { markWebDAVLocalDataReady: noop },
     '@/core/common': { initSetting: async () => setting },
     '@/core/platformAccount': { initPlatformAccounts: asyncNoop },
     '@/core/list': { getUserLists: asyncNoop, setUserList: noop },

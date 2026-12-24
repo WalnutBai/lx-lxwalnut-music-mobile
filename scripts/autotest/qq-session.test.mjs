@@ -2188,10 +2188,6 @@ test('confirmed writes locally patch all matching linked replicas in order witho
     '@/utils/nativeModules/utils': { setImmersiveFullscreen() {}, setSystemBarsVisibility() {} },
     '@/core/platformPlaylists': { initPlatformUserData() {} },
     '@/store/list/state': { userList: [list, other, copy] },
-    '@/core/list': {
-      async getListMusics(id) { await pending.promise; return snapshots.get(id) },
-      async overwriteListMusics(id, next) { snapshots.set(id, next) },
-    },
     '@/core/playlistTrackChanges': trackChanges,
     '@/core/platformPlaylistSession': {
       capturePlaylistAccount: source => ({ source, accountVersion }),
@@ -2199,7 +2195,13 @@ test('confirmed writes locally patch all matching linked replicas in order witho
     },
     '@/utils/log': { log: { error() {} } },
     '@/utils/nativeModules/musicRecognition': {},
-  }, { global: { state_event: { on() {} }, app_event: { on: (key, cb) => events.set(key, cb) } } }).default
+  }, { global: { state_event: { on() {} }, app_event: { on: (key, cb) => events.set(key, cb) },
+    list_event: { async editListMusics(id, edit) {
+      await pending.promise
+      const next = edit(snapshots.get(id))
+      if (next) snapshots.set(id, next)
+    } },
+  } }).default
   await init({})
   const write = trackChanges.publishPlaylistTrackChanges
   const encode = id => snapshots.get(id).map(song => song.id).join(',')
@@ -3258,7 +3260,9 @@ test('a partial QQ/KG likes write preserves confirmed changes and runs no auto l
   assert.equal(kgReads, 0)
   assert.ok(local.state.tx_liked_song_ids.has('42'))
   assert.equal(local.state.kg_liked_song_ids.size, 0)
-  const modal = readFileSync(new URL('../../src/components/MusicMultiAddModal/MusicMultiAddModal.tsx', import.meta.url), 'utf8')
+  const multi = readFileSync(new URL('../../src/components/MusicMultiAddModal/MusicMultiAddModal.tsx', import.meta.url), 'utf8')
+  assert.match(multi, /export\s*\{\s*default,[\s\S]*?from ['"]\.\.\/MusicAddModal\/MusicAddModal['"]/)
+  const modal = readFileSync(new URL('../../src/components/MusicAddModal/MusicAddModal.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(modal, /refreshPlatformFavoriteSongs/)
   assert.doesNotMatch(modal, /notifyPlaylistDetailChanged/)
   assert.match(modal, /publishPlaylistTrackChanges\(\{ source: 'tx', listId: toListId, likes, added \}\)/)
@@ -3668,8 +3672,10 @@ test('an ordinary WY playlist with the favorite title cannot send confirmed writ
   assert.equal(local.isOwnFavoriteList(account, 'wy__17'), true)
   assert.equal(local.isOwnFavoriteList(account, 'wy__18'), false)
   assert.equal(local.isOwnFavoriteList(account, 'wy__19'), false)
+  const multi = readFileSync(new URL('../../src/components/MusicMultiAddModal/MusicMultiAddModal.tsx', import.meta.url), 'utf8')
+  assert.match(multi, /export\s*\{\s*default,[\s\S]*?from ['"]\.\.\/MusicAddModal\/MusicAddModal['"]/)
   for (const path of [
-    'MusicAddModal/MusicAddModal.tsx', 'MusicMultiAddModal/MusicMultiAddModal.tsx', 'OnlineList/index.tsx',
+    'MusicAddModal/MusicAddModal.tsx', 'OnlineList/index.tsx',
   ]) {
     const text = readFileSync(new URL('../../src/components/' + path, import.meta.url), 'utf8')
     assert.match(text, /isOwnFavoriteList\(account,/)

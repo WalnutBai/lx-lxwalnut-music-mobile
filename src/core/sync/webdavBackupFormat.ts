@@ -81,27 +81,6 @@ export const parseWebDAVJsonFile = (name: string, content: string): BackupPart =
         },
       }
     }
-    case WEBDAV_BACKUP_FILES.settings:
-      return {
-        lastModified: envelope.lastModified,
-        data:
-          envelope.data && typeof envelope.data === 'object' && 'settings' in envelope.data
-            ? (envelope.data as BackupData)
-            : { settings: envelope.data as Partial<LX.AppSetting> },
-      }
-    case WEBDAV_BACKUP_FILES.userApis:
-      return {
-        lastModified: envelope.lastModified,
-        data: { userApis: envelope.data as NonNullable<BackupData['userApis']> },
-      }
-    case WEBDAV_BACKUP_FILES.cookies:
-      return {
-        lastModified: envelope.lastModified,
-        data:
-          envelope.data && typeof envelope.data === 'object'
-            ? { cookies: (envelope.data as BackupData).cookies }
-            : {},
-      }
     default:
       if (!envelope.data || typeof envelope.data !== 'object') throw new Error(`${name} 格式无效`)
       return { lastModified: envelope.lastModified, data: envelope.data as BackupData }

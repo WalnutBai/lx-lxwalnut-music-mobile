@@ -48,7 +48,7 @@ const fixture = ({ disk = new Map(), cloud = new Map(), records = new Map(), now
   }
   const app_event = { webdavSyncChanged() {}, playStatsUpdated: () => events.push('stats'), playHistoryUpdated: () => events.push('history'),
     on(name, fn) { listeners.set(name, fn) }, off() {} }
-  const globals = { Date: DateMock, console: { log() {} }, global: { app_event, state_event: { on() {} } }, setTimeout, clearTimeout }
+  const globals = { Date: DateMock, console: { log() {} }, global: { app_event, state_event: { on() {} }, i18n: { t: key => key } }, setTimeout, clearTimeout }
   const storageModule = load('src/plugins/storage.ts', { '@react-native-async-storage/async-storage': storage, '@/utils/log': { log: { error() {} } } }, globals)
   const prefix = new Proxy({ playStats: '@play_stats', playHistory: '@play_history', boardCovers: '@board', plazaState: '@plaza', hotSearchPool:'@hot' }, { get: (target,key) => target[key] ?? '@' + key })
   const constant = { storageDataPrefix: prefix, DEFAULT_SETTING: {}, LIST_IDS: { TEMP: 'temp', LOVE: 'love' } }

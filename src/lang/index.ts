@@ -40,6 +40,31 @@ langs.forEach((item) => {
   messages[item.locale] = item.message
 })
 
+// Display names shared by playback settings and the WebDAV conflict UI.
+const PLAYBACK_QUALITY_LABELS: Record<string, string> = {
+  master: 'Master',
+  atmos_plus: 'Atmos2.0',
+  atmos: 'Atmos',
+  hires: 'Hi-Res',
+  flac: 'FLAC',
+  '320k': '320K',
+  '192k': '192K',
+  '128k': '128K',
+}
+export const getPlaybackQualityLabel = (value: string) =>
+  Object.prototype.hasOwnProperty.call(PLAYBACK_QUALITY_LABELS, value) ? PLAYBACK_QUALITY_LABELS[value] : value.toUpperCase()
+
+export const PLAY_MODE_LABELS: Readonly<Record<string, keyof Message>> = {
+  listLoop: 'play_list_loop', random: 'play_list_random', list: 'play_list_order',
+  singleLoop: 'play_single_loop', heartbeat: 'play_heartbeat', none: 'play_single',
+}
+export const FAILURE_STRATEGY_LABELS: Readonly<Record<string, keyof Message>> = {
+  togglePlatform: 'setting_play_failure_toggle_platform',
+  lowerQuality: 'setting_play_failure_lower_quality',
+  toggleSource: 'setting_play_failure_toggle_source',
+  playNext: 'setting_play_failure_play_next',
+}
+
 export { langList, messages }
 
 export type { Messages, Message }

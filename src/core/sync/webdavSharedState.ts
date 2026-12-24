@@ -32,6 +32,10 @@ export interface SharedRecord<T = unknown> {
   conflicts?: WebDAVConflictRow[]
   fence?: string
 }
+export const localPlaylistBase = (record: SharedRecord) => record.applied?.base ?? record.pending?.beforeLocal ?? record.base
+export type StoredSourceMapping = unknown[] | { base: unknown[]; pending?: { before: unknown[] } }
+export const hadStoredSources = (mapping?: StoredSourceMapping) =>
+  Array.isArray(mapping) ? !!mapping.length : !!(mapping?.base.length || mapping?.pending?.before.length)
 export const objectRecord = (x: unknown): x is Record<string, unknown> =>
   x !== null && typeof x === 'object' && !Array.isArray(x)
 

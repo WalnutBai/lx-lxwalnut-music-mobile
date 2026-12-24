@@ -359,17 +359,12 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
   if (actualSelection.themes) {
     data.themesData = (await getData('@theme', webdav)) as LX.Theme[] | undefined
     if (webdav) {
-      data.themesData = portableThemes(data.themesData ?? [])
+      data.themesData ??= []
       data.settings = { ...data.settings, ...filterWebDAVSettings(settingState.setting, 'themes') }
     }
   }
   if (webdav && actualSelection.images) {
-    const settings = projectWebDAVOrdinaryData('images', {
-      settings: settingState.setting, privateFiles: data.privateFiles,
-    }).settings ?? {}
-    const background = settings['theme.customBgPicPath']
-    if (background && !data.privateFiles?.some(file => file.path === background)) delete settings['theme.customBgPicPath']
-    data.settings = { ...data.settings, ...settings }
+    data.settings = { ...data.settings, ...filterWebDAVSettings(settingState.setting, 'images') }
   }
   if (actualSelection.cookies) data.cookies = getBackupCookies(settingState.setting)
   if (actualSelection.webAccounts) {
@@ -389,7 +384,6 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
 export const restoreBackupData = async (
   data: LX.ConfigFile.AllDataV3['data'],
   selection: LX.ConfigFile.BackupSelection,
-  applyWebDAVSettings?: (settings: Partial<LX.AppSetting>) => void,
 ) => {
   const compatibleStats = selection.playStats ? restoreCompatiblePlayStats(data.playStats, data.playHistory) : []
   if (selection.lists) {
@@ -427,7 +421,7 @@ export const restoreBackupData = async (
   if (selectedPrivateFiles?.length) await restorePrivateFiles(selectedPrivateFiles)
 
   if (selection.settings) {
-    if (data.appStorage && !applyWebDAVSettings) {
+    if (data.appStorage) {
       let snapshot = data.appStorage
       if (data.privateStorageRoot && data.privateStorageRoot !== privateStorageDirectoryPath) {
         snapshot = JSON.parse(
@@ -437,7 +431,7 @@ export const restoreBackupData = async (
       await importDataSnapshot(snapshot, shouldExcludeStorageKey)
     }
     if (data.settings) {
-      const settings = applyWebDAVSettings ? filterWebDAVSystemSettings(data.settings) : filterBackupSettings(data.settings)
+      const settings = filterBackupSettings(data.settings)
       if (data.privateStorageRoot && data.privateStorageRoot !== privateStorageDirectoryPath) {
         for (const key of ['theme.customBgPicPath'] as const) {
           const value = settings[key]
@@ -446,11 +440,10 @@ export const restoreBackupData = async (
           }
         }
       }
-      if (applyWebDAVSettings) applyWebDAVSettings(settings)
-      else updateSetting(settings)
+      updateSetting(settings)
     }
-    if (data.userApis && !applyWebDAVSettings) await overwriteUserApis(data.userApis)
-    if (data.recognitionSource && !applyWebDAVSettings) {
+    if (data.userApis) await overwriteUserApis(data.userApis)
+    if (data.recognitionSource) {
       await musicRecognition.setRecognitionSource(data.recognitionSource)
     }
   }

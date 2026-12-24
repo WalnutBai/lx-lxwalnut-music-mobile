@@ -183,6 +183,7 @@ export const fixCorruptedSourceFields = async () => {
   }
 
   let fixedCount = 0
+  const changedLists: Array<{ id: string; musics: LX.List.ListMusics }> = []
   let suspectEmpty = 0
   const allListIds = [LIST_IDS.DEFAULT, LIST_IDS.LOVE, ...userLists.map((l) => l.id)]
 
@@ -213,16 +214,14 @@ export const fixCorruptedSourceFields = async () => {
 
     if (listNeedsUpdate) {
       setMusicList(listId, list)
+      changedLists.push({ id: listId, musics: list })
     }
   }
 
   if (fixedCount > 0) {
     console.log(`[APP][data_fix] total_fixed=${fixedCount} songs source field`)
-    await saveListMusics(
-      allListIds
-        .map((id) => ({ id, musics: allMusicList.get(id) }))
-        .filter((l): l is { id: string; musics: LX.List.ListMusics } => l.musics != null)
-    )
+    // An empty fallback from a different list must not become a persisted deletion.
+    await saveListMusics(changedLists)
   }
 
   if (!(fixedCount === 0 && suspectEmpty > 0)) await saveData(MIGRATE_KEY, 1)

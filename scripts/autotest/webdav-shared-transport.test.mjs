@@ -31,7 +31,20 @@ const fixture = () => {
   const replies = []
   const factoryCalls = []
   const legacyCalls = []
-  const ordinaryReplies = []
+  const connectionCalls = []
+  const connectionReplies = []
+  const probeCalls = []
+  const probeReplies = []
+  const probeFiles = new Map()
+  const directories = new Set()
+  const directoryCalls = []
+  const settleProbe = async (method, file, signal, result, data) => {
+    probeCalls.push({ method, file, signal, data })
+    assert.equal(signal.aborted, false)
+    const reply = probeReplies.shift()
+    if (reply instanceof Error) throw reply
+    return typeof reply === 'function' ? reply({ method, file, signal, data, result }) : reply ?? result()
+  }
   const setting = {
     'sync.webdav.url': 'https://webdav.example.invalid',
     'sync.webdav.username': 'fixture',
@@ -44,9 +57,22 @@ const fixture = () => {
       case 'webdav':
         return {
           createClient(url, options) {
-            factoryCalls.push({ url, username: options.username })
+            factoryCalls.push({ url, username: options.username, password: options.password })
             return {
               async customRequest(file, { method, headers, data, signal }) {
+                if (url === 'https://edited.invalid') {
+                  return settleProbe(method, file, signal, () => {
+                    if (method === 'PUT') {
+                      assert.equal(headers['If-None-Match'], '*')
+                      if (probeFiles.has(file)) throw httpError(412)
+                      probeFiles.set(file, data)
+                      return response(201)
+                    }
+                    assert.equal(method, 'GET')
+                    if (!probeFiles.has(file)) throw httpError(404)
+                    return response(200, probeFiles.get(file))
+                  }, data)
+                }
                 assert.equal(signal.aborted, false)
                 calls.push({ file, method, headers, data })
                 assert.ok(replies.length, `Unexpected ${method} ${file}`)
@@ -54,23 +80,34 @@ const fixture = () => {
                 if (next instanceof Error) throw next
                 return next
               },
-              async exists(dir) {
+              async exists(dir, { signal } = {}) {
+                if (url === 'https://edited.invalid') {
+                  assert.equal(signal.aborted, false)
+                  directoryCalls.push(['exists', dir])
+                  return directories.has(dir)
+                }
                 legacyCalls.push(['exists', dir])
                 return true
               },
-              async putFileContents(...args) {
-                assert.equal(args[2].signal.aborted, false)
-                legacyCalls.push(['put', ...args])
-                const reply = ordinaryReplies.shift()
-                if (reply instanceof Error) throw reply
-                return reply
+              async createDirectory(dir, { signal }) {
+                assert.equal(url, 'https://edited.invalid')
+                assert.equal(signal.aborted, false)
+                directoryCalls.push(['mkdir', dir])
+                directories.add(dir)
               },
-              async getFileContents(_path, options) {
-                assert.equal(options.signal.aborted, false)
-                const reply = ordinaryReplies.shift()
+              async deleteFile(file, { signal }) {
+                assert.equal(url, 'https://edited.invalid')
+                return settleProbe('DELETE', file, signal, () => {
+                  if (!probeFiles.delete(file)) throw httpError(404)
+                })
+              },
+              async getDirectoryContents(file, { signal }) {
+                connectionCalls.push({ file, url, username: options.username, password: options.password, signal })
+                assert.equal(signal.aborted, false)
+                assert.ok(connectionReplies.length, 'unexpected connection test')
+                const reply = connectionReplies.shift()
                 if (reply instanceof Error) throw reply
-                if (reply === undefined) throw httpError(409)
-                return reply
+                return typeof reply === 'function' ? reply(signal) : reply
               },
             }
           },
@@ -80,7 +117,7 @@ const fixture = () => {
       default: return {}
     }
   }, exports)
-  return { transport: exports, calls, replies, factoryCalls, legacyCalls, ordinaryReplies, setting }
+  return { transport: exports, calls, replies, factoryCalls, legacyCalls, connectionCalls, connectionReplies, setting, probeCalls, probeReplies, probeFiles, directories, directoryCalls }
 }
 
 for (const etag of ['"quoted"', 'providerUnquoted']) {
@@ -232,12 +269,17 @@ test('W01 temporary GET failure retries once, non-temporary failure does not', a
   await assert.rejects(transport.readSharedFile(path, { refresh: true }), { status: 401 })
   assert.equal(calls.length, 3)
 })
-test('ordinary backup keeps the original unconditional upload and legacy missing behavior', async () => {
-  const { transport, calls, legacyCalls } = fixture()
-  assert.equal(await transport.downloadFile(path), null)
-  await transport.uploadFile(path, 'ordinary')
-  assert.deepEqual(legacyCalls.map(([method, file, data, opts]) => opts ? [method,file,data,{overwrite:opts.overwrite}] : [method,file]), [['exists', '/LX_Music'], ['put', path, 'ordinary', { overwrite: true }]])
-  assert.deepEqual(calls, [])
+test('explicit manual backup supports unconditional overwrite of existing content, and creation stays conditional', async () => {
+  const { transport, calls, replies } = fixture()
+  replies.push(response(200, 'old'), response(204), httpError(404), response(204))
+  const before = await transport.readSharedFile(path)
+  assert.equal((await transport.writeSharedFile(path, 'ordinary', before, () => true, true)).kind, 'written')
+  assert.equal(calls[1].headers['If-Match'], undefined)
+  assert.equal(calls[1].headers['If-None-Match'], undefined)
+  const missing = await transport.readSharedFile(path)
+  assert.deepEqual(missing, { kind: 'missing' })
+  assert.equal((await transport.writeSharedFile(path, 'new', missing, () => true, true)).kind, 'written')
+  assert.equal(calls[3].headers['If-None-Match'], '*')
 })
 
 test('late first PUT and an uncertain second PUT retain recovery for next round without extra GET', async () => {
@@ -259,31 +301,38 @@ test('ambiguous first PUT and failed confirmation read makes exactly one GET att
   assert.deepEqual(calls.map(x => x.method), ['GET', 'PUT', 'GET'])
 })
 
-test('ordinary ambiguous write confirms exact bytes but never replays unknown previous content', async () => {
+test('manual ambiguous write confirms exact bytes but never replays changed remote content', async () => {
   for (const body of ['mine', 'other']) {
-    const { transport, ordinaryReplies, legacyCalls } = fixture()
-    ordinaryReplies.push(httpError(503), body)
-    const result = transport.uploadFile(path, 'mine')
-    if (body === 'mine') await result
+    const { transport, calls, replies } = fixture()
+    replies.push(response(200, 'old'), httpError(503), response(200, body))
+    const current = await transport.readSharedFile(path)
+    const result = transport.writeSharedFile(path, 'mine', current, () => true, true)
+    if (body === 'mine') assert.equal((await result).kind, 'written')
     else await assert.rejects(result, { status: 503 })
-    assert.equal(legacyCalls.filter(x => x[0] === 'put').length, 1)
+    assert.deepEqual(calls.map(x => x.method), ['GET', 'PUT', 'GET'])
   }
 })
 
-test('ordinary GET and locked PUT share the same one-retry bound with local fence', async () => {
-  const { transport, ordinaryReplies, legacyCalls } = fixture()
-  ordinaryReplies.push(httpError(503), 'new')
-  assert.equal(await transport.downloadFile(path), 'new')
-  ordinaryReplies.push(httpError(423), httpError(423))
-  await assert.rejects(transport.uploadFile(path, 'mine'), { status: 423 })
-  assert.equal(legacyCalls.filter(x => x[0] === 'put').length, 2)
+test('manual GET and locked PUT share the one-retry bound with local fence', async () => {
+  for (const localChanged of [false, true]) {
+    const { transport, calls, replies } = fixture()
+    replies.push(httpError(503), response(200, 'old'), httpError(423), response(200, 'old'), httpError(423))
+    const current = await transport.readSharedFile(path)
+    let checks = 0
+    await assert.rejects(transport.writeSharedFile(path, 'mine', current, () => ++checks === 1 || !localChanged, true), { status: 423 })
+    assert.deepEqual(calls.map(x => x.method), localChanged ? ['GET', 'GET', 'PUT', 'GET'] : ['GET', 'GET', 'PUT', 'GET', 'PUT'])
+  }
 })
 
-test('temporary lock then ambiguous ordinary PUT confirms result without a third write', async () => {
-  const { transport, ordinaryReplies, legacyCalls } = fixture()
-  ordinaryReplies.push(httpError(423), httpError(503), 'mine')
-  await transport.uploadFile(path, 'mine')
-  assert.equal(legacyCalls.filter(x => x[0] === 'put').length,2)
+test('temporary lock then ambiguous manual PUT keeps recovery without a third write', async () => {
+  const { transport, calls, replies } = fixture()
+  replies.push(response(200, 'old'), httpError(423), response(200, 'old'), httpError(503))
+  const current = await transport.readSharedFile(path)
+  await assert.rejects(transport.writeSharedFile(path, 'mine', current, () => true, true), { status: 503 })
+  assert.deepEqual(calls.map(x => x.method), ['GET', 'PUT', 'GET', 'PUT'])
+  // The next round observes whether the uncertain write completed.
+  replies.push(response(200, 'mine'))
+  assert.equal((await transport.readSharedFile(path)).body, 'mine')
 })
 
 test('ZIP uses identical version checks and byte-preserving readback after lost PUT', async()=>{
@@ -311,4 +360,157 @@ test('only explicit manual overwrite permits absent validator and still honors a
     assert.equal(calls[1].headers['If-Match'],headers.etag)
     assert.deepEqual(calls.map(x=>x.method),['GET','PUT'])
   }
+})
+
+const editedConfig = { url: 'https://edited.invalid', username: 'edited', password: 'edited-fixture', path: ' /configured//sync/ ' }
+test('configuration test uses a temporary client and leaves the existing cached client/credentials unchanged', async () => {
+  const { transport, calls, replies, factoryCalls, connectionCalls, connectionReplies, setting, probeCalls, probeFiles } = fixture()
+  replies.push(response(200, 'old', { etag: 'old' }), response(204))
+  const previous = await transport.readSharedFile(path)
+  connectionReplies.push([])
+  assert.equal(await transport.testConnection(editedConfig), true)
+  assert.equal(connectionCalls.length, 1)
+  const { signal, ...connection } = connectionCalls[0]
+  const { path: _, ...credentials } = editedConfig
+  assert.deepEqual(connection, { ...credentials, file: '/configured/sync' })
+  assert.deepEqual(probeCalls.map(x => x.method), ['PUT', 'GET', 'DELETE'])
+  assert.match(probeCalls[0].file, /^\/configured\/sync\/\.lx-webdav-test-[a-z0-9-]+\.txt$/)
+  assert.ok(probeCalls.every(x => x.file === probeCalls[0].file))
+  assert.equal(probeFiles.size, 0)
+  assert.equal(setting['sync.webdav.url'], 'https://webdav.example.invalid')
+  assert.equal(setting['sync.webdav.username'], 'fixture')
+  assert.equal(setting['sync.webdav.password'], 'test-fixture')
+  assert.equal((await transport.writeSharedFile(path, 'old-server-write', previous)).kind, 'written')
+  assert.deepEqual(factoryCalls.map(x => x.url), ['https://webdav.example.invalid', 'https://edited.invalid'])
+  assert.deepEqual(calls.map(x=>x.method), ['GET','PUT'])
+})
+
+test('configuration connection test retries temporary network failure once, not invalid credentials', async () => {
+  const { transport, connectionCalls, connectionReplies } = fixture()
+  connectionReplies.push(httpError(503), [])
+  assert.equal(await transport.testConnection(editedConfig), true)
+  assert.equal(connectionCalls.length, 2)
+  connectionReplies.push(httpError(401))
+  await assert.rejects(transport.testConnection(editedConfig), { status: 401 })
+  assert.equal(connectionCalls.length, 3)
+  connectionReplies.push(httpError(503), httpError(503))
+  await assert.rejects(transport.testConnection(editedConfig), { status: 503 })
+  assert.equal(connectionCalls.length, 5)
+})
+
+test('cancelling a temporary connection test aborts in-flight work and prevents retry, including delayed success', async () => {
+  for (const delayedSuccess of [false, true]) {
+    const { transport, connectionCalls, connectionReplies } = fixture()
+    let controller = new AbortController()
+    let pendingReply
+    connectionReplies.push(signal => new Promise((resolve, reject) => {
+      pendingReply = resolve
+      if (!delayedSuccess) signal.addEventListener('abort', () => reject(new Error('aborted')))
+    }))
+    const active = transport.testConnection(editedConfig, controller.signal)
+    controller.abort()
+    assert.equal(connectionCalls[0].signal.aborted, true)
+    if (delayedSuccess) pendingReply([])
+    await assert.rejects(active, /aborted|取消/)
+    assert.equal(connectionCalls.length, 1)
+    await assert.rejects(transport.testConnection(editedConfig, controller.signal), /取消/)
+    assert.equal(connectionCalls.length, 1)
+  }
+})
+
+test('configuration tests the requested directory, never a permitted root instead of a forbidden target', async () => {
+  const { transport, connectionCalls, connectionReplies, probeCalls } = fixture()
+  connectionReplies.push(httpError(403))
+  await assert.rejects(transport.testConnection(editedConfig), { status: 403 })
+  assert.deepEqual(connectionCalls.map(x => x.file), ['/configured/sync'])
+  assert.equal(probeCalls.length, 0)
+})
+
+test('configuration creates a missing directory using the shared helper and then tests read/write/delete there', async () => {
+  const { transport, directoryCalls, connectionCalls, connectionReplies, probeCalls, probeFiles, directories } = fixture()
+  directories.add('/configured')
+  connectionReplies.push(httpError(404), [])
+  assert.equal(await transport.testConnection(editedConfig), true)
+  assert.deepEqual(directoryCalls, [['exists', '/configured'], ['exists', '/configured/sync'], ['mkdir', '/configured/sync']])
+  assert.deepEqual(connectionCalls.map(x => x.file), ['/configured/sync', '/configured/sync'])
+  assert.deepEqual(probeCalls.map(x => x.method), ['PUT', 'GET', 'DELETE'])
+  assert.equal(probeFiles.size, 0)
+})
+
+test('configuration rejects a read-only target or a name collision without deleting files', async () => {
+  for (const status of [403, 412]) {
+    const { transport, connectionReplies, probeCalls, probeReplies } = fixture()
+    connectionReplies.push([])
+    probeReplies.push(httpError(status))
+    await assert.rejects(transport.testConnection(editedConfig), { status })
+    assert.deepEqual(probeCalls.map(x => x.method), ['PUT'])
+  }
+})
+
+test('configuration rejects corrupt readback and cleans the owned temporary file', async () => {
+  const { transport, connectionReplies, probeReplies, probeCalls, probeFiles } = fixture()
+  connectionReplies.push([])
+  probeReplies.push(undefined, response(200, 'not the probe'))
+  await assert.rejects(transport.testConnection(editedConfig), /内容不一致/)
+  assert.deepEqual(probeCalls.map(x => x.method), ['PUT', 'GET', 'DELETE'])
+  assert.equal(probeFiles.size, 0)
+})
+
+test('configuration rejects a target with failed delete permission', async () => {
+  const { transport, connectionReplies, probeReplies, probeCalls } = fixture()
+  connectionReplies.push([])
+  probeReplies.push(undefined, undefined, httpError(403))
+  await assert.rejects(transport.testConnection(editedConfig), { status: 403 })
+  assert.deepEqual(probeCalls.map(x => x.method), ['PUT', 'GET', 'DELETE'])
+})
+
+test('cancel a connection probe after its PUT completed, but before reply: clean only that file, never save or retry', async () => {
+  const { transport, connectionReplies, probeReplies, probeCalls, probeFiles } = fixture()
+  const controller = new AbortController()
+  let finishPut
+  connectionReplies.push([])
+  probeReplies.push(({ result }) => {
+    const response = result()
+    return new Promise(resolve => { finishPut = () => resolve(response) })
+  })
+  const active = transport.testConnection(editedConfig, controller.signal)
+  while (!finishPut) await new Promise(resolve => setImmediate(resolve))
+  controller.abort()
+  finishPut()
+  await assert.rejects(active, /取消/)
+  assert.deepEqual(probeCalls.map(x => x.method), ['PUT', 'DELETE'])
+  assert.equal(probeFiles.size, 0)
+})
+
+test('after a cancelled uncertain PUT, remove the probe only when its contents prove ownership', async () => {
+  for (const own of [false, true]) {
+    const { transport, connectionReplies, probeReplies, probeCalls, probeFiles } = fixture()
+    const controller = new AbortController()
+    connectionReplies.push([])
+    probeReplies.push(({ file, data }) => {
+      probeFiles.set(file, own ? data : 'not owned')
+      controller.abort()
+      throw new Error('aborted')
+    })
+    await assert.rejects(transport.testConnection(editedConfig, controller.signal), /aborted/)
+    assert.deepEqual(probeCalls.map(x => x.method), own ? ['PUT', 'GET', 'DELETE'] : ['PUT', 'GET'])
+    assert.equal(probeFiles.size, own ? 0 : 1)
+  }
+})
+
+test('cancel during cleanup; allow the owned deletion to complete without a test retry or a success', async () => {
+  const { transport, connectionReplies, probeReplies, probeCalls, probeFiles } = fixture()
+  const controller = new AbortController()
+  connectionReplies.push([])
+  let finishDelete
+  probeReplies.push(undefined, undefined, ({ result }) => new Promise(resolve => {
+    finishDelete = () => resolve(result())
+  }))
+  const active = transport.testConnection(editedConfig, controller.signal)
+  while (!finishDelete) await new Promise(resolve => setImmediate(resolve))
+  controller.abort()
+  finishDelete()
+  await assert.rejects(active, /取消/)
+  assert.deepEqual(probeCalls.map(x => x.method), ['PUT', 'GET', 'DELETE'])
+  assert.equal(probeFiles.size, 0)
 })

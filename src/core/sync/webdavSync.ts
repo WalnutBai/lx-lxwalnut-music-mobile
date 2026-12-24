@@ -73,7 +73,7 @@ const enabled = (): Record<Domain, boolean> => {
   const settings = settingState.setting
   return {
     lists: settings['sync.webdav.syncLists'],
-    userApis: settings['sync.webdav.syncUserApis'] ?? settings['sync.webdav.syncSettings'],
+    userApis: settings['sync.webdav.syncUserApis'],
     cookies: settings['sync.webdav.syncCookies'],
     playStats: settings['sync.webdav.syncPlayStats'],
     settings: settings['sync.webdav.syncSettings'],
@@ -118,7 +118,7 @@ global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>, _value
     pendingFences.clear()
     setStatus({ pending: [], failures: [], pendingRevision: status.pendingRevision + 1 })
     void loadWebDAVSyncStatus()
-    queueDomains(selectedDomains())
+    void triggerScheduledWebDAVSync()
   } else if (modified.some(key => key.startsWith('sync.webdav.sync'))) {
     const pending = status.pending.filter(row => {
       const domain = domainForRow(row)
@@ -263,7 +263,7 @@ const run = async (
 const debouncedSync = debounce(() => {
   if (!autoEnabled() || status.busy || !pendingDomains.size) return
   void run('sync', [...pendingDomains], true)
-}, 3000)
+}, 15000)
 
 export const triggerScheduledWebDAVSync = async () => {
   if (!autoEnabled()) return false
@@ -298,12 +298,11 @@ const manualDirection = async (mode: 'upload' | 'download') => {
   const fence = connectionFence()
   const selected = selectedDomains()
   const uploading = mode === 'upload'
-  const verb = uploading ? '上传' : '下载'
+  const title = global.i18n.t(uploading ? 'setting_sync_webdav_overwrite_remote' : 'setting_sync_webdav_overwrite_local')
   const confirm = await confirmDialog({
-    title: `确认${verb}`,
-    message: uploading ? '这将使用所选本地数据覆盖 WebDAV 云端备份，确定要继续吗？'
-      : '这将使用 WebDAV 云端备份覆盖所选本地数据，确定要继续吗？',
-    confirmButtonText: verb,
+    title,
+    message: global.i18n.t(uploading ? 'setting_sync_webdav_overwrite_remote_confirm' : 'setting_sync_webdav_overwrite_local_confirm'),
+    confirmButtonText: title,
   })
   if (confirm && fence === connectionFence() && selected.join() === selectedDomains().join()) await run(mode, selected)
 }

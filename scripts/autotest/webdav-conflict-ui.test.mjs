@@ -8,14 +8,39 @@ const require = createRequire(import.meta.url)
 const ts = require('typescript')
 const screen = new URL('../../src/screens/Home/Views/Setting/settings/Sync/', import.meta.url)
 const dialog = readFileSync(new URL('WebDAVConflictDialog.tsx', screen), 'utf8')
-const mod = { exports: {} }
-vm.runInNewContext(ts.transpileModule(dialog, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-}).outputText, {
-  module: mod,
-  exports: mod.exports,
-  require: (name) => name === 'react' ? { forwardRef: (render) => render } : {},
+const presentation = readFileSync(new URL('conflictPresentation.ts', screen), 'utf8')
+const compile = (source, mocks = {}) => {
+  const mod = { exports: {} }
+  vm.runInNewContext(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText, {
+    module: mod, exports: mod.exports, require: name => mocks[name] ?? {},
+  })
+  return mod.exports
+}
+let activeLocale = 'zh-cn'
+let viewportWidth = 390
+const lang = Object.fromEntries(['zh-cn', 'zh-tw'].map(locale => [
+  locale, JSON.parse(readFileSync(new URL(`../../src/lang/${locale}.json`, import.meta.url), 'utf8')),
+]))
+const sharedLabels = compile(readFileSync(new URL('../../src/lang/index.ts', import.meta.url), 'utf8'), {
+  './zh-cn.json': lang['zh-cn'], './zh-tw.json': lang['zh-tw'], './i18n': {},
 })
+const format = compile(presentation, { '@/lang': sharedLabels })
+const translate = (key, values = {}) => Object.entries(values).reduce((msg, [k, v]) => msg.replaceAll('{' + k + '}', String(v)), lang[activeLocale][key] ?? '')
+const jsx = (type, props) => ({ type, props })
+const mod = { exports: compile(dialog, {
+  react: { forwardRef: render => render, useMemo: fn => fn(), useState: () => [undefined, () => {}] },
+  'react/jsx-runtime': { jsx, jsxs: jsx },
+  'react-native': { View: 'View', Pressable: 'Pressable' },
+  '@/components/common/ConfirmAlert': { default: 'ConfirmAlert', __esModule: true },
+  '@/components/common/Text': { default: 'Text', __esModule: true },
+  '@/lang': { useI18n: () => translate },
+  '@/utils/hooks': { useWindowSize: () => ({ width: viewportWidth }) },
+  '../../prts/useAk': { useAk: () => ({ ak: {}, s: x => x }) },
+  '@/theme/themes/themes': { default: [{ id: 'editorial', name: '暖陶晨光' }], __esModule: true },
+  './conflictPresentation': format,
+}) }
 const { collectConflictSelection } = mod.exports
 
 const pending = [
@@ -48,11 +73,122 @@ test('all playlist decisions submit together, and missing remote and unknown cho
 })
 
 test('each new WebDAV label is available in both UI locales', () => {
-  const ui = dialog + readFileSync(new URL('index.tsx', screen), 'utf8')
+  const ui = dialog + presentation + readFileSync(new URL('index.tsx', screen), 'utf8')
   const keys = [...new Set([...ui.matchAll(/['"](setting_sync_webdav_[a-z_]+)['"]/g)].map((match) => match[1]))]
   assert(keys.length > 20)
   for (const locale of ['zh-cn', 'zh-tw']) {
     const messages = JSON.parse(readFileSync(new URL(`../../src/lang/${locale}.json`, import.meta.url), 'utf8'))
     for (const key of keys) assert(messages[key], `${locale}: missing ${key}`)
   }
+})
+
+
+const getText = node => {
+  if (Array.isArray(node)) return node.flatMap(getText)
+  if (typeof node === 'string' || typeof node === 'number') return [String(node)]
+  if (!node || typeof node !== 'object') return []
+  return getText(node.props?.children)
+}
+const settingRows = [
+  { id: 'settings:common.drawerLayoutPosition', group: 'settings', title: '系统设置 · common.drawerLayoutPosition', local: 'left', remote: 'right' },
+  { id: 'settings:common.isEnableLog', group: 'settings', title: '系统设置 · common.isEnableLog', local: 'true', remote: 'false' },
+  { id: 'settings:common.homeFeedSource', group: 'settings', title: '系统设置 · common.homeFeedSource', local: 'tx', remote: 'kg' },
+  { id: 'themes', title: '主题', local: '0 个资源 · 0 个主题 · theme.id：editorial · common.isAutoTheme：true', remote: '0 个资源' },
+  { id: 'cookies:tx', title: 'QQ', local: 'A', remote: 'B' },
+]
+test('3 groups, one localized heading per group, all settings preserve raw decision ids', () => {
+  const { groups } = collectConflictSelection(settingRows, {})
+  assert.equal(groups.size, 3)
+  for (const locale of ['zh-cn', 'zh-tw']) {
+    activeLocale = locale
+    const displayed = getText(mod.exports.default({ pending: settingRows, revision: 2, disabled: false, onApply() {} }, null))
+    assert.equal(displayed.filter(v => v === lang[locale].setting_sync_webdav_system_settings).length, 1)
+    assert(displayed.includes(lang[locale].setting_basic_drawer_layout_position))
+    assert(displayed.includes(lang[locale].setting_basic_drawer_layout_position_left))
+    assert(displayed.includes(lang[locale].setting_sync_webdav_value_enabled))
+    assert(displayed.includes(lang[locale].source_real_tx))
+    assert(displayed.some(v => v.includes('暖陶晨光')))
+    assert(!displayed.some(v => /common\.(drawerLayoutPosition|isEnableLog|homeFeedSource|isAutoTheme)/.test(v)))
+  }
+  const partial = collectConflictSelection(settingRows, { 'settings:common.drawerLayoutPosition': 'local', themes: 'remote' })
+  assert.deepEqual({ ...partial.selection }, { themes: 'remote' })
+  const all = collectConflictSelection(settingRows, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.isEnableLog': 'remote', 'settings:common.homeFeedSource': 'remote' })
+  assert.deepEqual({ ...all.selection }, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.isEnableLog': 'remote', 'settings:common.homeFeedSource': 'remote' })
+})
+test('whole-theme summaries stay concise without an expand control, even for saved verbose rows', () => {
+  const oldTheme = '2 个资源 · 1 个主题 · fonts/a.ttf · 2a2a2a2a · theme.id：editorial · theme.lightId：editorial · theme.fontShadow：true · theme.gradientBg：false · theme.sectionOpacity：40'
+  const pending = [{ id: 'themes', title: '主题', local: oldTheme, remote: '0 个资源 · theme.id：未设置 · theme.lightId：未设置 · theme.fontShadow：未设置 · theme.gradientBg：未设置 · theme.sectionOpacity：未设置' }]
+  for (const locale of ['zh-cn', 'zh-tw']) {
+    activeLocale = locale
+    const tree = mod.exports.default({ pending, revision: 3, disabled: false, onApply() {} }, null)
+    const displayed = getText(tree)
+    assert(displayed.some(v => v.includes('暖陶晨光')))
+    assert(displayed.some(v => v.includes(translate('setting_sync_webdav_setting_differences', { count: 5 }))))
+    assert(!displayed.some(v => /theme\.(?:gradientBg|sectionOpacity|fontShadow)/.test(v)))
+    assert(!displayed.includes(translate('setting_sync_webdav_conflict_expand')))
+    assert.equal(tree.props.width, '88%')
+    assert(tree.props.children.props.style.paddingLeft > 0)
+    assert(tree.props.children.props.style.paddingRight > tree.props.children.props.style.paddingLeft)
+    viewportWidth = 1000
+    assert.equal(mod.exports.default({ pending, revision: 3, disabled: false, onApply() {} }, null).props.width, '42%')
+    viewportWidth = 390
+  }
+})
+
+test('compact whole-group examples exclude identical prefixes that hide actual differences', () => {
+  const left = '0 个资源 · 2 个主题 · A · ebf7efe9 · B · 8f233a0e'
+  const right = '0 个资源 · 2 个主题 · A · ebf7efe9 · B · 272bb19a'
+  const leftSummary = format.formatConflictValue('themes', left, translate, {}, right)
+  const rightSummary = format.formatConflictValue('themes', right, translate, {}, left)
+  assert(leftSummary.includes('B · 8f233a0e') && rightSummary.includes('B · 272bb19a'))
+  assert(!leftSummary.includes('A · ebf7efe9'))
+  const lSources = '3 个音源 · A (id1) · B (id2) · C (id3)'
+  const rSources = '3 个音源 · A (id1) · B (id2) · D (id4)'
+  assert(format.formatConflictValue('userApis', lSources, translate, {}, rSources).includes('C (id3)'))
+  assert(format.formatConflictValue('userApis', rSources, translate, {}, lSources).includes('D (id4)'))
+})
+
+test('configuration and conflict processing share the borderless action row', () => {
+  const source = readFileSync(new URL('index.tsx', screen), 'utf8')
+  const row = readFileSync(new URL('ProgressRow.tsx', screen), 'utf8')
+  assert.match(source, /<ProgressRow\s+label=\{t\('setting_sync_webdav_config'\)\}/)
+  assert.match(source, /<ProgressRow\s+label=\{pendingGroups/)
+  assert.match(row, /<AkButton variant="ghost" size="sm"/)
+  assert.doesNotMatch(row, /borderWidth/)
+})
+
+test('settings use translated enum values, keep literal account name and custom file naming values', () => {
+  activeLocale = 'zh-tw'
+  assert.equal(format.formatSettingValue('player.togglePlayMethod', 'singleLoop', translate), lang['zh-tw'].play_single_loop)
+  assert.equal(format.formatSettingValue('player.togglePlayMethod', 'random', translate), lang['zh-tw'].play_list_random)
+  assert.equal(format.formatSettingValue('common.myPageSource', 'local', translate), lang['zh-tw'].setting_sync_webdav_conflict_local)
+  assert.equal(format.formatSettingValue('my_page.localUserName', 'true', translate), 'true')
+  assert.equal(format.formatSettingValue('download.fileName', '歌名 - 歌手', translate), lang['zh-tw'].setting_download_filename_format_1)
+})
+test('WebDAV toggle uses AkSwitch and LX address precedes the LX switch', () => {
+  const sync = readFileSync(new URL('index.tsx', screen), 'utf8')
+  const lx = readFileSync(new URL('IsEnable.tsx', screen), 'utf8')
+  assert.match(sync, /<AkSwitch value=\{isAutoSync\}/)
+  assert.doesNotMatch(sync, /<Switch /)
+  assert.match(sync, /title=\{t\('setting_sync_webdav'\)\} index="02"/)
+  assert.doesNotMatch(sync, /setting_sync_webdav_sync_scope_hint/)
+  assert.match(sync, /sectionId="data_sync_service"/)
+  const host = lx.indexOf('<AkField')
+  const history = lx.indexOf('<History')
+  const toggle = lx.indexOf('<AkSwitch')
+  assert(host > 0 && host < history && history < toggle)
+})
+
+
+test('conflicts share existing playback labels and distinguish mode from per-platform quality', () => {
+  activeLocale = 'zh-tw'
+  assert.equal(format.formatSettingValue('player.playQuality', 'atmos_plus', translate), sharedLabels.getPlaybackQualityLabel('atmos_plus'))
+  assert.equal(format.formatSettingValue('player.togglePlayMethod', 'singleLoop', translate), translate(sharedLabels.PLAY_MODE_LABELS.singleLoop))
+  assert.equal(format.formatSettingValue('player.failureStrategy', '["lowerQuality","playNext"]', translate),
+    [translate(sharedLabels.FAILURE_STRATEGY_LABELS.lowerQuality), translate(sharedLabels.FAILURE_STRATEGY_LABELS.playNext)].join(' · '))
+  assert.equal(format.formatSettingValue('common.langId', 'zh_tw', translate), sharedLabels.langList.find(({ locale }) => locale === 'zh_tw').name)
+  assert.equal(format.formatSettingValue('common.langId', 'null', translate), sharedLabels.langList[0].name)
+  assert.equal(format.rowTitle('settings', 'settings:player.playQualityMode', '', translate), lang['zh-tw'].setting_quality_mode_play)
+  assert.equal(format.rowTitle('settings', 'settings:player.playQualityBySource', '', translate), lang['zh-tw'].setting_quality_platform_play)
+  assert.notEqual(lang['zh-tw'].setting_quality_mode_play, lang['zh-tw'].setting_quality_platform_play)
 })

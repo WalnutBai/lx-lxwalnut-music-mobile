@@ -2,7 +2,7 @@ import { memo, useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 
 import { updateSetting } from '@/core/common'
-import { useI18n } from '@/lang'
+import { getPlaybackQualityLabel, useI18n } from '@/lang'
 import { QUALITY_RANK } from '@/core/music/utils'
 import { useSettingValue } from '@/store/setting/hook'
 import AkSeg from '@/screens/Home/Views/Setting/prts/AkSeg'
@@ -14,20 +14,9 @@ import IsEnableAudioPreload from './IsEnableAudioPreload'
 import IsEnableCacheValidation from './IsEnableCacheValidation'
 import PlayerSwitch from './PlayerSwitch'
 
-const QUALITY_TEXT: Record<string, string> = {
-  master: 'Master',
-  atmos_plus: 'Atmos2.0',
-  atmos: 'Atmos',
-  hires: 'Hi-Res',
-  flac: 'FLAC',
-  '320k': '320K',
-  '192k': '192k',
-  '128k': '128k',
-}
-
 const QUALITY_LIST = [...QUALITY_RANK].reverse().map((id) => ({
   id,
-  label: QUALITY_TEXT[id] ?? id.toUpperCase(),
+  label: getPlaybackQualityLabel(id),
 }))
 
 const QUALITY_MODES = [

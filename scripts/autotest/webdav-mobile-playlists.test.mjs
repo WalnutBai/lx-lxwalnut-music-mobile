@@ -44,8 +44,9 @@ function fixture() {
       },
     },
     '@/config/constant': { LIST_IDS: { DEFAULT: 'default', LOVE: 'love', TEMP: 'temp' } },
-    '@/store/list/state': { get userList() { return state.local.userList } },
-    '@/core/list': { async getListMusics(id) {
+    '@/utils/data': {
+      async getStoredUserLists() { return state.local.userList.map(({ list, ...info }) => info) },
+      async getStoredListMusics(id) {
       state.reads = (state.reads ?? 0) + 1
       if (id === 'default') return state.local.defaultList
       if (id === 'love') return state.local.loveList
@@ -54,6 +55,7 @@ function fixture() {
     } },
   }
   const mockGlobal = { list_event: {
+    readWebDAVLists: read => read(),
     async applyWebDAVLists(prepare) {
       const data = await prepare()
       if (!data) return false
