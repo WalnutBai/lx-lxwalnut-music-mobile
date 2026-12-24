@@ -30,6 +30,8 @@ export const statsMonthsInRange = (start: number, end: number) => {
 const resident = new Map<string, Item[]>()
 const dirty = new Set<string>()
 const revisions = new Map<string, number>()
+// Reuse the retention scan; only successful writes/deletions establish disk membership.
+let storedMonths: Set<string> | null = null
 let currentMonth = ''
 let active: { month: string; item: Item } | null = null
 let retainedYear = -1
@@ -83,7 +85,8 @@ const migrate = async () => {
   await removeLegacyPlayStats()
 }
 
-const readMonth = async (month: string) => resident.get(month) ?? await getPlayStatsMonth(month) ?? []
+const readMonth = async (month: string) => resident.get(month) ??
+  (storedMonths && !storedMonths.has(month) ? [] : await getPlayStatsMonth(month) ?? [])
 const discardUnused = () => {
   for (const month of resident.keys()) {
     if (month !== currentMonth && month !== active?.month && !dirty.has(month)) resident.delete(month)
@@ -96,7 +99,9 @@ const persist = async () => {
     dirty.delete(month)
     try {
       await savePlayStatsMonth(month, list)
+      storedMonths?.add(month)
     } catch (error) {
+      storedMonths = null
       dirty.add(month)
       throw error
     }
@@ -113,18 +118,22 @@ const prepare = async () => {
     initialized = true
   }
   const year = new Date().getFullYear()
-  if (retainedYear !== year) {
+  if (retainedYear !== year || !storedMonths) {
+    storedMonths = null
+    const months = new Set(await getPlayStatsMonths())
     const cutoff = statsMonth(retentionStart())
-    const expired = (await getPlayStatsMonths()).filter(month => month < cutoff)
+    const expired = [...months].filter(month => month < cutoff)
     if (expired.length) {
       await removePlayStatsMonths(expired)
       for (const month of expired) {
+        months.delete(month)
         resident.delete(month)
         dirty.delete(month)
         invalidate(month)
       }
       if (active && active.month < cutoff) active = null
     }
+    storedMonths = months
     retainedYear = year
     if (expired.length) notify()
   }
@@ -240,7 +249,13 @@ export const removePlayStatsItem = (id: string, playedAt: number) => serial(asyn
   const next = list.filter(item => item.id !== id)
   if (next.length === list.length) return
   const savedRevision = playStatsMonthRevision(month)
-  await savePlayStatsMonth(month, next)
+  try {
+    await savePlayStatsMonth(month, next)
+    storedMonths?.add(month)
+  } catch (error) {
+    storedMonths = null
+    throw error
+  }
   if (active?.item.id === id) active = null
   resident.set(month, next)
   if (playStatsMonthRevision(month) === savedRevision) dirty.delete(month)
@@ -252,12 +267,18 @@ export const removePlayStatsItem = (id: string, playedAt: number) => serial(asyn
 export const replacePlayStats = (items: Item[]) => serial(async () => {
   await ready()
   if (migrationFailed) throw new Error('Playback statistics migration incomplete')
-  const existing = new Set([...await getPlayStatsMonths(), ...resident.keys()])
+  const existing = new Set([...(storedMonths ?? await getPlayStatsMonths()), ...resident.keys()])
   const next = group(items.map(item => ({ ...item })))
   // Check existing touched months before overwriting any of them.
   for (const month of existing) await readMonth(month)
   for (const list of next.values()) newest(list)
-  await savePlayStatsMonths(next)
+  try {
+    await savePlayStatsMonths(next)
+    for (const month of next.keys()) storedMonths?.add(month)
+  } catch (error) {
+    storedMonths = null
+    throw error
+  }
 
   const applyMonth = (month: string, list: Item[]) => {
     if (active?.month === month) active = null
@@ -272,7 +293,13 @@ export const replacePlayStats = (items: Item[]) => serial(async () => {
   try {
     const obsolete = [...existing].filter(month => !next.has(month))
     await removePlayStatsMonths(obsolete)
-    for (const month of obsolete) applyMonth(month, [])
+    for (const month of obsolete) {
+      storedMonths?.delete(month)
+      applyMonth(month, [])
+    }
+  } catch (error) {
+    storedMonths = null
+    throw error
   } finally {
     if (!dirty.size) stopSave()
     notify()

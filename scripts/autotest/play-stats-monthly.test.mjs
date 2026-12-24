@@ -27,12 +27,12 @@ const item = (id, playedAt, playTime = 30, source = 'tx', musicId = id) => ({
 const json = value => JSON.parse(JSON.stringify(value))
 const keys = (...months) => months.map(month => '@play_stats:' + month)
 const fixture = ({ disk = new Map(), now = date(2026, 12, 23) } = {}) => {
-  const reads = [], writes = [], removed = [], events = [], listeners = new Map(), timers = new Map()
-  let failWrite, failRemove, waitWrite, timer = 0
+  const reads = [], keyScans = [], writes = [], removed = [], events = [], listeners = new Map(), timers = new Map()
+  let failWrite, failRemove, failKeys, waitWrite, timer = 0
   const state = { now }
   const storage = {
     getItem: async k => { reads.push(k); return disk.get(k) ?? null },
-    getAllKeys: async () => [...disk.keys()],
+    getAllKeys: async () => { keyScans.push(1); if (failKeys) throw new Error('injected list failure'); return [...disk.keys()] },
     multiGet: async ks => ks.map(k => { reads.push(k); return [k, disk.get(k) ?? null] }),
     multiSet: async entries => {
       writes.push(entries.map(([k,v]) => [k, Buffer.byteLength(v)]))
@@ -82,8 +82,8 @@ const fixture = ({ disk = new Map(), now = date(2026, 12, 23) } = {}) => {
     './opQueue': {}, '@/utils/listManage': {}, '@/core/userApi': {}, '@/utils/data/download': {}, '@/store/download/state': { tasks: [] },
     './webdavBackupFormat': fmt, './playHistoryCompat': compat, './listBackupCompat': {},
   }, globals)
-  return { disk, reads, writes, removed, events, timers, state, storageModule, data, store, projects, agg, helpers, webdav, fmt, cloud, toasts,
-    fail(key) { failWrite = key }, failRemove(key) { failRemove = key }, hold(promise) { waitWrite = promise }, setting }
+  return { disk, reads, keyScans, writes, removed, events, timers, state, storageModule, data, store, projects, agg, helpers, webdav, fmt, cloud, toasts,
+    fail(key) { failWrite = key }, failKeys(value) { failKeys = value }, failRemove(key) { failRemove = key }, hold(promise) { waitWrite = promise }, setting }
 }
 const selection = { playStats: true, lists: false, settings: false, themes: false, images: false, downloadTasks: false, cookies: false, webAccounts: false }
 const setMonth = (disk, month, items) => disk.set('@play_stats:' + month, JSON.stringify(items))
@@ -454,4 +454,83 @@ test('A10/A18: deleting one record while another finishes preserves the final du
   await f.store.flushPlayStats()
   const disk=await f.data.getPlayStatsMonth('2026-12')
   assert.equal(disk.length,1);assert.equal(disk[0].playTime,90)
+})
+
+const overviewQueries = f => {
+  const source = read('src/screens/Home/Views/PlayStats/views/Overview.tsx')
+  // Run the real four query callbacks (with lightweight React hook substitutes).
+  const excerpt = source.slice(source.indexOf('  const oldest = retentionStart(now)'), source.indexOf('  const recent = recentResult.slice'))
+  const result = ts.transpileModule(excerpt, { compilerOptions: { target: ts.ScriptTarget.ES2020 } })
+  const now = f.state.now
+  const [start, end] = f.agg.getMonthRange(new Date(now).getFullYear(), new Date(now).getMonth())
+  const queries = []
+  runInNewContext(result.outputText, {
+    ...f.store, ...f.projects, ...f.agg, now, range: { start, end }, rankBy: 'time', showAllRecent: false,
+    useMemo: fn => fn(), useCallback: fn => fn,
+    useStatsQuery(query) { queries.push(query()) },
+  })
+  return Promise.all(queries)
+}
+
+test('A15: Overview queries skip absent months, even on an empty install', async () => {
+  const reads = []
+  for (const months of [[], ['2026-10'], Array.from({length:12},(_,i)=>'2026-'+String(i+1).padStart(2,'0'))]) {
+    const f = fixture()
+    for (const month of months) setMonth(f.disk, month, [item(month, date(+month.slice(0,4), +month.slice(5)))])
+    await f.store.loadPlayStats()
+    f.reads.length = 0
+    const [period, prefs, , recent] = await overviewQueries(f)
+    reads.push(f.reads.filter(k=>k.startsWith('@play_stats:')).length)
+    assert.equal(period.summary.playCount, Number(months.includes('2026-12')))
+    assert.equal(recent.length, months.length)
+    assert.equal(prefs.artists.length, Number(months.length > 0))
+    assert.equal(f.keyScans.length, 1)
+  }
+  assert.deepEqual(reads, [0,2,23])
+})
+
+test('A15: month membership follows new dirty data, saves, empty months, restore and clear', async () => {
+  const f = fixture()
+  await f.store.loadPlayStats()
+  const november = '2026-11'
+  const project = f.projects.createMonthProjection(items => items.length)
+  assert.equal(await project(november), 0)
+  f.reads.length = 0
+  const entry = await f.store.addPlayStatsItem(item('new-month', date(2026,11)), false)
+  assert.equal((await f.store.getPlayStatsRange()).length, 1)
+  assert.equal(await project(november), 1)
+  assert.equal(f.reads.length, 0)
+  await f.store.flushPlayStats() // historical month is saved and evicted from resident storage
+  assert.equal((await f.store.readPlayStatsMonth(november))[0].id, entry.id)
+  await f.store.removePlayStatsItem(entry.id, entry.playedAt)
+  f.reads.length = 0
+  assert.equal((await f.store.readPlayStatsMonth(november)).length, 0)
+  assert.ok(f.reads.includes('@play_stats:' + november)) // stored, explicit empty month is still read
+  await f.store.replacePlayStats([item('restored', date(2025,2))])
+  f.reads.length = 0
+  assert.equal((await f.store.readPlayStatsMonth(november)).length, 0)
+  assert.equal(f.reads.length, 0)
+  assert.equal((await f.store.getPlayStatsRange())[0].id, 'restored')
+  await f.store.clearPlayStats()
+  f.reads.length = 0
+  assert.equal(await f.store.hasPlayStats(), false)
+  assert.equal((await f.store.getPlayStatsRange()).length, 0)
+  assert.equal(f.reads.length, 0)
+  assert.equal(f.keyScans.length, 1)
+})
+
+test('A14: failed key scan or uncertain write never masquerades as an absent month', async () => {
+  const f = fixture()
+  setMonth(f.disk, '2026-10', [item('old', date(2026,10))])
+  f.failKeys(true)
+  await f.store.loadPlayStats()
+  assert.equal((await f.store.readPlayStatsMonth('2026-10'))[0].id, 'old')
+  f.failKeys(false)
+  assert.equal((await f.store.getPlayStatsRange()).length, 1)
+  const introduced = item('new', date(2026,11))
+  f.fail('@play_stats:2026-11')
+  await assert.rejects(f.store.replacePlayStats([introduced]))
+  // Model an ambiguous write reaching disk despite its rejected result.
+  setMonth(f.disk, '2026-11', [introduced])
+  assert.equal((await f.store.readPlayStatsMonth('2026-11'))[0].id, 'new')
 })
