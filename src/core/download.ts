@@ -171,9 +171,11 @@ const ensureAudioFileExtension = async (filePath: string): Promise<string> => {
     return filePath
   }
 
-  const targetPath = `${filePath.slice(0, lastDot)}.${detected}`
+  const dirEnd = filePath.lastIndexOf('/')
+  const targetDir = dirEnd < 0 ? '.' : filePath.substring(0, dirEnd)
+  const baseName = filePath.substring(dirEnd + 1, lastDot)
   try {
-    if (await existsFile(targetPath)) await unlink(targetPath)
+    const targetPath = await getUniqueDownloadFilePath(targetDir, baseName, detected)
     await RNFetchBlob.fs.mv(filePath, targetPath)
     await RNFetchBlob.fs.scanFile([{ path: targetPath }]).catch(() => {})
     console.log(
@@ -206,12 +208,14 @@ const isDownloadPathTaken = async (filePath: string) => {
 
 const getUniqueDownloadFilePath = async (dir: string, fileName: string, extension: string) => {
   let index = 0
-  let candidate = `${dir}/${fileName}.${extension}`
-  while (await isDownloadPathTaken(candidate)) {
+  let basePath = `${dir}/${fileName}`
+  // A lyric sidecar is written or cleaned up alongside the audio file.
+  while (await isDownloadPathTaken(`${basePath}.${extension}`) ||
+    await isDownloadPathTaken(`${basePath}.lrc`)) {
     index += 1
-    candidate = `${dir}/${fileName}_${index}.${extension}`
+    basePath = `${dir}/${fileName}_${index}`
   }
-  return candidate
+  return `${basePath}.${extension}`
 }
 
 const runDownloadTask = async (task: DownloadTask) => {
@@ -263,7 +267,7 @@ const startDownload = async (task: DownloadTask) => {
   )
 
   const initialTask = downloadState.tasks.find((t) => t.id === task.id)
-  if (!initialTask || initialTask.status === 'paused') {
+  if (!initialTask || initialTask.isRemoteSynced || initialTask.status === 'paused') {
     return
   }
 
@@ -321,7 +325,7 @@ const startDownload = async (task: DownloadTask) => {
   )
 
   const currentTask = downloadState.tasks.find((t) => t.id === task.id)
-  if (!currentTask || currentTask.status === 'paused') {
+  if (!currentTask || currentTask.isRemoteSynced || currentTask.status === 'paused') {
     return
   }
 
@@ -334,11 +338,16 @@ const startDownload = async (task: DownloadTask) => {
 
   let downloadFilePath = task.filePath
   if (isBilibiliSource && urlExtension) {
-    downloadFilePath = `${downloadDir}/${taskBaseName}.download.${urlExtension}`
+    downloadFilePath = await getUniqueDownloadFilePath(
+      downloadDir, `${taskBaseName}.download`, urlExtension
+    )
     console.log(`DOWNLOAD event=temp_path_download source=bilibili path=${downloadFilePath}`)
   } else if (urlExtension && urlExtension !== taskExt) {
-    downloadFilePath = `${downloadDir}/${taskBaseName}.download.${urlExtension}`
-    finalFilePath = `${downloadDir}/${taskBaseName}.${urlExtension}`
+    downloadFilePath = await getUniqueDownloadFilePath(
+      downloadDir, `${taskBaseName}.download`, urlExtension
+    )
+    finalFilePath = await getUniqueDownloadFilePath(downloadDir, taskBaseName, urlExtension)
+    downloadActions.updateTask(task.id, { filePath: finalFilePath })
     console.log(
       `[DOWNLOAD][file] url_extension_mismatch url_ext=(${urlExtension}) task_ext=(${taskExt}) action=use_real_ext: ${downloadFilePath} -> ${finalFilePath}`
     )
@@ -456,7 +465,11 @@ const startDownload = async (task: DownloadTask) => {
     // A local file is uploaded untouched: rewriting tags or cover would change its bytes and
     // size, which is exactly what a playlist export must not do.
     if (!isBilibiliSource && target !== 'wycloud' && task.musicInfo.source !== 'local') {
-      await handleMetadata(task, downloadedFilePath)
+      const metadataPath = await handleMetadata(task, downloadedFilePath)
+      if (metadataPath !== downloadedFilePath) {
+        downloadedFilePath = metadataPath
+        downloadActions.updateTask(task.id, { localFilePath: downloadedFilePath })
+      }
     } else {
       downloadActions.updateTask(task.id, {
         metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' },
@@ -669,7 +682,9 @@ const writeWavMetadata = async (task: DownloadTask, filePath: string, retry = fa
       try {
         const url = await getPicUrl({ musicInfo: task.musicInfo })
         const extension = getFileExtensionFromUrl(url) || 'jpg'
-        tempCover = `${RNFetchBlob.fs.dirs.CacheDir}/lx_temp_pic_${task.id}.${extension}`
+        tempCover = await getUniqueDownloadFilePath(
+          RNFetchBlob.fs.dirs.CacheDir, `lx_temp_pic_${task.id}`, extension
+        )
         await downloadCoverToFile(url, tempCover)
         readyCover = tempCover
       } catch (error) {
@@ -738,7 +753,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
 
   if (/\.wav$/i.test(filePath)) {
     downloadActions.updateTask(task.id, { metadataStatus: await writeWavMetadata(task, filePath) })
-    return
+    return filePath
   }
 
   if (settingState.setting['download.writeMetadata']) {
@@ -768,14 +783,14 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
     }
   }
 
-  const downloadDir =
-    settingState.setting['download.path'] || RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
   if (settingState.setting['download.writePicture']) {
     let coverTempPath: string | null = null
     try {
       const picUrl = await getPicUrl({ musicInfo: task.musicInfo })
       const extension = getFileExtensionFromUrl(picUrl) || 'jpg'
-      coverTempPath = `${downloadDir}/temp.${extension}`
+      coverTempPath = await getUniqueDownloadFilePath(
+        RNFetchBlob.fs.dirs.CacheDir, `lx_temp_pic_${task.id}`, extension
+      )
       console.log(`METADATA event=cover_download url=${picUrl} temp_path=${coverTempPath}`)
       await downloadCoverToFile(picUrl, coverTempPath)
       await writePic(filePath, coverTempPath)
@@ -831,6 +846,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
       })
     }
   }
+  return filePath
 }
 
 const finishMetadataRetry = (task: DownloadTask, metadataStatus: DownloadTask['metadataStatus']) => {
@@ -845,7 +861,7 @@ const finishMetadataRetry = (task: DownloadTask, metadataStatus: DownloadTask['m
 
 const retryMetadata = async (taskId: string) => {
   const task = downloadState.tasks.find((t) => t.id === taskId)
-  if (!task || !task.filePath) {
+  if (!task || task.isRemoteSynced || !task.filePath) {
     toast('任务或文件不存在，无法重试')
     return
   }
@@ -899,7 +915,9 @@ const retryMetadata = async (taskId: string) => {
     try {
       const picUrl = await getPicUrl({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline })
       const extension = getFileExtensionFromUrl(picUrl) || 'jpg'
-      coverTempPath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_temp_pic_${task.id}.${extension}`
+      coverTempPath = await getUniqueDownloadFilePath(
+        RNFetchBlob.fs.dirs.CacheDir, `lx_temp_pic_${task.id}`, extension
+      )
 
       console.log(`RETRY_METADATA event=cover_download url=${picUrl} temp_path=${coverTempPath}`)
       await downloadCoverToFile(picUrl, coverTempPath)
@@ -965,6 +983,15 @@ export const retryTask = (taskId: string) => {
   const task = downloadState.tasks.find((t) => t.id === taskId)
   if (!task) return
 
+  if (task.isRemoteSynced) {
+    if (task.musicInfo.source === 'local') {
+      toast('请从本地曲库重新选择歌曲下载')
+      return
+    }
+    void addTask(task.musicInfo, task.quality, task.isForceCookie, getTaskTarget(task), 'overwrite')
+    return
+  }
+
   if (task.status === 'error' || !task.filePath) {
     toast('正在重新下载...')
     removeTask(task.id)
@@ -979,7 +1006,7 @@ export const retryTask = (taskId: string) => {
 export const retryUploadTask = (taskId: string) => {
   const task = downloadState.tasks.find((item) => item.id === taskId)
   if (!task) return
-  if (task.target === 'wycloud') {
+  if (task.isRemoteSynced || task.target === 'wycloud') {
     retryTask(taskId)
     return
   }
@@ -1013,7 +1040,7 @@ export const retryUploadTask = (taskId: string) => {
 
 export const pauseAllTasks = () => {
   const pausableTasks = downloadState.tasks.filter(
-    (t) => t.status === 'downloading' || t.status === 'waiting'
+    (t) => !t.isRemoteSynced && (t.status === 'downloading' || t.status === 'waiting')
   )
   if (pausableTasks.length === 0) {
     toast('没有正在下载的任务')
@@ -1056,7 +1083,7 @@ export const clearPendingTasks = async () => {
     }
   }
   for (const task of pendingTasks) {
-    if (!task.filePath) continue
+    if (task.isRemoteSynced || !task.filePath) continue
     const activeTask = activeDownloadTasks.get(task.id)
     if (activeTask) {
       await new Promise<void>((resolve) => {
@@ -1083,8 +1110,7 @@ export const clearPendingTasks = async () => {
 
 export const resumeTask = async (taskId: string) => {
   const task = downloadState.tasks.find((t) => t.id === taskId)
-  if (!task) return
-  if (task.status !== 'paused') return
+  if (!task || task.isRemoteSynced || task.status !== 'paused') return
 
   if (taskQueue.some((t) => t.id === task.id)) {
     return
@@ -1109,7 +1135,7 @@ export const resumeTask = async (taskId: string) => {
 
 export const resumeAllTasks = () => {
   const resumableTasks = downloadState.tasks.filter(
-    (t) => t.status === 'paused' || t.status === 'error'
+    (t) => !t.isRemoteSynced && (t.status === 'paused' || t.status === 'error')
   )
   if (resumableTasks.length === 0) {
     toast('没有可恢复的任务')
@@ -1163,8 +1189,8 @@ export const addTask = async (
   const existingTask = downloadState.tasks.find((task) => task.id === id)
   if (existingTask) {
     if (
-      existingTask.status === 'waiting' ||
-      existingTask.status === 'downloading' ||
+      (!existingTask.isRemoteSynced &&
+        (existingTask.status === 'waiting' || existingTask.status === 'downloading')) ||
       taskQueue.some((task) => task.id === id) ||
       activeDownloadTasks.has(id)
     ) {
@@ -1183,22 +1209,24 @@ export const addTask = async (
     await removeTaskInternal(existingTask.id)
   }
 
+  const existingLocalTask = existingTask && !existingTask.isRemoteSynced ? existingTask : undefined
+
   // different qualities can share one extension (lossless and master are both flac), so an
   // existing file must not be overwritten: append _1 / _2 to keep every quality
   // 扩展名变了的旧任务（汽水早期把 m4a 存成 .mp3）也不能复用旧路径，否则新文件还是写进旧容器名
-  const existingExt = existingTask
-    ? existingTask.filePath.substring(existingTask.filePath.lastIndexOf('.') + 1).toLowerCase()
+  const existingExt = existingLocalTask
+    ? existingLocalTask.filePath.substring(existingLocalTask.filePath.lastIndexOf('.') + 1).toLowerCase()
     : ''
   const filePath =
     target !== 'local'
-      ? `${downloadDir}/lx_upload_${id}.${extension}`
-      : existingTask && existingExt === extension
-        ? existingTask.filePath
+      ? await getUniqueDownloadFilePath(downloadDir, `lx_upload_${id}`, extension)
+      : existingLocalTask && existingExt === extension
+        ? existingLocalTask.filePath
         : await getUniqueDownloadFilePath(downloadDir, fileName, extension)
 
-  if (existingTask && existingExt && existingExt !== extension) {
+  if (existingLocalTask && existingExt && existingExt !== extension) {
     // 重新下载并覆盖时清掉按旧格式命名的文件，避免同名两首
-    await unlink(existingTask.filePath).catch(() => {})
+    await unlink(existingLocalTask.filePath).catch(() => {})
   }
 
   const task: DownloadTask = {
@@ -1225,7 +1253,8 @@ export const addTask = async (
 const removeTaskInternal = async (id: string) => {
   const taskToRemove = downloadState.tasks.find((t) => t.id === id)
   const activeTask = activeDownloadTasks.get(id)
-  if (activeTask && taskToRemove && taskToRemove.status === 'downloading') {
+  if (activeTask && taskToRemove && !taskToRemove.isRemoteSynced &&
+      taskToRemove.status === 'downloading') {
     await new Promise<void>((resolve) => {
       activeTask.cancel(async () => {
         try {
@@ -1242,7 +1271,8 @@ const removeTaskInternal = async (id: string) => {
         }
       })
     })
-  } else if (taskToRemove && taskToRemove.status !== 'completed' && taskToRemove.filePath) {
+  } else if (taskToRemove && !taskToRemove.isRemoteSynced &&
+      taskToRemove.status !== 'completed' && taskToRemove.filePath) {
     await unlink(taskToRemove.filePath).catch(() => {})
   }
   const taskIndex = taskQueue.findIndex((t) => t.id === id)
