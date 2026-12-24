@@ -25,7 +25,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { recheckAllQualities } from '@/screens/Home/Views/LocalMusic/store'
 import wyApi from '@/utils/musicSdk/wy/user'
 import { renewCurrentQQAccount } from '@/core/platformAccount'
-import { getPlayStatsList, flushPlayStats } from '@/core/player/playStatsStore'
+import { getPlayStatsRange, flushPlayStats } from '@/core/player/playStatsStore'
 import { COMPONENT_IDS } from '@/config/constant'
 import announcementActions from '@/store/announcement/action'
 import { loadAboutConfigOverride, saveAboutConfigOverride } from '@/core/aboutConfig'
@@ -332,7 +332,11 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   }, [qualityRecheckState])
 
   const handleDumpStats = useCallback(async () => {
-    const list = getPlayStatsList()
+    const list = await getPlayStatsRange().catch(error => {
+      toast(String(error))
+      return null
+    })
+    if (!list) return
     const byMode: Record<string, number> = {}
     const bySource: Record<string, number> = {}
     for (const i of list) {

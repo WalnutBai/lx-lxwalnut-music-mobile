@@ -1270,6 +1270,8 @@
   "play_stats_source_mg": "咪咕音樂",
   "play_stats_source_qs": "汽水音樂",
   "play_stats_source_local": "本機音樂",
+  "play_stats_retention": "保留今年和前兩年的聽歌記錄，每年年初清理更早的記錄",
+  "play_stats_read_failed": "讀取聽歌統計失敗，請稍後重試",
   "play_stats_clear": "清空統計資料",
   "play_stats_clear_tip": "將刪除全部聽歌統計記錄，且無法復原，確定繼續嗎？",
   "play_stats_cleared": "已清空聽歌統計",

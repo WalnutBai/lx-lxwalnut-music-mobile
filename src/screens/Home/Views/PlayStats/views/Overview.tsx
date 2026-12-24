@@ -1,18 +1,22 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { useI18n, type Message } from '@/lang'
+import { createMonthProjection } from '@/core/player/playStatsQuery'
+import { retentionStart, statsMonthsInRange, playStatsMonthRevision } from '@/core/player/playStatsStore'
+import { useStatsQuery } from '../hooks'
 import {
-  buildHabits,
-  buildHeatmap,
-  buildSummary,
+  buildDayMap,
   buildTopAlbums,
   buildTopArtists,
-  buildTopSongs,
   buildTopSources,
+  combineStatsMonths,
+  combineTopItems,
+  summarizeStatsMonth,
+  heatmapFromDays,
   filterByRange,
   formatDuration,
   formatShortDuration,
@@ -21,7 +25,6 @@ import {
   getWeekStart,
   getRecentPlays,
   type HeatmapDay,
-  type TopItem,
 } from '@/utils/playStatsAggregation'
 
 import { EmptyTip, SectionCard } from '../components/Card'
@@ -116,11 +119,10 @@ const resolveRange = (mode: RangeMode, cursor: number) => {
 }
 
 interface Props {
-  list: StatsItem[]
   now: number
 }
 
-export default memo(({ list, now }: Props) => {
+export default memo(({ now }: Props) => {
   const { s, c } = useStatsTokens()
   const t = useI18n()
   const bottomSafePadding = useBottomPlayerSafePadding()
@@ -148,51 +150,74 @@ export default memo(({ list, now }: Props) => {
   )
 
   const range = useMemo(
-    () => resolveRange(rangeMode, shiftPeriod(rangeMode, now, rangeStep)),
+    () => resolveRange(rangeMode, Math.max(shiftPeriod(rangeMode, now, rangeStep), retentionStart(now))),
     [rangeMode, rangeStep, now]
-  )
-  const rangeAnchor = useMemo(
-    () => new Date(shiftPeriod(rangeMode, now, rangeStep)),
-    [rangeMode, rangeStep, now]
-  )
-  const rangeItems = useMemo(
-    () => filterByRange(list, range.start, range.end),
-    [list, range.start, range.end]
   )
   const rangeModes = useMemo(
-    () => RANGE_MODES.map((item) => ({ key: item.key, label: t(item.labelKey) })),
+    () => RANGE_MODES.map(item => ({ key: item.key, label: t(item.labelKey) })),
     [t]
   )
+  const oldest = retentionStart(now)
+  const today = getDayStart(now)
+  const start = Math.max(range.start, oldest)
+  // Bounds only change when selecting another period.
+  const projectRange = useMemo(() => createMonthProjection(items =>
+    summarizeStatsMonth(filterByRange(items, start, range.end))
+  ), [start, range.end])
+  const rangeQuery = useCallback(async () => {
+    const months = []
+    for (const month of statsMonthsInRange(start, range.end)) months.push(await projectRange(month))
+    return combineStatsMonths(months, today, [start, range.end])
+  }, [projectRange, start, range.end, today])
+  const rangeRevision = useCallback(() => statsMonthsInRange(start, range.end).map(playStatsMonthRevision).join(','), [start, range.end])
+  const period = useStatsQuery(rangeQuery, rangeRevision)
+  const emptyPeriod = useMemo(() => combineStatsMonths([], now, [start, range.end]), [now, start, range.end])
+  const { summary, habits, favoriteItems, topSources, rankTime, rankCount } = period?.value ?? emptyPeriod
+  const rankList = rankBy === 'time' ? rankTime : rankCount
 
-  const summary = useMemo(() => buildSummary(rangeItems), [rangeItems])
-  const favoriteItems = useMemo<TopItem[]>(
-    () => [
-      buildTopArtists(rangeItems, 'count', 1)[0],
-      buildTopSongs(rangeItems, 'count', 1)[0],
-      buildTopAlbums(rangeItems, 'count', 1)[0],
-    ],
-    [rangeItems]
-  )
-  const habits = useMemo(
-    () =>
-      buildHabits(
-        rangeItems,
-        rangeAnchor.getFullYear(),
-        rangeAnchor.getMonth(),
-        now,
-        [range.start, range.end]
-      ),
-    [rangeItems, rangeAnchor, now, range.start, range.end]
-  )
+  const preferences = useMemo(() => createMonthProjection(items => ({
+    artists: buildTopArtists(items, 'none', Infinity),
+    albums: buildTopAlbums(items, 'none', Infinity),
+    sources: buildTopSources(items, 'none', Infinity),
+  })), [])
+  const prefQuery = useCallback(async () => {
+    const months = []
+    for (const month of statsMonthsInRange(oldest, Infinity)) months.push(await preferences(month))
+    return {
+      artists: combineTopItems(months.map(m => m.artists), 'time', 6),
+      albums: combineTopItems(months.map(m => m.albums), 'time', 6),
+      sources: combineTopItems(months.map(m => m.sources), 'time', 6),
+    }
+  }, [preferences, oldest, today])
+  const prefs = useStatsQuery(prefQuery)?.value
+  const prefArtists = prefs?.artists ?? []
+  const prefAlbums = prefs?.albums ?? []
+  const prefSources = prefs?.sources ?? []
 
-  const topSources = useMemo(() => buildTopSources(rangeItems, 'time', 7), [rangeItems])
-  const prefArtists = useMemo(() => buildTopArtists(list, 'time', 6), [list])
-  const prefAlbums = useMemo(() => buildTopAlbums(list, 'time', 6), [list])
-  const prefSources = useMemo(() => buildTopSources(list, 'time', 6), [list])
+  const projectDays = useMemo(() => createMonthProjection(buildDayMap), [])
+  const heatQuery = useCallback(async () => {
+    const first = getWeekStart(today) - 7 * 7 * 86400000
+    const days = new Map<number, { sec: number; count: number }>()
+    for (const month of statsMonthsInRange(first, today + 86400000)) {
+      for (const [day, value] of await projectDays(month)) days.set(day, value)
+    }
+    return heatmapFromDays(days, 8, today)
+  }, [projectDays, today])
+  const heatmap = useStatsQuery(heatQuery)?.value ?? heatmapFromDays(new Map(), 8, now)
 
-  const heatmap = useMemo(() => buildHeatmap(list, 8, now), [list, now])
-  const recent = useMemo(() => getRecentPlays(list, showAllRecent ? 100 : 20), [list, showAllRecent])
-  const rankList = useMemo(() => buildTopSongs(rangeItems, rankBy, 10), [rangeItems, rankBy])
+  const projectRecent = useMemo(() => createMonthProjection(items => getRecentPlays(items, 101)), [])
+  const recentQuery = useCallback(async () => {
+    const limit = showAllRecent ? 100 : 20
+    let merged: StatsItem[] = []
+    for (const month of statsMonthsInRange(oldest, Infinity)) {
+      merged = getRecentPlays([...merged, ...await projectRecent(month)], limit + 1)
+      if (merged.length > limit) break
+    }
+    return merged
+  }, [projectRecent, showAllRecent, oldest, today])
+  const recentResult = useStatsQuery(recentQuery)?.value ?? []
+  const recent = recentResult.slice(0, showAllRecent ? 100 : 20)
+  const prevDisabled = resolveRange(rangeMode, shiftPeriod(rangeMode, now, rangeStep - 1)).end <= retentionStart(now)
 
   const big = useMemo(() => splitBigDuration(summary.totalSec), [summary.totalSec])
 
@@ -284,6 +309,7 @@ export default memo(({ list, now }: Props) => {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('play_stats_range_prev')}
+            disabled={prevDisabled}
             onPress={() => setRangeStep((v) => v - 1)}
             style={({ pressed }) => ({
               width: s(32),
@@ -292,6 +318,7 @@ export default memo(({ list, now }: Props) => {
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: pressed ? c.press : c.track,
+              opacity: prevDisabled ? 0.35 : 1,
             })}
           >
             <Icon name="chevron-left" rawSize={s(16)} color={c.fg2} />
@@ -332,6 +359,9 @@ export default memo(({ list, now }: Props) => {
           }}
         />
       </View>
+      {!period ? <ActivityIndicator color={c.accent} /> : period.error ? (
+        <Text color={c.fg3}>{t('play_stats_read_failed')}</Text>
+      ) : null}
       <SectionCard title={t('play_stats_report_title')}>
         <View style={{ marginTop: s(14) }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: s(6) }}>
@@ -498,7 +528,7 @@ export default memo(({ list, now }: Props) => {
       <SectionCard
         title={t('play_stats_recent_title')}
         right={
-          !showAllRecent && list.length > 20 ? (
+          !showAllRecent && recentResult.length > 20 ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => {

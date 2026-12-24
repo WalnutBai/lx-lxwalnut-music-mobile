@@ -79,7 +79,7 @@ export const saveData = async (key: string, value: any) => {
   }
 }
 
-export const getData = async <T = unknown>(key: string): Promise<T | null> => {
+export const getData = async <T = unknown>(key: string, strict = false): Promise<T | null> => {
   let value: string | null
   try {
     value = await AsyncStorage.getItem(key)
@@ -89,9 +89,13 @@ export const getData = async <T = unknown>(key: string): Promise<T | null> => {
   }
   if (value == null) return value
   if (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER)) {
-    return handleGetData<T>(value)
+    const result = await handleGetData<T>(value)
+    if (strict && result == null) throw new Error(`Invalid storage data: ${key}`)
+    return result
   }
-  return tryParse<T>(value, key)
+  const result = tryParse<T>(value, key)
+  if (strict && result == null) throw new Error(`Invalid storage data: ${key}`)
+  return result
 }
 
 export const removeData = async (key: string) => {

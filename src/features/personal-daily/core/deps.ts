@@ -1,6 +1,6 @@
 import { getData, saveData, removeData } from '@/plugins/storage'
-import { getPlayHistory, getPlayStats } from '@/utils/data'
-import { getPlayStatsList, loadPlayStats } from '@/core/player/playStatsStore'
+import { getPlayHistory } from '@/utils/data'
+import { getPlayStatsRange, hasPlayStats } from '@/core/player/playStatsStore'
 import { getListMusics } from '@/utils/listManage'
 import { LIST_IDS } from '@/config/constant'
 import musicSdk from '@/utils/musicSdk'
@@ -38,9 +38,8 @@ export interface PersonalRecDeps {
   getData: <T = unknown>(key: string) => Promise<T | null>
   saveData: (key: string, value: any) => Promise<void>
   getPlayHistory: () => Promise<RecHistoryItem[]>
-  getPlayStats: () => Promise<RecPlayStatsItem[]>
-  loadPlayStats: () => Promise<RecPlayStatsItem[]>
-  getPlayStatsList: () => RecPlayStatsItem[]
+  getPlayStats: (start: number, end: number) => Promise<RecPlayStatsItem[]>
+  hasPlayStats: () => Promise<boolean>
   /** 本地「我的收藏」歌单歌曲；没有收藏歌单就返回 [] */
   getLoveList: () => Promise<RecMusicInfo[]>
   /** 在指定平台搜索关键词，返回歌曲列表。source ∈ 'kg' | 'wy' | 'tx' | 'kw' */
@@ -338,31 +337,9 @@ export const deps: PersonalRecDeps = {
       return []
     }
   },
-  getPlayStats: async () => {
-    try {
-      return fillMusicInfoList(
-        ((await getPlayStats()) as unknown as RecPlayStatsItem[]) || []
-      )
-    } catch {
-      return []
-    }
-  },
-  loadPlayStats: async () => {
-    try {
-      return fillMusicInfoList(
-        ((await loadPlayStats()) as unknown as RecPlayStatsItem[]) || []
-      )
-    } catch {
-      return []
-    }
-  },
-  getPlayStatsList: () => {
-    try {
-      return fillMusicInfoList(getPlayStatsList() as unknown as RecPlayStatsItem[])
-    } catch {
-      return []
-    }
-  },
+  getPlayStats: async (start, end) =>
+    fillMusicInfoList(await getPlayStatsRange(start, end) as unknown as RecPlayStatsItem[]),
+  hasPlayStats,
   getLoveList: async () => {
     try {
       return ((await getListMusics(LIST_IDS.LOVE)) || []) as unknown as RecMusicInfo[]

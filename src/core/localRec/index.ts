@@ -1,6 +1,6 @@
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
-import { getPlayStatsList, loadPlayStats } from '@/core/player/playStatsStore'
+import { readPlayStatsMonth, statsMonthsInRange, retentionStart } from '@/core/player/playStatsStore'
 
 export interface RecSong {
   id: string
@@ -116,8 +116,6 @@ export const toggleDislike = (id: string): boolean => {
 export const clearDislikes = () => updateSetting({ 'localRec.dislikes': [] })
 
 export const buildProfile = async (): Promise<RecProfile> => {
-  await loadPlayStats()
-  const items = getPlayStatsList()
   const songPlays = new Map<string, SongPlayStat>()
   const artistPlays = new Map<string, number>()
   const artistDisplay = new Map<string, string>()
@@ -126,26 +124,32 @@ export const buildProfile = async (): Promise<RecProfile> => {
   let weekPlayed = 0
   let totalPlayed = 0
 
-  for (const item of items) {
-    if (item.source !== 'local') continue
-    const id = item.musicId
-    if (!id) continue
-    const playedAt = item.playedAt ?? 0
-    const seconds = item.playTime ?? 0
-    const stat = songPlays.get(id)
-    if (stat) {
-      stat.n += 1
-      stat.sec += seconds
-      if (playedAt > stat.last) stat.last = playedAt
-    } else {
-      songPlays.set(id, { n: 1, last: playedAt, sec: seconds })
-    }
-    totalPlayed += 1
-    if (playedAt >= weekStart) weekPlayed += 1
-    for (const artist of splitArtists(item.singer)) {
-      const key = normalizeName(artist)
-      if (!artistDisplay.has(key)) artistDisplay.set(key, artist)
-      artistPlays.set(key, (artistPlays.get(key) ?? 0) + 1)
+  for (const month of statsMonthsInRange(retentionStart(now), Infinity)) {
+    const items = await readPlayStatsMonth(month).catch(error => {
+      console.log('[LocalRec] stats_month_read_failed', month, String(error))
+      return []
+    })
+    for (const item of items) {
+      if (item.source !== 'local') continue
+      const id = item.musicId
+      if (!id) continue
+      const playedAt = item.playedAt ?? 0
+      const seconds = item.playTime ?? 0
+      const stat = songPlays.get(id)
+      if (stat) {
+        stat.n += 1
+        stat.sec += seconds
+        if (playedAt > stat.last) stat.last = playedAt
+      } else {
+        songPlays.set(id, { n: 1, last: playedAt, sec: seconds })
+      }
+      totalPlayed += 1
+      if (playedAt >= weekStart) weekPlayed += 1
+      for (const artist of splitArtists(item.singer)) {
+        const key = normalizeName(artist)
+        if (!artistDisplay.has(key)) artistDisplay.set(key, artist)
+        artistPlays.set(key, (artistPlays.get(key) ?? 0) + 1)
+      }
     }
   }
 

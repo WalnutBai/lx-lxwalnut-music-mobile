@@ -1,11 +1,11 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
 
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
 import { PLAYBACK_SOURCE_COLORS, PLAYBACK_SOURCE_LABELS } from '@/config/constant'
-import { removePlayStatsItem } from '@/core/player/playStatsStore'
+import { removePlayStatsItem, retentionStart } from '@/core/player/playStatsStore'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { useI18n } from '@/lang'
 import {
@@ -17,6 +17,9 @@ import {
   type HeatmapDay,
 } from '@/utils/playStatsAggregation'
 
+import { useStatsQuery } from '../hooks'
+import { createMonthProjection } from '@/core/player/playStatsQuery'
+import { statsMonth, playStatsMonthRevision } from '@/core/player/playStatsStore'
 import SectionCard, { EmptyTip } from '../components/Card'
 import { HeatCell } from '../components/Heatmap'
 import { playStatsRecords } from '../components/playRecords'
@@ -26,25 +29,32 @@ import { STATS, WEEK_LABELS, useStatsTokens } from '../components/tokens'
 type StatsItem = LX.Player.PlayStatsItem
 
 interface Props {
-  list: StatsItem[]
   now: number
 }
 
 const LIST_ID = 'play_stats_calendar'
 
-export default memo(({ list, now }: Props) => {
+export default memo(({ now }: Props) => {
   const { s, c } = useStatsTokens()
   const t = useI18n()
   const bottomSafePadding = useBottomPlayerSafePadding()
   const confirmRef = useRef<ConfirmAlertType>(null)
-  const pendingDeleteRef = useRef<string | null>(null)
+  const pendingDeleteRef = useRef<StatsItem | null>(null)
 
   const [cursor, setCursor] = useState(() => {
     const d = new Date(now)
     return { year: d.getFullYear(), month: d.getMonth() }
   })
   const [selectedDayTs, setSelectedDayTs] = useState<number | null>(null)
-  const [deleteVersion, setDeleteVersion] = useState(0)
+  const month = statsMonth(new Date(cursor.year, cursor.month, 1).getTime())
+  // Calendar keeps only the visible month, including its day details.
+  const projectMonth = useMemo(() => createMonthProjection(items => items), [month])
+  const query = useCallback(() => projectMonth(month), [projectMonth, month])
+  const monthRevision = useCallback(() => playStatsMonthRevision(month), [month])
+  const result = useStatsQuery(query, monthRevision)
+  const list = result?.value ?? []
+  const prevDisabled = new Date(cursor.year, cursor.month, 1).getTime() <= retentionStart(now)
+  const nextDisabled = new Date(cursor.year, cursor.month + 1, 1).getTime() > now
 
   const units = useMemo(
     () => ({
@@ -59,7 +69,7 @@ export default memo(({ list, now }: Props) => {
 
   const calendar = useMemo(
     () => buildCalendarMonth(list, cursor.year, cursor.month),
-    [list, cursor.year, cursor.month, deleteVersion]
+    [list, cursor.year, cursor.month]
   )
 
   // keep the selected day only while it still belongs to the visible month
@@ -74,7 +84,7 @@ export default memo(({ list, now }: Props) => {
 
   const dayDetail = useMemo(
     () => (selectedDay == null ? null : buildDayDetail(list, selectedDay)),
-    [list, selectedDay, deleteVersion]
+    [list, selectedDay]
   )
 
   const changeMonth = useCallback((offset: number) => {
@@ -97,18 +107,17 @@ export default memo(({ list, now }: Props) => {
     [t]
   )
 
-  const handleDelete = useCallback((id: string) => {
-    pendingDeleteRef.current = id
+  const handleDelete = useCallback((item: StatsItem) => {
+    pendingDeleteRef.current = item
     confirmRef.current?.setVisible(true)
   }, [])
 
   const confirmDelete = useCallback(() => {
-    const id = pendingDeleteRef.current
+    const item = pendingDeleteRef.current
     pendingDeleteRef.current = null
-    if (!id) return
-    removePlayStatsItem(id)
-    setDeleteVersion((v) => v + 1)
-  }, [])
+    if (!item) return
+    void removePlayStatsItem(item.id, item.playedAt).catch(() => showToast(t('play_stats_read_failed')))
+  }, [t])
 
   const monthTitle = t('play_stats_calendar_month', {
     year: cursor.year,
@@ -135,12 +144,15 @@ export default memo(({ list, now }: Props) => {
         }}
         showsVerticalScrollIndicator={false}
       >
+        {!result ? <ActivityIndicator color={c.accent} /> : null}
+        {result?.error ? <Text color={c.fg3}>{t('play_stats_read_failed')}</Text> : null}
         <SectionCard
           title={t('play_stats_calendar_title')}
           right={
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Pressable
                 accessibilityRole="button"
+                disabled={prevDisabled}
                 onPress={() => {
                   changeMonth(-1)
                 }}
@@ -153,6 +165,7 @@ export default memo(({ list, now }: Props) => {
                     justifyContent: 'center',
                   },
                   pressed && { backgroundColor: c.press },
+                  prevDisabled && { opacity: 0.35 },
                 ]}
               >
                 <Icon name="chevron-left" rawSize={s(14)} color={c.fg2} />
@@ -167,6 +180,7 @@ export default memo(({ list, now }: Props) => {
               </Text>
               <Pressable
                 accessibilityRole="button"
+                disabled={nextDisabled}
                 onPress={() => {
                   changeMonth(1)
                 }}
@@ -179,6 +193,7 @@ export default memo(({ list, now }: Props) => {
                     justifyContent: 'center',
                   },
                   pressed && { backgroundColor: c.press },
+                  nextDisabled && { opacity: 0.35 },
                 ]}
               >
                 <Icon name="chevron-right" rawSize={s(14)} color={c.fg2} />
@@ -312,7 +327,7 @@ export default memo(({ list, now }: Props) => {
                     accessibilityRole="button"
                     accessibilityLabel={t('play_stats_calendar_delete')}
                     onPress={() => {
-                      handleDelete(item.id)
+                      handleDelete(item)
                     }}
                     style={({ pressed }) => [
                       {

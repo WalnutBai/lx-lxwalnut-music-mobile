@@ -177,9 +177,8 @@ export const parseWebDAVJsonFile = (name: string, content: string): BackupPart =
           playHistory: Array.isArray(value.playHistory)
             ? (value.playHistory as LX.Player.PlayHistoryItem[])
             : undefined,
-          playStats: Array.isArray(value.playStats)
-            ? (value.playStats as LX.Player.PlayStatsItem[])
-            : undefined,
+          // Keep a present invalid value for the selected statistics restore to reject.
+          playStats: value.playStats as LX.Player.PlayStatsItem[] | undefined,
           downloadTasks: Array.isArray(value.downloadTasks)
             ? (value.downloadTasks as LX.Download.DownloadTask[])
             : undefined,
