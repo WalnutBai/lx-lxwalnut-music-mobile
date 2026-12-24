@@ -29,7 +29,8 @@ import {
   useLocalRecPrefs,
   usePlayStatsTick,
 } from '@/core/localRec/hooks'
-import { getPlayStatsList, loadPlayStats } from '@/core/player/playStatsStore'
+import { statsMonthsInRange, retentionStart, statsMonth } from '@/core/player/playStatsStore'
+import { createMonthProjection } from '@/core/player/playStatsQuery'
 import { playSongs } from '../utils'
 import RecPrefsPanel from '../components/RecPrefsPanel'
 import type { LocalSong } from '../types'
@@ -181,55 +182,67 @@ const rangeStartTime = (range: StatsRange): number => {
   }
 }
 
-const buildStatsView = async (range: StatsRange = 'all'): Promise<StatsView> => {
-  await loadPlayStats()
-  const from = rangeStartTime(range)
-  const items = getPlayStatsList().filter((item) => {
-    if (range === 'all') return true
-    const t = item.playedAt ?? 0
-    return t >= from
-  })
-  const songSet = new Set<string>()
-  const artistPlays = new Map<string, number>()
+type StatsRow = Pick<LX.Player.PlayStatsItem, 'id' | 'fingerprint' | 'musicId' | 'playedAt' | 'playTime' | 'name' | 'singer'>
+
+const summarizeRows = (items: StatsRow[]) => {
   const songPlays = new Map<string, { n: number; name: string; singer: string }>()
+  const artistPlays = new Map<string, number>()
   const daySet = new Set<string>()
   let durationSec = 0
   for (const item of items) {
     durationSec += item.playTime ?? 0
     const id = item.fingerprint || item.musicId || item.id
-    songSet.add(id)
-    if (item.singer) {
-      for (const artist of item.singer.split(/[\/、,&，;；|]+/)) {
-        const name = artist.trim()
-        if (!name) continue
-        artistPlays.set(name, (artistPlays.get(name) ?? 0) + 1)
-      }
+    if (item.singer) for (const artist of item.singer.split(/[\/、,&，;；|]+/)) {
+      const name = artist.trim()
+      if (name) artistPlays.set(name, (artistPlays.get(name) ?? 0) + 1)
     }
     const stat = songPlays.get(id)
-    if (stat) stat.n += 1
+    if (stat) stat.n++
     else songPlays.set(id, { n: 1, name: item.name ?? '', singer: item.singer ?? '' })
     if (item.playedAt) {
       const d = new Date(item.playedAt)
       daySet.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`)
     }
   }
-  const topArtists = [...artistPlays.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10)
-    .map(([name, n]) => ({ name, n }))
-  const topSongs = [...songPlays.entries()]
-    .filter(([, v]) => v.name)
-    .sort((a, b) => b[1].n - a[1].n)
-    .slice(0, 10)
-    .map(([key, v]) => ({ key, name: v.name, singer: v.singer, n: v.n }))
-  return {
-    durationSec,
-    plays: items.length,
-    songs: songSet.size,
-    artists: artistPlays.size,
-    days: daySet.size,
-    topArtists,
-    topSongs,
+  return { songPlays, artistPlays, daySet, durationSec, plays: items.length }
+}
+
+const createStatsView = () => {
+  // Cache derived counts for whole months. Only the moving range boundary needs compact time rows.
+  const whole = createMonthProjection(summarizeRows)
+  const boundary = createMonthProjection(items => items.map(({ id, fingerprint, musicId, playedAt, playTime, name, singer }): StatsRow =>
+    ({ id, fingerprint, musicId, playedAt, playTime, name, singer })))
+  return async (range: StatsRange): Promise<StatsView> => {
+    const from = Math.max(rangeStartTime(range), retentionStart())
+    const songPlays = new Map<string, { n: number; name: string; singer: string }>()
+    const artistPlays = new Map<string, number>()
+    const daySet = new Set<string>()
+    let durationSec = 0
+    let plays = 0
+    for (const month of statsMonthsInRange(from, Infinity)) {
+      const partial = month === statsMonth(from) &&
+        from !== new Date(new Date(from).getFullYear(), new Date(from).getMonth(), 1).getTime()
+      const data = partial ? summarizeRows((await boundary(month)).filter(item => item.playedAt >= from)) : await whole(month)
+      durationSec += data.durationSec
+      plays += data.plays
+      for (const day of data.daySet) daySet.add(day)
+      for (const [key, count] of data.artistPlays) artistPlays.set(key, (artistPlays.get(key) ?? 0) + count)
+      for (const [key, item] of data.songPlays) {
+        const previous = songPlays.get(key)
+        if (previous) previous.n += item.n
+        else songPlays.set(key, { ...item })
+      }
+    }
+    return {
+      durationSec,
+      plays,
+      songs: songPlays.size,
+      artists: artistPlays.size,
+      days: daySet.size,
+      topArtists: [...artistPlays].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, n]) => ({ name, n })),
+      topSongs: [...songPlays].filter(([, v]) => v.name).sort((a, b) => b[1].n - a[1].n).slice(0, 10)
+        .map(([key, v]) => ({ key, name: v.name, singer: v.singer, n: v.n })),
+    }
   }
 }
 
@@ -241,6 +254,7 @@ export default memo(({ songs }: { songs: LocalSong[] }) => {
   const favorites = useLocalFavorites()
   const dislikes = useLocalDislikes()
   const statsTick = usePlayStatsTick()
+  const dailyDate = new Date().toDateString()
   const statsOpen = useSettingValue('localRec.statsOpen')
   const statsRangeSetting = useSettingValue('localRec.statsRange')
   const statsRange: StatsRange = (STATS_RANGES as readonly string[]).includes(statsRangeSetting)
@@ -252,6 +266,7 @@ export default memo(({ songs }: { songs: LocalSong[] }) => {
   const lrcPlay = useLrcPlay()
 
   const [daily, setDaily] = useState<LocalSong[]>([])
+  const buildStatsView = useMemo(createStatsView, [statsOpen, statsRange])
   const [statsView, setStatsView] = useState<StatsView | null>(null)
   const [prefsVisible, setPrefsVisible] = useState(false)
 
@@ -278,7 +293,7 @@ export default memo(({ songs }: { songs: LocalSong[] }) => {
     return () => {
       cancelled = true
     }
-  }, [songs, prefs.dailyN, favorites.length, dislikes.length, statsTick])
+  }, [songs, prefs.dailyN, favorites.length, dislikes.length, dailyDate])
 
   useEffect(() => {
     if (!statsOpen) return
@@ -293,7 +308,7 @@ export default memo(({ songs }: { songs: LocalSong[] }) => {
     return () => {
       cancelled = true
     }
-  }, [statsOpen, statsTick, statsRange])
+  }, [statsOpen, statsTick, statsRange, buildStatsView])
 
   const favoriteSongs = useMemo(() => {
     const favSet = new Set(favorites)

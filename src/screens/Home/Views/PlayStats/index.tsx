@@ -1,9 +1,9 @@
 import { memo, useState } from 'react'
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { StyleSheet, TouchableOpacity, View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { useI18n, type Message } from '@/lang'
-import { usePlayStats, useNowTick } from './hooks'
+import { useNowTick } from './hooks'
 import { useStatsTokens } from './components/tokens'
 import Overview from './views/Overview'
 import CalendarView from './views/CalendarView'
@@ -22,7 +22,6 @@ const TABS: { id: ActiveTab; key: keyof Message }[] = [
 export default memo(() => {
   const { s, c } = useStatsTokens()
   const t = useI18n()
-  const { list, loading } = usePlayStats()
   const now = useNowTick()
   const [tab, setTab] = useState<ActiveTab>('overview')
 
@@ -75,18 +74,10 @@ export default memo(() => {
         })}
       </View>
 
-      {loading ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={c.accent} />
-        </View>
-      ) : (
-        <>
-          {tab === 'overview' ? <Overview list={list} now={now} /> : null}
-          {tab === 'calendar' ? <CalendarView list={list} now={now} /> : null}
-          {tab === 'library' ? <LibraryAnalysis /> : null}
-          {tab === 'config' ? <ConfigView /> : null}
-        </>
-      )}
+      {tab === 'overview' ? <Overview now={now} /> : null}
+      {tab === 'calendar' ? <CalendarView now={now} /> : null}
+      {tab === 'library' ? <LibraryAnalysis /> : null}
+      {tab === 'config' ? <ConfigView /> : null}
     </View>
   )
 })

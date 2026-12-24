@@ -1,3 +1,5 @@
+import { isValidPlayStatsItem } from '@/utils/data'
+
 const readString = (value: unknown, key: string): string => {
   if (!value || typeof value !== 'object' || !(key in value)) return ''
   const candidate = value[key]
@@ -50,27 +52,13 @@ const convertLegacyPlayHistory = (history: unknown): LX.Player.PlayStatsItem[] =
   })
 }
 
-const sanitizePlayStats = (stats: unknown): LX.Player.PlayStatsItem[] => {
-  if (!Array.isArray(stats)) return []
-  return stats.filter((value): value is LX.Player.PlayStatsItem => {
-    if (!value || typeof value !== 'object') return false
-    return (
-      readString(value, 'id') !== '' &&
-      readString(value, 'musicId') !== '' &&
-      readString(value, 'source') !== '' &&
-      readString(value, 'name') !== '' &&
-      (readNumber(value, 'playedAt') ?? 0) > 0 &&
-      readNumber(value, 'playTime') != null &&
-      readNumber(value, 'maxTime') != null
-    )
-  })
-}
-
 export const restoreCompatiblePlayStats = (
   playStats: unknown,
   playHistory: unknown
 ): LX.Player.PlayStatsItem[] => {
-  const current = sanitizePlayStats(playStats)
-  if (current.length || (Array.isArray(playStats) && playStats.length === 0)) return current
-  return convertLegacyPlayHistory(playHistory)
+  if (playStats === undefined) return convertLegacyPlayHistory(playHistory)
+  if (!Array.isArray(playStats) || !playStats.every(isValidPlayStatsItem)) {
+    throw new Error('备份中的听歌统计数据无效，已拒绝覆盖')
+  }
+  return playStats
 }

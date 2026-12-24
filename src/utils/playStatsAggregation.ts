@@ -246,8 +246,8 @@ const groupBy = (
   return [...map.values()]
 }
 
-const toTopItems = (buckets: Bucket[], by: 'count' | 'time', limit: number): TopItem[] => {
-  const sorted = buckets.sort((a, b) =>
+const toTopItems = (buckets: Bucket[], by: 'count' | 'time' | 'none', limit: number): TopItem[] => {
+  const sorted = by === 'none' ? buckets : buckets.sort((a, b) =>
     by === 'count'
       ? b.count - a.count || b.totalSec - a.totalSec
       : b.totalSec - a.totalSec || b.count - a.count
@@ -271,7 +271,7 @@ const splitSingers = (singer: string): string[] => {
     .filter(Boolean)
 }
 
-export const buildTopSongs = (items: StatsItem[], by: 'count' | 'time' = 'count', limit = 10): TopItem[] =>
+export const buildTopSongs = (items: StatsItem[], by: 'count' | 'time' | 'none' = 'count', limit = 10): TopItem[] =>
   toTopItems(
     groupBy(
       items,
@@ -283,7 +283,7 @@ export const buildTopSongs = (items: StatsItem[], by: 'count' | 'time' = 'count'
     limit
   )
 
-export const buildTopArtists = (items: StatsItem[], by: 'count' | 'time' = 'count', limit = 10): TopItem[] => {
+export const buildTopArtists = (items: StatsItem[], by: 'count' | 'time' | 'none' = 'count', limit = 10): TopItem[] => {
   const map = new Map<string, Bucket>()
   for (const i of items) {
     const names = splitSingers(i.singer)
@@ -306,7 +306,7 @@ export const buildTopArtists = (items: StatsItem[], by: 'count' | 'time' = 'coun
   return toTopItems([...map.values()], by, limit)
 }
 
-export const buildTopAlbums = (items: StatsItem[], by: 'count' | 'time' = 'count', limit = 10): TopItem[] =>
+export const buildTopAlbums = (items: StatsItem[], by: 'count' | 'time' | 'none' = 'count', limit = 10): TopItem[] =>
   toTopItems(
     groupBy(
       items,
@@ -322,7 +322,7 @@ export const buildTopAlbums = (items: StatsItem[], by: 'count' | 'time' = 'count
  * 曲风字段在 lx-x 音乐元数据中不存在，这里用「音源偏好」替代。
  * name 返回音源代码（如 kw / wy），由 UI 层做 i18n 映射。
  */
-export const buildTopSources = (items: StatsItem[], by: 'count' | 'time' = 'time', limit = 10): TopItem[] =>
+export const buildTopSources = (items: StatsItem[], by: 'count' | 'time' | 'none' = 'time', limit = 10): TopItem[] =>
   toTopItems(
     groupBy(
       items,
@@ -350,11 +350,15 @@ export const buildHabits = (
   now = Date.now(),
   range?: [number, number]
 ): HabitStats => {
+  const { bucketSecs, bucketCounts, dayMap } = collectHabits(monthItems)
+  return habitsFromDays(bucketSecs, bucketCounts, dayMap, now, range ?? getMonthRange(year, month))
+}
+
+const collectHabits = (items: StatsItem[]) => {
   const bucketSecs = [0, 0, 0, 0]
   const bucketCounts = [0, 0, 0, 0]
   const dayMap = new Map<number, number>()
-
-  for (const i of monthItems) {
+  for (const i of items) {
     const d = new Date(i.playedAt)
     const b = bucketOfHour(d.getHours())
     bucketSecs[b] += i.playTime || 0
@@ -363,6 +367,13 @@ export const buildHabits = (
     dayMap.set(ds, (dayMap.get(ds) ?? 0) + (i.playTime || 0))
   }
 
+  return { bucketSecs, bucketCounts, dayMap }
+}
+
+const habitsFromDays = (
+  bucketSecs: number[], bucketCounts: number[], dayMap: Map<number, number>,
+  now: number, [rangeStart, rangeEnd]: [number, number]
+): HabitStats => {
   let topBucket = -1
   let topSec = 0
   for (let b = 0; b < 4; b++) {
@@ -372,7 +383,6 @@ export const buildHabits = (
     }
   }
 
-  const [rangeStart, rangeEnd] = range ?? getMonthRange(year, month)
   const limitTs = Math.min(rangeEnd, getDayStart(now) + DAY_MS)
   let longestStreak = 0
   let streak = 0
@@ -416,7 +426,7 @@ const levelOf = (sec: number, max: number): number => {
 }
 
 /** 按天累计（秒数 + 次数） */
-const buildDayMap = (list: StatsItem[]): Map<number, { sec: number; count: number }> => {
+export const buildDayMap = (list: StatsItem[]): Map<number, { sec: number; count: number }> => {
   const map = new Map<number, { sec: number; count: number }>()
   for (const i of list) {
     const ds = getDayStart(i.playedAt)
@@ -432,7 +442,10 @@ const buildDayMap = (list: StatsItem[]): Map<number, { sec: number; count: numbe
 }
 
 export const buildHeatmap = (list: StatsItem[], weekCount = 8, now = Date.now()): HeatmapData => {
-  const dayMap = buildDayMap(list)
+  return heatmapFromDays(buildDayMap(list), weekCount, now)
+}
+
+export const heatmapFromDays = (dayMap: ReturnType<typeof buildDayMap>, weekCount = 8, now = Date.now()): HeatmapData => {
   const todayStart = getDayStart(now)
   const thisWeekStart = getWeekStart(now)
   const firstWeekStart = thisWeekStart - (weekCount - 1) * 7 * DAY_MS
@@ -551,6 +564,74 @@ export const getRecentPlays = (list: StatsItem[], limit = 20): StatsItem[] => {
     merged.push({ ...raw })
   }
   return merged.slice(0, limit)
+}
+
+// Aggregate a month once, then combine only its derived data with other months.
+export const summarizeStatsMonth = (items: StatsItem[]) => {
+  const habits = collectHabits(items)
+  return {
+    artists: buildTopArtists(items, 'none', Infinity),
+    albums: buildTopAlbums(items, 'none', Infinity),
+    songs: buildTopSongs(items, 'none', Infinity),
+    sources: buildTopSources(items, 'none', Infinity),
+    days: buildDayMap(items),
+    bucketSecs: habits.bucketSecs,
+    bucketCounts: habits.bucketCounts,
+  }
+}
+export type StatsMonthSummary = ReturnType<typeof summarizeStatsMonth>
+
+export const combineTopItems = (groups: TopItem[][], by: 'time' | 'count', limit: number) => {
+  const buckets = new Map<string, Bucket>()
+  for (const group of groups) for (const item of group) {
+    const existing = buckets.get(item.key)
+    if (!existing) {
+      buckets.set(item.key, { ...item, lastAt: item.sample.playedAt })
+    } else {
+      existing.totalSec += item.totalSec
+      existing.count += item.count
+      if (item.sample.playedAt > existing.lastAt) {
+        existing.sample = item.sample
+        existing.lastAt = item.sample.playedAt
+        existing.name = item.name
+        existing.extra = item.extra
+      }
+    }
+  }
+  // Original grouping inserts each key at its newest occurrence.
+  return toTopItems([...buckets.values()], by, limit)
+}
+export const combineStatsMonths = (months: StatsMonthSummary[], now: number, range: [number, number]) => {
+  const days = new Map<number, number>()
+  const songs = new Set<string>()
+  const bucketSecs = [0, 0, 0, 0]
+  const bucketCounts = [0, 0, 0, 0]
+  let totalSec = 0
+  let playCount = 0
+  for (const month of months) {
+    for (const song of month.songs) songs.add(song.key)
+    for (const [day, value] of month.days) {
+      days.set(day, (days.get(day) ?? 0) + value.sec)
+      totalSec += value.sec
+      playCount += value.count
+    }
+    for (let i = 0; i < 4; i++) {
+      bucketSecs[i] += month.bucketSecs[i]
+      bucketCounts[i] += month.bucketCounts[i]
+    }
+  }
+  return {
+    summary: { totalSec, playCount, activeDays: days.size, distinctSongs: songs.size },
+    habits: habitsFromDays(bucketSecs, bucketCounts, days, now, range),
+    favoriteItems: [
+      combineTopItems(months.map(m => m.artists), 'count', 1)[0],
+      combineTopItems(months.map(m => m.songs), 'count', 1)[0],
+      combineTopItems(months.map(m => m.albums), 'count', 1)[0],
+    ],
+    topSources: combineTopItems(months.map(m => m.sources), 'time', 7),
+    rankTime: combineTopItems(months.map(m => m.songs), 'time', 10),
+    rankCount: combineTopItems(months.map(m => m.songs), 'count', 10),
+  }
 }
 
 // ────────────────────────────── 曲库分析 ──────────────────────────────

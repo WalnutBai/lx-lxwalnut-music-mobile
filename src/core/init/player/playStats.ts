@@ -7,6 +7,7 @@ import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import {
   addPlayStatsItem,
   flushPlayStats,
+  finishPlayStatsItem,
   loadPlayStats,
   markPlayStatsDirty,
 } from '@/core/player/playStatsStore'
@@ -53,7 +54,7 @@ const statsFingerprint = (musicInfo: LX.Music.MusicInfo) => {
 }
 
 const finalizeSession = () => {
-  if (recordedItem) markPlayStatsDirty()
+  if (recordedItem) finishPlayStatsItem(recordedItem)
   recordedItem = null
   currentMusicInfo = null
   currentMode = 'online'
@@ -97,7 +98,7 @@ const handlePlayStateChanged = (state: boolean) => {
   } else {
     stopStatsTimer()
     if (recordedItem) {
-      markPlayStatsDirty()
+      markPlayStatsDirty(recordedItem)
       void flushPlayStats()
     }
   }
@@ -148,10 +149,13 @@ const tick = async () => {
         fingerprint: statsFingerprint(musicInfo),
         musicInfo,
       }
-      recordedItem = addPlayStatsItem(item)
+      recordedItem = item
+      const savedItem = await addPlayStatsItem(item)
+      if (activeSession === sessionId) recordedItem = savedItem
+      else if (savedItem) finishPlayStatsItem(savedItem)
     } else if (isRecorded && recordedItem) {
       recordedItem.playTime = Math.floor(accumulatedMs / 1000)
-      markPlayStatsDirty()
+      markPlayStatsDirty(recordedItem)
     }
   } catch {
     tickPending = false
@@ -181,7 +185,7 @@ export default async () => {
 
   AppState.addEventListener('change', (next) => {
     if (next === 'background' && recordedItem) {
-      markPlayStatsDirty()
+      markPlayStatsDirty(recordedItem)
       void flushPlayStats()
     }
   })
@@ -211,5 +215,5 @@ export const recordExternalPlay = async (
     fingerprint: statsFingerprint(musicInfo),
     musicInfo,
   }
-  addPlayStatsItem(item)
+  await addPlayStatsItem(item, false)
 }

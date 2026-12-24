@@ -1,50 +1,40 @@
-import { useEffect, useRef, useState } from 'react'
-import {
-  getPlayStatsList,
-  isPlayStatsLoaded,
-  loadPlayStats,
-} from '@/core/player/playStatsStore'
+import { useEffect, useState } from 'react'
 
-export const usePlayStats = () => {
-  const [list, setList] = useState<LX.Player.PlayStatsItem[]>(() =>
-    isPlayStatsLoaded() ? getPlayStatsList().slice() : []
-  )
-  const [loading, setLoading] = useState(!isPlayStatsLoaded())
-  const mountedRef = useRef(true)
-
+export const useStatsQuery = <T>(query: () => Promise<T>, getRevision?: () => string | number) => {
+  const [result, setResult] = useState<{ query: typeof query; value?: T; error?: unknown }>()
   useEffect(() => {
-    mountedRef.current = true
+    let mounted = true
+    let generation = 0
+    let lastRevision: string | number | undefined
     const refresh = () => {
-      if (!mountedRef.current) return
-      setList(getPlayStatsList().slice())
+      const revision = getRevision?.()
+      if (revision !== undefined && revision === lastRevision) return
+      lastRevision = revision
+      const id = ++generation
+      void query().then(value => {
+        if (mounted && generation === id) setResult({ query, value })
+      }, error => {
+        if (mounted && generation === id) {
+          lastRevision = undefined
+          setResult({ query, error })
+        }
+      })
     }
-
-    const wasLoaded = isPlayStatsLoaded()
-    void loadPlayStats().then(() => {
-      if (!mountedRef.current) return
-      setLoading(false)
-      if (!wasLoaded) refresh()
-    })
-
     global.app_event.on('playStatsUpdated', refresh)
+    refresh()
     return () => {
-      mountedRef.current = false
+      mounted = false
       global.app_event.off('playStatsUpdated', refresh)
     }
-  }, [])
-
-  return { list, loading }
+  }, [query, getRevision])
+  return result?.query === query ? result : undefined
 }
 
 export const useNowTick = (intervalMs = 60_000) => {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(Date.now())
-    }, intervalMs)
-    return () => {
-      clearInterval(timer)
-    }
+    const timer = setInterval(() => setNow(Date.now()), intervalMs)
+    return () => clearInterval(timer)
   }, [intervalMs])
   return now
 }
