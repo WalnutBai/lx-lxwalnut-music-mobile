@@ -95,6 +95,7 @@ export const readQQCookie = (raw: string) => {
     encryptUin: get('euin'),
     skey: get('p_skey') || get('skey'),
     get,
+    toCookie: () => renderCookie(fields),
   }
 }
 
@@ -111,16 +112,33 @@ const QQ_DAY = 24 * QQ_CHECK_INTERVAL
 export const QQ_RENEW_AGE = 2 * QQ_DAY
 export const QQ_RETRY_BACKOFF = 30 * 60 * 1000
 
-const cookieEpochSeconds = (text: string) => (/^\d+$/.test(text) ? Number(text) : 0)
+export const qqServerEpoch = (text: string) => /^\d{10}$/.test(text) ? Number(text) * 1000 || undefined : undefined
+const keyLifetime = (get: ReturnType<typeof readQQCookie>['get']) => {
+  const text = get('key_expires_in') || get('keyExpiresIn')
+  return /^\d+$/.test(text) ? Number(text) * 1000 : 0
+}
+export const qqExpiryFromLifetime = (created: number, lifetime: number) => {
+  const expires = created + lifetime
+  return created > 0 && lifetime > 0 && Number.isSafeInteger(expires) ? expires : undefined
+}
 
-export const qqRenewalDue = (cookie: string, now: number, lastRenewedAt?: number) => {
-  const { get, webRefresh } = readQQCookie(cookie)
-  const issuedAt = cookieEpochSeconds(get('psrf_musickey_createtime')) * 1000
+export const qqMusicKeyIssuedAt = ({ get }: Pick<ReturnType<typeof readQQCookie>, 'get'>) =>
+  qqServerEpoch(get('psrf_musickey_createtime'))
+
+// Server credential lifetime only; unlike the renewal window, never uses the device clock.
+export const qqMusicKeyExpiry = (credential: Pick<ReturnType<typeof readQQCookie>, 'get'>) => {
+  const explicit = qqServerEpoch(credential.get('psrf_musickey_expiresat'))
+  if (explicit) return explicit
+  const issuedAt = qqMusicKeyIssuedAt(credential)
+  return issuedAt ? qqExpiryFromLifetime(issuedAt, keyLifetime(credential.get)) : undefined
+}
+
+export const qqRenewalDue = (cookie: string, now: number, lastRenewedAt?: number, parsed = readQQCookie(cookie)) => {
+  const { get, webRefresh } = parsed
+  const issuedAt = qqMusicKeyIssuedAt(parsed) ?? 0
   const created = Math.max(issuedAt, lastRenewedAt ?? 0)
-  const lifetime = cookieEpochSeconds(get('key_expires_in') || get('keyExpiresIn'))
-  const expires =
-    cookieEpochSeconds(get('psrf_musickey_expiresat')) * 1000 ||
-    (created && lifetime ? created + lifetime * 1000 : 0)
+  // Local renewal timing is only an estimate when the server lifetime is unknown.
+  const expires = qqMusicKeyExpiry(parsed) ?? (!issuedAt ? qqExpiryFromLifetime(created, keyLifetime(get)) : undefined) ?? 0
   if (webRefresh && expires > 0) {
     const validFor = expires - (issuedAt || created)
     // A key issued with a lifetime of one day or less must not be immediately due again.
@@ -130,8 +148,8 @@ export const qqRenewalDue = (cookie: string, now: number, lastRenewedAt?: number
         : QQ_DAY
     return now >= expires - lead
   }
-  if (created && expires > created) {
-    return now >= expires - Math.min(QQ_CHECK_INTERVAL, (expires - created) / 5)
+  if (created && expires > 0) {
+    return now >= expires - Math.min(QQ_CHECK_INTERVAL, Math.max(0, expires - created) / 5)
   }
   return !created || now - created >= (webRefresh ? QQ_RENEW_AGE : QQ_DAY)
 }
