@@ -1,8 +1,10 @@
 import { updateSetting } from '@/core/common'
+import { preserveIgnoredProfileFields } from '@/core/playDetailProfile'
 import settingActions from '@/store/setting/action'
 import {
   applyWebDAVResourceData, getAllDataForSync, getWebDAVThemeSettings, projectWebDAVOrdinaryData, refreshWebDAVTheme, webdavSettingDomain,
-  type WebDAVOrdinaryDomain,
+  getWebDAVSettingScope, hasWebDAVSettingUnits, isIgnoredWebDAVUnit, sameWebDAVSettingRevision, webdavThemeSettingKeys as themeKeys, webdavThemeDarkKeys as darkKeys,
+  type WebDAVOrdinaryDomain, type WebDAVSettingScope,
 } from './syncHelpers'
 import { createWebDAVResourceZip, parseWebDAVZipFile } from './webdavBackupFormat'
 import {
@@ -69,8 +71,32 @@ const saveChanged = <T>(target: SharedTarget, old: SharedRecord<T>, next: Shared
   digest(old) === digest(next) ? Promise.resolve() : saveRecord(target, next)
 const hashFields = (settings: Settings) =>
   Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, digest(value)])) as Record<string, string>
-const makeFence = (target: SharedTarget, L: Record<string, string>, R: Record<string, string>, base: SettingBase) =>
-  digest([target.key, L, R, base])
+const emptyScope: WebDAVSettingScope = { ignored: [], revisions: {} }
+const hasScope = (scope: WebDAVSettingScope) => !!(scope.ignored.length || Object.keys(scope.revisions).length)
+const profilesKey = 'playDetail.profiles'
+const scoped = (fields: Settings, scope: WebDAVSettingScope): Settings => {
+  if (!scope.ignored.length) return fields
+  const selected = Object.fromEntries(Object.entries(fields).filter(([key]) => !isIgnoredWebDAVUnit(key, scope)))
+  if (Object.prototype.hasOwnProperty.call(selected, profilesKey)) {
+    selected[profilesKey] = preserveIgnoredProfileFields(selected[profilesKey], undefined, scope.ignored)
+  }
+  return selected
+}
+const mergeSettingValue = (key: string, value: unknown, previous: unknown, scope: WebDAVSettingScope) =>
+  key === profilesKey ? preserveIgnoredProfileFields(value, previous, scope.ignored) : value
+const makeFence = (target: SharedTarget, L: Record<string, string>, R: Record<string, string>, base: SettingBase, scope: WebDAVSettingScope) =>
+  digest([target.key, L, R, base, ...(hasScope(scope) ? [scope] : [])])
+const baseline = (base: SettingBase, previous: WebDAVSettingScope, scope: WebDAVSettingScope): SettingBase =>
+  !hasScope(previous) && !hasScope(scope) ? base : Object.fromEntries(Object.entries(base).filter(([key]) => !isIgnoredWebDAVUnit(key, scope) &&
+    sameWebDAVSettingRevision(key, previous, scope)))
+// A new local ignore may shrink an open conflict. Recheck the original raw data
+// using its old scope; an unignore or actual data change requires a fresh preview.
+const isReducedScope = (previous: WebDAVSettingScope, scope: WebDAVSettingScope) =>
+  previous.ignored.every(key => scope.ignored.includes(key)) &&
+  scope.ignored.some(key => !previous.ignored.includes(key)) &&
+  [...new Set([...Object.keys(previous.revisions), ...Object.keys(scope.revisions)])]
+    .every(key => (previous.revisions[key] ?? 0) === (scope.revisions[key] ?? 0) || scope.ignored.includes(key))
+
 const describe = (value: unknown) => value === undefined ? '未设置' : typeof value === 'string' ? value : JSON.stringify(value)
 const settingDirection = (pair: HashPair | undefined, local: string | null, remote: string | null) => {
   if (local === remote || (pair && pair.local === local && pair.remote === remote)) return 'equal'
@@ -83,11 +109,17 @@ const settingDirection = (pair: HashPair | undefined, local: string | null, remo
 
 const compareFields = (
   { target, mode, choices, domain }: Options, record: SharedRecord<SettingBase>,
-  lHash: Record<string, string>, rHash: Record<string, string>,
-  summary: (key: string) => Pick<WebDAVConflictRow, 'local' | 'remote'>,
-  base: SettingBase = { ...record.mapping },
+  L: Settings, R: Settings, scope: WebDAVSettingScope,
+  summary: (key: string, local: unknown, remote: unknown) => Pick<WebDAVConflictRow, 'local' | 'remote'>,
+  getBase?: (lHash: Record<string, string>, rHash: Record<string, string>) => SettingBase,
 ) => {
-  const fence = makeFence(target, lHash, rHash, base)
+  const previous = record.settingScope ?? emptyScope
+  const left = scoped(L, scope), right = scoped(R, scope)
+  const lHash = hashFields(left)
+  const rHash = hashFields(right)
+  const originalBase = getBase?.(lHash, rHash) ?? { ...record.mapping }
+  const base = baseline(originalBase, previous, scope)
+  const fence = makeFence(target, lHash, rHash, base, scope)
   const rows: WebDAVConflictRow[] = []
   const upload: string[] = []
   const download: string[] = []
@@ -100,20 +132,24 @@ const compareFields = (
         : settingDirection(base[key], lh, rh)
     if (direction === 'conflict') rows.push({
       id: domain + ':' + key, group: domain, title: (domain === 'themes' ? '主题' : '系统设置') + ' · ' + key,
-      ...summary(key),
+      ...summary(key, left[key], right[key]),
     })
     else if (direction === 'upload') upload.push(key)
     else if (direction === 'download') download.push(key)
     else equal.push(key)
   }
-  const valid = mode !== 'resolve' || !!chooseCurrentRows(rows, domain, choices, record, fence)
+  let valid = mode !== 'resolve' || !!chooseCurrentRows(rows, domain, choices, record, fence)
+  if (!valid && isReducedScope(previous, scope)) {
+    const oldFence = makeFence(target, hashFields(scoped(L, previous)), hashFields(scoped(R, previous)), originalBase, previous)
+    valid = !!chooseCurrentRows(rows, domain, choices, record, oldFence)
+  }
   if (mode === 'resolve' && valid) {
     for (const row of rows.splice(0)) {
       const key = row.id.slice(domain.length + 1)
       ;(choices[row.id] === 'local' ? upload : download).push(key)
     }
   }
-  return { lHash, rHash, base, fence, rows, upload, download, equal, valid }
+  return { lHash, rHash, base, scope, fence, rows, upload, download, equal, valid }
 }
 
 const finishFields = async (
@@ -122,7 +158,7 @@ const finishFields = async (
   apply: () => Promise<Record<string, string>>,
 ) => {
   if (!isCurrent()) throw changed()
-  const { lHash, base, equal, upload, download, rows } = plan
+  const { lHash, base, scope, equal, upload, download, rows } = plan
   const nextLocal = { ...lHash }
   const mark = (keys: string[]) => {
     for (const key of keys) base[key] = { local: nextLocal[key] ?? null, remote: nextRemote[key] ?? null }
@@ -132,7 +168,8 @@ const finishFields = async (
     local: digest(nextLocal),
     ...(remotePresent ? { remote: digest(nextRemote) } : {}),
     mapping: { ...base },
-    ...(rows.length ? { conflicts: rows, fence: makeFence(target, nextLocal, nextRemote, base) } : {}),
+    ...(hasScope(scope) ? { settingScope: scope } : {}),
+    ...(rows.length ? { conflicts: rows, fence: makeFence(target, nextLocal, nextRemote, base, scope) } : {}),
   })
   let persisted = record
   if (download.length) {
@@ -175,6 +212,8 @@ const applySettings = async (patch: Partial<LX.AppSetting>) => {
 
 const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
   const { target, mode, isCurrent, getRevision } = options
+  const scope = getWebDAVSettingScope('settings')
+  if (scope.ignored.length && !hasWebDAVSettingUnits('settings', scope)) return []
   const record = await getRecord<SettingBase>(target)
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
   if (current.kind === 'missing' && record.remote !== undefined && mode !== 'upload') {
@@ -196,11 +235,11 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
   const L = asSettings(await localData('settings'))
   const R = asSettings(incoming ?? {})
   if (!stillCurrent()) throw changed()
-  const plan = compareFields(options, record, hashFields(L), hashFields(R),
-    key => ({ local: describe(L[key]), remote: describe(R[key]) }))
+  const plan = compareFields(options, record, L, R, scope,
+    (_key, local, remote) => ({ local: describe(local), remote: describe(remote) }))
   const { upload, download, rows, fence, valid, rHash } = plan
   if (mode === 'inspect' || !valid) {
-    await saveChanged(target, record, { ...record, conflicts: rows, fence })
+    await saveChanged(target, record, { ...record, mapping: plan.base, settingScope: hasScope(scope) ? scope : undefined, conflicts: rows, fence })
     if (mode === 'resolve') throw changed()
     return rows
   }
@@ -208,21 +247,22 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
   // Keep non-selected fields and the old wrapped envelope intact. Old whole backups
   // are migration input only: they are never overwritten by the selected settings.
   let remoteFields: Settings = { ...(parsed?.settingFields ?? R) }
-  for (const key of upload) remoteFields[key] = L[key]
-  const shouldWrite = mode !== 'download' && (current.kind === 'missing' || upload.length > 0)
+  for (const key of upload) remoteFields[key] = mergeSettingValue(key, L[key], remoteFields[key], scope)
+  const hasFields = Object.keys(plan.lHash).length > 0 || Object.keys(plan.rHash).length > 0
+  const shouldWrite = mode !== 'download' && hasFields && (current.kind === 'missing' || upload.length > 0)
   if (shouldWrite) {
     const envelope = parsed?.envelope ?? { version: '2', data: {} }
     const data = parsed?.wrapped ? { ...(envelope.data as Settings), settings: remoteFields } : remoteFields
     await write(options, JSON.stringify({ ...envelope, lastModified: Date.now(), data }), current, stillCurrent)
   }
-  const nextRemote = shouldWrite ? hashFields(asSettings(projectWebDAVOrdinaryData('settings', {
+  const nextRemote = shouldWrite ? hashFields(scoped(asSettings(projectWebDAVOrdinaryData('settings', {
     settings: remoteFields as Partial<LX.AppSetting>,
-  }))) : rHash
+  })), scope)) : rHash
   return finishFields(options, record, plan, nextRemote, current.kind === 'present' || shouldWrite, stillCurrent, async () => {
-    const patch = Object.fromEntries(download.map(key => [key, R[key]])) as Partial<LX.AppSetting>
+    const patch = Object.fromEntries(download.map(key => [key, mergeSettingValue(key, R[key], L[key], scope)])) as Partial<LX.AppSetting>
     await applySettings(patch)
     if (!stillCurrent()) throw changed()
-    return hashFields(asSettings(await localData('settings')))
+    return hashFields(scoped(asSettings(await localData('settings')), scope))
   })
 }
 
@@ -335,11 +375,6 @@ const syncImages = async (options: Options & { domain: 'images' }): Promise<WebD
   return []
 }
 
-const themeKeys = new Set([
-  'theme.dynamicBg', 'theme.dynamicBgGlobal', 'theme.fontShadow', 'theme.isLandscapeStretch',
-  'theme.bottomPlayerBgOpacity', 'theme.bottomPlayerBgRadius', 'theme.searchTipOpacity',
-])
-const darkKeys = ['common.isAutoTheme', 'common.isDarkTheme'] as const
 type ThemeMode = 'system' | 'dark' | 'light'
 const themeScalars = (settings: Settings): Settings => {
   const fields = Object.fromEntries(Object.entries(settings).filter(([key]) => themeKeys.has(key)))
@@ -407,6 +442,8 @@ const retainSelectedTheme = (local: BackupData, incoming: BackupData): BackupDat
 
 const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
   const { target, mode, isCurrent, getRevision } = options
+  const scope = getWebDAVSettingScope('themes')
+  if (scope.ignored.length && !hasWebDAVSettingUnits('themes', scope)) return []
   const record = await getRecord<SettingBase>(target)
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
   if (current.kind === 'missing' && record.remote !== undefined && mode !== 'upload') {
@@ -422,19 +459,21 @@ const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
   await settingActions.flushSetting(true)
   const start = getRevision()
   const stillCurrent = () => isCurrent() && getRevision() === start
-  const local = await localData('themes')
+  const oldScope = record.settingScope ?? emptyScope
+  const needPack = !scope.ignored.includes('pack') ||
+    (!record.mapping && record.local !== undefined && record.remote !== undefined) ||
+    (mode === 'resolve' && !oldScope.ignored.includes('pack') && isReducedScope(oldScope, scope))
+  const local = needPack ? await localData('themes') : { settings: getWebDAVThemeSettings() }
   if (!stillCurrent()) throw changed()
 
   const L = themeFields(local)
   const R = themeFields(remote ?? {})
-  const lHash = hashFields(L)
-  const rHash = hashFields(R)
-  const plan = compareFields(options, record, lHash, rHash, key => key === 'pack'
-    ? { local: resourceSummary(L.pack as BackupData, R.pack as BackupData), remote: resourceSummary(R.pack as BackupData, L.pack as BackupData) }
-    : { local: describe(L[key]), remote: describe(R[key]) }, migrateThemeBase(record, local, remote, lHash, rHash))
-  const { rows, fence, valid, upload, download } = plan
+  const plan = compareFields(options, record, L, R, scope, (key, local, remote) => key === 'pack'
+    ? { local: resourceSummary(local as BackupData, remote as BackupData), remote: resourceSummary(remote as BackupData, local as BackupData) }
+    : { local: describe(local), remote: describe(remote) }, (lHash, rHash) => migrateThemeBase(record, local, remote, lHash, rHash))
+  const { rows, fence, valid, upload, download, lHash, rHash } = plan
   if (mode === 'inspect' || !valid) {
-    await saveChanged(target, record, { ...record, conflicts: rows, fence })
+    await saveChanged(target, record, { ...record, mapping: plan.base, settingScope: hasScope(scope) ? scope : undefined, conflicts: rows, fence })
     if (mode === 'resolve') throw changed()
     return rows
   }
@@ -442,7 +481,8 @@ const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
   const pack = upload.includes('pack') ? L.pack as BackupData | undefined : undefined
   const patch = themePatch(L, upload)
   const nextRemote = { ...rHash }
-  const shouldWrite = mode !== 'download' && (current.kind === 'missing' || upload.length > 0)
+  const hasFields = Object.keys(lHash).length > 0 || Object.keys(rHash).length > 0
+  const shouldWrite = mode !== 'download' && hasFields && (current.kind === 'missing' || upload.length > 0)
   if (shouldWrite) {
     // Start from the cloud copy; unresolved fields and legacy metadata stay there.
     const merged: BackupData = {
@@ -469,11 +509,11 @@ const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
       await applyWebDAVResourceData('themes', { ...selected, settings: { ...selected.settings, ...patch } }, stillCurrent, applySettings)
       if (!stillCurrent()) throw changed()
       // Retained font files and legacy fields can make the actual restored pack different.
-      return hashFields(themeFields(await localData('themes')))
+      return hashFields(scoped(themeFields(await localData('themes')), scope))
     }
     await applySettings(patch)
     if (download.includes('darkMode')) await refreshWebDAVTheme(stillCurrent)
-    return { ...lHash, ...hashFields(themeScalars(getWebDAVThemeSettings())) }
+    return { ...lHash, ...hashFields(scoped(themeScalars(getWebDAVThemeSettings()), scope)) }
   })
 }
 

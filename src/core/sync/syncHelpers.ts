@@ -12,6 +12,7 @@ import {
 import downloadState from '@/store/download/state'
 import { getOneDriveAuth, saveOneDriveAuth } from '@/core/oneDrive/auth'
 import { updateSetting } from '@/core/common'
+import { playDetailProfileShadowKeys } from '@/core/playDetailProfile'
 import { overwriteUserApis, getUserApiBackupSnapshot } from '@/core/userApi'
 import { getData, importDataSnapshot, saveData } from '@/plugins/storage'
 import {
@@ -48,7 +49,9 @@ const SENSITIVE_SETTING_KEYS: Array<keyof LX.AppSetting> = [
   'sync.webdav.password',
 ]
 
-const DEVICE_LOCAL_SETTING_KEYS: Array<keyof LX.AppSetting> = ['my_page.localUserAvatar', 'sync.webdav.cookieIntents']
+const DEVICE_LOCAL_SETTING_KEYS: Array<keyof LX.AppSetting> = [
+  'my_page.localUserAvatar', 'sync.webdav.cookieIntents', 'sync.webdav.ignoredSettings', 'sync.webdav.ignoredSettingRevisions',
+]
 
 export const filterSensitiveSettingsForSync = (settings: Partial<LX.AppSetting>) => {
   const nextSettings = { ...settings }
@@ -83,6 +86,54 @@ export const webdavSettingDomain = (key: string): WebDAVOrdinaryDomain | undefin
   if (key === 'theme.customBgPicPath') return 'images'
   if (key.startsWith('theme.') || key === 'common.isAutoTheme' || key === 'common.isDarkTheme') return 'themes'
   return 'settings'
+}
+
+export const webdavThemeSettingKeys = new Set([
+  'theme.dynamicBg', 'theme.dynamicBgGlobal', 'theme.fontShadow', 'theme.isLandscapeStretch',
+  'theme.bottomPlayerBgOpacity', 'theme.bottomPlayerBgRadius', 'theme.searchTipOpacity',
+])
+export const webdavThemeDarkKeys = ['common.isAutoTheme', 'common.isDarkTheme'] as const
+const webdavThemeUnit = (key: string) => webdavThemeSettingKeys.has(key) ? key :
+  webdavThemeDarkKeys.some(item => item === key) ? 'darkMode' : 'pack'
+export const webdavSettingItemId = (key: string) => {
+  const domain = webdavSettingDomain(key)
+  return domain === 'settings' ? 'settings:' + key : domain === 'themes' ? 'themes:' + webdavThemeUnit(key) : undefined
+}
+export const isWebDAVIgnoreItem = (id: string) => {
+  if (id.startsWith('settings:')) return webdavSettingItemId(id.slice(9)) === id
+  if (!id.startsWith('themes:')) return false
+  const key = id.slice(7)
+  return key === 'pack' || key === 'darkMode' || webdavThemeSettingKeys.has(key)
+}
+
+export type WebDAVSettingScope = { ignored: string[]; revisions: Record<string, number> }
+export const getWebDAVSettingScope = (domain: 'settings' | 'themes'): WebDAVSettingScope => {
+  const prefix = domain + ':'
+  const setting: LX.AppSetting = settingState.setting
+  return {
+    ignored: [...new Set((setting['sync.webdav.ignoredSettings'] ?? [])
+      .filter(id => id.startsWith(prefix)).map(id => id.slice(prefix.length)))].sort(),
+    revisions: Object.fromEntries(Object.entries(setting['sync.webdav.ignoredSettingRevisions'] ?? {})
+      .filter(([id]) => id.startsWith(prefix)).map(([id, revision]) => [id.slice(prefix.length), revision])),
+  }
+}
+const profilesKey = 'playDetail.profiles'
+export const isIgnoredWebDAVUnit = (key: string, scope: WebDAVSettingScope) =>
+  scope.ignored.includes(key) || (scope.ignored.includes(profilesKey) && playDetailProfileShadowKeys.has(key))
+// The profile itself is still one compared object. Changing any of its excluded
+// shadows invalidates that comparison; a whole-profile ignore also covers shadows.
+export const sameWebDAVSettingRevision = (key: string, before: WebDAVSettingScope, after: WebDAVSettingScope) => {
+  const same = (id: string) => (before.revisions[id] ?? 0) === (after.revisions[id] ?? 0)
+  return same(key) && (key === profilesKey ? [...playDetailProfileShadowKeys].every(same) :
+    !playDetailProfileShadowKeys.has(key) || same(profilesKey))
+}
+export const hasWebDAVSettingUnits = (domain: 'settings' | 'themes', scope: WebDAVSettingScope) =>
+  domain === 'themes' ? [...webdavThemeSettingKeys, 'darkMode', 'pack'].some(key => !scope.ignored.includes(key)) :
+    Object.keys(settingState.setting).some(key => webdavSettingDomain(key) === 'settings' && !isIgnoredWebDAVUnit(key, scope))
+export const isIgnoredWebDAVItem = (id: string) => {
+  const list: string[] = settingState.setting['sync.webdav.ignoredSettings'] ?? []
+  return list.includes(id) || (list.includes('settings:' + profilesKey) &&
+    id.startsWith('settings:') && playDetailProfileShadowKeys.has(id.slice(9)))
 }
 
 const filterWebDAVSettings = (settings: Partial<LX.AppSetting>, domain: WebDAVOrdinaryDomain) =>
