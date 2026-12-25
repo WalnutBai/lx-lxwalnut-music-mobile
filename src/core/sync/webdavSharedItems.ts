@@ -252,6 +252,7 @@ export type QQCookiePlan = {
   direction: CookieDirection
   round: CookieRound
   current: SharedFileRead
+  remoteHash?: string
   localProof?: WebDAVCookieProof
   adoptedProof?: WebDAVCookieProof
 }
@@ -259,7 +260,7 @@ export type QQPublication = { cookie: string; proof: Extract<WebDAVCookieProof, 
 type QQOperation =
   | { kind: 'preflight'; commit: QQCommitRotation; identity?: WebDAVCookieIdentity; candidate?: CookieProof }
   | { kind: 'publish'; publication: QQPublication; only: boolean }
-type CookieSyncOptions = Options & { scope?: string; qq?: QQOperation }
+type CookieSyncOptions = Options & { scope?: string; qq?: QQOperation; onlyCookie?: WebDAVCookiePlatform }
 
 type CookieWork = { round?: CookieRound; owner?: () => boolean }
 const activeCookieWork = new Map<string, CookieWork>()
@@ -373,7 +374,7 @@ const syncCookieRound = async (options: CookieSyncOptions, round: CookieRound, r
       ? await Promise.all([verify(platform, local, LHash), verify(platform, remote, RHash)]) : [local, remote]
     return { record, local, LHash, RHash, L, R }
   }
-  for (const platform of onlyQQ ? ['tx'] as const : WEBDAV_COOKIE_PLATFORMS) {
+  for (const platform of options.onlyCookie ? [options.onlyCookie] : onlyQQ ? ['tx'] as const : WEBDAV_COOKIE_PLATFORMS) {
     if (!isCurrent()) throw changed()
     if (platform === 'tx' && yieldQQ()) continue
     const title = COOKIE_TITLES[platform]
@@ -409,8 +410,9 @@ const syncCookieRound = async (options: CookieSyncOptions, round: CookieRound, r
       uploadRecords.push({ platform, hash: LHash, stillCurrent })
       continue
     }
-    let direction = chooseCookieDirection(L, R, LHash, RHash, record, mode)
-    if (preflight) qq = { direction, current, round, localProof: L.kind === 'cookie' ? L.proof : undefined }
+    const intent = currentCookieIntent(platform, target.key)
+    let direction = chooseCookieDirection(L, R, LHash, RHash, record, mode, intent?.kind === 'renewal' ? intent : undefined)
+    if (preflight) qq = { direction, current, round, remoteHash: RHash, localProof: L.kind === 'cookie' ? L.proof : undefined }
 
     const candidateRows: WebDAVConflictRow[] = direction === 'conflict' ? [{
       id, title, local: describe(platform, L), remote: describe(platform, R),
@@ -431,7 +433,8 @@ const syncCookieRound = async (options: CookieSyncOptions, round: CookieRound, r
       direction = selected === 'local' ? 'upload' : 'download'
       candidateRows.length = 0
     }
-    if ((mode === 'upload' && direction === 'download') ||
+    if (((options.onlyCookie || (publication && onlyQQ && intent?.kind === 'renewal')) && direction === 'download') ||
+        (mode === 'upload' && direction === 'download') ||
         (mode === 'download' && direction === 'upload')) direction = 'hold'
     if (mode === 'inspect' || candidateRows.length || direction === 'hold' || direction === 'unavailable') {
       await saveConflict(candidateRows)

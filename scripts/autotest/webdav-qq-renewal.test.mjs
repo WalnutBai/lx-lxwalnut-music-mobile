@@ -43,7 +43,7 @@ const fixture = ({ initial = old, source = 'web', before, verify, renew } = {}) 
   const session = createQQSession({
     getCookie: () => raw,
     getLoginSource: () => source,
-    writeCookie: (value, shared) => { raw = value; state.writes.push([value, shared]) },
+    writeCookie: (value, shared, observedRemote) => { raw = value; state.writes.push([value, shared]); state.observedRemote=observedRemote },
     verify: async (value, mode) => {
       state.checks.push([value, mode])
       return verify ? verify(value, mode) : profile
@@ -377,4 +377,11 @@ test('adopting a due key replaces the old failed verification even when the subs
     assert.deepEqual(f.state.status.at(-1), ['valid', false])
     assert.equal(f.state.before.length, 1)
   }
+})
+
+test('QQ verified rotation passes the preflight remote predecessor into the atomic local write', async () => {
+  const f=fixture({before:async({publish})=>({publish,remoteHash:'observed-cloud-hash'})})
+  assert.equal((await f.session.run('startup')).success,true)
+  assert.equal(f.state.observedRemote,'observed-cloud-hash')
+  assert.equal(f.state.published.length,1)
 })

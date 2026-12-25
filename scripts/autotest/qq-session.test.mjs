@@ -447,7 +447,7 @@ const accountViewFixture = ({
   }
   const api = load('src/core/platformAccount.ts', {
     './manualCookieReplacement': manualCookieReplacement,
-    './sync/webdavCookieIntent': { cookieIntentPatch: () => ({}), currentCookieIntent: () => undefined },
+    './sync/webdavCookieIntent': { cookieIntentPatch: () => ({}), currentCookieIntent: () => undefined, renewalCookieIntentPatch: () => ({}) },
     '@/utils/wyCookieNativeSync': { enqueueWyCookieNativeSync() {} },
     '@/core/platformPlaylistSession': {},
     '@react-native-async-storage/async-storage': {

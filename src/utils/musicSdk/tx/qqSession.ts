@@ -44,6 +44,7 @@ export type QQRenewalSync<Profile> = {
   adoptedProfile?: Profile
   checked?: QQVerification<Profile>
   deferredUpload?: boolean
+  remoteHash?: string
   finish?: () => void
   publish: (cookie: string, profile: Profile | undefined, isCurrent: () => boolean, fresh?: boolean) => void
 }
@@ -53,7 +54,7 @@ export type QQCommitRotation = (cookie: string, sameAccount: boolean, apply: () 
 export const createQQSession = <Profile>(dependencies: {
   getCookie: () => string
   getLoginSource?: () => QQSessionSnapshot['loginSource']
-  writeCookie: (cookie: string, sharedPublication?: boolean) => void
+  writeCookie: (cookie: string, sharedPublication?: boolean, observedRemote?: string) => void
   verify: (cookie: string, mode: 'profile' | 'renewed-key') => Promise<Profile>
   renew: (cookie: string, kind: QQLoginKind) => Promise<QQRenewal>
   beforeRenew?: (snapshot: QQSessionSnapshot, isCurrent: () => boolean,
@@ -213,7 +214,7 @@ export const createQQSession = <Profile>(dependencies: {
               if (result.status !== 'expired') {
                 const before = active.cookie
                 const rotated = next !== before
-                if (rotated) commit(next, true, () => dependencies.writeCookie(next, !!sync))
+                if (rotated) commit(next, true, () => dependencies.writeCookie(next, !!sync, sync?.remoteHash))
                 if (!stillActive() || active.accountVersion !== snapshot.accountVersion) return skipped('stale')
                 lastRenewedAt = now()
                 retryAt = 0

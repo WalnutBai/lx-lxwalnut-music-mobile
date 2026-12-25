@@ -30,7 +30,7 @@ const compile = path => {
     },
   })
   assert.deepEqual(result.diagnostics, [])
-  const execute = new Function('exports', 'require', 'module', 'global', 'console', result.outputText)
+  const execute = new Function('exports', 'require', 'module', 'global', 'console', 'setInterval', result.outputText)
   scripts.set(path, execute)
   return execute
 }
@@ -57,7 +57,7 @@ function fixture({ settings = {}, records = {}, realMerge = false } = {}) {
   const load = path => {
     if (all.has(path)) return all.get(path)
     const module = { exports: {} }
-    compile(path)(module.exports, mockRequire, module, env, quietConsole)
+    compile(path)(module.exports, mockRequire, module, env, quietConsole, () => 0)
     all.set(path, module.exports)
     return module.exports
   }
@@ -71,7 +71,7 @@ function fixture({ settings = {}, records = {}, realMerge = false } = {}) {
       case '@/plugins/storage': case '@/core/bgTune': case './migrateSetting': case './migrate': case '@/utils': return {}
       case '@/utils/wyCookieNativeSync': return { enqueueWyCookieNativeSync() {} }
       case './sync/webdavCookieIntent': case './webdavCookieIntent': return load('core/sync/webdavCookieIntent.ts')
-      case './webdavSharedState': return { contentTarget: s => ({ key: s['sync.webdav.path'] ?? 'fixture' }) }
+      case './webdavSharedState': return { contentTarget: s => ({ key: s['sync.webdav.path'] ?? 'fixture' }), digest: x => createHash('sha256').update(JSON.stringify(x)).digest('hex') }
       case './manualCookieReplacement': return load('core/manualCookieReplacement.ts')
       case './qqCookie': case '@/utils/musicSdk/tx/qqCookie': return load('utils/musicSdk/tx/qqCookie.ts')
       case '@/utils/musicSdk/tx/qqSession': return load('utils/musicSdk/tx/qqSession.ts')
@@ -79,7 +79,7 @@ function fixture({ settings = {}, records = {}, realMerge = false } = {}) {
       case '@/core/platformAccount': return load('core/platformAccount.ts')
       case '@/store/setting/state': return state
       case 'react': return {}
-      case 'react-native': return { AppState: {} }
+      case 'react-native': return { AppState: { addEventListener() {} } }
       case 'node-forge': return {
         md: { sha256: { create: () => {
           const hash = createHash('sha256')
@@ -96,14 +96,14 @@ function fixture({ settings = {}, records = {}, realMerge = false } = {}) {
       }
       case '@/utils/musicSdk/tx/user': return { getUserInfo: validate('tx', { uin: '1234567', verifiedAccountId: '1234567' }) }
       case '@/utils/musicSdk/kg/user': return { getUserInfo: validate('kg', { userId: '2345678' }) }
-      case '@/utils/musicSdk/wy/user': return { getUserInfo: validate('wy', { userId: '3456789' }) }
+      case '@/utils/musicSdk/wy/user': return { getUserInfo: validate('wy', { userId: '3456789' }), refreshLoginToken: async () => ({success:true}) }
       case '@/utils/tools': return { toMD5: md5 }
       case '@/utils/log': return {}
       case '@/store/setting/action': return { flushSetting() {} }
-      case '@/core/common': return { updateSetting(patch) {
+      case '@/core/common': return { updateSetting(patch, origin) {
         if (realMerge) state.setting = load('config/setting.ts').updateSetting(patch).setting
         else Object.assign(state.setting, patch)
-        env.state_event.emit('configUpdated', Object.keys(patch))
+        env.state_event.emit('configUpdated', Object.keys(patch), patch, origin)
       } }
       case '@react-native-async-storage/async-storage': return {
         getItem: async key => store.get(key),
@@ -113,7 +113,7 @@ function fixture({ settings = {}, records = {}, realMerge = false } = {}) {
     }
   }
   return { ...load('core/sync/webdavCookies.ts'), account: load('core/platformAccount.ts'),
-    state, calls, prompts, load, store, setRenewal(value) { renewal = value } }
+    state, calls, prompts, load, store, env, setRenewal(value) { renewal = value } }
 }
 
 const parsed = (api, platform, cookie, source) =>
@@ -379,4 +379,27 @@ test('an isolated identity learned during a pending normal profile check survive
   await ordinary
   assert.equal(await api.account.clearManualPlatformCookie('wy'), 'saved')
   assert.equal(api.getLocalWebDAVCookieState('wy').identity.accountId, '1111111')
+})
+
+test('actual NetEase Cookie renewal event atomically saves a retry intent and dispatches only one scoped writeback', async () => {
+  const next=wy.replace('fixture-wy','fixture-renewed')
+  const api=fixture({settings:{[wyKey]:wy,'sync.webdav.autoSync':true}})
+  await api.account.initPlatformAccounts()
+  const writes=[]
+  const changes=[]
+  api.env.app_event.on('webdavCookieRenewed',p=>writes.push(p))
+  api.env.state_event.on('configUpdated',(keys,patch,origin)=>changes.push({keys,patch,origin}))
+  api.env.app_event.emit('wy-cookie-set',next,'renewal',wy)
+  assert.equal(api.state.setting[wyKey],next)
+  assert.deepEqual(writes,['wy'])
+  assert.equal(changes.length,1)
+  assert.equal(changes[0].origin,'webdav')
+  const intent=Object.values(api.state.setting['sync.webdav.cookieIntents'])[0]
+  assert.equal(intent.kind,'renewal')
+  assert.match(intent.before,/^[0-9a-f]{64}$/)
+  assert.match(intent.after,/^[0-9a-f]{64}$/)
+  assert.doesNotMatch(JSON.stringify(intent),/fixture-wy|fixture-renewed/)
+  api.env.app_event.emit('wy-cookie-set',wy,'login')
+  assert.equal(Object.values(api.state.setting['sync.webdav.cookieIntents'])[0].kind,'login')
+  assert.deepEqual(writes,['wy'])
 })

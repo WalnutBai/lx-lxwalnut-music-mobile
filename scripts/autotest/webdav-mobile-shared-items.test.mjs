@@ -20,7 +20,7 @@ function fixture() {
     remote: {}, loggedOut: {}, puts: 0, gets: 0, qqDirectionCalls: 0, installs: [], calls: [], failures: new Map(),
     identities: new Map(), revision: 0, missing: false, legacy: undefined, afterInstall: undefined, failPersistence: false,
     settings: { [key('tx')]: '', [key('wy')]: '', [key('kg')]: '', [srcKey]: '',
-      'sync.webdav.syncCookies': true, 'sync.webdav.url': 'fixture', 'sync.webdav.path': '/fixture/',
+      'sync.webdav.syncCookies': true, 'sync.webdav.autoSync': true, 'sync.webdav.url': 'fixture', 'sync.webdav.path': '/fixture/',
     },
   }
   const saved = new Map()
@@ -67,6 +67,8 @@ function fixture() {
         assert.equal(path, target.path)
         if (isCurrent) assert.equal(await isCurrent(), true)
         state.puts++
+        if (state.failPut) throw Error('fixture offline')
+        if (state.beforePut?.()) return { kind: 'precondition_failed' }
         const { data } = JSON.parse(body)
         if (!state.missing) assert.equal(data.extension, 1)
         state.remote = data.cookies
@@ -151,6 +153,17 @@ function fixture() {
     renew: raw => load('utils/musicSdk/tx/login.ts').requestQQCredentialRenewal(raw),
     runSources: (mode = 'sync', choices = {}) => api.syncSharedSources({ target:contentTarget(state.settings,'user_apis.json'), legacy:contentTarget(state.settings,'settings.json'), mode, choices, isCurrent:()=>true,getRevision:()=>state.revision }),
     setIntent: (platform, intent) => Object.assign(state.settings, load('core/sync/webdavCookieIntent.ts').cookieIntentPatch(platform, intent)),
+    rotate(platform, before, after, observedRemote) {
+      const patch = load('core/sync/webdavCookieIntent.ts').renewalCookieIntentPatch(platform, before, after, observedRemote)
+      Object.assign(state.settings, patch, { [key(platform)]: after })
+    },
+    hash(platform, cookie) {
+      const { getRemoteWebDAVCookieState } = load('core/sync/webdavCookies.ts')
+      return api.cookieSideHash(getRemoteWebDAVCookieState(platform, { [key(platform)]: cookie, [srcKey]: 'web' }))
+    },
+    scoped: platform => api.syncSharedCookies({
+      target, legacy, mode: 'sync', choices: {}, onlyCookie: platform, isCurrent: () => true, getRevision: () => state.revision,
+    }),
     local: (platform, cookie) => { state.settings[key(platform)] = cookie; if (platform === 'tx') state.settings[srcKey] = 'web' },
     claim: (current = () => true) => api.claimQQCookieRenewal(target, '', current),
     run: (mode = 'sync', choices = {}, qq) => api.syncSharedCookies({
@@ -874,4 +887,149 @@ test('ordinary Cookie comparison never publishes an account read after its snaps
   await f.run()
   assert.equal(f.state.puts,0)
   assert.notEqual(f.state.remote[key('tx')],B)
+})
+
+test('renewal writes the exact same-account predecessor once, even without baseline or expiry, and leaves other platforms alone', async () => {
+  for (const [platform, old, next] of [['wy',wy('old'),wy('new')],['tx',qq('old'),qq('new')]]) {
+    const f = fixture()
+    f.local(platform, old)
+    f.local('kg', kg('local'))
+    f.state.remote = { [key(platform)]:old, [srcKey]:'web', [key('kg')]:kg('cloud'), extension:'opaque' }
+    f.rotate(platform,old,next)
+    const result = await f.scoped(platform)
+    assert.deepEqual(result.failures, [])
+    assert.equal(f.state.puts,1)
+    assert.equal(f.state.remote[key(platform)],next)
+    assert.equal(f.state.remote[key('kg')],kg('cloud'))
+    assert.equal(f.state.settings[key('kg')],kg('local'))
+    assert.deepEqual(f.state.installs, [])
+    assert.deepEqual(f.state.settings['sync.webdav.cookieIntents'], {})
+  }
+})
+
+test('failed renewal PUT retains the local token and persisted intent; ordinary retry publishes instead of downloading the predecessor', async () => {
+  const f=fixture()
+  const old=wy('old'), next=wy('new')
+  f.local('wy',old)
+  f.state.remote = { [key('wy')]:old }
+  f.rotate('wy',old,next)
+  f.state.failPut=true
+  await assert.rejects(f.scoped('wy'), /offline/)
+  assert.equal(f.state.settings[key('wy')],next)
+  assert.equal(Object.values(f.state.settings['sync.webdav.cookieIntents'])[0].kind,'renewal')
+  f.state.failPut=false
+  await f.run()
+  assert.equal(f.state.remote[key('wy')],next)
+  assert.deepEqual(f.state.installs,[])
+  assert.equal(f.state.puts,2)
+  assert.deepEqual(f.state.settings['sync.webdav.cookieIntents'],{})
+})
+
+test('observed older remote key is safe to replace, but an intervening cloud rotation is never overwritten by an ambiguous renewal', async () => {
+  for (const changed of [false,true]) {
+    const f=fixture()
+    const old=qq('local-old'), cloud=qq('cloud-old'), next=qq('renewed')
+    f.local('tx',old)
+    f.state.remote = {[key('tx')]:changed?qq('other-device'):cloud,[srcKey]:'web'}
+    f.rotate('tx',old,next,f.hash('tx',cloud))
+    await f.scoped('tx')
+    assert.equal(f.state.puts,changed?0:1)
+    assert.equal(f.state.settings[key('tx')],next)
+    if(changed) {
+      await f.run()
+      assert.equal(f.state.settings[key('tx')],qq('other-device'))
+    } else assert.equal(f.state.remote[key('tx')],next)
+  }
+})
+
+test('renewal never writes over a different verified account or a same-account cloud logout', async () => {
+  for (const logout of [false,true]) {
+    const f=fixture()
+    const old=wy('old'), next=wy('new')
+    f.local('wy',old)
+    f.state.remote = logout?{}:{[key('wy')]:wy('other','9999999')}
+    if(logout) f.state.loggedOut={wy:{accountId:'3456789'}}
+    f.rotate('wy',old,next)
+    const result=await f.scoped('wy')
+    assert.equal(f.state.puts,0)
+    assert.deepEqual(f.state.installs,[])
+    assert.equal(f.state.settings[key('wy')],next)
+    assert.equal(result.rows.length,logout?0:1)
+    if(logout) { await f.run(); assert.equal(f.state.settings[key('wy')],'') }
+  }
+})
+
+test('a 412 during renewal rereads cloud and never overwrites a concurrently renewed account', async () => {
+  const f=fixture()
+  const old=wy('old'), next=wy('new'), concurrent=wy('concurrent')
+  f.local('wy',old)
+  f.state.remote={[key('wy')]:old}
+  f.rotate('wy',old,next)
+  f.state.beforePut=()=>{ f.state.remote[key('wy')]=concurrent; return true }
+  const result=await f.scoped('wy')
+  assert.equal(result.failures.length,1)
+  assert.equal(f.state.puts,1)
+  assert.equal(f.state.remote[key('wy')],concurrent)
+  assert.equal(f.state.settings[key('wy')], next)
+  assert.deepEqual(f.state.installs,[])
+})
+
+test('network validation error does not undo successful local renewal; a stale intent cannot publish a replacement credential', async () => {
+  const f=fixture()
+  const old=wy('old'), next=wy('new')
+  f.local('wy',old)
+  f.state.remote={[key('wy')]:old}
+  f.rotate('wy',old,next)
+  f.state.failures.set(old,'unavailable')
+  const result=await f.scoped('wy')
+  assert.equal(result.failures.length,1)
+  assert.equal(f.state.puts,0)
+  assert.equal(f.state.settings[key('wy')],next)
+  f.state.failures.delete(old)
+  f.local('wy',wy('edited'))
+  await f.run()
+  assert.equal(f.state.settings[key('wy')],old)
+  assert.equal(f.state.puts,0)
+})
+
+test('QQ preflight after a failed rotation still adopts a genuinely newer cloud token', async () => {
+  const f=fixture()
+  const old=qq('old'), next=qq('renewed'), concurrent=qq('cloud-new')
+  f.local('tx',old)
+  f.state.remote={[key('tx')]:concurrent,[srcKey]:'web'}
+  f.rotate('tx',old,next)
+  const result=await f.run('sync',{},preflight((_cookie,same,apply)=>{assert.equal(same,true);apply()}))
+  assert.equal(result.qq.direction,'download')
+  assert.equal(result.qq.adoptedProof.status,'valid')
+  assert.equal(f.state.settings[key('tx')],concurrent)
+  assert.deepEqual(f.state.installs,['tx'])
+})
+
+test('manually pasted portable QQ credentials with an inferred web source retain renewal protection', async () => {
+  const f=fixture()
+  const old=qq('manual-old'), next=qq('manual-new')
+  f.local('tx',old)
+  f.state.settings[srcKey]=''
+  f.state.remote={[key('tx')]:old,[srcKey]:'web'}
+  f.rotate('tx',old,next)
+  assert.equal(Object.values(f.state.settings['sync.webdav.cookieIntents'])[0].kind,'renewal')
+  await f.scoped('tx')
+  assert.equal(f.state.remote[key('tx')],next)
+  assert.equal(f.state.puts,1)
+  assert.deepEqual(f.state.installs,[])
+})
+
+test('another local renewal after an ambiguous upload can publish over the exact immediately preceding token', async () => {
+  const f=fixture()
+  const a=wy('first'), b=wy('second'), c=wy('third')
+  f.local('wy',a)
+  f.state.remote={[key('wy')]:a}
+  f.rotate('wy',a,b)
+  // The prior PUT landed but its acknowledgement and local completion record were lost.
+  f.state.remote[key('wy')]=b
+  f.rotate('wy',b,c)
+  await f.scoped('wy')
+  assert.equal(f.state.remote[key('wy')],c)
+  assert.equal(f.state.puts,1)
+  assert.deepEqual(f.state.installs,[])
 })

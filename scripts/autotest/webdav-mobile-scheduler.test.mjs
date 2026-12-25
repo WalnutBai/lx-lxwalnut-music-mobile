@@ -115,12 +115,12 @@ const fixture = (opts = {}) => {
           if(st.onPreflight) return st.onPreflight(options)
           return {rows:[],failures:[],qq:{direction:'equal',current:{kind:'present',body:'fixture',etag:'v1'},round:{fixture:true}}}
         }
-        calls.push(options.qq ? ['cookies',options.mode,options.qq.only,options.qq.publication] : ['cookies',options.mode])
+        calls.push(options.qq ? ['cookies',options.mode,options.qq.only,options.qq.publication] : options.onlyCookie ? ['cookies',options.mode,options.onlyCookie] : ['cookies',options.mode])
         return await st.onCookies?.(options) ?? { rows: [], failures: [] }
       }
     },
     './webdavReadiness': { isWebDAVLocalDataReady: () => st.dataReady },
-    './webdavCookies': { WEBDAV_COOKIE_PLATFORMS: ['tx', 'wy', 'kg'] },
+    './webdavCookies': { WEBDAV_COOKIE_PLATFORMS: ['tx', 'wy', 'kg'], getRawWebDAVCookieState: p => JSON.stringify(settings['common.' + p + '_cookie']) },
   }
   const api = {}
   new Function('require', 'exports', 'global', code)(id => {
@@ -714,4 +714,24 @@ test('queued normal edits resume after local ignore completes or fails, sharing 
     await f.runDebounced()
     assert.deepEqual(f.calls,[['settings','sync']])
   }
+})
+
+test('renewal is scoped and immediate; a queued credential replaced while busy is not uploaded', async () => {
+  const f=fixture()
+  f.update({'common.wy_cookie':'new'},'webdav')
+  f.app.emit('webdavCookieRenewed','wy')
+  while(f.api.getWebDAVSyncStatus().busy) await flush()
+  assert.deepEqual(f.calls,[['cookies','sync','wy']])
+  let release
+  const waiting=new Promise(resolve=>{release=resolve})
+  f.st.onLists=()=>waiting
+  const manual=f.api.manualSyncBackup()
+  await flush()
+  f.update({'common.wy_cookie':'renewed-again'},'webdav')
+  f.app.emit('webdavCookieRenewed','wy')
+  f.update({'common.wy_cookie':'changed-account'},'webdav')
+  release([])
+  await manual
+  while(f.api.getWebDAVSyncStatus().busy) await flush()
+  assert.equal(f.calls.filter(x=>x[2]==='wy').length,1)
 })

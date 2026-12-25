@@ -16,7 +16,7 @@ import {
 } from './webdavSharedState'
 import { syncSharedPlaylists } from './webdavPlaylistSync'
 import { claimQQCookieRenewal, syncSharedCookies, syncSharedSources, type QQCookiePlan, type QQPublication } from './webdavSharedItems'
-import { WEBDAV_COOKIE_PLATFORMS } from './webdavCookies'
+import { WEBDAV_COOKIE_PLATFORMS, getRawWebDAVCookieState, type WebDAVCookiePlatform } from './webdavCookies'
 import type { WebDAVCookieProof } from '@/core/platformAccount'
 import type { WebDAVCookieIdentity } from './webdavCookieIntent'
 import type { QQCommitRotation, QQRenewalSync, QQVerification } from '@/utils/musicSdk/tx/qqSession'
@@ -94,8 +94,9 @@ const connectionFence = () => {
   return JSON.stringify([s['sync.webdav.url'], s['sync.webdav.username'], s['sync.webdav.password'], s['sync.webdav.path']])
 }
 type QQProfile = Extract<WebDAVCookieProof, { status: 'valid' }>['profile']
-let pendingQQWrite: QQPublication | undefined
-const canSyncQQ = () => settingState.setting['sync.webdav.autoSync'] &&
+type CookieWrite = { platform: WebDAVCookiePlatform; isCurrent: () => boolean; publication?: QQPublication }
+const pendingCookieWrites = new Map<WebDAVCookiePlatform, CookieWrite>()
+const canSyncCookies = () => settingState.setting['sync.webdav.autoSync'] &&
   !!settingState.setting['sync.webdav.url'] && enabled().cookies
 
 const legacyReader = (s: LX.AppSetting, fence: string) => {
@@ -133,19 +134,19 @@ const publicationContext = (
       !fresh && deferredProof?.status === 'valid' && deferredProof.cookie === cookie ? deferredProof : undefined
     if (!proof) return
     const round = !fresh && !status.busy && initial && canReuseSharedRead(target, initial.current) ? initial.round : undefined
-    pendingQQWrite = { cookie, proof, round, isCurrent: current }
-    drainQQWrite()
+    pendingCookieWrites.set('tx', { platform: 'tx', isCurrent: current, publication: { cookie, proof, round, isCurrent: current } })
+    drainCookieWrites()
   },
 })
 
 export const prepareQQWebDAVRenewal = async (
   cookie: string, isCurrent: () => boolean, commit: QQCommitRotation, checked?: QQVerification<QQProfile>, identity?: WebDAVCookieIdentity,
 ): Promise<QQRenewalSync<QQProfile> | undefined> => {
-  if (!canSyncQQ() || !isCurrent() || settingState.setting['common.tx_cookie_source'] === 'native') return
+  if (!canSyncCookies() || !isCurrent() || settingState.setting['common.tx_cookie_source'] === 'native') return
   const s = settingState.setting
   const fence = connectionFence()
   const target = contentTarget(s, 'cookies.json')
-  const sameTarget = () => canSyncQQ() && fence === connectionFence()
+  const sameTarget = () => canSyncCookies() && fence === connectionFence()
   const current = () => sameTarget() && isCurrent()
   const finish = claimQQCookieRenewal(target, fence, current)
   let plan: QQCookiePlan | undefined
@@ -159,7 +160,7 @@ export const prepareQQWebDAVRenewal = async (
     })
     plan = result.qq
     if (sameTarget() && (result.rows.length || status.pending.some(row => row.id === 'cookies:tx')))
-      await loadWebDAVSyncStatus(new Set(['cookies']), true)
+      await loadWebDAVSyncStatus(new Set(['cookies']), 'tx')
   } catch { /* Cloud failure does not block local renewal. */ }
   if (!current()) { finish(); return }
   const adopted = checkFromProof(plan?.adoptedProof)
@@ -167,6 +168,7 @@ export const prepareQQWebDAVRenewal = async (
     conflict: plan?.direction === 'conflict',
     checked: checkFromProof(plan?.localProof),
     adoptedProfile: adopted?.status === 'valid' ? adopted.profile : undefined,
+    remoteHash: plan && (plan.direction === 'equal' || plan.direction === 'upload' || (plan.direction === 'download' && adopted?.status === 'valid')) ? plan.remoteHash : undefined,
     deferredUpload: plan?.direction === 'upload' || (plan?.current.kind === 'missing' && adopted?.status === 'valid'),
     ...publicationContext(target, sameTarget, finish, plan, plan?.localProof),
   }
@@ -194,6 +196,17 @@ const mark = (domain: Domain, immediate = false) => {
   else if (autoEnabled() && enabled()[domain]) queueDomains([domain])
 }
 export const markListsChanged = () => mark('lists')
+const cookieWriteFence = (platform: WebDAVCookiePlatform) => {
+  const fence = connectionFence()
+  const target = contentTarget(settingState.setting, 'cookies.json')
+  const raw = getRawWebDAVCookieState(platform, target.key)
+  return () => canSyncCookies() && fence === connectionFence() && raw === getRawWebDAVCookieState(platform, target.key)
+}
+global.app_event.on('webdavCookieRenewed', (platform: WebDAVCookiePlatform) => {
+  if (!canSyncCookies()) return
+  pendingCookieWrites.set(platform, { platform, isCurrent: cookieWriteFence(platform) })
+  drainCookieWrites()
+})
 global.app_event.on('webdavSyncChanged', (domain: Domain, immediate?: boolean) => {
   // Explicit theme events mean the custom theme registry/resources changed.
   if (domain !== 'themes' || !isIgnoredWebDAVItem('themes:pack')) mark(domain, immediate)
@@ -203,7 +216,7 @@ global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>, _value
   if (modified.some(key => ['sync.webdav.url', 'sync.webdav.username', 'sync.webdav.password', 'sync.webdav.path'].includes(key))) {
     clearSharedReads()
     pendingDomains.clear()
-    pendingQQWrite = undefined
+    pendingCookieWrites.clear()
     failedDomains.clear()
     stopStatsTimer()
     pendingFences.clear()
@@ -221,7 +234,7 @@ global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>, _value
   if (origin === 'webdav') return
   if (modified.some(key => cookieSettingKeys.has(key))) mark('cookies')
   if (modified.includes('sync.webdav.autoSync')) {
-    if (!autoEnabled()) { pendingDomains.clear(); pendingQQWrite = undefined; failedDomains.clear(); stopStatsTimer() }
+    if (!autoEnabled()) { pendingDomains.clear(); pendingCookieWrites.clear(); failedDomains.clear(); stopStatsTimer() }
     else queueDomains(selectedDomains())
   }
   if (modified.some(key => key.startsWith('sync.webdav.sync'))) queueDomains(selectedDomains())
@@ -239,7 +252,7 @@ const filesFor = {
   settings: 'settings.json', playStats: 'play-history.json',
   themes: 'themes.zip', images: 'images.zip',
 } satisfies Record<Domain, string>
-export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Set(['lists', 'userApis', 'cookies', 'settings', 'themes', 'images']), qqOnly = false) => {
+export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Set(['lists', 'userApis', 'cookies', 'settings', 'themes', 'images']), onlyCookie?: WebDAVCookiePlatform) => {
   if (!settingState.setting['sync.webdav.url']) return
   const fence = connectionFence()
   const s = settingState.setting
@@ -247,11 +260,11 @@ export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Se
   const refreshed: Domain[] = [...domains].filter(domain => domain !== 'playStats')
   if (!refreshed.length) return
   const entries = refreshed.flatMap<{ group: string; target: ReturnType<typeof contentTarget>; unit?: string }>(domain => !select[domain] ? [] :
-    domain === 'cookies' ? (qqOnly ? ['tx'] as const : WEBDAV_COOKIE_PLATFORMS).map(p => ({ group: 'cookies:' + p, target: contentTarget(s, filesFor.cookies), unit: 'cookies:' + p })) :
+    domain === 'cookies' ? (onlyCookie ? [onlyCookie] : WEBDAV_COOKIE_PLATFORMS).map(p => ({ group: 'cookies:' + p, target: contentTarget(s, filesFor.cookies), unit: 'cookies:' + p })) :
       [{ group: domain, target: contentTarget(s, filesFor[domain]), unit: undefined }])
   const records = await Promise.all(entries.map(async ({ group, target, unit }) => ({ group, record: await getRecord(target, unit) }))).catch(() => null)
   if (!records || fence !== connectionFence()) return
-  const retained = status.pending.filter(row => { const domain = domainForRow(row); return domain && enabled()[domain] && (!refreshed.includes(domain) || (qqOnly && sharedGroup(row) !== 'cookies:tx')) })
+  const retained = status.pending.filter(row => { const domain = domainForRow(row); return domain && enabled()[domain] && (!refreshed.includes(domain) || (onlyCookie && sharedGroup(row) !== 'cookies:' + onlyCookie)) })
   const rows = [...retained, ...records.flatMap(({ group, record }) => {
     const conflicts = record.conflicts ?? []
     if (group !== 'settings' && group !== 'themes') return conflicts
@@ -278,7 +291,7 @@ export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Se
 
 const finishSync = () => {
   setStatus({ busy: null })
-  drainQQWrite()
+  drainCookieWrites()
   // Only already queued edits are scheduled; failed work waits for a new trigger.
   if (autoEnabled() && pendingDomains.size) debouncedSync()
 }
@@ -329,14 +342,14 @@ const run = async (
   domains: Domain[],
   automatic = false,
   choices: Readonly<Record<string, WebDAVChoice>> = {},
-  onlyQQ?: QQPublication,
+  write?: CookieWrite,
   onResolvedQQ?: (resolved: NonNullable<Awaited<ReturnType<typeof syncSharedCookies>>['resolvedQQ']>) => void,
 ) => {
   if (status.busy || !settingState.setting['sync.webdav.url'] || !domains.length) return false
   const fence = connectionFence()
   const wanted = new Set(domains.filter(domain => enabled()[domain]))
   if (!wanted.size) return false
-  if (!onlyQQ) for (const domain of wanted) { pendingDomains.delete(domain); failedDomains.delete(domain) }
+  if (!write) for (const domain of wanted) { pendingDomains.delete(domain); failedDomains.delete(domain) }
   if (wanted.has('playStats')) stopStatsTimer()
   const failures: string[] = []
   const rows: WebDAVConflictRow[] = []
@@ -346,7 +359,7 @@ const run = async (
   try {
     for (const domain of wanted) {
       const sameConnection = () => fence === connectionFence()
-      const isCurrent = () => sameConnection() && enabled()[domain] && (!automatic || (onlyQQ ? canSyncQQ() : autoEnabled()))
+      const isCurrent = () => sameConnection() && enabled()[domain] && (!automatic || (write ? write.isCurrent() : autoEnabled()))
       const getRevision = () => revision.get(domain) ?? 0
       const target = contentTarget(s, filesFor[domain])
       if (!isCurrent()) continue
@@ -359,12 +372,13 @@ const run = async (
         }))
         else if (domain === 'cookies') {
           // A normal Cookie phase consumes a pending exact QQ write instead of scheduling a second file round.
-          const queued = mode === 'sync' && !onlyQQ ? pendingQQWrite : undefined
-          if (queued) pendingQQWrite = undefined
-          const publication = onlyQQ ?? (queued?.isCurrent() ? { ...queued, round: undefined } : undefined)
+          const queued = mode === 'sync' && !write ? pendingCookieWrites.get('tx')?.publication : undefined
+          if (mode === 'sync' && !write) pendingCookieWrites.clear()
+          const publication = write?.publication ?? (queued?.isCurrent() ? { ...queued, round: undefined } : undefined)
           const result = await syncSharedCookies({
             target, legacy: contentTarget(s, 'accounts.json'), mode, choices, isCurrent, getRevision, readLegacyBackup, scope: fence,
-            ...(publication ? { qq: { kind: 'publish', publication, only: !!onlyQQ } } : {}),
+            onlyCookie: write?.publication ? undefined : write?.platform,
+            ...(publication ? { qq: { kind: 'publish', publication, only: !!write } } : {}),
           })
           rows.push(...result.rows)
           failures.push(...result.failures)
@@ -381,7 +395,7 @@ const run = async (
       }
     }
     if (fence !== connectionFence()) return false
-    await loadWebDAVSyncStatus(wanted, !!onlyQQ)
+    await loadWebDAVSyncStatus(wanted, write?.platform)
     if (fence !== connectionFence()) return false
     const nextPending = status.pending.filter(row => {
       const domain = domainForRow(row)
@@ -390,7 +404,7 @@ const run = async (
     setStatus({
       pending: nextPending, failures,
     })
-    if (!onlyQQ && !failures.length && !nextPending.length && !rows.length) updateSetting({ 'sync.webdav.lastSyncTimeLists': Date.now() })
+    if (!write && !failures.length && !nextPending.length && !rows.length) updateSetting({ 'sync.webdav.lastSyncTimeLists': Date.now() })
     if (!automatic) {
       if (failures.length) toast(failures[0], 'long')
       else if (!nextPending.length && !rows.length) {
@@ -403,11 +417,14 @@ const run = async (
   }
 }
 
-const drainQQWrite = () => {
-  if (status.busy || !pendingQQWrite) return
-  const write = pendingQQWrite
-  pendingQQWrite = undefined
-  if (write.isCurrent()) void run('sync', ['cookies'], true, {}, write).catch(() => {})
+const drainCookieWrites = () => {
+  if (status.busy || !canSyncCookies()) return
+  for (const [platform, write] of pendingCookieWrites) {
+    pendingCookieWrites.delete(platform)
+    if (!write.isCurrent()) continue
+    void run('sync', ['cookies'], true, {}, write).catch(() => {})
+    return
+  }
 }
 
 const debouncedSync = debounce(() => {
@@ -470,7 +487,7 @@ export const resolveWebDAVSync = async (choices: Record<string, WebDAVChoice>, e
   const { resumeQQFromWebDAV } = await import('@/core/platformAccount')
   if (fence !== connectionFence()) return
   const target = contentTarget(settingState.setting, 'cookies.json')
-  const sameTarget = () => canSyncQQ() && fence === connectionFence()
+  const sameTarget = () => canSyncCookies() && fence === connectionFence()
   const checked = checkFromProof(current.proof)
   if (checked?.status !== 'valid') return
   void resumeQQFromWebDAV(current.snapshot, checked, isCurrent => {

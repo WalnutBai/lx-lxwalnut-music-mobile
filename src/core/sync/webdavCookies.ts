@@ -3,8 +3,8 @@ import settingState from '@/store/setting/state'
 import { clearManualPlatformCookie, installValidatedWebDAVCookie, verifyWebDAVCookieCandidate, type WebDAVCookieProof } from '@/core/platformAccount'
 import { normalizeWyCookie, sanitizeCookie } from '@/utils/cookie'
 import { readQQCookie, qqMusicKeyExpiry, qqMusicKeyIssuedAt } from '@/utils/musicSdk/tx/qqCookie'
-import { currentCookieIntent, type WebDAVCookieIdentity } from './webdavCookieIntent'
-import type { SharedRecord, WebDAVMode } from './webdavSharedState'
+import { currentCookieIntent, type WebDAVCookieIdentity, type WebDAVCookieRenewal } from './webdavCookieIntent'
+import { digest, type SharedRecord, type WebDAVMode } from './webdavSharedState'
 
 export const WEBDAV_COOKIE_PLATFORMS = ['tx', 'wy', 'kg'] as const
 export type WebDAVCookiePlatform = typeof WEBDAV_COOKIE_PLATFORMS[number]
@@ -77,7 +77,7 @@ export const getLocalWebDAVCookieState = (platform: WebDAVCookiePlatform, target
   const identity = platform === 'tx' ? readQQCookie(raw) : undefined
   if (platform === 'tx' && (source === 'native' || identity?.refreshKey || identity?.loginSource === 'native')) return { kind: 'native' }
   const entry = projectCookie(platform, raw, source, identity)
-  return entry ? { kind: 'cookie', entry, explicitLogin: intent?.kind === 'login' } : { kind: 'invalid' }
+  return entry ? { kind: 'cookie', entry, explicitLogin: intent?.kind === 'login' || (intent?.kind === 'renewal' && !!intent.explicitLogin && intent.after === digest([entry.cookie, entry.source])) } : { kind: 'invalid' }
 }
 
 export const ensureWebDAVCookiePersistence = () => settingActions.flushSetting(true)
@@ -141,7 +141,7 @@ const identity = (side: CookieSide) => side.kind === 'logout' ? side.identity : 
 
 // This decision is shared by the ordinary round, conflict preview/resolve and the QQ renewal entrance.
 export const chooseCookieDirection = (
-  L: CookieSide, R: CookieSide, LHash: string, RHash: string, record: SharedRecord, mode: WebDAVMode,
+  L: CookieSide, R: CookieSide, LHash: string, RHash: string, record: SharedRecord, mode: WebDAVMode, renewal?: WebDAVCookieRenewal,
 ): CookieDirection => {
   if (L.kind === 'native' || R.kind === 'native') return 'hold'
   if (LHash === RHash && L.kind !== 'invalid') return 'equal'
@@ -171,6 +171,9 @@ export const chooseCookieDirection = (
   if (!l && !r) return 'hold'
   if (!l || !r) return l ? 'upload' : 'download'
   if (L.kind !== 'cookie' || R.kind !== 'cookie') return 'hold'
+  if ((mode === 'sync' || mode === 'inspect') && renewal?.after === LHash &&
+      (RHash === renewal.before || RHash === renewal.observedRemote ||
+        (renewal.observedRemote === undefined && record.remote !== undefined && RHash === record.remote))) return 'upload'
   if (L.entry.expiresAt && R.entry.expiresAt && L.entry.expiresAt !== R.entry.expiresAt)
     return L.entry.expiresAt > R.entry.expiresAt ? 'upload' : 'download'
   if (record.local && record.remote && record.remote === RHash && record.local !== LHash) return 'upload'
