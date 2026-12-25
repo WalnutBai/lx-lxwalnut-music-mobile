@@ -1,7 +1,7 @@
 import { updateSetting } from '@/core/common'
 import settingActions from '@/store/setting/action'
 import {
-  applyWebDAVResourceData, getAllDataForSync, projectWebDAVOrdinaryData, webdavSettingDomain,
+  applyWebDAVResourceData, getAllDataForSync, getWebDAVThemeSettings, projectWebDAVOrdinaryData, refreshWebDAVTheme, webdavSettingDomain,
   type WebDAVOrdinaryDomain,
 } from './syncHelpers'
 import { createWebDAVResourceZip, parseWebDAVZipFile } from './webdavBackupFormat'
@@ -50,9 +50,6 @@ const parseSettings = (body: string) => {
   return { envelope, data: remote, wrapped, settingFields }
 }
 
-const parseResource = (domain: 'themes' | 'images', body: string) =>
-  projectWebDAVOrdinaryData(domain, parseWebDAVZipFile(domain + '.zip', body).data)
-
 const selectLegacy = (domain: WebDAVOrdinaryDomain, data?: BackupData): BackupData | undefined => {
   if (!data || data.selection?.[domain] === false) return
   if (domain === 'settings' && data.settings === undefined) return
@@ -84,6 +81,78 @@ const settingDirection = (pair: HashPair | undefined, local: string | null, remo
   return pair.remote === remote ? 'upload' : 'conflict'
 }
 
+const compareFields = (
+  { target, mode, choices, domain }: Options, record: SharedRecord<SettingBase>,
+  lHash: Record<string, string>, rHash: Record<string, string>,
+  summary: (key: string) => Pick<WebDAVConflictRow, 'local' | 'remote'>,
+  base: SettingBase = { ...record.mapping },
+) => {
+  const fence = makeFence(target, lHash, rHash, base)
+  const rows: WebDAVConflictRow[] = []
+  const upload: string[] = []
+  const download: string[] = []
+  const equal: string[] = []
+  for (const key of new Set([...Object.keys(lHash), ...Object.keys(rHash)])) {
+    const lh = lHash[key] ?? null
+    const rh = rHash[key] ?? null
+    const direction = mode === 'upload' ? (lh === rh ? 'equal' : 'upload')
+      : mode === 'download' ? (rh === null || lh === rh ? 'equal' : 'download')
+        : settingDirection(base[key], lh, rh)
+    if (direction === 'conflict') rows.push({
+      id: domain + ':' + key, group: domain, title: (domain === 'themes' ? '主题' : '系统设置') + ' · ' + key,
+      ...summary(key),
+    })
+    else if (direction === 'upload') upload.push(key)
+    else if (direction === 'download') download.push(key)
+    else equal.push(key)
+  }
+  const valid = mode !== 'resolve' || !!chooseCurrentRows(rows, domain, choices, record, fence)
+  if (mode === 'resolve' && valid) {
+    for (const row of rows.splice(0)) {
+      const key = row.id.slice(domain.length + 1)
+      ;(choices[row.id] === 'local' ? upload : download).push(key)
+    }
+  }
+  return { lHash, rHash, base, fence, rows, upload, download, equal, valid }
+}
+
+const finishFields = async (
+  { target, isCurrent }: Options, record: SharedRecord<SettingBase>, plan: ReturnType<typeof compareFields>,
+  nextRemote: Record<string, string>, remotePresent: boolean, stillCurrent: () => boolean,
+  apply: () => Promise<Record<string, string>>,
+) => {
+  if (!isCurrent()) throw changed()
+  const { lHash, base, equal, upload, download, rows } = plan
+  const nextLocal = { ...lHash }
+  const mark = (keys: string[]) => {
+    for (const key of keys) base[key] = { local: nextLocal[key] ?? null, remote: nextRemote[key] ?? null }
+  }
+  mark([...equal, ...upload])
+  const finish = (): SharedRecord<SettingBase> => ({
+    local: digest(nextLocal),
+    ...(remotePresent ? { remote: digest(nextRemote) } : {}),
+    mapping: { ...base },
+    ...(rows.length ? { conflicts: rows, fence: makeFence(target, nextLocal, nextRemote, base) } : {}),
+  })
+  let persisted = record
+  if (download.length) {
+    // The cloud PUT is complete; don't lose its successful comparisons if local apply fails.
+    const partial = finish()
+    await saveChanged(target, persisted, partial)
+    persisted = partial
+    if (!stillCurrent()) throw changed()
+    const actual = await apply()
+    if (!stillCurrent()) throw changed()
+    Object.assign(nextLocal, actual)
+    mark([...equal, ...upload, ...download])
+  } else if (!stillCurrent()) {
+    await saveChanged(target, persisted, finish())
+    throw changed()
+  }
+  await saveChanged(target, persisted, finish())
+  return rows
+}
+
 const write = async (
   options: Options, body: string, current: Awaited<ReturnType<typeof readTarget>>,
   stillCurrent: () => boolean,
@@ -105,7 +174,7 @@ const applySettings = async (patch: Partial<LX.AppSetting>) => {
 }
 
 const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
-  const { target, mode, choices, isCurrent, getRevision } = options
+  const { target, mode, isCurrent, getRevision } = options
   const record = await getRecord<SettingBase>(target)
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
   if (current.kind === 'missing' && record.remote !== undefined && mode !== 'upload') {
@@ -127,39 +196,13 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
   const L = asSettings(await localData('settings'))
   const R = asSettings(incoming ?? {})
   if (!stillCurrent()) throw changed()
-  const lHash = hashFields(L)
-  const rHash = hashFields(R)
-  const base: SettingBase = { ...record.mapping }
-  const fence = makeFence(target, lHash, rHash, base)
-  const keys = [...new Set([...Object.keys(L), ...Object.keys(R)])]
-  const rows: WebDAVConflictRow[] = []
-  const upload: string[] = []
-  const download: string[] = []
-  const equal: string[] = []
-  for (const key of keys) {
-    const lh = lHash[key] ?? null
-    const rh = rHash[key] ?? null
-    const direction = mode === 'upload' ? (lh === rh ? 'equal' : 'upload')
-      : mode === 'download' ? (rh === null || lh === rh ? 'equal' : 'download')
-        : settingDirection(base[key], lh, rh)
-    if (direction === 'conflict') rows.push({
-      id: 'settings:' + key, group: 'settings', title: '系统设置 · ' + key,
-      local: describe(L[key]), remote: describe(R[key]),
-    })
-    else if (direction === 'upload') upload.push(key)
-    else if (direction === 'download') download.push(key)
-    else equal.push(key)
-  }
-  if (mode === 'inspect' || (mode === 'resolve' && !chooseCurrentRows(rows, 'settings', choices, record, fence))) {
+  const plan = compareFields(options, record, hashFields(L), hashFields(R),
+    key => ({ local: describe(L[key]), remote: describe(R[key]) }))
+  const { upload, download, rows, fence, valid, rHash } = plan
+  if (mode === 'inspect' || !valid) {
     await saveChanged(target, record, { ...record, conflicts: rows, fence })
     if (mode === 'resolve') throw changed()
     return rows
-  }
-  if (mode === 'resolve') {
-    for (const row of rows.splice(0)) {
-      const key = row.id.slice('settings:'.length)
-      ;(choices[row.id] === 'local' ? upload : download).push(key)
-    }
   }
 
   // Keep non-selected fields and the old wrapped envelope intact. Old whole backups
@@ -172,47 +215,15 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
     const data = parsed?.wrapped ? { ...(envelope.data as Settings), settings: remoteFields } : remoteFields
     await write(options, JSON.stringify({ ...envelope, lastModified: Date.now(), data }), current, stillCurrent)
   }
-  if (!isCurrent()) throw changed()
-
   const nextRemote = shouldWrite ? hashFields(asSettings(projectWebDAVOrdinaryData('settings', {
     settings: remoteFields as Partial<LX.AppSetting>,
   }))) : rHash
-  const nextLocal = { ...lHash }
-  for (const key of [...equal, ...upload]) base[key] = {
-    local: nextLocal[key] ?? null, remote: nextRemote[key] ?? null,
-  }
-  const finish = (pending: WebDAVConflictRow[]) => {
-    const completed: SharedRecord<SettingBase> = {
-      local: digest(nextLocal),
-      ...(current.kind === 'present' || shouldWrite ? { remote: digest(nextRemote) } : {}),
-      mapping: { ...base },
-      ...(pending.length ? { conflicts: pending, fence: makeFence(target, nextLocal, nextRemote, base) } : {}),
-    }
-    return completed
-  }
-  // The cloud PUT is already complete. Keep its successful keys if applying another
-  // key fails or the user edits local settings during the wait.
-  let persisted = record
-  if (download.length) {
-    const partial = finish(rows)
-    await saveChanged(target, persisted, partial)
-    persisted = partial
-    if (!stillCurrent()) throw changed()
+  return finishFields(options, record, plan, nextRemote, current.kind === 'present' || shouldWrite, stillCurrent, async () => {
     const patch = Object.fromEntries(download.map(key => [key, R[key]])) as Partial<LX.AppSetting>
     await applySettings(patch)
     if (!stillCurrent()) throw changed()
-    const actual = hashFields(asSettings(await localData('settings')))
-    if (!stillCurrent()) throw changed()
-    Object.assign(nextLocal, actual)
-    for (const key of [...equal, ...upload, ...download]) {
-      base[key] = { local: actual[key] ?? null, remote: nextRemote[key] ?? null }
-    }
-  } else if (!stillCurrent()) {
-    await saveChanged(target, persisted, finish(rows))
-    throw changed()
-  }
-  await saveChanged(target, persisted, finish(rows))
-  return rows
+    return hashFields(asSettings(await localData('settings')))
+  })
 }
 
 const resourceEmpty = (data: BackupData) => !data.privateFiles?.length && !data.themesData?.length &&
@@ -247,7 +258,7 @@ const resourceSummary = (data: BackupData, other: BackupData): WebDAVResourceSum
   }
 }
 
-const syncResources = async (options: Options & { domain: 'themes' | 'images' }): Promise<WebDAVConflictRow[]> => {
+const syncImages = async (options: Options & { domain: 'images' }): Promise<WebDAVConflictRow[]> => {
   const { domain, target, mode, choices, isCurrent, getRevision } = options
   const record = await getRecord(target)
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
@@ -256,7 +267,8 @@ const syncResources = async (options: Options & { domain: 'themes' | 'images' })
       await saveChanged(target, record, { ...record, conflicts: [], fence: undefined })
     throw missing()
   }
-  const prior = current.kind === 'present' ? parseResource(domain, current.body) : undefined
+  const parsed = current.kind === 'present' ? parseWebDAVZipFile('images.zip', current.body) : undefined
+  const prior = parsed && projectWebDAVOrdinaryData(domain, parsed.data)
   const legacy = !prior && mode !== 'upload' && record.local === undefined && record.remote === undefined
     ? selectLegacy(domain, await options.readLegacyBackup?.()) : undefined
   const remote = prior ?? legacy
@@ -271,7 +283,7 @@ const syncResources = async (options: Options & { domain: 'themes' | 'images' })
   const fence = digest([target.key, L, R, record.local, record.remote])
   let direction = decideSharedDirection(record, remote !== undefined, L, R, resourceEmpty(local))
   const rows: WebDAVConflictRow[] = direction === 'conflict' ? [{
-    id: domain, title: domain === 'themes' ? '主题' : '导入的图片',
+    id: domain, title: '导入的图片',
     local: resourceSummary(local, remote ?? {}),
     remote: remote ? resourceSummary(remote, local) : '未找到对应备份', remoteMissing: !remote,
   }] : []
@@ -297,7 +309,7 @@ const syncResources = async (options: Options & { domain: 'themes' | 'images' })
   if (shouldWrite) {
     if (!content) throw missing()
     await write(options, createWebDAVResourceZip(domain, content, Date.now(),
-      key => webdavSettingDomain(key) === domain, current.kind === 'present' ? current.body : undefined),
+      key => webdavSettingDomain(key) === domain, parsed),
     current, stillCurrent)
   }
   if (!stillCurrent()) {
@@ -323,5 +335,148 @@ const syncResources = async (options: Options & { domain: 'themes' | 'images' })
   return []
 }
 
+const themeKeys = new Set([
+  'theme.dynamicBg', 'theme.dynamicBgGlobal', 'theme.fontShadow', 'theme.isLandscapeStretch',
+  'theme.bottomPlayerBgOpacity', 'theme.bottomPlayerBgRadius', 'theme.searchTipOpacity',
+])
+const darkKeys = ['common.isAutoTheme', 'common.isDarkTheme'] as const
+type ThemeMode = 'system' | 'dark' | 'light'
+const themeScalars = (settings: Settings): Settings => {
+  const fields = Object.fromEntries(Object.entries(settings).filter(([key]) => themeKeys.has(key)))
+  const [auto, dark] = darkKeys.map(key => settings[key])
+  // A partial legacy pair may be ambiguous; never infer an absent flag to be false.
+  if (auto === true) fields.darkMode = 'system'
+  else if (auto === false && typeof dark === 'boolean') fields.darkMode = dark ? 'dark' : 'light'
+  return fields
+}
+
+const themeFields = (data: BackupData): Settings => {
+  const settings = asSettings(data)
+  const fields = themeScalars(settings)
+  const packSettings = Object.fromEntries(Object.entries(settings).filter(([key]) =>
+    !themeKeys.has(key) && !darkKeys.some(item => item === key))) as Partial<LX.AppSetting>
+  if (Object.keys(packSettings).length || data.themesData !== undefined || data.privateFiles?.length) fields.pack = {
+    settings: packSettings,
+    ...(data.themesData !== undefined ? { themesData: data.themesData } : {}),
+    privateFiles: data.privateFiles ?? [],
+  } satisfies BackupData
+  return fields
+}
+
+const themePatch = (fields: Settings, keys: string[]) => {
+  const patch: Settings = {}
+  for (const key of keys) {
+    if (key === 'pack' || fields[key] === undefined) continue
+    if (key === 'darkMode') {
+      const mode = fields[key] as ThemeMode
+      patch[darkKeys[0]] = mode === 'system'
+      patch[darkKeys[1]] = mode === 'dark'
+    } else patch[key] = fields[key]
+  }
+  return patch as Partial<LX.AppSetting>
+}
+
+const migrateThemeBase = (
+  record: SharedRecord<SettingBase>, local: BackupData, remote: BackupData | undefined,
+  lHash: Record<string, string>, rHash: Record<string, string>,
+): SettingBase => {
+  if (record.mapping) return { ...record.mapping }
+  if (!remote || record.local === undefined || record.remote === undefined) return {}
+  // Old versions only recorded the whole pack. Infer unit history from the proven unchanged side.
+  const direction = decideSharedDirection(record, true, digest(local), digest(remote), resourceEmpty(local))
+  if (direction === 'conflict') return {}
+  return Object.fromEntries(Object.entries(lHash).filter(([key]) => rHash[key] !== undefined).map(([key, lh]) =>
+    [key, { local: direction === 'upload' ? null : lh, remote: direction === 'download' ? null : rHash[key] }]))
+}
+
+const retainSelectedTheme = (local: BackupData, incoming: BackupData): BackupData => {
+  if (incoming.themesData === undefined || incoming.settings?.['theme.id'] !== undefined) return incoming
+  const selected = local.themesData?.find(theme => theme.id === local.settings?.['theme.id'])
+  if (!selected || incoming.themesData.some(theme => theme.id === selected.id)) return incoming
+  // An old backup without a selected ID must not remove the custom theme still selected locally.
+  const fonts = new Set([selected.config, selected.darkConfig].flatMap(config => {
+    const name = (config?.extInfo as Record<string, unknown> | undefined)?.['font-family']
+    return typeof name === 'string' && name ? ['fonts/' + name] : []
+  }))
+  return {
+    ...incoming, themesData: [...incoming.themesData, selected],
+    privateFiles: incoming.privateFiles?.filter(file => !fonts.has(file.path) ||
+      !local.privateFiles?.some(existing => existing.path === file.path)),
+  }
+}
+
+const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
+  const { target, mode, isCurrent, getRevision } = options
+  const record = await getRecord<SettingBase>(target)
+  const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
+  if (current.kind === 'missing' && record.remote !== undefined && mode !== 'upload') {
+    if (isCurrent() && record.conflicts?.length)
+      await saveChanged(target, record, { ...record, conflicts: [], fence: undefined })
+    throw missing()
+  }
+  const parsed = current.kind === 'present' ? parseWebDAVZipFile('themes.zip', current.body) : undefined
+  const remote = parsed ? projectWebDAVOrdinaryData('themes', parsed.data)
+    : mode !== 'upload' && record.local === undefined && record.remote === undefined
+      ? selectLegacy('themes', await options.readLegacyBackup?.()) : undefined
+  if (!remote && mode === 'download') throw missing()
+  await settingActions.flushSetting(true)
+  const start = getRevision()
+  const stillCurrent = () => isCurrent() && getRevision() === start
+  const local = await localData('themes')
+  if (!stillCurrent()) throw changed()
+
+  const L = themeFields(local)
+  const R = themeFields(remote ?? {})
+  const lHash = hashFields(L)
+  const rHash = hashFields(R)
+  const plan = compareFields(options, record, lHash, rHash, key => key === 'pack'
+    ? { local: resourceSummary(L.pack as BackupData, R.pack as BackupData), remote: resourceSummary(R.pack as BackupData, L.pack as BackupData) }
+    : { local: describe(L[key]), remote: describe(R[key]) }, migrateThemeBase(record, local, remote, lHash, rHash))
+  const { rows, fence, valid, upload, download } = plan
+  if (mode === 'inspect' || !valid) {
+    await saveChanged(target, record, { ...record, conflicts: rows, fence })
+    if (mode === 'resolve') throw changed()
+    return rows
+  }
+
+  const pack = upload.includes('pack') ? L.pack as BackupData | undefined : undefined
+  const patch = themePatch(L, upload)
+  const nextRemote = { ...rHash }
+  const shouldWrite = mode !== 'download' && (current.kind === 'missing' || upload.length > 0)
+  if (shouldWrite) {
+    // Start from the cloud copy; unresolved fields and legacy metadata stay there.
+    const merged: BackupData = {
+      ...remote, ...pack,
+      settings: { ...remote?.settings, ...pack?.settings, ...patch },
+    }
+    await write(options, createWebDAVResourceZip('themes', merged, Date.now(),
+      key => webdavSettingDomain(key) === 'themes', parsed, !!parsed && !pack), current, stillCurrent)
+    for (const key of upload) if (lHash[key] !== undefined) nextRemote[key] = lHash[key]
+    if (pack) {
+      const actual = themeFields(merged).pack as BackupData
+      // The normal full local pack supplies the same resources and keys. Only a retained
+      // legacy field/definition changes that unit's remote hash.
+      if (actual.themesData !== pack.themesData ||
+          Object.keys(asSettings(actual)).length !== Object.keys(asSettings(pack)).length)
+        nextRemote.pack = digest(actual)
+    }
+  }
+
+  return finishFields(options, record, plan, nextRemote, current.kind === 'present' || shouldWrite, stillCurrent, async () => {
+    const patch = themePatch(R, download)
+    if (download.includes('pack')) {
+      const selected = retainSelectedTheme(local, R.pack as BackupData)
+      await applyWebDAVResourceData('themes', { ...selected, settings: { ...selected.settings, ...patch } }, stillCurrent, applySettings)
+      if (!stillCurrent()) throw changed()
+      // Retained font files and legacy fields can make the actual restored pack different.
+      return hashFields(themeFields(await localData('themes')))
+    }
+    await applySettings(patch)
+    if (download.includes('darkMode')) await refreshWebDAVTheme(stillCurrent)
+    return { ...lHash, ...hashFields(themeScalars(getWebDAVThemeSettings())) }
+  })
+}
+
 export const syncOrdinary = (options: Options) =>
-  options.domain === 'settings' ? syncSettings(options) : syncResources({ ...options, domain: options.domain })
+  options.domain === 'settings' ? syncSettings(options)
+    : options.domain === 'themes' ? syncThemes(options) : syncImages({ ...options, domain: options.domain })
