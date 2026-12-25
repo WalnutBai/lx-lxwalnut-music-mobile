@@ -98,7 +98,7 @@ export const createQQSession = <Profile>(dependencies: {
     if (isCurrent(snapshot)) dependencies.setStatus(snapshot, status, profile, previousCookie)
   }
 
-  const run = (trigger: QQCheckTrigger, snapshot = observe()): Promise<QQRefreshResult> => {
+  const run = (trigger: QQCheckTrigger, snapshot = observe(), initialProfile?: Profile): Promise<QQRefreshResult> => {
     if (!isCurrent(snapshot)) return Promise.resolve(skipped('stale'))
     if (inFlight?.snapshot === snapshot) {
       return inFlight.task
@@ -148,7 +148,8 @@ export const createQQSession = <Profile>(dependencies: {
           }
         }
 
-        let checked = !due && trigger !== 'manual' ? await verify(snapshot.cookie) : undefined
+        let checked = initialProfile ? { status: 'valid' as const, profile: initialProfile } :
+          !due && trigger !== 'manual' ? await verify(snapshot.cookie) : undefined
         if (!isCurrent(snapshot)) return skipped('stale')
         const forced = trigger === 'manual' || checked?.status === 'expired'
         let renewed: QQRenewal | undefined

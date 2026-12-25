@@ -6,11 +6,12 @@ import {
 } from './webdavSources'
 import {
   applyWebDAVCookieDownload, applyWebDAVLogout, buildWebDAVCookieUpload, buildWebDAVLogoutUpload,
-  chooseCookieDirection, describeWebDAVCookie, ensureWebDAVCookiePersistence, getLocalWebDAVCookieState, getRawWebDAVCookieState,
+  chooseCookieDirection, compareWebDAVCookieAccounts, describeWebDAVCookie, ensureWebDAVCookiePersistence, getLocalWebDAVCookieState, getRawWebDAVCookieState,
   getRemoteWebDAVCookieState, projectWebDAVCookies, verifyCookieSide, WEBDAV_COOKIE_PLATFORMS,
   type CookieSide, type CookieEntries, type WebDAVCookiePlatform,
 } from './webdavCookies'
-import { cookieIntentPatch, currentCookieIntent } from './webdavCookieIntent'
+import type { WebDAVCookieProof } from '@/core/platformAccount'
+import { cookieIntentPatch, currentCookieIntent, type WebDAVCookieIdentity } from './webdavCookieIntent'
 import {
   chooseCurrentRows, decideSharedDirection, digest, getRecord, hadStoredSources, objectRecord, readTarget, safeWebDAVFailure,
   saveRecord, sharedRecordComplete, WebDAVSyncFailure, writeTarget, type SharedTarget,
@@ -227,7 +228,16 @@ const portableMobileCookieFields = (map: unknown) => objectRecord(map)
   )) as Partial<LX.AppSetting>
   : {}
 
-export const syncSharedCookies = async (options: Options & { onlyCookie?: WebDAVCookiePlatform }) => {
+export type CookieOutcome = { raw: string; remoteHash?: string; proof?: WebDAVCookieProof; conflict: boolean; deferredUpload?: boolean }
+type CookieOptions = Options & {
+  onlyCookie?: WebDAVCookiePlatform
+  preflight?: WebDAVCookiePlatform
+  proof?: WebDAVCookieProof
+  observedRemote?: string
+  identity?: WebDAVCookieIdentity
+  commit?: (cookie: string, sameAccount: boolean, apply: () => void) => void
+}
+export const syncSharedCookies = async (options: CookieOptions) => {
   const { target, legacy, mode, choices, isCurrent, getRevision } = options
   const fileRecord = await getRecord(target)
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
@@ -253,6 +263,7 @@ export const syncSharedCookies = async (options: Options & { onlyCookie?: WebDAV
   const revision = getRevision()
   const mobileUpload = mode === 'upload' ? portableMobileCookieFields(settingState.setting) : {}
   const mobileDownload = mode === 'download' ? portableMobileCookieFields(cloud) : {}
+  const outcomes: Partial<Record<WebDAVCookiePlatform, CookieOutcome>> = {}
   const uploads: Partial<Record<WebDAVCookiePlatform, CookieSide>> = {}
   const uploadRecords: Array<{ platform: WebDAVCookiePlatform; hash: string; stillCurrent: () => boolean }> = []
   const proofMemo = new Map<string, Promise<CookieSide>>()
@@ -261,7 +272,8 @@ export const syncSharedCookies = async (options: Options & { onlyCookie?: WebDAV
     const key = platform + ':' + cookieSideHash(side)
     let job = proofMemo.get(key)
     if (!job) {
-      job = verifyCookieSide(platform, side)
+      const proof = (options.onlyCookie === platform || options.preflight === platform) && options.proof?.status === 'valid' && options.proof.cookie === side.entry.cookie ? options.proof : undefined
+      job = verifyCookieSide(platform, proof ? { ...side, proof } : side, isCurrent)
       proofMemo.set(key, job)
     }
     return job.then(result => result.kind === 'cookie' ? { ...result, explicitLogin: side.explicitLogin } : result)
@@ -276,7 +288,7 @@ export const syncSharedCookies = async (options: Options & { onlyCookie?: WebDAV
       await ensureWebDAVCookiePersistence()
     }
   }
-  for (const platform of options.onlyCookie ? [options.onlyCookie] : WEBDAV_COOKIE_PLATFORMS) {
+  for (const platform of options.preflight ? [options.preflight] : options.onlyCookie ? [options.onlyCookie] : WEBDAV_COOKIE_PLATFORMS) {
     if (!isCurrent()) throw changed()
     const title = COOKIE_TITLES[platform]
     const id = 'cookies:' + platform
@@ -289,21 +301,36 @@ export const syncSharedCookies = async (options: Options & { onlyCookie?: WebDAV
     const RHash = cookieSideHash(remote)
     // The local account/draft can change during an isolated network check without affecting other platforms.
     const stillCurrent = () => isCurrent() && getRawWebDAVCookieState(platform, target.key) === rawLocal
-    if (LHash === RHash && local.kind !== 'native' && local.kind !== 'invalid' && local.kind !== 'logout' &&
+    if (!options.preflight && LHash === RHash && local.kind !== 'native' && local.kind !== 'invalid' && local.kind !== 'logout' &&
         record.local === LHash && record.remote === RHash && !record.conflicts?.length &&
-        !currentCookieIntent(platform, target.key) && mode !== 'resolve') continue
+        !currentCookieIntent(platform, target.key) && mode !== 'resolve') {
+      outcomes[platform] = { raw: rawLocal, remoteHash: RHash, conflict: false }
+      continue
+    }
     const fence = digest([LHash, RHash, record.local, record.remote, current.kind, local])
     const saveConflict = (conflicts: WebDAVConflictRow[]) =>
       record.fence === fence && JSON.stringify(record.conflicts ?? []) === JSON.stringify(conflicts)
         ? Promise.resolve() : saveRecord(target, { ...record, conflicts, fence }, id)
     let L = local
     let R = remote
+    const intent = currentCookieIntent(platform, target.key)
+    // A completed preflight established the exact predecessor. Only the renewed local
+    // credential needs verification; if the cloud changed, use the ordinary comparison.
+    const observed = (mode === 'sync' || mode === 'inspect') && intent?.kind === 'renewal' &&
+      intent.after === LHash && options.onlyCookie === platform && options.observedRemote !== undefined &&
+      options.observedRemote === RHash && intent.observedRemote === RHash &&
+      L.kind === 'cookie' && (R.kind === 'cookie' || R.kind === 'empty')
     if (LHash !== RHash && L.kind !== 'native' && R.kind !== 'native') {
-      ;[L, R] = await Promise.all([verify(platform, local), verify(platform, remote)])
+      if (observed) L = await verify(platform, local)
+      else [L, R] = await Promise.all([verify(platform, local), verify(platform, remote)])
     }
     if (!stillCurrent()) { failures.push(title + '：账号已变化'); continue }
-    const intent = currentCookieIntent(platform, target.key)
-    let direction = chooseCookieDirection(L, R, LHash, RHash, record, mode, intent?.kind === 'renewal' ? intent : undefined)
+    let direction = observed && L.kind === 'cookie' && L.proof?.status === 'valid' &&
+      L.entry.accountId ? 'upload' as const :
+      chooseCookieDirection(L, R, LHash, RHash, record, mode, intent?.kind === 'renewal' ? intent : undefined)
+    const outcome: CookieOutcome = { raw: rawLocal, conflict: direction === 'conflict',
+      proof: L.kind === 'cookie' ? L.proof ?? (options.proof?.status === 'valid' && options.proof.cookie === L.entry.cookie ? options.proof : undefined) : undefined }
+    outcomes[platform] = outcome
     const candidateRows: WebDAVConflictRow[] = direction === 'conflict' ? [{
       id, title, local: describe(platform, L), remote: describe(platform, R),
       localMissing: !selectable(L), remoteMissing: !selectable(R),
@@ -340,25 +367,42 @@ export const syncSharedCookies = async (options: Options & { onlyCookie?: WebDAV
           await saveRecord(target, sharedRecordComplete(L.kind === 'logout' ? '' : LHash, RHash), id)
         }
         await settleIntent(platform, stillCurrent)
+        if (cookieSideHash(getLocalWebDAVCookieState(platform, target.key)) !== LHash && L.kind !== 'logout') throw changed()
+        outcome.raw = getRawWebDAVCookieState(platform, target.key)
+        outcome.remoteHash = RHash
       } else if (direction === 'download' && selectable(R)) {
         const transitionCurrent = () => stillCurrent() || (isCurrent() &&
           (R.kind === 'logout' ? getLocalWebDAVCookieState(platform, target.key).kind === 'empty' :
             cookieSideHash(getLocalWebDAVCookieState(platform, target.key)) === RHash))
+        const identity = L.kind === 'cookie' && L.proof?.status === 'valid' && L.entry.accountId ? L.entry : options.identity
         const result = R.kind === 'logout'
           ? await applyWebDAVLogout(platform, transitionCurrent)
           : R.kind === 'cookie'
-            ? await applyWebDAVCookieDownload(platform, R.entry, transitionCurrent, R.entry.accountId, undefined, R.proof)
+            ? await applyWebDAVCookieDownload(platform, R.entry, transitionCurrent, R.entry.accountId,
+              options.commit && options.preflight === platform ? apply => options.commit!(
+                R.entry.cookie, compareWebDAVCookieAccounts(identity, R.entry) === 'same', apply) : undefined, R.proof)
             : 'invalid'
         if (result !== 'saved') throw new WebDAVSyncFailure(result === 'stale' ? '账号已变化' : '凭证验证未通过，保留原登录')
         const next = getLocalWebDAVCookieState(platform, target.key)
         if (!isCurrent() || (R.kind === 'logout' ? next.kind !== 'empty' : cookieSideHash(next) !== RHash)) throw changed()
         // The recorded remote logout proves this device observed it; local state has no credentials.
         await saveRecord(target, sharedRecordComplete(R.kind === 'logout' ? '' : RHash, RHash), id)
+        if (!transitionCurrent()) throw changed()
+        outcome.raw = getRawWebDAVCookieState(platform, target.key)
+        outcome.proof = R.kind === 'cookie' ? R.proof : undefined
+        outcome.remoteHash = RHash
+        outcome.conflict = false
         if (current.kind === 'missing' && mode !== 'download' && R.kind === 'cookie') {
           uploads[platform] = R
           uploadRecords.push({ platform, hash: RHash, stillCurrent: () => isCurrent() && cookieSideHash(getLocalWebDAVCookieState(platform, target.key)) === RHash })
         }
       } else if (direction === 'upload' && selectable(L)) {
+        if (options.preflight && L.kind === 'cookie') {
+          if (record.conflicts?.length) await saveConflict([])
+          outcome.deferredUpload = true
+          outcome.remoteHash = RHash
+          continue
+        }
         uploads[platform] = L
         uploadRecords.push({ platform, hash: LHash, stillCurrent })
       }
@@ -380,7 +424,7 @@ export const syncSharedCookies = async (options: Options & { onlyCookie?: WebDAV
     const previous = parsed ? cloud : buildWebDAVCookieUpload(portableMobileCookieFields(cloud), projectWebDAVCookies(cloud))
     const uploaded: CookieEntries = {}
     const logout = objectRecord(loggedOut) ? { ...loggedOut } : {}
-    for (const platform of options.onlyCookie ? [options.onlyCookie] : WEBDAV_COOKIE_PLATFORMS) {
+    for (const platform of options.preflight ? [options.preflight] : options.onlyCookie ? [options.onlyCookie] : WEBDAV_COOKIE_PLATFORMS) {
       const side = uploads[platform]
       if (side?.kind === 'cookie') { uploaded[platform] = side.entry; delete logout[platform] }
       else if (side?.kind === 'logout' && side.identity) logout[platform] = side.identity
@@ -392,18 +436,31 @@ export const syncSharedCookies = async (options: Options & { onlyCookie?: WebDAV
       },
     }), current, ready, mode === 'upload')
     if (result !== 'written') {
-      if (result === 'precondition_failed' && isCurrent()) await syncSharedCookies({ ...options, mode: 'inspect' })
+      if (result === 'precondition_failed' && isCurrent()) {
+        const inspected = await syncSharedCookies({ ...options, mode: 'inspect' })
+        for (const platform of Object.keys(inspected.outcomes) as WebDAVCookiePlatform[]) {
+          const latest = inspected.outcomes[platform]
+          if (latest?.raw === getRawWebDAVCookieState(platform, target.key)) outcomes[platform] = latest
+        }
+        rows.push(...inspected.rows)
+      }
       failures.push(failedWrite(result).message)
     } else {
       for (const { platform, hash, stillCurrent } of uploadRecords) {
         if (!stillCurrent()) continue
         await saveRecord(target, sharedRecordComplete(uploads[platform]?.kind === 'logout' ? '' : hash, hash), 'cookies:' + platform)
         await settleIntent(platform, stillCurrent)
+        const outcome = outcomes[platform]
+        if (outcome && cookieSideHash(getLocalWebDAVCookieState(platform, target.key)) === hash) {
+          outcome.raw = getRawWebDAVCookieState(platform, target.key)
+          outcome.remoteHash = hash
+          outcome.conflict = false
+        }
       }
       if (!fileRecord.remote) await saveRecord(target, sharedRecordComplete('present', 'present'))
     }
   } else if (current.kind === 'present' && !fileRecord.remote && mode !== 'inspect') {
     await saveRecord(target, sharedRecordComplete('present', 'present'))
   }
-  return { rows, failures }
+  return { rows, failures, outcomes }
 }

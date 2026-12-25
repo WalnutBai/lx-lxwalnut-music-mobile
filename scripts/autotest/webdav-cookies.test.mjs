@@ -47,6 +47,8 @@ function fixture({ settings = {}, records = {}, realMerge = false } = {}) {
     app_event: Object.assign(new EventEmitter(), { webdavSyncChanged() {} }),
   }
   let renewal
+  let startupSync
+  const startupEvents = []
   const store = new Map([['platform_account_profiles_v1', JSON.stringify(records)]])
   const all = new Map()
   const validate = (platform, fallback) => async (cookie, isolated) => {
@@ -70,6 +72,10 @@ function fixture({ settings = {}, records = {}, realMerge = false } = {}) {
       }
       case '@/plugins/storage': case '@/core/bgTune': case './migrateSetting': case './migrate': case '@/utils': return {}
       case '@/utils/wyCookieNativeSync': return { enqueueWyCookieNativeSync() {} }
+      case './sync/webdavSync': return {
+        syncStartupCookies: async () => {startupEvents.push('start');return startupSync?.()},
+        getStartupCookieOutcome: (platform,result) => result?.outcomes?.[platform],
+      }
       case './sync/webdavCookieIntent': case './webdavCookieIntent': return load('core/sync/webdavCookieIntent.ts')
       case './webdavSharedState': return { contentTarget: s => ({ key: s['sync.webdav.path'] ?? 'fixture' }), digest: x => createHash('sha256').update(JSON.stringify(x)).digest('hex') }
       case './manualCookieReplacement': return load('core/manualCookieReplacement.ts')
@@ -96,7 +102,7 @@ function fixture({ settings = {}, records = {}, realMerge = false } = {}) {
       }
       case '@/utils/musicSdk/tx/user': return { getUserInfo: validate('tx', { uin: '1234567', verifiedAccountId: '1234567' }) }
       case '@/utils/musicSdk/kg/user': return { getUserInfo: validate('kg', { userId: '2345678' }) }
-      case '@/utils/musicSdk/wy/user': return { getUserInfo: validate('wy', { userId: '3456789' }), refreshLoginToken: async () => ({success:true}) }
+      case '@/utils/musicSdk/wy/user': return { getUserInfo: validate('wy', { userId: '3456789' }), refreshLoginToken: async () => { startupEvents.push('renew-wy'); return {success:true} } }
       case '@/utils/tools': return { toMD5: md5 }
       case '@/utils/log': return {}
       case '@/store/setting/action': return { flushSetting() {} }
@@ -113,7 +119,7 @@ function fixture({ settings = {}, records = {}, realMerge = false } = {}) {
     }
   }
   return { ...load('core/sync/webdavCookies.ts'), account: load('core/platformAccount.ts'),
-    state, calls, prompts, load, store, env, setRenewal(value) { renewal = value } }
+    state, calls, prompts, load, store, env, startupEvents, setStartupSync(fn){startupSync=fn}, setRenewal(value) { renewal = value } }
 }
 
 const parsed = (api, platform, cookie, source) =>
@@ -383,4 +389,43 @@ test('actual NetEase Cookie renewal event atomically saves a retry intent and di
   api.env.app_event.emit('wy-cookie-set',wy,'login')
   assert.equal(Object.values(api.state.setting['sync.webdav.cookieIntents'])[0].kind,'login')
   assert.deepEqual(writes,['wy'])
+})
+
+test('fresh isolated proof of current Cookie replaces a cached account error and saves valid status', async () => {
+  const api=fixture({settings:{[wyKey]:wy}, records:{wy:{cookieHash:md5(wy),status:'error',profile:null}}})
+  const proof=await api.account.verifyWebDAVCookieCandidate('wy',wy)
+  assert.equal(proof.status,'valid')
+  const stored=JSON.parse(api.store.get('platform_account_profiles_v1'))
+  assert.equal(stored.wy.status,'valid')
+  assert.equal(api.calls.length,1)
+})
+
+test('actual account initialization waits for Cookie completion, reuses current valid proof, and still forces NetEase startup renewal', async () => {
+  const api=fixture({settings:{[wyKey]:wy,[kgKey]:kg,'sync.webdav.autoSync':true},
+    records:{wy:{cookieHash:md5(wy),status:'error',profile:null}}})
+  let release
+  api.setStartupSync(async () => {
+    await new Promise(resolve=>{release=resolve})
+    const proof=await api.account.verifyWebDAVCookieCandidate('wy',wy)
+    return {outcomes:{wy:{proof,conflict:false}}}
+  })
+  const initializing=api.account.initPlatformAccounts()
+  while(!release) await new Promise(setImmediate)
+  assert.deepEqual(api.startupEvents,['start'])
+  assert.deepEqual(api.calls,[])
+  release()
+  await initializing
+  assert.deepEqual(api.startupEvents,['start','renew-wy'])
+  assert.equal(api.calls.filter(x=>x.platform==='wy').length,1)
+  assert.equal(api.calls.filter(x=>x.platform==='kg').length,1)
+  assert.equal(JSON.parse(api.store.get('platform_account_profiles_v1')).wy.status,'valid')
+})
+
+test('startup account conflict pauses only its platform: other platform checks continue', async () => {
+  const api=fixture({settings:{[wyKey]:wy,[kgKey]:kg,'sync.webdav.autoSync':true}})
+  api.setStartupSync(async()=>({outcomes:{wy:{conflict:true}}}))
+  await api.account.initPlatformAccounts()
+  assert.deepEqual(api.startupEvents,['start'])
+  assert.equal(api.calls.filter(x=>x.platform==='wy').length,0)
+  assert.equal(api.calls.filter(x=>x.platform==='kg').length,1)
 })

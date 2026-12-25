@@ -84,7 +84,12 @@ const fixture = (opts = {}) => {
     } },
     './webdavSharedItems': {
       syncSharedSources: async options => { calls.push(['sources', options.mode]); return [] },
-      syncSharedCookies: async options => { calls.push(options.onlyCookie ? ['cookies', options.mode, options.onlyCookie] : ['cookies', options.mode]); return { rows: [], failures: [] } },
+      syncSharedCookies: async options => {
+        calls.push(options.onlyCookie ? ['cookies', options.mode, options.onlyCookie] : ['cookies', options.mode])
+        await st.onCookies?.(options)
+        return { rows: [], failures: [], outcomes: Object.fromEntries(['tx','wy','kg'].map(p =>
+          [p,{raw: JSON.stringify(settings['common.' + p + '_cookie']), remoteHash:'observed',conflict:false}])) }
+      },
     },
     './webdavReadiness': { isWebDAVLocalDataReady: () => st.dataReady },
     './webdavCookies': { WEBDAV_COOKIE_PLATFORMS: ['tx', 'wy', 'kg'], getRawWebDAVCookieState: p => JSON.stringify(settings['common.' + p + '_cookie']) },
@@ -385,4 +390,52 @@ test('renewal is scoped and immediate; a queued credential replaced while busy i
   await manual
   while(f.api.getWebDAVSyncStatus().busy) await flush()
   assert.equal(f.calls.filter(x=>x[2]==='wy').length,1)
+})
+
+test('startup Cookie sync runs before local list hydration, waits for actual result, and home skips a completed Cookie round', async () => {
+  const f = fixture()
+  f.st.dataReady = false
+  let release, complete = false
+  f.st.onCookies = () => new Promise(resolve => { release = resolve })
+  const startup = f.api.syncStartupCookies().then(result => { complete = true; return result })
+  while (!release) await flush()
+  assert.equal(complete, false)
+  assert.deepEqual(f.calls, [['cookies','sync']])
+  f.st.dataReady = true
+  const home = f.api.triggerHomeWebDAVSync()
+  await flush()
+  assert.equal(complete, false)
+  release()
+  await startup
+  await home
+  assert.deepEqual(f.calls.map(x=>x[0]), ['cookies','lists','sources','settings'])
+})
+
+test('a startup config change causes a fresh Cookie round, and no request runs with auto disabled', async () => {
+  const off = fixture({'sync.webdav.autoSync':false})
+  assert.equal(await off.api.syncStartupCookies(), undefined)
+  assert.deepEqual(off.calls, [])
+  const f = fixture()
+  f.st.dataReady = false
+  await f.api.syncStartupCookies()
+  f.update({'common.wy_cookie':'new'})
+  f.st.dataReady = true
+  await f.api.triggerHomeWebDAVSync()
+  assert.equal(f.calls.filter(x=>x[0]==='cookies').length,2)
+})
+
+test('renewal preflight joins an executing full Cookie round rather than the queued acknowledgement', async () => {
+  const f = fixture()
+  let release, complete = false
+  f.st.onCookies = () => new Promise(resolve => {release=resolve})
+  const operation=f.api.triggerScheduledWebDAVSync()
+  while(!release) await flush()
+  const renewal=f.api.prepareWebDAVCookieRenewal('wy',()=>true).then(result=>{complete=true;return result})
+  await flush()
+  assert.equal(complete,false)
+  release()
+  const plan=await renewal
+  await operation
+  assert.equal(plan.remoteHash,'observed')
+  assert.equal(f.calls.filter(x=>x[0]==='cookies').length,1)
 })

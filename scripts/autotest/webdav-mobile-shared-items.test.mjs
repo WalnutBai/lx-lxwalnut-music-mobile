@@ -140,8 +140,11 @@ function fixture() {
       const { getRemoteWebDAVCookieState } = load('core/sync/webdavCookies.ts')
       return api.cookieSideHash(getRemoteWebDAVCookieState(platform, { [key(platform)]: cookie, [srcKey]: 'web' }))
     },
-    scoped: platform => api.syncSharedCookies({
-      target, legacy, mode: 'sync', choices: {}, onlyCookie: platform, isCurrent: () => true, getRevision: () => state.revision,
+    scoped: (platform, extra = {}) => api.syncSharedCookies({
+      target, legacy, mode: 'sync', choices: {}, onlyCookie: platform, isCurrent: () => true, getRevision: () => state.revision, ...extra,
+    }),
+    preflight: (platform, extra = {}) => api.syncSharedCookies({
+      target, legacy, mode: 'sync', choices: {}, preflight: platform, isCurrent: () => true, getRevision: () => state.revision, ...extra,
     }),
     local: (platform, cookie) => { state.settings[key(platform)] = cookie; if (platform === 'tx') state.settings[srcKey] = 'web' },
     run: (mode = 'sync', choices = {}) => api.syncSharedCookies({
@@ -774,4 +777,72 @@ test('another local renewal after an ambiguous upload can publish over the exact
   assert.equal(f.state.remote[key('wy')],c)
   assert.equal(f.state.puts,1)
   assert.deepEqual(f.state.installs,[])
+})
+
+test('preflight adopts same-account cloud Cookie, returns proof and observed predecessor; renewal writes once without revalidating cloud', async () => {
+  const f = fixture()
+  const a = wy('local'), b = wy('cloud'), c = wy('renewed')
+  f.local('wy', a)
+  f.state.remote = { [key('wy')]: b, [key('kg')]: kg('unchanged') }
+  f.state.loggedOut = { tx: identity }
+  const plan = (await f.preflight('wy')).outcomes.wy
+  assert.equal(f.state.settings[key('wy')], b)
+  assert.equal(plan.proof.cookie, b)
+  assert.equal(plan.remoteHash, f.hash('wy', b))
+  assert.equal(f.state.calls.length, 2)
+  f.rotate('wy', b, c, plan.remoteHash)
+  const result = await f.scoped('wy', { observedRemote: plan.remoteHash })
+  assert.deepEqual(result.failures, [])
+  assert.equal(f.state.puts, 1)
+  assert.equal(f.state.remote[key('wy')], c)
+  assert.equal(f.state.remote[key('kg')], kg('unchanged'))
+  assert.deepEqual(f.state.loggedOut, { tx: identity })
+  assert.deepEqual(f.state.calls.slice(2), [['wy', c]])
+  await f.run()
+  assert.equal(f.state.settings[key('wy')], c)
+})
+
+test('known predecessor fast write still compares a changed remote account and never uploads over it', async () => {
+  const f = fixture()
+  const a = wy('old'), c = wy('renewed')
+  f.local('wy', a)
+  f.state.remote = { [key('wy')]: a }
+  const plan = (await f.preflight('wy')).outcomes.wy
+  f.rotate('wy', a, c, plan.remoteHash)
+  f.state.remote[key('wy')] = wy('other', '9999999')
+  const result = await f.scoped('wy', { observedRemote: plan.remoteHash })
+  assert.equal(result.rows.length, 1)
+  assert.equal(f.state.puts, 0)
+  assert.deepEqual(f.state.calls.map(x => x[0]), ['wy','wy'])
+})
+
+test('reusable current-round proof includes trusted NetEase identity and avoids another local verification', async () => {
+  const f = fixture()
+  const a = wy('local'), b = wy('remote'), c = wy('rotated')
+  f.local('wy', a)
+  f.state.remote = {[key('wy')]:b}
+  const proof = cookie => ({status:'valid',cookie,profile:{verifiedAccountId:'3456789'}})
+  const outcome = (await f.preflight('wy', {proof:proof(a)})).outcomes.wy
+  assert.equal(outcome.proof.cookie,b)
+  assert.deepEqual(f.state.calls,[['wy',b]])
+  f.rotate('wy',b,c,outcome.remoteHash)
+  await f.scoped('wy',{proof:proof(c),observedRemote:outcome.remoteHash})
+  assert.equal(f.state.remote[key('wy')],c)
+  assert.equal(f.state.puts,1)
+  assert.deepEqual(f.state.calls,[['wy',b]])
+})
+
+test('startup conditional write conflict reports refreshed platform conflict to account initialization', async () => {
+  const f=fixture()
+  const a=wy('valid'), b=wy('invalid'), c=wy('other','9999999')
+  f.local('wy',a)
+  f.state.remote={[key('wy')]:b}
+  f.state.failures.set(b,'invalid')
+  f.state.beforePut=()=>{f.state.remote[key('wy')]=c;return true}
+  const result=await f.run()
+  assert.equal(result.outcomes.wy.conflict,true)
+  assert.equal(result.rows.some(row=>row.id==='cookies:wy'),true)
+  assert.equal(result.outcomes.wy.remoteHash,undefined)
+  assert.equal(f.state.settings[key('wy')],a)
+  assert.equal(f.state.remote[key('wy')],c)
 })

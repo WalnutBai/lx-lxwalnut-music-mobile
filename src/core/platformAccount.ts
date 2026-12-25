@@ -62,6 +62,10 @@ const exactVerifiedIdentity = (record: PlatformAccountRecord | undefined, hash: 
 const listeners = new Set<() => void>()
 let loadPromise: Promise<void> | null = null
 let startupCheckStarted = false
+let startupCookieReady: Promise<Awaited<ReturnType<typeof import('./sync/webdavSync').syncStartupCookies>>> | undefined
+export const waitForStartupCookieSync = () => startupCookieReady
+const startupOutcome = async (platform: PlatformAccountId, result?: Awaited<NonNullable<typeof startupCookieReady>>) =>
+  result ? (await import('./sync/webdavSync')).getStartupCookieOutcome(platform, result) : undefined
 const checkSeq = new Map<PlatformAccountId, number>()
 
 const emitUpdate = () => {
@@ -229,6 +233,15 @@ const checking = new Map<
 >()
 
 export const checkPlatformAccount = (platform: PlatformAccountId): Promise<void> => {
+  if (startupCookieReady) return startupCookieReady.then(async result => {
+    const proof = await startupOutcome(platform, result)
+    if (proof?.conflict) return
+    if (proof?.proof?.status === 'valid' && proof.proof.cookie === getCookie(platform)) return
+    await checkPlatformAccountNow(platform)
+  })
+  return checkPlatformAccountNow(platform)
+}
+const checkPlatformAccountNow = (platform: PlatformAccountId): Promise<void> => {
   if (platform === 'tx')
     return loadRecords()
       .then(() => qqAccount.run('verify'))
@@ -324,7 +337,12 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
 
 const checkQQAccount = async (trigger: QQCheckTrigger) => {
   await loadRecords()
-  return qqAccount.run(trigger)
+  const result = await startupCookieReady
+  const outcome = await startupOutcome('tx', result)
+  if (outcome?.conflict) return { success: false, skipped: true, reason: 'conflict' }
+  const proof = outcome?.proof
+  return qqAccount.run(trigger, undefined, proof?.status === 'valid' && proof.cookie === getCookie('tx')
+    ? proof.profile : undefined)
 }
 
 export const renewCurrentQQAccount = () => checkQQAccount('manual')
@@ -394,18 +412,20 @@ const fetchIsolatedAccount = async (platform: PlatformAccountId, cookie: string)
   return { name: info.name, avatar: info.avatar, userId: info.uin, verifiedAccountId: info.verifiedAccountId }
 }
 
-export const verifyWebDAVCookieCandidate = async (platform: PlatformAccountId, cookie: string): Promise<WebDAVCookieProof> => {
+export const verifyWebDAVCookieCandidate = async (platform: PlatformAccountId, cookie: string, isCurrent = () => true): Promise<WebDAVCookieProof> => {
+  const account = capturePlaylistAccount(platform)
   try {
     const profile = await fetchIsolatedAccount(platform, cookie)
-    if (getCookie(platform) === cookie) {
+    if (getCookie(platform) === cookie && isCurrent()) {
       await loadRecords()
-      if (getCookie(platform) === cookie) {
+      if (getCookie(platform) === cookie && isCurrent() && isCurrentPlaylistAccount(account)) {
         const previous = records[platform]
         const cookieHash = toMD5(cookie)
-        const next: PlatformAccountRecord = { cookieHash, status: previous && previous.cookieHash === cookieHash ? previous.status : 'valid',
-          verifiedForWebDAV: true, profile }
+        const next: PlatformAccountRecord = { cookieHash, status: 'valid', verifiedForWebDAV: true, profile }
         if (JSON.stringify(previous) !== JSON.stringify(next)) {
+          checkSeq.set(platform, (checkSeq.get(platform) ?? 0) + 1)
           records[platform] = next
+          emitUpdate()
           await saveRecords()
         }
       }
@@ -623,14 +643,24 @@ export const initPlatformAccounts = async () => {
   registerQQAccount()
   registerCookiePersistence('wy', 'common.wy_cookie')
   registerCookiePersistence('kg', 'common.kg_cookie')
-  await loadRecords()
+  startupCookieReady = loadRecords().then(async () => {
+    if (!settingState.setting['sync.webdav.autoSync'] || !settingState.setting['sync.webdav.syncCookies'] ||
+        !settingState.setting['sync.webdav.url']) return
+    const { syncStartupCookies } = await import('./sync/webdavSync')
+    return syncStartupCookies()
+  }).catch(() => undefined)
+  const result = await startupCookieReady
   const wyCookie = getCookie('wy')
-  if (wyCookie) void wyUser.refreshLoginToken(wyCookie, true)
-  await Promise.all([
-    checkPlatformAccount('wy'),
-    checkQQAccount('startup'),
-    checkPlatformAccount('kg'),
-  ])
+  if (wyCookie && !(await startupOutcome('wy', result))?.conflict) void wyUser.refreshLoginToken(wyCookie, true)
+  try {
+    await Promise.all([
+      checkPlatformAccount('wy'),
+      checkQQAccount('startup'),
+      checkPlatformAccount('kg'),
+    ])
+  } finally {
+    startupCookieReady = undefined
+  }
 }
 
 export const usePlatformAccount = (
