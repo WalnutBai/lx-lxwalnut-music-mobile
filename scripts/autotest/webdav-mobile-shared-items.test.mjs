@@ -17,7 +17,7 @@ const srcKey = 'common.tx_cookie_source'
 
 function fixture() {
   const state = {
-    remote: {}, loggedOut: {}, puts: 0, installs: [], calls: [], failures: new Map(),
+    remote: {}, loggedOut: {}, puts: 0, gets: 0, qqDirectionCalls: 0, installs: [], calls: [], failures: new Map(),
     identities: new Map(), revision: 0, missing: false, legacy: undefined, afterInstall: undefined, failPersistence: false,
     settings: { [key('tx')]: '', [key('wy')]: '', [key('kg')]: '', [srcKey]: '',
       'sync.webdav.syncCookies': true, 'sync.webdav.url': 'fixture', 'sync.webdav.path': '/fixture/',
@@ -40,14 +40,22 @@ function fixture() {
     } },
     '@/core/common': { updateSetting },
     '@/utils/log': {},
+    './utils/crypto': {}, '@/utils/request': {},
+    './qqAuthRequest': { postQQAuth: async () => ({
+      statusCode: 200,
+      body: { code: 0, req_0: { code: 0, data: state.renewReply } },
+    }) },
     '@/plugins/storage': {
-      getData: async id => saved.get(id),
+      getData: async id => { await state.onGetData?.(id); return saved.get(id) },
       saveData: async (id, value) => { state.saves = (state.saves ?? 0) + 1; saved.set(id, structuredClone(value)) },
     },
     '@/utils/webdav': {
-      readSharedFile: async path => path.endsWith('/user_apis.json') && state.sourceRemote ? { kind:'present', body:JSON.stringify({version:'2', data:state.sourceRemote}), etag:'sources' } : path === target.path && !state.missing
+      readSharedFile: async path => {
+        if (path === target.path) state.gets++
+        return path.endsWith('/user_apis.json') && state.sourceRemote ? { kind:'present', body:JSON.stringify({version:'2', data:state.sourceRemote}), etag:'sources' } : path === target.path && !state.missing
         ? { kind: 'present', body: JSON.stringify({ version: '3', data: { cookies: state.remote, loggedOut: state.loggedOut, extension: 1 } }), etag: 'v1' }
-        : { kind: 'missing' },
+        : { kind: 'missing' }
+      },
       writeSharedFile: async (path, body, _current, isCurrent) => {
         if (path.endsWith('/user_apis.json')) {
           assert.ok(await isCurrent())
@@ -67,21 +75,24 @@ function fixture() {
         return { kind: 'written', current: { kind: 'present', body } }
       },
     },
+    '@/utils/musicSdk/tx/qqSessionAccess': { captureQQSession: () => ({ cookie: state.settings[key('tx')], version:state.revision, accountVersion:state.revision }) },
     '@/core/platformAccount': {
       verifyWebDAVCookieCandidate: async (platform, cookie) => {
         state.calls.push([platform, cookie])
+        await state.onVerify?.(platform, cookie)
         const error = state.failures.get(cookie)
         if (error) return { status: error }
         const id = /(?:uin|userid|uid)=([0-9]+)/.exec(cookie)?.[1]
         return { status: 'valid', cookie, profile: state.identities.get(cookie) ?? { userId: id, verifiedAccountId: id } }
       },
-      installValidatedWebDAVCookie: async (platform, cookie, current, _id, _commit, proof) => {
+      installValidatedWebDAVCookie: async (platform, cookie, current, _id, commit, proof) => {
         assert.equal(proof.status, 'valid')
         assert.equal(proof.cookie, cookie)
         if (!current()) return 'stale'
         state.installs.push(platform)
-        updateSetting({ [key(platform)]: cookie, ...(platform === 'tx' ? { [srcKey]: 'web' } : {}),
+        const apply = () => updateSetting({ [key(platform)]: cookie, ...(platform === 'tx' ? { [srcKey]: 'web' } : {}),
           ...load('core/sync/webdavCookieIntent.ts').cookieIntentPatch(platform) }, 'webdav')
+        if (commit) commit(apply); else apply()
         state.afterInstall?.(platform)
         return current() ? 'saved' : 'stale'
       },
@@ -108,6 +119,8 @@ function fixture() {
       './webdavSharedState': 'core/sync/webdavSharedState.ts',
       './webdavCookieIntent': 'core/sync/webdavCookieIntent.ts',
       '@/utils/musicSdk/tx/qqCookie': 'utils/musicSdk/tx/qqCookie.ts',
+      './qqCookie': 'utils/musicSdk/tx/qqCookie.ts',
+      './qqTrackIdentity': 'utils/musicSdk/tx/qqTrackIdentity.ts',
       '@/utils/cookie': 'utils/cookie.ts',
     }
     id = paths[id] ?? id
@@ -120,6 +133,13 @@ function fixture() {
     const exports = {}
     modules.set(id, exports)
     new Function('require', 'exports', compilation.outputText)(load, exports)
+    if (id === 'core/sync/webdavCookies.ts') {
+      const choose = exports.chooseCookieDirection
+      exports.chooseCookieDirection = (...args) => {
+        if ([args[0], args[1]].some(side => side.kind === 'cookie' && side.entry.cookie.includes('qqmusic_key='))) state.qqDirectionCalls++
+        return choose(...args)
+      }
+    }
     return exports
   }
   const { contentTarget } = load('core/sync/webdavSharedState.ts')
@@ -128,12 +148,14 @@ function fixture() {
   const api = load('core/sync/webdavSharedItems.ts')
   return {
     state, saved, target,
+    renew: raw => load('utils/musicSdk/tx/login.ts').requestQQCredentialRenewal(raw),
     runSources: (mode = 'sync', choices = {}) => api.syncSharedSources({ target:contentTarget(state.settings,'user_apis.json'), legacy:contentTarget(state.settings,'settings.json'), mode, choices, isCurrent:()=>true,getRevision:()=>state.revision }),
     setIntent: (platform, intent) => Object.assign(state.settings, load('core/sync/webdavCookieIntent.ts').cookieIntentPatch(platform, intent)),
     local: (platform, cookie) => { state.settings[key(platform)] = cookie; if (platform === 'tx') state.settings[srcKey] = 'web' },
-    run: (mode = 'sync', choices = {}) => api.syncSharedCookies({
+    claim: (current = () => true) => api.claimQQCookieRenewal(target, '', current),
+    run: (mode = 'sync', choices = {}, qq) => api.syncSharedCookies({
       target, legacy, mode, choices, isCurrent: () => true, getRevision: () => state.revision,
-      readLegacyBackup: async () => state.legacy,
+      readLegacyBackup: async () => { state.legacyReads=(state.legacyReads??0)+1; await state.onLegacy?.();return state.legacy }, qq,
     }),
   }
 }
@@ -142,7 +164,10 @@ test('C01 equal Cookie bytes make no profile lookup or upload; independent platf
   const f = fixture()
   f.local('tx', qq('old')); f.local('wy', wy('old'))
   f.state.remote = { [key('tx')]: qq('old'), [srcKey]: 'web', [key('wy')]: wy('old'), extension: 'opaque' }
-  await f.run(); await f.run()
+  await f.run()
+  assert.equal(f.state.qqDirectionCalls, 1)
+  await f.run()
+  assert.equal(f.state.qqDirectionCalls, 1, 'unchanged QQ skips redundant direction calculation')
   assert.equal(f.state.puts, 0)
   assert.equal(f.state.calls.length, 0)
   f.local('tx', qq('new')); f.local('wy', wy('new'))
@@ -196,6 +221,31 @@ test('C04 later genuine music-key expiry wins even when issued earlier; first sy
   assert.deepEqual((await f.run()).rows, [])
   assert.equal(f.state.settings[key('tx')], laterExpiry)
   assert.equal(f.state.calls.length, 2)
+})
+
+test('QQ response with lifetime but no issue timestamp cannot win a conflict by a fast device clock', async () => {
+  const f = fixture()
+  const original = qq('base', '1234567', '; psrf_musickey_createtime=1700000000; keyExpiresIn=259200')
+  f.local('tx', original)
+  f.state.remote[key('tx')] = original
+  await f.run()
+  f.state.renewReply = { musickey: 'local-key', keyExpiresIn: 259200 }
+  const clock = Date.now
+  let renewed
+  try {
+    Date.now = () => 1700518400000
+    renewed = await f.renew(original)
+  } finally { Date.now = clock }
+  assert.equal(renewed.result, 'ok')
+  assert.doesNotMatch(renewed.cookie, /psrf_musickey_(?:createtime|expiresat)=/i)
+  const cloud = qq('cloud-key', '1234567', '; psrf_musickey_createtime=1700086400; psrf_musickey_expiresat=1700345600')
+  f.local('tx', renewed.cookie)
+  f.state.remote[key('tx')] = cloud
+  const result = await f.run()
+  assert.deepEqual(result.rows, [])
+  assert.equal(f.state.settings[key('tx')], cloud)
+  assert.equal(f.state.puts, 0)
+  assert.equal(f.state.remote[key('tx')], cloud)
 })
 
 test('C05 unknown expiry uses common record; otherwise use valid cloud Cookie for the verified same account', async () => {
@@ -629,4 +679,199 @@ test('source merge unknown PUT outcome with changed cloud content, and ambiguous
     assert.equal(f.state.sourcePuts, puts)
     assert.equal(f.state.sourceInstalls, installs)
   }
+})
+
+const preflight = (commit = () => assert.fail('unexpected adoption'), identity) => ({kind:'preflight',commit,identity})
+const publication = (cookie, round, isCurrent = () => true, only = true) => ({ kind:'publish', only,
+  publication:{cookie, round, isCurrent, proof:{status:'valid',cookie,profile:{verifiedAccountId:'1234567'}}} })
+
+test('Q01 verified newer QQ cloud candidate installs once before renewal', async () => {
+  const f = fixture()
+  f.local('tx',qq('old','1234567','; psrf_musickey_expiresat=1800000000'))
+  f.state.remote[key('tx')] = qq('new','1234567','; psrf_musickey_expiresat=1800010000')
+  f.state.remote[key('wy')] = wy('untouched')
+  let count=0
+  const result = await f.run('sync',{},preflight((_cookie,same,apply)=>{assert.equal(same,true);count++;apply()}))
+  assert.equal(result.qq.direction,'download')
+  assert.equal(count,1)
+  assert.equal(result.qq.adoptedProof.cookie,f.state.remote[key('tx')])
+  assert.equal(f.state.gets,1)
+  assert.equal(f.state.puts,0)
+  assert.equal(f.state.calls.length,2)
+})
+
+test('Q02 overlapping ordinary local upload yields QQ to its renewal owner; one GET, one PUT, two old candidate validations', async () => {
+  for (const first of ['normal','renew']) {
+    const f=fixture()
+    const local=qq('local','1234567','; psrf_musickey_expiresat=1800020000')
+    const remote=qq('cloud','1234567','; psrf_musickey_expiresat=1800000000')
+    f.local('tx',local)
+    f.state.remote[key('tx')]=remote
+    let enter, release
+    const entered=new Promise(resolve=>{enter=resolve})
+    const hold=new Promise(resolve=>{release=resolve})
+    f.state.onVerify=async()=>{enter();await hold}
+    let normal, renew, finish
+    if(first==='normal') { normal=f.run();await entered;finish=f.claim();renew=f.run('sync',{},preflight()) }
+    else { finish=f.claim();renew=f.run('sync',{},preflight());await entered;normal=f.run() }
+    await new Promise(setImmediate)
+    release()
+    const [plan]=await Promise.all([renew,normal])
+    assert.equal(plan.qq.direction,'upload')
+    assert.equal(f.state.puts,0,'old credential never uploaded')
+    assert.equal(f.state.gets,1)
+    assert.equal(f.state.calls.length,2)
+    assert.equal(f.state.qqDirectionCalls, 1, 'only the preflight owner plans QQ')
+    const renewed=qq('renewed','1234567','; psrf_musickey_expiresat=1800030000')
+    f.local('tx',renewed);finish()
+    await f.run('sync',{},publication(renewed,plan.qq.round))
+    assert.equal(f.state.puts,1)
+    assert.equal(f.state.gets,1)
+    assert.equal(f.state.calls.length,2)
+    assert.equal(f.state.remote[key('tx')],renewed)
+    assert.equal(f.state.qqDirectionCalls, 2, 'one preflight and one publication decision')
+  }
+})
+
+test('normal sync continues independent WY upload while renewal owns QQ', async () => {
+  const f=fixture()
+  f.local('tx',qq('local','1234567','; psrf_musickey_expiresat=1800020000'))
+  f.state.remote[key('tx')]=qq('cloud','1234567','; psrf_musickey_expiresat=1800000000')
+  f.local('wy',wy('local-wy'))
+  const finish=f.claim()
+  const plan=await f.run('sync',{},preflight())
+  await f.run()
+  assert.equal(f.state.puts,1)
+  assert.equal(f.state.remote[key('wy')],wy('local-wy'))
+  assert.match(f.state.remote[key('tx')],/qqmusic_key=cloud/)
+  finish()
+  const renewed=qq('renewed','1234567','; psrf_musickey_expiresat=1800030000')
+  f.local('tx',renewed)
+  await f.run('sync',{},publication(renewed))
+  assert.equal(f.state.puts,2)
+  assert.equal(f.state.remote[key('wy')],wy('local-wy'))
+  assert.equal(f.state.remote[key('tx')],renewed)
+})
+
+test('overlap conflict computes and persists QQ decision once', async()=>{
+  const f=fixture()
+  f.local('tx',qq('local'));f.state.remote[key('tx')]=qq('other','9876543')
+  let enter,release
+  const entered=new Promise(r=>{enter=r}),hold=new Promise(r=>{release=r})
+  f.state.onVerify=async()=>{enter();await hold}
+  const normal=f.run();await entered
+  const finish=f.claim(),renew=f.run('sync',{},preflight())
+  await new Promise(setImmediate);release()
+  const [result]=await Promise.all([renew,normal]);finish()
+  assert.equal(result.qq.direction,'conflict')
+  assert.equal(f.state.gets,1)
+  assert.equal(f.state.calls.length,2)
+  assert.equal(f.state.puts,0)
+  const saved=f.state.saves
+  await f.run()
+  assert.equal(f.state.saves,saved)
+})
+
+test('stale QQ publication cannot touch replacement or skip ordinary WY work',async()=>{
+  const f=fixture();const cookie=qq('new')
+  f.local('tx',qq('switched','9876543'));f.local('wy',wy('local'))
+  await assert.rejects(f.run('sync',{},publication(cookie)),/已变化/)
+  assert.equal(f.state.calls.length,0)
+  await f.run('sync',{},publication(cookie,undefined,()=>false,false))
+  assert.equal(f.state.remote[key('wy')],wy('local'))
+  assert.equal(f.state.remote[key('tx')],undefined)
+})
+
+test('historical exact identity is only used for lineage after invalid credential',async()=>{
+  for(const accountId of ['1234567','9876543']){
+    const f=fixture();f.local('tx',qq('expired'));f.state.remote[key('tx')]=qq('usable')
+    f.state.failures.set(qq('expired'),'invalid')
+    let same
+    const result=await f.run('sync',{},preflight((_cookie,value,apply)=>{same=value;apply()},{accountId,accountKind:'qq'}))
+    assert.equal(result.qq.direction,'download');assert.equal(same,accountId==='1234567')
+    assert.equal(f.state.calls.length,2)
+  }
+})
+
+test('publication generation fence prevents stale equal raw bytes after remote verification',async()=>{
+  const f=fixture();const local=qq('new','1234567','; psrf_musickey_expiresat=1800020000')
+  f.local('tx',local);f.state.remote[key('tx')]=qq('old')
+  let current=true
+  f.state.onVerify=async()=>{current=false}
+  await assert.rejects(f.run('sync',{},publication(local,undefined,()=>current)),/已变化/)
+  assert.equal(f.state.puts,0)
+})
+
+test('conflict resolution returns exact selected proof without another profile request',async()=>{
+  const f=fixture();const remote=qq('new','9876543')
+  f.local('tx',qq('old'));f.state.remote[key('tx')]=remote
+  await f.run()
+  const before=f.state.calls.length
+  const result=await f.run('resolve',{'cookies:tx':'remote'})
+  assert.equal(result.resolvedQQ.snapshot.cookie,remote)
+  assert.equal(result.resolvedQQ.proof.cookie,remote)
+  assert.equal(f.state.calls.length-before,2)
+})
+
+test('stale renewal ownership never drops newer valid, switched or logged-out ordinary account edits',async()=>{
+  for(const action of ['same','different','logout']){
+    const f=fixture()
+    const old=qq('old','1234567','; psrf_musickey_expiresat=1800010000')
+    const remote=qq('cloud','1234567','; psrf_musickey_expiresat=1800000000')
+    const latest=qq('latest',action==='different'?'9876543':'1234567','; psrf_musickey_expiresat=1800030000')
+    f.local('tx',old);f.state.remote[key('tx')]=remote
+    let current=true,enter,release
+    const entered=new Promise(r=>{enter=r}),hold=new Promise(r=>{release=r})
+    f.state.onVerify=async(_platform,cookie)=>{if(cookie===old){enter();await hold}}
+    const finish=f.claim(()=>current)
+    const renew=f.run('sync',{},preflight())
+    await entered
+    current=false
+    if(action==='logout'){f.local('tx','');f.setIntent('tx',{kind:'logout',accountId:'1234567',accountKind:'qq'})}
+    else f.local('tx',latest)
+    const result=await f.run()
+    if(action==='same') assert.equal(f.state.remote[key('tx')],latest)
+    else if(action==='different'){assert.equal(f.state.remote[key('tx')],remote);assert.equal(result.rows[0].id,'cookies:tx')}
+    else {assert.equal(f.state.remote[key('tx')],undefined);assert.equal(f.state.loggedOut.tx.accountId,'1234567')}
+    release();await renew;finish()
+    assert.equal(f.state.puts,action==='different'?0:1)
+  }
+})
+
+test('overlapping first migration reads old backup once and publishes exact verified adopted key to canonical file',async()=>{
+  const f=fixture()
+  const old=qq('old','1234567','; psrf_musickey_expiresat=1800000000')
+  const adopted=qq('new','1234567','; psrf_musickey_expiresat=1800010000')
+  f.local('tx',old);f.state.missing=true
+  f.state.legacy={cookies:{[key('tx')]:adopted,[srcKey]:'web'}}
+  let enter,release
+  const entered=new Promise(r=>{enter=r}),hold=new Promise(r=>{release=r})
+  f.state.onLegacy=async()=>{enter();await hold}
+  const finish=f.claim()
+  const renew=f.run('sync',{},preflight((_cookie,_same,apply)=>apply()))
+  await entered
+  const normal=f.run();await new Promise(setImmediate);release()
+  const [plan]=await Promise.all([renew,normal]);finish()
+  assert.equal(plan.qq.direction,'download')
+  assert.equal(f.state.legacyReads,1)
+  assert.equal(f.state.gets,1)
+  assert.equal(f.state.calls.length,2)
+  await f.run('sync',{},publication(adopted,plan.qq.round))
+  assert.equal(f.state.puts,1)
+  assert.equal(f.state.gets,1)
+  assert.equal(f.state.legacyReads,1)
+  assert.equal(f.state.calls.length,2)
+  assert.equal(f.state.remote[key('tx')],adopted)
+})
+
+test('ordinary Cookie comparison never publishes an account read after its snapshot changed',async()=>{
+  const f=fixture()
+  const A=qq('A','1234567'), B=qq('B','9876543')
+  f.local('tx',A)
+  let changed=false
+  f.state.onGetData=async id=>{if(id.endsWith('_cookies:tx')&&!changed){changed=true;f.local('tx',B)}}
+  f.state.onVerify=async(_platform,cookie)=>{if(cookie===B)f.local('tx',A)}
+  await f.run()
+  assert.equal(f.state.puts,0)
+  assert.notEqual(f.state.remote[key('tx')],B)
 })

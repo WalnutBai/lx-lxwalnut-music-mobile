@@ -7,6 +7,8 @@ import {
   mergeQQCookie,
   normalizeQQAccountId,
   parseQQCookieCredential,
+  qqServerEpoch,
+  qqExpiryFromLifetime,
 } from './qqCookie'
 import { postQQAuth } from './qqAuthRequest'
 import type { QQRenewal } from './qqSession'
@@ -434,16 +436,24 @@ export const requestQQCredentialRenewal = async (cookie: string): Promise<QQRene
   )
     return { result: 'unknown' }
 
-  const createdAt = Number(data.musickeyCreateTime) || Math.floor(Date.now() / 1000)
   const validFor = Number(data.keyExpiresIn ?? data.key_expires_in)
+  // A web cookie is shared across devices: never synthesize a service timestamp from this device.
+  const createdAt = webRefresh
+    ? (qqServerEpoch(String(data.musickeyCreateTime ?? '')) ?? 0) / 1000
+    : Number(data.musickeyCreateTime) || Math.floor(Date.now() / 1000)
+  const webLifetime = Number.isInteger(validFor) && Number.isSafeInteger(validFor * 1000) && validFor > 0 ? validFor : 0
+  const serviceExpiry = webRefresh ? qqExpiryFromLifetime(createdAt * 1000, webLifetime * 1000) : undefined
+  const webExpiresAt = serviceExpiry && qqServerEpoch(String(serviceExpiry / 1000)) ? String(serviceExpiry / 1000) : null
   const nonEmpty = (value: unknown) => (typeof value === 'string' ? value : '')
   const updated = mergeQQCookie(cookie, {
     qqmusic_key: nextKey,
     qm_keyst: nextKey,
     euin: nonEmpty(data.encryptUin),
-    psrf_musickey_createtime: String(createdAt),
-    psrf_musickey_expiresAt: validFor > 0 ? String(createdAt + validFor) : null,
-    key_expires_in: null,
+    psrf_musickey_createtime: !webRefresh || createdAt > 0 ? String(createdAt) : null,
+    psrf_musickey_expiresAt: webRefresh
+      ? webExpiresAt
+      : validFor > 0 ? String(createdAt + validFor) : null,
+    key_expires_in: webRefresh && !webExpiresAt && webLifetime ? String(webLifetime) : null,
     keyExpiresIn: null,
     ...(webRefresh
       ? {
