@@ -107,7 +107,7 @@ export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disable
                 local: formatConflictValue(conflict.id, conflict.local, t, themeNames, conflict.remote),
                 remote: formatConflictValue(conflict.id, conflict.remote, t, themeNames, conflict.local),
               }
-              const wholeGroup = conflict.id === key
+              const wholeGroup = conflict.id === key || conflict.id === 'themes:pack'
               const hasDetail = !wholeGroup && ((values.local + values.remote).length > 40 ||
                 values.local.includes('\n') || values.remote.includes('\n'))
               return (

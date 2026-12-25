@@ -89,6 +89,7 @@ const filterWebDAVSettings = (settings: Partial<LX.AppSetting>, domain: WebDAVOr
   Object.fromEntries(Object.entries(settings).filter(([key]) => webdavSettingDomain(key) === domain)) as Partial<LX.AppSetting>
 
 export const filterWebDAVSystemSettings = (settings: Partial<LX.AppSetting>) => filterWebDAVSettings(settings, 'settings')
+export const getWebDAVThemeSettings = () => filterWebDAVSettings(settingState.setting, 'themes')
 
 const getBackupCookies = (settings: Partial<LX.AppSetting>): Partial<LX.AppSetting> => {
   const cookies: Partial<LX.AppSetting> = {}
@@ -271,13 +272,23 @@ export const projectWebDAVOrdinaryData = (domain: WebDAVOrdinaryDomain, data: Ba
   return { settings, privateFiles }
 }
 
+export const refreshWebDAVTheme = async (isCurrent: () => boolean) => {
+  const check = () => { if (!isCurrent()) throw new Error('同步内容已变化，请重新查看') }
+  const { getTheme } = await import('@/theme/themes')
+  const { applyTheme } = await import('@/core/theme')
+  check()
+  const theme = await getTheme()
+  check()
+  await applyTheme(theme)
+}
+
 export const applyWebDAVResourceData = async (
   domain: 'themes' | 'images', data: BackupData, isCurrent: () => boolean,
   applySettings: (settings: Partial<LX.AppSetting>) => Promise<void>,
 ) => {
   const check = () => { if (!isCurrent()) throw new Error('同步内容已变化，请重新查看') }
   const selected = projectWebDAVOrdinaryData(domain, data)
-  const { replaceSyncedThemes, getTheme } = await import('@/theme/themes')
+  const { replaceSyncedThemes } = await import('@/theme/themes')
   await replaceSyncedThemes(domain === 'themes' ? selected.themesData : undefined, isCurrent, async () => {
     for (const file of selected.privateFiles ?? []) {
       check()
@@ -299,11 +310,7 @@ export const applyWebDAVResourceData = async (
   }
   check()
   if (Object.keys(settings).length) await applySettings(settings)
-  const { applyTheme } = await import('@/core/theme')
-  check()
-  const theme = await getTheme()
-  check()
-  await applyTheme(theme)
+  await refreshWebDAVTheme(isCurrent)
 }
 
 const getCurrentListData = async (): Promise<LX.List.ListDataFull> => {
@@ -360,7 +367,7 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     data.themesData = (await getData('@theme', webdav)) as LX.Theme[] | undefined
     if (webdav) {
       data.themesData ??= []
-      data.settings = { ...data.settings, ...filterWebDAVSettings(settingState.setting, 'themes') }
+      data.settings = { ...data.settings, ...getWebDAVThemeSettings() }
     }
   }
   if (webdav && actualSelection.images) {

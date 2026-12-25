@@ -39,6 +39,9 @@ const state = () => ({
   'localRec.dailyCache': { date: 'today', ids: ['local-song'], salt: 0 },
   'localRec.strength': 1, 'localRec.artistWeights': { Alice: 2 },
   'common.isAutoTheme': false, 'common.isDarkTheme': false, 'theme.picOpacity': 90,
+  'theme.id': 'editorial', 'theme.dynamicBg': true, 'theme.dynamicBgGlobal': false,
+  'theme.fontShadow': false, 'theme.isLandscapeStretch': false,
+  'theme.bottomPlayerBgOpacity': 95, 'theme.bottomPlayerBgRadius': 16, 'theme.searchTipOpacity': 70,
   [bg]: '',
 })
 const theme = (primary = '#fff', font = 'file://' + root + '/fonts/test.ttf') => ({
@@ -64,8 +67,14 @@ const fixture = ({ actualProfiles = false } = {}) => {
   const calls = []
   const writes = []
   const restoredFiles = []
+  const resourceReads = []
+  const responseBytes = []
+  const requestBytes = []
   let revision = 0, current = true, legacy, legacyReads = 0, flushFailure, onWrite, failFile
-  let refreshes = 0, flushCount = 0
+  let refreshes = 0, flushCount = 0, archiveParses = 0, themeReplacements = 0
+  const instrumentedFormat = load('src/core/sync/webdavBackupFormat.ts', {
+    '@/theme/themes/zipUtils': { ...zip, parseZip: (...args) => { archiveParses++; return zip.parseZip(...args) } },
+  })
   const storageApi = {
     getData: async key => storage.get(key) ?? null,
     saveData: async (key, value) => { storage.set(key, JSON.parse(JSON.stringify(value))) },
@@ -91,11 +100,13 @@ const fixture = ({ actualProfiles = false } = {}) => {
     readSharedFile: async (path, options) => {
       calls.push(['GET', path, options?.refresh ?? false])
       const body = remote.get(path)
+      if (body !== undefined) responseBytes.push(path.endsWith('.zip') ? Buffer.from(body,'base64').length : Buffer.byteLength(body))
       return body === undefined ? { kind: 'missing' } : { kind: 'present', body, etag: body }
     },
     writeSharedFile: async (path, body, before, guard, allowUnconditional) => {
       if (!await guard()) return { kind: 'precondition_failed' }
       calls.push(['PUT', path, !!allowUnconditional])
+      requestBytes.push(path.endsWith('.zip') ? Buffer.from(body,'base64').length : Buffer.byteLength(body))
       const currentBody = remote.get(path)
       if ((before.kind === 'missing' ? undefined : before.body) !== currentBody) return { kind: 'precondition_failed' }
       if (onWrite) {
@@ -123,7 +134,7 @@ const fixture = ({ actualProfiles = false } = {}) => {
       }
       return [...entries.values()]
     },
-    readFileAsBase64: async path => files.get(path),
+    readFileAsBase64: async path => { resourceReads.push(path); return files.get(path) },
     writeFile: async (path, data) => {
       if (failFile === path) throw Error('simulated write failure')
       restoredFiles.push(path); files.set(path, data)
@@ -140,7 +151,7 @@ const fixture = ({ actualProfiles = false } = {}) => {
       replaceSyncedThemes: async (themes, stillCurrent, restoreFiles) => {
         assert.ok(stillCurrent())
         if (restoreFiles) await restoreFiles()
-        if (themes !== undefined) await storageApi.saveData('@theme', themes)
+        if (themes !== undefined) { themeReplacements++; await storageApi.saveData('@theme', themes) }
       },
       getTheme: async () => (storage.get('@theme') ?? [])[0],
     },
@@ -149,7 +160,7 @@ const fixture = ({ actualProfiles = false } = {}) => {
   const sync = load('src/core/sync/webdavOrdinarySync.ts', {
     '@/core/common': { updateSetting },
     '@/store/setting/action': settingActions,
-    './syncHelpers': helpers, './webdavBackupFormat': format, './webdavSharedState': shared,
+    './syncHelpers': helpers, './webdavBackupFormat': instrumentedFormat, './webdavSharedState': shared,
   })
   const path = domain => '/LX/' + domain + (domain === 'settings' ? '.json' : '.zip')
   const target = domain => ({ key: path(domain), path: path(domain) })
@@ -167,7 +178,8 @@ const fixture = ({ actualProfiles = false } = {}) => {
     setLegacy(data) { legacy = data }, get legacyReads() { return legacyReads },
     setCurrent(value) { current = value }, onWrite(fn) { onWrite = fn },
     failFlush(value) { flushFailure = value === 'next-apply' ? flushCount + 2 : value }, failFile(value) { failFile = value },
-    get refreshes() { return refreshes },
+    get refreshes() { return refreshes }, get archiveParses() { return archiveParses },
+    get themeReplacements() { return themeReplacements }, resourceReads, responseBytes, requestBytes,
   }
 }
 
@@ -549,7 +561,7 @@ test('same-name custom themes retain distinguishable selected theme IDs in confl
   assert.equal(rows.length, 1)
   assert.match(rows[0].local.fields.find(({ key }) => key === 'theme.id').value, /Same theme \(user_theme_custom-b\)/)
   assert.match(rows[0].remote.fields.find(({ key }) => key === 'theme.id').value, /Same theme \(user_theme_custom-a\)/)
-  await f.run('themes', 'resolve', { themes: 'remote' })
+  await f.run('themes', 'resolve', { 'themes:pack': 'remote' })
   assert.equal(f.settings['theme.id'], 'user_theme_custom-a')
 })
 
@@ -569,4 +581,352 @@ test('resource conflict summary reports a changed custom theme beyond the first 
   assert.match(rows[0].remote.examples[0], /^Theme · 6 · [a-f0-9]{8}$/)
   assert.notEqual(rows[0].local.examples[0], rows[0].remote.examples[0])
   assert.equal(rows[0].local.examples.length, 1)
+})
+
+const themeOpacity = 'theme.bottomPlayerBgOpacity'
+const themeRadius = 'theme.bottomPlayerBgRadius'
+const tipOpacity = 'theme.searchTipOpacity'
+const modeKeys = ['common.isAutoTheme', 'common.isDarkTheme']
+const themeRow = key => 'themes:' + key
+const remoteThemes = f => format.parseWebDAVZipFile('themes.zip', f.remote.get(f.path('themes'))).data
+const captureOldThemeBaseline = async (f, remote = remoteThemes(f)) => {
+  const local = f.helpers.projectWebDAVOrdinaryData('themes', await f.helpers.getAllDataForSync({ themes: true }, true))
+  await f.shared.saveRecord(f.target('themes'), { local: f.shared.digest(local),
+    remote: f.shared.digest(f.helpers.projectWebDAVOrdinaryData('themes', remote)) })
+}
+const updateRemoteThemeSettings = (f, changes) => {
+  const cloud = remoteThemes(f)
+  f.putResource('themes', { ...cloud, settings: { ...cloud.settings, ...changes } })
+}
+
+test('theme settings merge independent units once while preserving unresolved values and pack bytes', async () => {
+  const f = fixture()
+  f.storage.set('@theme', [theme()])
+  f.files.set(root + '/fonts/test.ttf', file('fonts/test.ttf', 'font').data)
+  await f.run('themes', 'upload')
+  f.updateSetting({ [themeOpacity]: 55, [themeRadius]: 19 })
+  updateRemoteThemeSettings(f, { [themeOpacity]: 65, [tipOpacity]: 25 })
+  const writes = f.writes.length, reads = f.archiveParses, diskReads = f.resourceReads.length
+  const rows = await f.run('themes')
+  assert.deepEqual(rows.map(row => row.id), [themeRow(themeOpacity)])
+  assert.equal(f.writes.length, writes + 1)
+  assert.equal(f.archiveParses - reads, 1)
+  assert.equal(f.resourceReads.length - diskReads, 1)
+  assert.equal(f.settings[themeOpacity], 55)
+  assert.equal(f.settings[themeRadius], 19)
+  assert.equal(f.settings[tipOpacity], 25)
+  assert.equal(remoteThemes(f).settings[themeOpacity], 65)
+  assert.equal(remoteThemes(f).settings[themeRadius], 19)
+  assert.equal(remoteThemes(f).settings[tipOpacity], 25)
+  assert.equal(remoteThemes(f).privateFiles[0].data, file('fonts/test.ttf', 'font').data)
+  assert.equal(f.restoredFiles.length, 0)
+  assert.equal(f.themeReplacements, 0)
+  assert.equal(f.refreshes, 0)
+  // Packing/normalization must not cause upload loops or lose the unresolved side.
+  assert.deepEqual(await f.run('themes'), rows)
+  assert.equal(f.writes.length, writes + 1)
+  assert.deepEqual(await f.run('themes','resolve',{[themeRow(themeOpacity)]:'remote'}), [])
+  assert.equal(f.settings[themeOpacity],65)
+  assert.equal(f.writes.length, writes + 1)
+  assert.equal(f.restoredFiles.length,0)
+  assert.equal(f.refreshes,0)
+})
+
+test('legacy aggregate theme baseline migrates the proven direction without manufacturing conflicts', async () => {
+  for (const changedSide of ['none', 'local', 'remote', 'both']) {
+    const f = fixture()
+    await f.run('themes','upload')
+    await captureOldThemeBaseline(f)
+    if (changedSide === 'local' || changedSide === 'both') f.updateSetting({ [themeOpacity]: 55 })
+    if (changedSide === 'remote' || changedSide === 'both') updateRemoteThemeSettings(f,{[themeRadius]:23})
+    const writes = f.writes.length
+    const rows = await f.run('themes')
+    if (changedSide === 'both') {
+      assert.deepEqual(new Set(rows.map(row => row.id)), new Set([themeRow(themeOpacity),themeRow(themeRadius)]))
+      assert.equal(f.writes.length,writes)
+      assert.equal(f.settings[themeRadius],16)
+      const record=await f.record('themes')
+      assert.equal(record.mapping[themeOpacity],undefined)
+      assert.equal(record.mapping[themeRadius],undefined)
+    } else {
+      assert.deepEqual(rows,[])
+      assert.ok((await f.record('themes')).mapping)
+      assert.equal(f.writes.length,writes+(changedSide==='local'?1:0))
+      if (changedSide==='local') assert.equal(remoteThemes(f).settings[themeOpacity],55)
+      if (changedSide==='remote') assert.equal(f.settings[themeRadius],23)
+    }
+  }
+})
+
+test('legacy aggregate legitimately unequal pack snapshots are not uploaded or conflicted merely by upgrading', async () => {
+  const f=fixture()
+  f.storage.set('@theme',[theme()])
+  const font = file('fonts/test.ttf','font')
+  f.files.set(root+'/'+font.path,font.data)
+  await f.run('themes','upload')
+  const cloud=remoteThemes(f)
+  f.putResource('themes',{...cloud,privateFiles:[]})
+  await captureOldThemeBaseline(f)
+  const writes=f.writes.length
+  assert.deepEqual(await f.run('themes'),[])
+  assert.deepEqual(await f.run('themes'),[])
+  assert.equal(f.writes.length,writes)
+  assert.ok(f.files.has(root+'/'+font.path))
+  assert.deepEqual(remoteThemes(f).privateFiles,[])
+})
+
+test('theme mode is a single three-state unit and old ambiguous partial mode preserves local selection', async () => {
+  const f=fixture()
+  await f.run('themes','upload')
+  f.updateSetting({[modeKeys[0]]:true,[modeKeys[1]]:false})
+  updateRemoteThemeSettings(f,{[modeKeys[0]]:false,[modeKeys[1]]:true})
+  const rows=await f.run('themes')
+  assert.deepEqual(rows.map(row=>row.id),[themeRow('darkMode')])
+  assert.equal(rows[0].local,'system')
+  assert.equal(rows[0].remote,'dark')
+  await f.run('themes','resolve',{[rows[0].id]:'remote'})
+  assert.equal(f.settings[modeKeys[0]],false)
+  assert.equal(f.settings[modeKeys[1]],true)
+  assert.equal(f.refreshes,1)
+  assert.equal(f.themeReplacements,0)
+  f.putResource('themes',{settings:{[modeKeys[0]]:true}})
+  await f.run('themes','download')
+  assert.equal(f.settings[modeKeys[0]],true)
+  assert.equal(f.settings[modeKeys[1]],false)
+  f.putResource('themes',{settings:{[modeKeys[0]]:false}})
+  await f.run('themes','download')
+  assert.equal(f.settings[modeKeys[0]],true)
+  assert.equal(f.settings[modeKeys[1]],false)
+  assert.equal(f.refreshes,2)
+  assert.equal(f.themeReplacements,0)
+})
+
+test('scalar-only theme upload preserves prior cloud raw metadata, legacy fields and unrelated archive files', async () => {
+  const f = fixture()
+  await f.run('themes','upload')
+  const cloud = remoteThemes(f)
+  f.remote.set(f.path('themes'), zip.createZip([
+    { name:'themes.json', data: JSON.stringify({ version:'3', lastModified:1,
+      x:'preserve', data:{...cloud,privateFiles:undefined,extra:1,settings:{...cloud.settings,'theme.picOpacity':40,'unknown.extra':'keep'}} }) },
+    { name:'unowned/resource.txt',data:'keep' },
+  ]))
+  // Establish a new per-field baseline before changing only one scalar.
+  await f.run('themes','download')
+  f.updateSetting({[themeOpacity]:50})
+  const parses=f.archiveParses, count=f.writes.length
+  assert.deepEqual(await f.run('themes'),[])
+  assert.equal(f.archiveParses-parses,1)
+  assert.equal(f.writes.length,count+1)
+  const archive=zip.parseZip(f.remote.get(f.path('themes')),true)
+  const metadata=JSON.parse(archive.find(entry=>entry.name==='themes.json').dataStr)
+  assert.equal(metadata.x,'preserve')
+  assert.equal(metadata.data.extra,1)
+  assert.equal(metadata.data.settings['theme.picOpacity'],40)
+  assert.equal(metadata.data.settings['unknown.extra'],'keep')
+  assert.equal(archive.find(entry=>entry.name==='unowned/resource.txt').dataStr,'keep')
+  assert.equal(metadata.data.settings[themeOpacity],50)
+})
+
+test('theme write success before local apply failure records only completed units', async () => {
+  const f=fixture()
+  await f.run('themes','upload')
+  f.updateSetting({[themeOpacity]:55})
+  updateRemoteThemeSettings(f,{[themeRadius]:25})
+  f.failFlush('next-apply')
+  await assert.rejects(f.run('themes'),/persistence failure/)
+  assert.equal(remoteThemes(f).settings[themeOpacity],55)
+  const partial=await f.record('themes')
+  assert.equal(partial.mapping[themeOpacity].local,f.shared.digest(55))
+  assert.equal(partial.mapping[themeOpacity].remote,f.shared.digest(55))
+  assert.notEqual(partial.mapping[themeRadius].remote,f.shared.digest(25))
+  const writes=f.writes.length
+  f.failFlush(false)
+  assert.deepEqual(await f.run('themes'),[])
+  assert.equal(f.settings[themeRadius],25)
+  assert.equal(f.writes.length,writes)
+})
+
+test('theme 412 recalculates conflicts for new remote archive and rejects the stale application', async () => {
+  const f=fixture()
+  await f.run('themes','upload')
+  f.updateSetting({[themeOpacity]:55})
+  updateRemoteThemeSettings(f,{[themeOpacity]:65})
+  const rows=await f.run('themes')
+  f.onWrite(()=>{
+    updateRemoteThemeSettings(f,{[themeOpacity]:75})
+    return 'precondition_failed'
+  })
+  const count=f.archiveParses
+  await assert.rejects(f.run('themes','resolve',{[rows[0].id]:'local'}),/云端已变化/)
+  assert.equal(f.archiveParses-count,2)
+  assert.equal(remoteThemes(f).settings[themeOpacity],75)
+  assert.equal((await f.record('themes')).conflicts[0].remote,'75')
+  assert.equal(f.settings[themeOpacity],55)
+})
+
+test('theme PUT followed by local edit advances only sent snapshot and does not apply stale remote patch', async () => {
+  const f=fixture()
+  await f.run('themes','upload')
+  f.updateSetting({[themeOpacity]:55})
+  f.onWrite(()=>f.updateSetting({[themeOpacity]:70}))
+  updateRemoteThemeSettings(f,{[themeRadius]:25})
+  await assert.rejects(f.run('themes'),/同步内容已变化/)
+  assert.equal(f.settings[themeOpacity],70)
+  assert.equal(f.settings[themeRadius],16)
+  assert.equal(remoteThemes(f).settings[themeOpacity],55)
+  const partial=await f.record('themes')
+  assert.equal(partial.mapping[themeOpacity].local,f.shared.digest(55))
+  assert.equal(partial.mapping[themeOpacity].remote,f.shared.digest(55))
+  assert.equal(partial.mapping[themeRadius].local,f.shared.digest(16))
+  assert.equal(partial.mapping[themeRadius].remote,f.shared.digest(16))
+  f.onWrite(undefined)
+  assert.deepEqual(await f.run('themes'),[])
+  assert.equal(remoteThemes(f).settings[themeOpacity],70)
+  assert.equal(f.settings[themeRadius],25)
+})
+
+test('legacy theme pack without selected ID does not orphan selected local custom theme or its retained font', async () => {
+  const f=fixture()
+  const selected={...theme(),id:'user_theme_selected'}
+  const other={...theme('#aaa'),id:'user_theme_other'}
+  f.storage.set('@theme',[selected])
+  f.files.set(root+'/fonts/test.ttf',file('fonts/test.ttf','oldfont').data)
+  f.updateSetting({'theme.id':selected.id})
+  f.putResource('themes',{settings:{[themeOpacity]:60},themesData:[other],
+    privateFiles:[file('fonts/test.ttf','newfont')]})
+  await f.run('themes','download')
+  assert.equal(f.settings['theme.id'],selected.id)
+  assert.ok(f.storage.get('@theme').some(item=>item.id===selected.id))
+  assert.equal(f.files.get(root+'/fonts/test.ttf'),file('fonts/test.ttf','oldfont').data)
+  assert.equal(f.settings[themeOpacity],60)
+  const writes=f.writes.length
+  assert.deepEqual(await f.run('themes'),[])
+  assert.equal(f.writes.length,writes)
+})
+
+test('theme-pack downloads and dark state apply together once while an independent scalar uploads', async () => {
+  const f=fixture()
+  await f.run('themes','upload')
+  f.updateSetting({[themeOpacity]:55})
+  const cloud=remoteThemes(f)
+  const chosen={...theme('#aaa'),id:'user_theme_remote'}
+  f.putResource('themes',{...cloud,settings:{...cloud.settings,'theme.id':chosen.id,[modeKeys[0]]:false,[modeKeys[1]]:true},
+    themesData:[chosen],privateFiles:[file('fonts/test.ttf','remote-font')]})
+  const writes=f.writes.length
+  assert.deepEqual(await f.run('themes'),[])
+  assert.equal(f.writes.length,writes+1)
+  assert.equal(remoteThemes(f).settings[themeOpacity],55)
+  assert.equal(f.settings['theme.id'],chosen.id)
+  assert.equal(f.settings[modeKeys[1]],true)
+  assert.deepEqual(f.storage.get('@theme').map(item=>item.id),[chosen.id])
+  assert.deepEqual(f.restoredFiles,[root+'/fonts/test.ttf'])
+  assert.equal(f.refreshes,1)
+  assert.equal(f.themeReplacements,1)
+  // The independent images switch remains effective on a fresh device.
+  assert.equal(f.files.has(root+'/theme_images/cover.jpg'),false)
+  assert.equal(f.settings[bg],'')
+  assert.ok(f.calls.every(call=>!call[1].endsWith('images.zip')))
+  assert.deepEqual(await f.run('themes'),[])
+  assert.equal(f.writes.length,writes+1)
+  assert.equal(f.refreshes,1)
+})
+
+test('an unresolved theme pack does not block independent scalar uploads and downloads', async () => {
+  const f=fixture()
+  f.storage.set('@theme',[theme()])
+  await f.run('themes','upload')
+  const cloud=remoteThemes(f)
+  const local={...theme('#aaa'),name:'Local'}
+  const incoming={...theme('#bbb'),name:'Remote'}
+  f.storage.set('@theme',[local])
+  f.updateSetting({[themeOpacity]:55})
+  f.putResource('themes',{...cloud,settings:{...cloud.settings,[themeRadius]:20},themesData:[incoming]})
+  const writes=f.writes.length
+  const rows=await f.run('themes')
+  assert.deepEqual(rows.map(row=>row.id),[themeRow('pack')])
+  assert.equal(f.writes.length,writes+1)
+  assert.equal(f.settings[themeRadius],20)
+  assert.equal(remoteThemes(f).settings[themeOpacity],55)
+  assert.equal(f.storage.get('@theme')[0].name,'Local')
+  assert.equal(remoteThemes(f).themesData[0].name,'Remote')
+  assert.equal(f.themeReplacements,0)
+  assert.equal(f.refreshes,0)
+  await f.run('themes','resolve',{[rows[0].id]:'local'})
+  assert.equal(f.writes.length,writes+2)
+  assert.equal(remoteThemes(f).themesData[0].name,'Local')
+  assert.deepEqual(await f.run('themes'),[])
+  assert.equal(f.writes.length,writes+2)
+})
+
+test('forced scalar-only old theme backup downloads do not touch selected custom theme; upload retains unrelated data', async () => {
+  const f=fixture()
+  const selected={...theme(),id:'user_theme_local'}
+  f.storage.set('@theme',[selected])
+  const font=file('fonts/test.ttf','font')
+  f.files.set(root+'/'+font.path,font.data)
+  f.updateSetting({'theme.id':selected.id})
+  f.remote.set(f.path('themes'),zip.createZip([
+    {name:'themes.json',data:JSON.stringify({version:'3',lastModified:1,data:{
+      settings:{[themeOpacity]:50,'unknown.custom':'preserve','common.isAutoTheme':false},
+      extension:'legacy'
+    }})},
+    {name:'foreign.txt',data:'keep'},
+  ]))
+  await f.run('themes','download')
+  assert.equal(f.settings[themeOpacity],50)
+  assert.equal(f.settings['theme.id'],selected.id)
+  assert.deepEqual(f.storage.get('@theme'),[selected])
+  assert.equal(f.files.get(root+'/'+font.path),font.data)
+  assert.equal(f.refreshes,0)
+  assert.equal(f.themeReplacements,0)
+  assert.equal(f.restoredFiles.length,0)
+  assert.equal(f.writes.length,0)
+  f.updateSetting({[themeRadius]:20})
+  await f.run('themes','upload')
+  const archive=zip.parseZip(f.remote.get(f.path('themes')),true)
+  const meta=JSON.parse(archive.find(entry=>entry.name==='themes.json').dataStr).data
+  assert.equal(meta.settings['theme.id'],selected.id)
+  assert.equal(meta.settings['unknown.custom'],'preserve')
+  assert.equal(meta.settings[themeRadius],20)
+  assert.equal(meta.extension,'legacy')
+  assert.equal(archive.find(entry=>entry.name==='foreign.txt').dataStr,'keep')
+  assert.equal(archive.find(entry=>entry.name===font.path).dataStr,'font')
+  assert.equal(f.writes.length,1)
+})
+
+test('unchanged, scalar-only and mixed theme rounds transfer actual full ZIP bytes once', async t => {
+  const f=fixture()
+  const selected={...theme(),id:'user_theme_local'}
+  f.storage.set('@theme',[selected])
+  f.updateSetting({'theme.id':selected.id})
+  const font=file('fonts/test.ttf','f'.repeat(256*1024))
+  f.files.set(root+'/'+font.path,font.data)
+  await f.run('themes','upload')
+  const snapshot=()=>({getCount:f.responseBytes.length,putCount:f.requestBytes.length,
+    getBytes:f.responseBytes.reduce((a,b)=>a+b,0),putBytes:f.requestBytes.reduce((a,b)=>a+b,0),
+    parses:f.archiveParses,resourceReads:f.resourceReads.length,resourceWrites:f.restoredFiles.length,
+    listReplacements:f.themeReplacements,refreshes:f.refreshes})
+  const measure=async (name,run,expected)=>{
+    const before=snapshot()
+    await run()
+    const after=snapshot()
+    const delta=Object.fromEntries(Object.keys(after).map(key=>[key,after[key]-before[key]]))
+    t.diagnostic(name+' '+JSON.stringify(delta))
+    for(const [key,value] of Object.entries(expected)) assert.equal(delta[key],value,name+':'+key)
+    assert.ok(delta.getBytes>=256*1024)
+    if(delta.putCount) assert.ok(delta.putBytes>=256*1024)
+  }
+  await measure('unchanged',()=>f.run('themes'),{getCount:1,putCount:0,parses:1,resourceReads:1,resourceWrites:0,listReplacements:0,refreshes:0})
+  f.updateSetting({[themeOpacity]:55})
+  await measure('scalar upload',()=>f.run('themes'),{getCount:1,putCount:1,parses:1,resourceReads:1,resourceWrites:0,listReplacements:0,refreshes:0})
+  updateRemoteThemeSettings(f,{[themeRadius]:20})
+  await measure('scalar download',()=>f.run('themes'),{getCount:1,putCount:0,parses:1,resourceReads:1,resourceWrites:0,listReplacements:0,refreshes:0})
+  f.updateSetting({[themeOpacity]:65})
+  const cloud=remoteThemes(f)
+  const chosen={...theme('#aaa'),id:'user_theme_remote'}
+  f.putResource('themes',{...cloud,settings:{...cloud.settings,'theme.id':chosen.id,[modeKeys[1]]:true},
+    themesData:[chosen],privateFiles:[file(font.path,'g'.repeat(256*1024))]})
+  await measure('mixed scalar upload + pack/dark download',()=>f.run('themes'),{getCount:1,putCount:1,parses:1,resourceReads:2,resourceWrites:1,listReplacements:1,refreshes:1})
+  assert.equal(f.settings['theme.id'],chosen.id)
+  assert.equal(f.settings[themeOpacity],65)
 })
