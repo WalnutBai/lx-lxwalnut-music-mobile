@@ -278,3 +278,16 @@ test('playlist whole-group summary uses existing localized names and separates a
     assert.equal(format.formatConflictValue('lists', '旧摘要', translate), '旧摘要')
   }
 })
+
+
+test('initial playlist conflicts are titled using the existing locale and must all be selected together', () => {
+  for (const locale of ['zh-cn', 'zh-tw']) {
+    activeLocale = locale
+    assert.equal(format.rowTitle('lists', 'lists:initial:default', '试听列表', translate), translate('list_name_default'))
+    assert.equal(format.rowTitle('lists', 'lists:initial:love', '我的收藏', translate), translate('list_name_love'))
+    assert.equal(format.rowTitle('lists', 'lists:initial:order', '歌单目录', translate), translate('setting_sync_webdav_playlist_order'))
+  }
+  const rows = ['lists:initial:default', 'lists:initial:love', 'lists:initial:user'].map(id => ({ id, group: 'lists', title: 'list', local: 'L', remote: 'R' }))
+  assert.equal(collectConflictSelection(rows, { [rows[0].id]: 'local' }).selected.length, 0)
+  assert.equal(collectConflictSelection(rows, Object.fromEntries(rows.map(row => [row.id, 'remote']))).selected.length, 1)
+})

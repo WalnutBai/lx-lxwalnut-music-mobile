@@ -33,8 +33,9 @@ const byId = <T extends { id: string }>(items: readonly T[]) => new Map(items.ma
 const ids = (items: ReadonlyArray<{ id: string }>) => items.map(item => item.id)
 const sameOrder = <T>(l: readonly T[], r: readonly T[]) => l.length === r.length && l.every((item, i) => item === r[i])
 const sourceOf = (list: { source?: LX.OnlineSource, sourceListId?: string }) => [list.source ?? undefined, list.sourceListId ?? undefined] as const
-const sameList = (l: ListBase, r: ListBase) => l.name === r.name && sameOrder(sourceOf(l), sourceOf(r)) &&
-  l.list.length === r.list.length && l.list.every(({ id, digest }, i) => id === r.list[i].id && digest === r.list[i].digest)
+const sameTracks = (l: TrackBase[], r: TrackBase[]) =>
+  l.length === r.length && l.every(({ id, digest }, i) => id === r[i].id && digest === r[i].digest)
+const sameList = (l: ListBase, r: ListBase) => l.name === r.name && sameOrder(sourceOf(l), sourceOf(r)) && sameTracks(l.list, r.list)
 
 export const mapPlaylistTracks = <T>(playlists: Playlists, project: (track: Track) => T) => {
   const tracks = (list: Track[]) => list.map(project)
@@ -211,8 +212,15 @@ const listPair = (l: Playlist | undefined, r: Playlist | undefined, digest: Dige
   const lSource = bindingLabel(sourceOf(l))
   const rSource = bindingLabel(sourceOf(r))
   if (lSource !== rSource) return [`${left} · ${lSource}`, `${right} · ${rSource}`]
-  for (const [i, track] of l.list.entries()) {
-    const other = r.list[i]
+  return trackListPair(l.list, r.list, digest, [left, right])
+}
+
+const trackListPair = (l: Track[], r: Track[], digest: Digest,
+  labels: [string, string] = [`${l.length} 首`, `${r.length} 首`]): [string, string] => {
+  const [left, right] = labels
+  if (l.length !== r.length) return labels
+  for (const [i, track] of l.entries()) {
+    const other = r[i]
     if (track.id !== other.id) {
       const local = trackLabel(track)
       const remote = trackLabel(other)
@@ -226,6 +234,48 @@ const listPair = (l: Playlist | undefined, r: Playlist | undefined, digest: Dige
     }
   }
   return [left, right]
+}
+
+// Without a common snapshot, missing lists may be creations or deletions. Require a choice
+// for each differing list, rather than treating either side as an empty historical base.
+export const mergeInitialPlaylists = (
+  local: Playlists, remote: Playlists, digest: Digest,
+  prepared: { local: PlaylistBase; remote: PlaylistBase }, choices?: ReadonlyMap<string, Side>,
+): { playlists: Playlists; conflicts: PlaylistConflict[] } => {
+  const { local: left, remote: right } = prepared
+  const conflicts: PlaylistConflict[] = []
+  const choose = (id: string, title: string, kind: PlaylistConflict['kind'], describe: () => [string, string]): Side => {
+    const choice = choices?.get(id)
+    if (choice) return choice
+    const [local, remote] = describe()
+    conflicts.push({ id, title, kind, local, remote })
+    return 'local'
+  }
+  const pickTracks = (key: 'defaultList' | 'loveList', id: string, title: string) =>
+    sameTracks(left[key], right[key]) || choose(id, title, 'playlist', () => trackListPair(local[key], remote[key], digest)) === 'local'
+      ? local[key] : remote[key]
+  const defaultList = pickTracks('defaultList', 'lists:initial:default', '试听列表')
+  const loveList = pickTracks('loveList', 'lists:initial:love', '我的收藏')
+  const leftLists = byId(left.userList), rightLists = byId(right.userList)
+  const leftData = byId(local.userList), rightData = byId(remote.userList)
+  const kept = new Map<string, Playlist>()
+  for (const id of new Set([...leftLists.keys(), ...rightLists.keys()])) {
+    const l = leftLists.get(id), r = rightLists.get(id)
+    const lList = leftData.get(id), rList = rightData.get(id)
+    const side = l && r && sameList(l, r) ? 'local' : choose('lists:initial:' + digest(['user', id]),
+      (l ?? r)!.name, 'playlist', () => listPair(lList, rList, digest))
+    const list = side === 'local' ? lList : rList
+    if (list) kept.set(id, list)
+  }
+  // Shared directory entries always survive. Their order needs a decision only when it differs.
+  // Unilateral retained entries use the same anchor rules as ordinary three-way merging.
+  const localOrder = ids(left.userList), remoteOrder = ids(right.userList)
+  const localCommon = localOrder.filter(id => rightLists.has(id))
+  const remoteCommon = remoteOrder.filter(id => leftLists.has(id))
+  const orderSide = sameOrder(localCommon, remoteCommon) ? 'local' : choose('lists:initial:order', '歌单目录', 'order',
+    () => orderPair(localCommon, remoteCommon, id => kept.get(id)!.name))
+  const order = mergeOrder(orderSide === 'local' ? remoteCommon : localCommon, localOrder, remoteOrder, new Set(kept.keys()))
+  return { playlists: { defaultList, loveList, userList: order.map(id => kept.get(id)!) }, conflicts }
 }
 
 export const mergePlaylists = (

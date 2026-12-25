@@ -777,6 +777,7 @@
   "setting_sync_webdav_value_sources": "{count} 個音源",
   "setting_sync_webdav_setting_differences": "{count} 項設定有差異",
   "setting_sync_webdav_group_count": "{count} 項",
+  "setting_sync_webdav_playlist_order": "歌單順序",
   "setting_sync_webdav_source_order": "音源順序",
   "setting_sync_webdav_dark_mode": "深色模式",
   "setting_sync_webdav_theme_pack": "主題包",

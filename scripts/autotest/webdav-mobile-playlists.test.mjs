@@ -134,12 +134,12 @@ test('first-use mismatch is a conflict; stale visible choices cannot overwrite a
   const { state, run } = fixture()
   state.local.defaultList = [song('A')]
   state.remote = encode({ ...empty(), defaultList: [song('B')] })
-  assert.equal((await run())[0].id, 'lists')
+  assert.equal((await run())[0].id, 'lists:initial:default')
   state.remote = encode({ ...empty(), defaultList: [song('C')] })
-  await assert.rejects(run('resolve', { lists: 'local' }), /歌单已变化/)
+  await assert.rejects(run('resolve', { 'lists:initial:default': 'local' }), /歌单已变化/)
   assert.equal(state.puts, 0)
   assert.equal(state.restores, 0)
-  await run('resolve', { lists: 'remote' })
+  await run('resolve', { 'lists:initial:default': 'remote' })
   assert.deepEqual(state.local.defaultList.map(x => x.id), ['C'])
 })
 
@@ -266,11 +266,61 @@ test('whole playlist conflicts count试听, 收藏 and self-created separately; 
   state.local.loveList = Array.from({ length: 26 }, (_, i) => song('fav' + i))
   state.local.tempList = [song('queued')]
   state.local.userList = [{ id: 'userlist_tx_sync_cloud', name: 'Cloud', list: [song('private')] }]
-  state.remote = encode({ ...empty(), userList: [{ id: 'made', name: 'Made', list: [song('a'), song('b')] }] })
+  state.remote = encode(structuredClone(state.local))
+  await run()
+  state.remote = undefined
   const [row] = await run()
   assert.equal(row.id, 'lists')
   assert.deepEqual(row.local, { kind: 'playlists', defaultCount: 1, loveCount: 26, userListCount: 0, userTrackCount: 0 })
-  assert.deepEqual(row.remote, { kind: 'playlists', defaultCount: 0, loveCount: 0, userListCount: 1, userTrackCount: 2 })
+  assert.equal(row.remoteMissing, true)
   assert.equal(state.puts, 0)
   assert.equal(state.restores, 0)
+})
+
+
+test('initial conflict allows independent complete selections, includes unilateral lists, and preserves private and temp data', async () => {
+  const { state, run } = fixture()
+  const list = (id, list) => ({ id, name: id, list: list.map(song), locationUpdateTime: null })
+  state.local = { ...empty(), defaultList: [song('local-trial')], loveList: [song('local-love')],
+    userList: [list('same', ['same']), list('left', ['A']), list('both', ['old']), list('userlist_tx_sync_private', ['private'])],
+    tempList: [song('queued')] }
+  state.remote = encode({ ...empty(), defaultList: [song('remote-trial')], loveList: [song('remote-love')],
+    userList: [list('same', ['same']), list('right', ['B']), list('both', ['new']), list('userlist_wy_sync_private', ['remote-private'])],
+    tempList: [song('remote-queued')] })
+  const rows = await run()
+  assert.equal(rows.length, 5)
+  assert(rows.every(row => row.group === 'lists'))
+  assert(!rows.some(row => row.title === 'same' || row.title.includes('private')))
+  assert(rows.every(row => row.local !== row.remote))
+  const choose = Object.fromEntries(rows.map(row => [row.id, ['lists:initial:default', 'left'].includes(row.id) || row.title === 'left' ? 'local' : 'remote']))
+  const partial = { ...choose }; delete partial[rows.at(-1).id]
+  await assert.rejects(run('resolve', partial), /歌单已变化/)
+  assert.equal(state.puts, 0)
+  assert.equal(state.restores, 0)
+  await run('resolve', choose)
+  assert.equal(state.puts, 1)
+  assert.equal(state.restores, 1)
+  assert.deepEqual(state.local.defaultList.map(x => x.id), ['local-trial'])
+  assert.deepEqual(state.local.loveList.map(x => x.id), ['remote-love'])
+  assert.deepEqual(state.local.userList.filter(x => !x.id.includes('_sync_')).map(x => x.id).sort(), ['both', 'left', 'right', 'same'])
+  assert.deepEqual(state.local.userList.find(x => x.id === 'both').list.map(x => x.id), ['new'])
+  assert.deepEqual(state.local.tempList.map(x => x.id), ['queued'])
+  assert(state.local.userList.some(x => x.id === 'userlist_tx_sync_private'))
+  assert.deepEqual((await run()), [])
+  assert.equal(state.puts, 1)
+})
+
+test('initial directory order chooses a common order, unilateral missing side is a deliberate removal', async () => {
+  const { state, run } = fixture()
+  const list = id => ({ id, name: id, list: [song(id)], locationUpdateTime: null })
+  state.local.userList = ['a', 'local-only', 'b', 'c'].map(list)
+  state.remote = encode({ ...empty(), userList: ['c', 'b', 'remote-only', 'a'].map(list) })
+  const rows = await run()
+  assert.equal(rows.length, 3)
+  const choose = Object.fromEntries(rows.map(row => [row.id, row.title === 'remote-only' ? 'local' : 'remote']))
+  await run('resolve', choose)
+  assert.deepEqual(state.local.userList.map(x => x.id), ['c', 'b', 'a'])
+  assert.equal(state.puts, 1)
+  assert.equal(state.restores, 1)
+  assert.deepEqual(JSON.parse(state.remote).data.userList.map(x => x.id), ['c', 'b', 'a'])
 })
