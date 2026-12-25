@@ -259,3 +259,18 @@ test('metadata key order does not cause repeated baseline writes or hashing', as
   assert.equal(state.saves, saves)
   assert.equal(state.songHashes, 0)
 })
+
+test('whole playlist conflicts count试听, 收藏 and self-created separately; omit temporary and platform-linked lists', async () => {
+  const { state, run } = fixture()
+  state.local.defaultList = [song('trial')]
+  state.local.loveList = Array.from({ length: 26 }, (_, i) => song('fav' + i))
+  state.local.tempList = [song('queued')]
+  state.local.userList = [{ id: 'userlist_tx_sync_cloud', name: 'Cloud', list: [song('private')] }]
+  state.remote = encode({ ...empty(), userList: [{ id: 'made', name: 'Made', list: [song('a'), song('b')] }] })
+  const [row] = await run()
+  assert.equal(row.id, 'lists')
+  assert.deepEqual(row.local, { kind: 'playlists', defaultCount: 1, loveCount: 26, userListCount: 0, userTrackCount: 0 })
+  assert.deepEqual(row.remote, { kind: 'playlists', defaultCount: 0, loveCount: 0, userListCount: 1, userTrackCount: 2 })
+  assert.equal(state.puts, 0)
+  assert.equal(state.restores, 0)
+})

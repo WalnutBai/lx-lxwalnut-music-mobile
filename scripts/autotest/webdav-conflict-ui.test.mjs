@@ -209,3 +209,16 @@ test('legacy saved source, theme and image summaries remain original opaque text
     ['images', '1 个资源 · backgrounds/img · 12345678'],
   ]) assert.equal(format.formatConflictValue(id, old, translate), old)
 })
+
+test('playlist whole-group summary uses existing localized names and separates all three counts', () => {
+  const counts = { kind: 'playlists', defaultCount: 1, loveCount: 26, userListCount: 0, userTrackCount: 0 }
+  for (const locale of ['zh-cn', 'zh-tw']) {
+    activeLocale = locale
+    assert.equal(format.formatConflictValue('lists', counts, translate), [
+      translate('list_name_default') + '：1 首',
+      translate('list_name_love') + '：26 首',
+      translate('my_page_tab_created') + '：' + translate('my_page_count_lists', { num: 0 }) + ' / 0 首',
+    ].join('\n'))
+    assert.equal(format.formatConflictValue('lists', '旧摘要', translate), '旧摘要')
+  }
+})

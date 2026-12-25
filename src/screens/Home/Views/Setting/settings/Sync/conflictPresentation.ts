@@ -284,7 +284,12 @@ export const formatConflictValue = (id: string, value: WebDAVConflictValue, t: T
   if (typeof value === 'string') {
     return id.startsWith('settings:') ? formatSettingValue(id.slice(9), value, t, themeNames) : value
   }
-  const example = firstDifferentExample(value.examples, typeof other === 'string' ? [] : other.examples)
+  if (value.kind === 'playlists') return [
+    t('list_name_default') + '：' + t('my_page_count_tracks', { num: value.defaultCount }),
+    t('list_name_love') + '：' + t('my_page_count_tracks', { num: value.loveCount }),
+    t('my_page_tab_created') + '：' + t('my_page_count_lists', { num: value.userListCount }) + ' / ' + t('my_page_count_tracks', { num: value.userTrackCount }),
+  ].join('\n')
+  const example = firstDifferentExample(value.examples, typeof other === 'string' || other.kind === 'playlists' ? [] : other.examples)
   if (value.kind === 'sources') {
     return [t('setting_sync_webdav_value_sources', { count: value.count }), example].filter(Boolean).join(' · ')
   }

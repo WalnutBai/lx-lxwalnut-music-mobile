@@ -185,10 +185,8 @@ export const chooseCookieDirection = (
   if (L.kind !== 'cookie' || R.kind !== 'cookie') return 'hold'
   if (L.entry.expiresAt && R.entry.expiresAt && L.entry.expiresAt !== R.entry.expiresAt)
     return L.entry.expiresAt > R.entry.expiresAt ? 'upload' : 'download'
-  if (!record.local || !record.remote) return 'conflict'
-  if (record.local === LHash && record.remote !== RHash) return 'download'
-  if (record.remote === RHash && record.local !== LHash) return 'upload'
-  return 'conflict'
+  if (record.local && record.remote && record.remote === RHash && record.local !== LHash) return 'upload'
+  return 'download'
 }
 
 const platformLabels = { tx: 'QQ 音乐', wy: '网易云音乐', kg: '酷狗音乐' } as const
