@@ -265,3 +265,16 @@ test('ignore buttons exist only on logical settings and theme rows and use stabl
   assert(source.indexOf('setting_sync_webdav_ignored_count')<source.indexOf("label={t('setting_sync_webdav_auto')}"))
   assert.match(source,/showConfirm=\{false\}/)
 })
+
+test('playlist whole-group summary uses existing localized names and separates all three counts', () => {
+  const counts = { kind: 'playlists', defaultCount: 1, loveCount: 26, userListCount: 0, userTrackCount: 0 }
+  for (const locale of ['zh-cn', 'zh-tw']) {
+    activeLocale = locale
+    assert.equal(format.formatConflictValue('lists', counts, translate), [
+      translate('list_name_default') + '：1 首',
+      translate('list_name_love') + '：26 首',
+      translate('my_page_tab_created') + '：' + translate('my_page_count_lists', { num: 0 }) + ' / 0 首',
+    ].join('\n'))
+    assert.equal(format.formatConflictValue('lists', '旧摘要', translate), '旧摘要')
+  }
+})

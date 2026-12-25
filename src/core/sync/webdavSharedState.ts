@@ -19,7 +19,14 @@ export type WebDAVResourceSummary = {
   examples: string[]
 }
 export type WebDAVSourceSummary = { kind: 'sources'; count: number; examples: string[] }
-export type WebDAVConflictValue = string | WebDAVResourceSummary | WebDAVSourceSummary
+export type WebDAVPlaylistSummary = {
+  kind: 'playlists'
+  defaultCount: number
+  loveCount: number
+  userListCount: number
+  userTrackCount: number
+}
+export type WebDAVConflictValue = string | WebDAVResourceSummary | WebDAVSourceSummary | WebDAVPlaylistSummary
 export interface WebDAVConflictRow {
   id: string
   title: string

@@ -242,21 +242,29 @@ test('QQ response with lifetime but no issue timestamp cannot win a conflict by 
   f.local('tx', renewed.cookie)
   f.state.remote[key('tx')] = cloud
   const result = await f.run()
-  assert.equal(result.rows[0].id, 'cookies:tx')
+  assert.deepEqual(result.rows, [])
+  assert.equal(f.state.settings[key('tx')], cloud)
   assert.equal(f.state.puts, 0)
   assert.equal(f.state.remote[key('tx')], cloud)
 })
 
-test('C05 unknown expiry uses common record; initial differing same-account values prompt', async () => {
-  const f = fixture()
-  f.local('tx', qq('local'))
-  f.state.remote[key('tx')] = qq('remote')
-  assert.equal((await f.run()).rows[0].id, 'cookies:tx')
-  await f.run('resolve', { 'cookies:tx': 'remote' })
-  assert.equal(f.state.settings[key('tx')], qq('remote'))
-  f.local('tx', qq('local-new'))
-  assert.deepEqual((await f.run()).rows, [])
-  assert.equal(f.state.remote[key('tx')], qq('local-new'))
+test('C05 unknown expiry uses common record; otherwise use valid cloud Cookie for the verified same account', async () => {
+  for (const [platform, cookie] of [['tx', qq], ['wy', wy], ['kg', kg]]) {
+    const f = fixture()
+    f.local(platform, cookie('local'))
+    f.state.remote[key(platform)] = cookie('remote')
+    assert.deepEqual((await f.run()).rows, [])
+    assert.equal(f.state.settings[key(platform)], cookie('remote'))
+    assert.equal(f.state.puts, 0)
+    f.local(platform, cookie('local-new'))
+    assert.deepEqual((await f.run()).rows, [])
+    assert.equal(f.state.remote[key(platform)], cookie('local-new'))
+    f.local(platform, cookie('local-again'))
+    f.state.remote[key(platform)] = cookie('remote-again')
+    assert.deepEqual((await f.run()).rows, [])
+    assert.equal(f.state.settings[key(platform)], cookie('remote-again'))
+    assert.equal(f.state.puts, 1)
+  }
 })
 
 test('C06 different accounts cannot auto replace, stale choices not replayed; other platform proceeds', async () => {
@@ -379,11 +387,11 @@ test('a user replacement during remote candidate installation does not record sy
   f.local('tx', qq('old')); f.state.remote[key('tx')] = qq('old')
   await f.run()
   f.state.remote[key('tx')] = qq('cloud')
-  f.state.afterInstall = () => { f.local('tx', qq('user')); f.state.revision++ }
+  f.state.afterInstall = () => { f.local('tx', qq('user', '9876543')); f.state.revision++ }
   assert.match((await f.run()).failures[0], /账号已变化/)
   f.state.afterInstall = undefined
   assert.equal((await f.run()).rows[0].id, 'cookies:tx')
-  assert.equal(f.state.settings[key('tx')], qq('user'))
+  assert.equal(f.state.settings[key('tx')], qq('user', '9876543'))
 })
 
 test('matching Cookie bytes not recorded until local persistence succeeds', async () => {
@@ -393,7 +401,8 @@ test('matching Cookie bytes not recorded until local persistence succeeds', asyn
   assert.match((await f.run()).failures[0], /读取、验证或保存失败/)
   f.state.failPersistence = false
   f.state.remote[key('tx')] = qq('different')
-  assert.equal((await f.run()).rows[0].id, 'cookies:tx')
+  assert.deepEqual((await f.run()).rows, [])
+  assert.equal(f.state.settings[key('tx')], qq('different'))
   assert.equal(f.state.puts, 0)
 })
 

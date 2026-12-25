@@ -13,7 +13,7 @@ import {
 import {
   chooseCurrentRows, decideSharedDirection, digest, getRecord, localPlaylistBase, objectRecord, readTarget,
   saveRecord, WebDAVSyncFailure, writeTarget, type SharedTarget, type WebDAVChoice,
-  type WebDAVConflictRow, type WebDAVMode,
+  type WebDAVConflictRow, type WebDAVMode, type WebDAVPlaylistSummary,
 } from './webdavSharedState'
 
 const privateListId = /^userlist_(?:wy|tx|kg|kw|mg)_sync_.+$/
@@ -37,8 +37,13 @@ const snapshot = (data: SharedPlaylists) => {
 }
 // Keep the per-song baseline for merging, but compare unchanged lists in one pass.
 const hashLists = (data: SharedPlaylists) => digest(mapPlaylistTracks(data, trackFields))
-const displayListCounts = (x: SharedPlaylists) =>
-  `${x.userList.length} 张自建歌单，${x.defaultList.length + x.loveList.length + x.userList.reduce((sum, item) => sum + item.list.length, 0)} 首歌`
+const displayListCounts = (x: SharedPlaylists): WebDAVPlaylistSummary => ({
+  kind: 'playlists',
+  defaultCount: x.defaultList.length,
+  loveCount: x.loveList.length,
+  userListCount: x.userList.length,
+  userTrackCount: x.userList.reduce((sum, item) => sum + item.list.length, 0),
+})
 const checkDuplicateTracks = (data: SharedPlaylists) => {
   for (const list of [data.defaultList, data.loveList, ...data.userList.map(item => item.list)]) {
     if (new Set(list.map(item => item.id)).size !== list.length) throw new WebDAVSyncFailure('歌单存在重复歌曲 ID')
