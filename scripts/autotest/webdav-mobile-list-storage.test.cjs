@@ -280,6 +280,8 @@ const syncFixture = (f, domain, initial) => {
     '@/store/setting/state': {},
     './webdavCookies': {},
     './webdavCookieIntent': {},
+    '@/utils/musicSdk/tx/qqSessionAccess': { captureQQSession: () => assert.fail('source sync must not inspect the QQ session') },
+    '@/core/platformAccount': {}, '@/core/platformPlaylistSession': {},
     'crypto-js': createRequire(resolve(repo, 'package.json'))('crypto-js'),
     'crypto-js/sha256': createRequire(resolve(repo, 'package.json'))('crypto-js/sha256'),
     '@/utils/webdav': {

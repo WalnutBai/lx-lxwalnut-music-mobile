@@ -13,7 +13,7 @@ import {
   type WebDAVConflictRow, type WebDAVMode,
 } from './webdavSharedState'
 import { syncSharedPlaylists } from './webdavPlaylistSync'
-import { syncSharedCookies, syncSharedSources, type CookieOutcome } from './webdavSharedItems'
+import { syncSharedCookies, syncSharedSources, type CookieOutcome, type CookiePublication } from './webdavSharedItems'
 import { WEBDAV_COOKIE_PLATFORMS, getRawWebDAVCookieState, type WebDAVCookiePlatform } from './webdavCookies'
 import type { WebDAVCookieProof } from '@/core/platformAccount'
 import { isWebDAVLocalDataReady } from './webdavReadiness'
@@ -91,14 +91,21 @@ const connectionFence = () => {
 }
 const canSyncCookies = () => settingState.setting['sync.webdav.autoSync'] &&
   !!settingState.setting['sync.webdav.url'] && enabled().cookies
-type CookieWrite = { platform: WebDAVCookiePlatform; isCurrent: () => boolean; proof?: WebDAVCookieProof; observedRemote?: string }
+type CookieWrite = CookiePublication & { platform: WebDAVCookiePlatform }
 const pendingCookieWrites = new Map<WebDAVCookiePlatform, CookieWrite>()
+const renewalOwners = new Map<WebDAVCookiePlatform, {current: () => boolean; ready: boolean}>()
 type CookieRound = Awaited<ReturnType<typeof syncSharedCookies>>
 let activeCookieRound: { fence: string; full: boolean; platform?: WebDAVCookiePlatform; task: Promise<CookieRound> } | undefined
 const cookieRound = async (options: Parameters<typeof syncSharedCookies>[0], fence: string): Promise<CookieRound> => {
   while (activeCookieRound) {
     const previous = activeCookieRound
     const result = await previous.task.catch(() => undefined)
+    if (options.mode === 'sync' && !options.preflight && previous.fence === fence && previous.platform && result) {
+      const outcome = result.outcomes?.[previous.platform]
+      const owner = renewalOwners.get(previous.platform)
+      if (outcome && owner?.current()) owner.ready = true
+      if (!options.read && outcome?.read) options = { ...options, read: outcome.read }
+    }
     if (options.preflight && previous.fence === fence && (previous.full || previous.platform === options.preflight) && result) {
       const outcome = result.outcomes?.[options.preflight]
       if (outcome && options.isCurrent() && outcome.raw === getRawWebDAVCookieState(options.preflight, options.target.key))
@@ -150,29 +157,57 @@ const currentCookieOutcome = (platform: WebDAVCookiePlatform, result?: CookieRou
   return outcome?.raw === getRawWebDAVCookieState(platform, target.key) ? outcome : undefined
 }
 export const getStartupCookieOutcome = (platform: WebDAVCookiePlatform, result?: CookieRound) =>
-  canSyncCookies() && startupCookieRound?.fence === connectionFence() ? currentCookieOutcome(platform, result) : undefined
+  canSyncCookies() && startupCookieRound?.fence === connectionFence() &&
+    startupCookieRound.revision === (revision.get('cookies') ?? 0) ? currentCookieOutcome(platform, result) : undefined
 export const prepareWebDAVCookieRenewal = async (platform: WebDAVCookiePlatform, isCurrent: () => boolean,
-  proof?: WebDAVCookieProof, startup?: CookieRound, transition?: Pick<Parameters<typeof syncSharedCookies>[0], 'commit' | 'identity'>) => {
-  if (!canSyncCookies() || !isCurrent()) return
+  proof?: WebDAVCookieProof, startup?: CookieRound, transition?: Pick<Parameters<typeof syncSharedCookies>[0], 'commit' | 'identity'>, resolved?: CookieOutcome) => {
+  if (!canSyncCookies() || !isCurrent() || (platform === 'tx' && settingState.setting['common.tx_cookie_source'] === 'native')) return
   const s = settingState.setting
   const fence = connectionFence()
   const sameTarget = () => canSyncCookies() && fence === connectionFence()
   const target = contentTarget(s, 'cookies.json')
-  const completed = getStartupCookieOutcome(platform, startup)
-  if (completed && (completed.remoteHash !== undefined || completed.conflict)) return { ...completed, sameTarget }
-  try {
-    const result = await cookieRound({
-      target, legacy: contentTarget(s, 'accounts.json'), mode: 'sync', choices: {},
-      isCurrent: () => sameTarget() && isCurrent(), getRevision: () => revision.get('cookies') ?? 0,
-      preflight: platform, proof, ...transition, readLegacyBackup: legacyReader(s, fence),
-    }, fence)
-    await loadWebDAVSyncStatus(new Set(['cookies']), platform)
-    if (sameTarget()) {
-      const outcome = currentCookieOutcome(platform, result)
-      if (outcome) return { ...outcome, sameTarget }
-    }
-  } catch { /* A failed cloud read must not block a local renewal. */ }
-  return { sameTarget, conflict: false, remoteHash: undefined, proof: undefined, raw: '' }
+  const current = () => sameTarget() && isCurrent()
+  const owner = {current, ready:false}
+  const finish = () => { if (renewalOwners.get(platform) === owner) renewalOwners.delete(platform) }
+  renewalOwners.set(platform, owner)
+  let outcome = resolved?.raw === getRawWebDAVCookieState(platform, target.key) ? resolved : getStartupCookieOutcome(platform, startup)
+  // Join an existing full comparison; defer its old upload. Later rounds skip
+  // this platform until the renewal has published or released its claim.
+  const active = activeCookieRound
+  if (!outcome && active?.full && active.fence === fence) {
+    const result = await active.task.catch(() => undefined)
+    outcome = currentCookieOutcome(platform, result)
+  }
+  if (current() && (!outcome || (outcome.remoteHash === undefined && !outcome.conflict))) {
+    try {
+      const result = await cookieRound({
+        target, legacy: contentTarget(s, 'accounts.json'), mode: 'sync', choices: {},
+        isCurrent: current, getRevision: () => revision.get('cookies') ?? 0,
+        preflight: platform, proof, ...transition, readLegacyBackup: legacyReader(s, fence),
+      }, fence)
+      await loadWebDAVSyncStatus(new Set(['cookies']), platform)
+      if (sameTarget()) outcome = currentCookieOutcome(platform, result)
+    } catch { /* A failed cloud read must not block a local renewal. */ }
+  }
+  if (!current()) {
+    finish()
+    if (!isCurrent()) return
+    outcome = undefined
+  } else owner.ready = true
+  return {
+    ...(outcome ?? { conflict: false, remoteHash: undefined, proof: undefined, raw: '' }),
+    sameTarget, finish,
+    publish(cookie: string, verified?: WebDAVCookieProof, stillCurrent = () => true, fresh = false) {
+      finish()
+      if (!sameTarget() || !stillCurrent()) return
+      const supplied = verified?.status === 'valid' && verified.cookie === cookie ? verified :
+        outcome?.proof?.status === 'valid' && outcome.proof.cookie === cookie ? outcome.proof : undefined
+      const previousId = (outcome?.proof?.status === 'valid' ? outcome.proof.profile.verifiedAccountId : undefined) ?? transition?.identity?.accountId
+      const sameIdentity = !previousId || supplied?.status === 'valid' && supplied.profile.verifiedAccountId === previousId
+      if (!sameIdentity) return
+      publishWebDAVCookieRenewal(platform, supplied, outcome?.remoteHash, fresh ? undefined : outcome?.read)
+    },
+  }
 }
 const cookieSettingKeys = new Set([
   'common.wy_cookie', 'common.wy_serpapi_key', 'common.tx_cookie', 'common.tx_cookie_source',
@@ -199,9 +234,9 @@ const cookieWriteFence = (platform: WebDAVCookiePlatform) => {
   const raw = getRawWebDAVCookieState(platform, target.key)
   return () => canSyncCookies() && fence === connectionFence() && raw === getRawWebDAVCookieState(platform, target.key)
 }
-export const publishWebDAVCookieRenewal = (platform: WebDAVCookiePlatform, proof?: WebDAVCookieProof, observedRemote?: string) => {
+export const publishWebDAVCookieRenewal = (platform: WebDAVCookiePlatform, proof?: WebDAVCookieProof, observedRemote?: string, read?: CookiePublication['read']) => {
   if (!canSyncCookies()) return
-  pendingCookieWrites.set(platform, { platform, isCurrent: cookieWriteFence(platform), proof, observedRemote })
+  pendingCookieWrites.set(platform, { platform, isCurrent: cookieWriteFence(platform), proof, observedRemote, read })
   drainCookieWrites()
 }
 global.app_event.on('webdavCookieRenewed', publishWebDAVCookieRenewal)
@@ -212,6 +247,7 @@ global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>, _value
     clearSharedReads()
     pendingDomains.clear()
     pendingCookieWrites.clear()
+    renewalOwners.clear()
     failedDomains.clear()
     stopStatsTimer()
     pendingFences.clear()
@@ -278,6 +314,7 @@ const run = async (
   automatic = false,
   choices: Readonly<Record<string, WebDAVChoice>> = {},
   write?: CookieWrite,
+  onResolved?: (outcomes: CookieRound['outcomes']) => void,
 ) => {
   if (status.busy || !settingState.setting['sync.webdav.url'] || !domains.length) return false
   const fence = connectionFence()
@@ -305,12 +342,25 @@ const run = async (
           target, legacy: contentTarget(s, 'settings.json'), mode, choices, isCurrent, getRevision, readLegacyBackup,
         }))
         else if (domain === 'cookies') {
+          const publications: Partial<Record<WebDAVCookiePlatform, CookiePublication>> = {}
+          if (mode === 'sync' && !write) {
+            for (const [platform, pending] of pendingCookieWrites) {
+              pendingCookieWrites.delete(platform)
+              if (pending.isCurrent()) publications[platform] = { ...pending, read: undefined }
+            }
+          }
           const result = await cookieRound({
             target, legacy: contentTarget(s, 'accounts.json'), mode, choices, isCurrent, getRevision, readLegacyBackup, onlyCookie: write?.platform,
-            proof: write?.proof, observedRemote: write?.observedRemote,
+            proof: write?.proof, observedRemote: write?.observedRemote, read: write?.read, publications,
+            skip: !write && mode === 'sync' ? platform => {
+              const owner = renewalOwners.get(platform)
+              return !publications[platform] && !!owner?.ready && owner.current()
+            } : undefined,
+            defer: !write && mode === 'sync' ? platform => !!renewalOwners.get(platform)?.current() : undefined,
           }, fence)
           rows.push(...result.rows)
           failures.push(...result.failures)
+          if (mode === 'resolve') onResolved?.(result.outcomes)
           if (result.failures.length && autoEnabled() && isCurrent()) failedDomains.add(domain)
         } else if (domain === 'playStats') {
           const errors = await syncPlayStatsMonths({ target, mode, automatic, isCurrent, readLegacyBackup })
@@ -422,5 +472,16 @@ export const resolveWebDAVSync = async (choices: Record<string, WebDAVChoice>) =
   if (!checkManual()) return
   const domains = status.pending.filter(row => choices[row.id]).map(domainForRow)
     .filter((domain): domain is Exclude<Domain, 'playStats'> => domain !== undefined)
-  await run('resolve', domains, false, choices)
+  const fence = connectionFence()
+  let resolved: CookieRound['outcomes'] | undefined
+  await run('resolve', domains, false, choices, undefined, value => { resolved = value })
+  if (!resolved || fence !== connectionFence()) return
+  const { resumePlatformCookieRenewal } = await import('@/core/platformAccount')
+  if (fence !== connectionFence()) return
+  for (const platform of WEBDAV_COOKIE_PLATFORMS) {
+    const outcome = resolved[platform]
+    if (choices['cookies:' + platform] && outcome && !status.pending.some(row => row.id === 'cookies:' + platform) &&
+        currentCookieOutcome(platform, { outcomes: resolved, rows: [], failures: [] }))
+      void resumePlatformCookieRenewal(platform, outcome)
+  }
 }
