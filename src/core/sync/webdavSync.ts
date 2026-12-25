@@ -5,7 +5,7 @@ import { playDetailProfileShadowKeys } from '@/core/playDetailProfile'
 import settingState from '@/store/setting/state'
 import settingActions from '@/store/setting/action'
 import { debounce } from '@/utils/common'
-import { webdavSettingDomain, webdavSettingItemId, isIgnoredWebDAVItem, isWebDAVIgnoreItem, getWebDAVSettingScope, sameWebDAVSettingRevision } from './syncHelpers'
+import { webdavSettingDomain, webdavSettingItemId, isIgnoredWebDAVItem, isWebDAVIgnoreItem, getWebDAVSettingScope, sameWebDAVSettingRevision, type WebDAVSettingScope } from './syncHelpers'
 import { syncOrdinary } from './webdavOrdinarySync'
 import { syncPlayStatsMonths } from './webdavStats'
 import BackgroundTimer from 'react-native-background-timer'
@@ -181,6 +181,10 @@ const domainForRow = (row: WebDAVConflictRow): Exclude<Domain, 'playStats'> | un
   if (key.startsWith('cookies:')) return 'cookies'
   return key === 'lists' || key === 'userApis' || key === 'settings' || key === 'themes' || key === 'images' ? key : undefined
 }
+const keepSettingConflict = (
+  row: WebDAVConflictRow, group: string, previous: WebDAVSettingScope, scope: WebDAVSettingScope,
+) => !isWebDAVIgnoreItem(row.id) || (!isIgnoredWebDAVItem(row.id) &&
+  sameWebDAVSettingRevision(row.id.slice(group.length + 1), previous, scope))
 const mark = (domain: Domain, immediate = false) => {
   revision.set(domain, (revision.get(domain) ?? 0) + 1)
   if (status.pending.some(row => domainForRow(row) === domain)) {
@@ -253,8 +257,7 @@ export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Se
     if (group !== 'settings' && group !== 'themes') return conflicts
     const scope = getWebDAVSettingScope(group)
     const previous = record.settingScope ?? { ignored: [], revisions: {} }
-    return conflicts.filter(row => !isWebDAVIgnoreItem(row.id) ||
-      (!isIgnoredWebDAVItem(row.id) && sameWebDAVSettingRevision(row.id.slice(group.length + 1), previous, scope)))
+    return conflicts.filter(row => keepSettingConflict(row, group, previous, scope))
   })].filter(row => {
     const domain = domainForRow(row)
     return domain && enabled()[domain]
@@ -271,6 +274,13 @@ export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Se
   }
   for (const group of pendingFences.keys()) if (!active.has(group)) pendingFences.delete(group)
   if (changed) setStatus({ pending: rows, pendingRevision: status.pendingRevision + 1 })
+}
+
+const finishSync = () => {
+  setStatus({ busy: null })
+  drainQQWrite()
+  // Only already queued edits are scheduled; failed work waits for a new trigger.
+  if (autoEnabled() && pendingDomains.size) debouncedSync()
 }
 
 // The user can manage the device-only list even while offline, without starting a sync.
@@ -304,17 +314,13 @@ export const setIgnoredWebDAVSetting = async (id: string, ignored: boolean, expe
     const preserve = status.pendingRevision === before
     const scope = getWebDAVSettingScope(domain)
     const pending = status.pending.filter(row => sharedGroup(row) !== domain ||
-      (!isWebDAVIgnoreItem(row.id) || (!isIgnoredWebDAVItem(row.id) &&
-        sameWebDAVSettingRevision(row.id.slice(domain.length + 1), previousScope, scope))))
+      keepSettingConflict(row, domain, previousScope, scope))
     if (!pending.some(row => sharedGroup(row) === domain)) pendingFences.delete(domain)
     setStatus({ pending, pendingRevision: status.pendingRevision + 1 })
     return { revision: status.pendingRevision, preserve,
       remaining: pending.map(row => row.id) }
   } finally {
-    setStatus({ busy: null })
-    drainQQWrite()
-    // An already queued user edit still needs its normal debounce.
-    if (autoEnabled() && pendingDomains.size) debouncedSync()
+    finishSync()
   }
 }
 
@@ -393,10 +399,7 @@ const run = async (
     }
     return !failures.length
   } finally {
-    setStatus({ busy: null })
-    drainQQWrite()
-    // Only requests that arrived during the round are pending; failed work waits for a new trigger.
-    if (autoEnabled() && pendingDomains.size) debouncedSync()
+    finishSync()
   }
 }
 
