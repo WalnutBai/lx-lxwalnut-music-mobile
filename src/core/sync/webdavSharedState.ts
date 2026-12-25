@@ -80,13 +80,18 @@ const keep = (target: SharedTarget, value: SharedFileRead) => {
   reads.set(target.key, value)
 }
 export const clearSharedReads = () => reads.clear()
+export const canReuseSharedRead = (target: SharedTarget, previous: SharedFileRead) =>
+  previous.kind === 'missing' ? !reads.has(target.key) : reads.get(target.key) === previous
 export const readTarget = async (target: SharedTarget, refresh = false) => {
   const result = await readSharedFile(target.path, { cached: reads.get(target.key), refresh })
   keep(target, result)
   return result
 }
 export const writeTarget = async (target: SharedTarget, body: string, current: SharedFileRead, isCurrent?: () => boolean | Promise<boolean>, allowUnconditional = false, parentReady = false) => {
-  const result = await writeSharedFile(target.path, body, current, isCurrent, allowUnconditional, parentReady)
+  const result = await writeSharedFile(target.path, body, current, isCurrent, allowUnconditional, parentReady).catch(error => {
+    if (reads.get(target.key) === current) reads.delete(target.key)
+    throw error
+  })
   if (result.kind === 'written') keep(target, result.current)
   else if (result.kind === 'precondition_failed') reads.delete(target.key)
   return result.kind

@@ -14,7 +14,7 @@ import {
   QQ_CHECK_INTERVAL,
   readQQCookie,
 } from '@/utils/musicSdk/tx/qqCookie'
-import { createQQSession, type QQCheckTrigger } from '@/utils/musicSdk/tx/qqSession'
+import { createQQSession, type QQCheckTrigger, type QQVerification, type QQRenewalSync, type QQSessionSnapshot } from '@/utils/musicSdk/tx/qqSession'
 import { bindQQSession } from '@/utils/musicSdk/tx/qqSessionAccess'
 import settingActions from '@/store/setting/action'
 import txUser from '@/utils/musicSdk/tx/user'
@@ -267,7 +267,7 @@ const writeQQCookie = (
 const qqAccount = createQQSession<PlatformAccountProfile>({
   getCookie: () => settingState.setting['common.tx_cookie'],
   getLoginSource: () => settingState.setting['common.tx_cookie_source'] || undefined,
-  writeCookie: writeQQCookie,
+  writeCookie: (cookie, sharedPublication) => writeQQCookie(cookie, undefined, sharedPublication ? 'webdav' : undefined),
   async verify(cookie, mode) {
     const { loginSource, refreshKey, musickey } = readQQCookie(cookie)
     const configuredSource = settingState.setting['common.tx_cookie_source']
@@ -280,6 +280,11 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
     }
   },
   renew: requestQQCredentialRenewal,
+  async beforeRenew(snapshot, isCurrent, commit, checked) {
+    const { prepareQQWebDAVRenewal } = await import('./sync/webdavSync')
+    await loadRecords()
+    return prepareQQWebDAVRenewal(snapshot.cookie, isCurrent, commit, checked, rememberedIdentity('tx', snapshot.cookie))
+  },
   onCheckResult(trigger, snapshot, active, result) {
     if (result.skipped && result.reason !== 'unknown') return
     const sameAccount = active.accountVersion === snapshot.accountVersion
@@ -289,7 +294,7 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
       `trigger=${trigger} status=${status} result=${result.success ? 'renewed' : (result.reason ?? 'checked')} old_key=${fingerprintQQMusicKey(readQQCookie(snapshot.cookie).musickey)} active_key=${sameAccount ? fingerprintQQMusicKey(readQQCookie(active.cookie).musickey) : '-'}`
     )
   },
-  setStatus(snapshot, status, profile, previousCookie) {
+  setStatus(snapshot, status, profile, previousCookie, sharedPublication) {
     const previousRecord = records.tx
     if (status === 'loggedOut') delete records.tx
     else {
@@ -311,7 +316,7 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
     if (JSON.stringify(previousRecord) === JSON.stringify(records.tx)) return
     if (status !== 'checking') void saveRecords()
     emitUpdate()
-    if (status === 'valid' && records.tx?.verifiedForWebDAV &&
+    if (!sharedPublication && status === 'valid' && records.tx?.verifiedForWebDAV &&
         (!previousRecord?.verifiedForWebDAV || previousRecord.status !== 'valid' || previousRecord.cookieHash !== records.tx.cookieHash)) {
       global.app_event.webdavSyncChanged('cookies')
     }
@@ -321,6 +326,12 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
 const checkQQAccount = async (trigger: QQCheckTrigger) => {
   await loadRecords()
   return qqAccount.run(trigger)
+}
+
+export const resumeQQFromWebDAV = (snapshot: QQSessionSnapshot, checked: QQVerification<PlatformAccountProfile>,
+  getSync: (isCurrent: () => boolean) => QQRenewalSync<PlatformAccountProfile>) => {
+  if (!qqAccount.isCurrent(snapshot)) return
+  return qqAccount.run('verify', snapshot, { checked, sync: getSync(() => qqAccount.isCurrent(snapshot)) })
 }
 
 export const renewCurrentQQAccount = () => checkQQAccount('manual')
