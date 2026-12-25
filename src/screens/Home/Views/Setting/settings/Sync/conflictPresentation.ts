@@ -272,6 +272,9 @@ export const rowTitle = (key: string, id: string, title: string, t: Translate) =
   if (id === 'lists:initial:love') return t('list_name_love')
   if (id === 'lists:initial:order') return t('setting_sync_webdav_playlist_order')
   if (id.startsWith('settings:')) return settingLabel(id.slice(9), t)
+  if (id === 'themes:darkMode') return t('setting_sync_webdav_dark_mode')
+  if (id === 'themes:pack') return t('setting_sync_webdav_theme_pack')
+  if (id.startsWith('themes:')) return settingLabel(id.slice(7), t)
   if (id === key) return ''
   if (key === 'userApis') return title === '自定义音源顺序'
     ? t('setting_sync_webdav_source_order') : title.replace(/^自定义音源 · /, '')
@@ -285,6 +288,13 @@ const firstDifferentExample = (items: string[], other: string[]) => {
 
 export const formatConflictValue = (id: string, value: WebDAVConflictValue, t: Translate, themeNames: Readonly<Record<string, string>> = {}, other: WebDAVConflictValue = '') => {
   if (typeof value === 'string') {
+    if (id === 'themes:darkMode') return optionLabel(value, {
+      system: 'setting_sync_webdav_mode_system',
+      dark: 'setting_sync_webdav_mode_dark',
+      light: 'setting_sync_webdav_mode_light',
+    }, t)
+    if (id === 'themes:theme.bottomPlayerBgOpacity' || id === 'themes:theme.searchTipOpacity') return value + '%'
+    if (id.startsWith('themes:') && id !== 'themes:pack') return formatSettingValue(id.slice(7), value, t, themeNames)
     return id.startsWith('settings:') ? formatSettingValue(id.slice(9), value, t, themeNames) : value
   }
   if (value.kind === 'playlists') return [

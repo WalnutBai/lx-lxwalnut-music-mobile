@@ -20,17 +20,21 @@ type BackupPart = {
   lastModified: number
   data: BackupData
 }
+type ZipSnapshot = BackupPart & {
+  files: ReturnType<typeof parseZip>
+  metadata: Record<string, unknown>
+}
 // The selected resource pack replaces only its own files and metadata.
 export const createWebDAVResourceZip = (
   domain: 'themes' | 'images', data: BackupData, lastModified: number,
-  ownsSetting: (key: string) => boolean, previous?: string,
+  ownsSetting: (key: string) => boolean, previous?: string | ZipSnapshot, keepResources = false,
 ): string => {
   const metadataName = domain === 'themes' ? 'themes.json' : 'manifest.json'
   const ownsFile = (name: string) => domain === 'themes'
     ? name.startsWith('fonts/') : name.startsWith('theme_images/') || name.startsWith('backgrounds/')
-  const priorFiles = previous ? parseZip(previous, true) : []
-  const rawMetadata = priorFiles.find(file => file.name === metadataName)
-  const prior = rawMetadata ? JSON.parse(rawMetadata.dataStr) as Record<string, unknown> : {}
+  const snapshot = typeof previous === 'string' ? parseWebDAVZipFile(domain + '.zip', previous) : previous
+  const priorFiles = snapshot?.files ?? []
+  const prior = snapshot?.metadata ?? {}
   const { privateFiles: _oldFiles, privateStorageRoot: _oldRoot, ...priorData } = (prior.data ?? {}) as BackupData
   const settings = {
     ...Object.fromEntries(Object.entries(priorData.settings ?? {}).filter(([key]) => !ownsSetting(key))),
@@ -38,22 +42,22 @@ export const createWebDAVResourceZip = (
   }
   const metadata = {
     ...prior, version: '3', lastModified,
-    data: { ...priorData, settings, ...(domain === 'themes' ? { themesData: data.themesData } : {}) },
+    data: { ...priorData, settings, ...(domain === 'themes' && !keepResources ? { themesData: data.themesData } : {}) },
   }
   return uint8ToBase64(createZipBytes([
     { name: metadataName, data: JSON.stringify(metadata) },
-    ...priorFiles.filter(file => file.name !== metadataName && !ownsFile(file.name)),
-    ...(data.privateFiles ?? []).filter(file => ownsFile(file.path))
+    ...priorFiles.filter(file => file.name !== metadataName && (keepResources || !ownsFile(file.name))),
+    ...(keepResources ? [] : data.privateFiles ?? []).filter(file => ownsFile(file.path))
       .map(file => ({ name: file.path, data: base64ToUint8(file.data) })),
   ]))
 }
 
-const parseEnvelope = (content: string): { lastModified: number; data: unknown } => {
+const parseEnvelope = (content: string) => {
   const value: unknown = JSON.parse(content)
   if (!value || typeof value !== 'object' || !('data' in value)) throw new Error('备份文件格式无效')
   const lastModified =
     'lastModified' in value && typeof value.lastModified === 'number' ? value.lastModified : 0
-  return { lastModified, data: value.data }
+  return { lastModified, data: value.data, metadata: value as Record<string, unknown> }
 }
 
 export const parseWebDAVJsonFile = (name: string, content: string): BackupPart => {
@@ -87,14 +91,17 @@ export const parseWebDAVJsonFile = (name: string, content: string): BackupPart =
   }
 }
 
-export const parseWebDAVZipFile = (name: string, contentBase64: string): BackupPart => {
+export const parseWebDAVZipFile = (name: string, contentBase64: string): ZipSnapshot => {
   const files = parseZip(contentBase64, true)
   const metadataName = name === WEBDAV_BACKUP_FILES.themes ? 'themes.json' : 'manifest.json'
-  const metadata = files.find((file) => file.name === metadataName)
-  if (!metadata) throw new Error(`${name} 缺少 ${metadataName}`)
-  const part = parseWebDAVJsonFile(name, metadata.dataStr)
-  part.data.privateFiles = files
-    .filter((file) => file.name !== metadataName)
-    .map((file) => ({ path: file.name, data: uint8ToBase64(file.data) }))
-  return part
+  const metadataFile = files.find((file) => file.name === metadataName)
+  if (!metadataFile) throw new Error(`${name} 缺少 ${metadataName}`)
+  const { metadata, lastModified, data } = parseEnvelope(metadataFile.dataStr)
+  if (!data || typeof data !== 'object') throw new Error(`${name} 格式无效`)
+  return {
+    metadata, files, lastModified,
+    data: { ...data as BackupData, privateFiles: files
+      .filter(file => file.name !== metadataName)
+      .map(file => ({ path: file.name, data: uint8ToBase64(file.data) })) },
+  }
 }
