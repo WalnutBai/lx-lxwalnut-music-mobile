@@ -209,3 +209,29 @@ test('legacy saved source, theme and image summaries remain original opaque text
     ['images', '1 个资源 · backgrounds/img · 12345678'],
   ]) assert.equal(format.formatConflictValue(id, old, translate), old)
 })
+
+test('theme pack and scalar controls share one group, localized states and immutable IDs', () => {
+  const rows = [
+    { id:'themes:theme.bottomPlayerBgOpacity', group:'themes', title:'raw', local:'50', remote:'80' },
+    { id:'themes:darkMode', group:'themes', title:'raw', local:'system', remote:'dark' },
+    { id:'themes:pack', group:'themes', title:'raw', local:{ kind:'resources', resourceCount:1, themeCount:2,
+      fields:[{ key:'theme.id',value:'editorial' }], examples:['Same · theme · abc12345'] },
+      remote:{ kind:'resources', resourceCount:0, themeCount:1, fields:[{ key:'theme.id',value:'black' }],
+        examples:['Other · theme · def12345'] } },
+  ]
+  for (const locale of ['zh-cn','zh-tw']) {
+    activeLocale=locale
+    const shown=getText(mod.exports.default({pending:rows,revision:4,disabled:false,onApply(){}},null))
+    assert.equal(shown.filter(item=>item===translate('setting_backup_option_themes')).length,1)
+    assert(shown.includes(translate('setting_sync_webdav_theme_pack')))
+    assert(shown.includes(translate('setting_sync_webdav_dark_mode')))
+    assert(shown.includes(translate('setting_sync_webdav_mode_system')))
+    assert(shown.includes(translate('setting_sync_webdav_mode_dark')))
+    assert(shown.includes('50%'))
+    assert(shown.some(text=>text.includes('Same · theme · abc12345')))
+    assert(!shown.includes(translate('setting_sync_webdav_conflict_expand')))
+  }
+  const choices={'themes:theme.bottomPlayerBgOpacity':'remote','themes:darkMode':'local','themes:pack':'remote'}
+  assert.deepEqual({...collectConflictSelection(rows,choices).selection},choices)
+  assert.deepEqual({...collectConflictSelection(rows,{'themes:pack':'remote'}).selection},{})
+})
