@@ -108,16 +108,17 @@ const fixture = (opts = {}) => {
     } },
     './webdavSharedItems': {
       syncSharedSources: async options => { calls.push(['sources', options.mode]); return [] },
-      claimQQCookieRenewal: () => () => {},
       syncSharedCookies: async options => {
-        if(options.qq?.kind==='preflight'){
-          calls.push(['preflight',options.qq])
+        if(options.preflight) {
+          calls.push(['preflight',options.preflight])
           if(st.onPreflight) return st.onPreflight(options)
-          return {rows:[],failures:[],qq:{direction:'equal',current:{kind:'present',body:'fixture',etag:'v1'},round:{fixture:true}}}
-        }
-        calls.push(options.qq ? ['cookies',options.mode,options.qq.only,options.qq.publication] : options.onlyCookie ? ['cookies',options.mode,options.onlyCookie] : ['cookies',options.mode])
-        return await st.onCookies?.(options) ?? { rows: [], failures: [] }
-      }
+        } else calls.push(options.onlyCookie ? ['cookies', options.mode, options.onlyCookie, {proof:options.proof,read:options.read}] :
+          Object.keys(options.publications??{}).length ? ['cookies',options.mode,false,options.publications.tx] : ['cookies', options.mode])
+        const override=await st.onCookies?.(options)
+        if(override) return override
+        return { rows: [], failures: [], outcomes: Object.fromEntries(['tx','wy','kg'].map(p =>
+          [p,{raw: JSON.stringify(settings['common.' + p + '_cookie']), remoteHash:'observed',conflict:false,read:{fixture:true}}])) }
+      },
     },
     './webdavReadiness': { isWebDAVLocalDataReady: () => st.dataReady },
     './webdavCookies': { WEBDAV_COOKIE_PLATFORMS: ['tx', 'wy', 'kg'], getRawWebDAVCookieState: p => JSON.stringify(settings['common.' + p + '_cookie']) },
@@ -404,7 +405,11 @@ test('startup settings migration inherits the old switch only if the independent
 })
 
 const qqProfile = {userId:'123456',verifiedAccountId:'123456',verifiedForWebDAV:true}
-const prep = f => f.api.prepareQQWebDAVRenewal('old',()=>true,(_cookie,_same,apply)=>apply())
+const prep = async f => {
+  const ctx = await f.api.prepareWebDAVCookieRenewal('tx',()=>true)
+  if (!ctx) return
+  return {...ctx, publish:(cookie,profile,current,fresh)=>ctx.publish(cookie, {status:'valid',cookie,profile}, current, fresh)}
+}
 const waitIdle=async f=>{while(f.api.getWebDAVSyncStatus().busy) await flush()}
 
 test('Q02 immediate write reuses read and proof, refreshes only QQ conflict state',async()=>{
@@ -415,8 +420,8 @@ test('Q02 immediate write reuses read and proof, refreshes only QQ conflict stat
   context.publish('new',qqProfile,()=>true);await waitIdle(f)
   assert.deepEqual(f.calls.map(x=>x[0]),['preflight','cookies'])
   const write=f.calls[1]
-  assert.equal(write[2],true)
-  assert.deepEqual(write[3].round,{fixture:true})
+  assert.equal(write[2],'tx')
+  assert.deepEqual(write[3].read,{fixture:true})
   assert.equal(write[3].proof.cookie,'new')
   assert.deepEqual(f.reads,['/LX_Music/cookies.jsoncookies:tx'])
 })
@@ -426,7 +431,7 @@ test('Q04 cloud unavailable permits later publication; changed target abandons o
   f.st.onPreflight=()=>{throw Error('offline')}
   const context=await prep(f);f.update({'common.tx_cookie':'new'},'webdav')
   context.publish('new',qqProfile,()=>true);await waitIdle(f)
-  assert.equal(f.calls.at(-1)[3].round,undefined)
+  assert.equal(f.calls.at(-1)[3].read,undefined)
   f.update({'sync.webdav.path':'/other/'})
   context.publish('new',qqProfile,()=>true)
   assert.equal(f.calls.filter(x=>x[0]==='cookies').length,1)
@@ -436,7 +441,7 @@ test('Q05 provisional later exact confirmation has fresh cloud context',async()=
   const f=fixture({'common.tx_cookie':'old'})
   const context=await prep(f);f.update({'common.tx_cookie':'new'},'webdav')
   context.publish('new',qqProfile,()=>true,true);await waitIdle(f)
-  assert.equal(f.calls.at(-1)[3].round,undefined)
+  assert.equal(f.calls.at(-1)[3].read,undefined)
   assert.equal(f.calls.at(-1)[3].proof.cookie,'new')
 })
 
@@ -454,7 +459,7 @@ test('Q06 ordinary Cookie phase consumes queued verified QQ publication without 
   const cookies=f.calls.filter(x=>x[0]==='cookies')
   assert.equal(cookies.length,1)
   assert.equal(cookies[0][2],false)
-  assert.equal(cookies[0][3].round,undefined)
+  assert.equal(cookies[0][3].read,undefined)
   assert.equal(cookies[0][3].proof.cookie,'new')
 })
 
@@ -466,7 +471,7 @@ test('Q06 pending ordinary Cookie edit survives queued scoped publication',async
   const qqEntered=new Promise(r=>{enterQQ=r}),qqHold=new Promise(r=>{releaseQQ=r})
   let normalCount=0
   f.st.onCookies=async options=>{
-    if(options.qq?.only){enterQQ();await qqHold}
+    if(options.onlyCookie){enterQQ();await qqHold}
     else if(++normalCount===1){enterNormal();await normalHold}
   }
   const normal=f.api.manualSyncBackup();await normalEntered
@@ -482,7 +487,7 @@ test('Q06 pending ordinary Cookie edit survives queued scoped publication',async
 test('failed scoped publication stays local and does not spin retry',async()=>{
   const f=fixture({'common.tx_cookie':'old'})
   const context=await prep(f)
-  f.st.onCookies=async options=>options.qq?.only?{rows:[],failures:['offline']}:{rows:[],failures:[]}
+  f.st.onCookies=async options=>options.onlyCookie?{rows:[],failures:['offline']}:{rows:[],failures:[]}
   f.update({'common.tx_cookie':'new'},'webdav');context.publish('new',qqProfile,()=>true);await waitIdle(f)
   assert.equal(f.tasks.length,0)
   assert.equal(f.calls.filter(x=>x[0]==='cookies').length,1)
@@ -501,7 +506,7 @@ test('Q01 busy QQ-only publication cannot consume the pending full startup reque
   const context=await prep(f)
   let entered,release
   const started=new Promise(r=>entered=r),hold=new Promise(r=>release=r)
-  f.st.onCookies=async options=>{if(options.qq?.only){entered();await hold}}
+  f.st.onCookies=async options=>{if(options.onlyCookie){entered();await hold}}
   f.update({'common.tx_cookie':'new'},'webdav')
   context.publish('new',qqProfile,()=>true)
   await started
@@ -545,20 +550,16 @@ test('C12 configuration save drops queued old-target QQ publication and starts t
   assert.deepEqual(f.calls.filter(x => x[0] === 'cookies'), [['cookies', 'sync']])
 })
 
-test('preflight converted adopted profile remains valid, and verified migration is deferred for publication', async () => {
-  for (const valid of [false, true]) {
-    const f = fixture({'common.tx_cookie': 'old'})
-    const proof = valid ? { status: 'valid', cookie: 'cloud', profile: { userId: '123456', verifiedAccountId: '123456' } } : { status: 'unavailable' }
-    f.st.onPreflight = () => ({ rows: [], failures: [], qq: {
-      direction: 'download', current: { kind: 'missing' }, round: {}, adoptedProof: proof,
-      localProof: { status: 'invalid' },
-    }})
-    const context = await prep(f)
-    assert.deepEqual(context.checked, { status: 'expired' })
-    assert.deepEqual(context.adoptedProfile, valid ? qqProfile : undefined)
-    assert.equal(context.deferredUpload, valid)
-    context.finish()
-  }
+test('preflight returns exact verified adopted profile and defers canonical migration', async () => {
+  const f=fixture({'common.tx_cookie':'old'})
+  const proof={status:'valid',cookie:'cloud',profile:qqProfile}
+  f.st.onPreflight=()=>{f.update({'common.tx_cookie':'cloud'});return {rows:[],failures:[],outcomes:{tx:{
+    raw:JSON.stringify('cloud'),proof,remoteHash:'observed',conflict:false,deferredUpload:true
+  }}}}
+  const context=await prep(f)
+  assert.deepEqual(context.proof,proof)
+  assert.equal(context.deferredUpload,true)
+  context.finish()
 })
 
 const settingConflict = key => ({ id:'settings:'+key, group:'settings', title:key, local:'L', remote:'R' })
@@ -670,23 +671,6 @@ test('ignored active profile shadow changes do not enqueue their derived profile
   assert.deepEqual(f.calls,[['settings','sync']])
 })
 
-test('joint: QQ verified publication drains immediately after an ignored setting save completes', async () => {
-  const f=fixture({'common.tx_cookie':'old'})
-  const a=settingConflict('font.fixture')
-  f.records.set('/LX_Music/settings.json',{conflicts:[a],fence:'s'})
-  await f.api.loadWebDAVSyncStatus()
-  const context=await prep(f)
-  const ignored=f.api.setIgnoredWebDAVSetting(a.id,true,f.api.getWebDAVSyncStatus().pendingRevision)
-  assert.equal(f.api.getWebDAVSyncStatus().busy,'sync')
-  f.update({'common.tx_cookie':'new'},'webdav')
-  context.publish('new',qqProfile,()=>true)
-  assert.deepEqual(f.calls.map(x=>x[0]),['preflight'])
-  await ignored
-  await waitIdle(f)
-  assert.deepEqual(f.calls.filter(x=>x[0]==='cookies').map(x=>[x[2],x[3].proof.cookie]),[[true,'new']])
-  assert.equal(f.tasks.length,0)
-})
-
 
 test('queued normal edits resume after local ignore completes or fails, sharing the ordinary completion path', async () => {
   for (const fail of [false, true]) {
@@ -721,7 +705,7 @@ test('renewal is scoped and immediate; a queued credential replaced while busy i
   f.update({'common.wy_cookie':'new'},'webdav')
   f.app.emit('webdavCookieRenewed','wy')
   while(f.api.getWebDAVSyncStatus().busy) await flush()
-  assert.deepEqual(f.calls,[['cookies','sync','wy']])
+  assert.deepEqual(f.calls.map(x=>x.slice(0,3)),[['cookies','sync','wy']])
   let release
   const waiting=new Promise(resolve=>{release=resolve})
   f.st.onLists=()=>waiting
@@ -734,4 +718,71 @@ test('renewal is scoped and immediate; a queued credential replaced while busy i
   await manual
   while(f.api.getWebDAVSyncStatus().busy) await flush()
   assert.equal(f.calls.filter(x=>x[2]==='wy').length,1)
+})
+
+test('startup Cookie sync runs before local list hydration, waits for actual result, and home skips a completed Cookie round', async () => {
+  const f = fixture()
+  f.st.dataReady = false
+  let release, complete = false
+  f.st.onCookies = () => new Promise(resolve => { release = resolve })
+  const startup = f.api.syncStartupCookies().then(result => { complete = true; return result })
+  while (!release) await flush()
+  assert.equal(complete, false)
+  assert.deepEqual(f.calls, [['cookies','sync']])
+  f.st.dataReady = true
+  const home = f.api.triggerHomeWebDAVSync()
+  await flush()
+  assert.equal(complete, false)
+  release()
+  await startup
+  await home
+  assert.deepEqual(f.calls.map(x=>x[0]), ['cookies','lists','sources','settings'])
+})
+
+test('a startup config change causes a fresh Cookie round, and no request runs with auto disabled', async () => {
+  const off = fixture({'sync.webdav.autoSync':false})
+  assert.equal(await off.api.syncStartupCookies(), undefined)
+  assert.deepEqual(off.calls, [])
+  const f = fixture()
+  f.st.dataReady = false
+  await f.api.syncStartupCookies()
+  f.update({'common.wy_cookie':'new'})
+  f.st.dataReady = true
+  await f.api.triggerHomeWebDAVSync()
+  assert.equal(f.calls.filter(x=>x[0]==='cookies').length,2)
+})
+
+test('renewal preflight joins an executing full Cookie round rather than the queued acknowledgement', async () => {
+  const f = fixture()
+  let release, complete = false
+  f.st.onCookies = () => new Promise(resolve => {release=resolve})
+  const operation=f.api.triggerScheduledWebDAVSync()
+  while(!release) await flush()
+  const renewal=f.api.prepareWebDAVCookieRenewal('wy',()=>true).then(result=>{complete=true;return result})
+  await flush()
+  assert.equal(complete,false)
+  release()
+  const plan=await renewal
+  await operation
+  assert.equal(plan.remoteHash,'observed')
+  assert.equal(f.calls.filter(x=>x[0]==='cookies').length,1)
+})
+
+test('joint: verified QQ and NetEase publications drain immediately after ignore save', async()=>{
+  const f=fixture({'common.tx_cookie':'old','common.wy_cookie':'old-wy'})
+  const a=settingConflict('font.fixture')
+  f.records.set('/LX_Music/settings.json',{conflicts:[a],fence:'s'})
+  await f.api.loadWebDAVSyncStatus()
+  const tx=await prep(f)
+  const wy=await f.api.prepareWebDAVCookieRenewal('wy',()=>true)
+  const ignored=f.api.setIgnoredWebDAVSetting(a.id,true,f.api.getWebDAVSyncStatus().pendingRevision)
+  assert.equal(f.api.getWebDAVSyncStatus().busy,'sync')
+  f.update({'common.tx_cookie':'new','common.wy_cookie':'new-wy'},'webdav')
+  tx.publish('new',qqProfile,()=>true)
+  wy.publish('new-wy',{status:'valid',cookie:'new-wy',profile:{verifiedAccountId:'456'}})
+  assert.deepEqual(f.calls.map(x=>x[0]),['preflight','preflight'])
+  await ignored
+  await waitIdle(f)
+  assert.deepEqual(f.calls.filter(x=>x[0]==='cookies').map(x=>[x[2],x[3].proof.cookie]),[['tx','new'],['wy','new-wy']])
+  assert.equal(f.tasks.length,0)
 })

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 
 const require = createRequire(import.meta.url)
 const ts = require('typescript')
@@ -24,10 +25,23 @@ function fixture() {
     },
   }
   const saved = new Map()
+  const env={app_event:new EventEmitter(),state_event:new EventEmitter()}
+  const getAccount=p=>({source:p,cookie:state.settings[key(p)],version:state.revision})
+
   const modules = new Map()
   let target, legacy
   const updateSetting = (values, origin) => { assert.equal(origin, 'webdav'); Object.assign(state.settings, values) }
   const mocks = {
+    'react-native':{AppState:{currentState:'active',addEventListener(){}}},
+    'react-native-background-timer':{setTimeout(){},clearTimeout(){}},
+    '@/utils/tools':{confirmDialog:async()=>true,toast(){}},
+    '@/utils/common':{debounce:fn=>fn},
+    '@/core/playDetailProfile':{playDetailProfileShadowKeys:new Set()},
+    './syncHelpers':{webdavSettingDomain:()=>undefined},
+    './webdavOrdinarySync':{}, './webdavStats':{}, './webdavReadiness':{isWebDAVLocalDataReady:()=>true},
+    './webdavPlaylistSync':{},
+    '@/core/platformPlaylistSession':{capturePlaylistAccount:getAccount,isCurrentPlaylistAccount:a=>a.version===state.revision},
+
     'crypto-js': require('crypto-js'),
     'crypto-js/sha256': value => { state.scriptHashes = (state.scriptHashes ?? 0) + 1; return require('crypto-js/sha256')(value) },
     'node-forge': { md: { sha256: { create: () => {
@@ -79,6 +93,7 @@ function fixture() {
     },
     '@/utils/musicSdk/tx/qqSessionAccess': { captureQQSession: () => ({ cookie: state.settings[key('tx')], version:state.revision, accountVersion:state.revision }) },
     '@/core/platformAccount': {
+      commitWebDAVAccountRotation:(_platform,_cookie,_same,apply)=>apply(),
       verifyWebDAVCookieCandidate: async (platform, cookie) => {
         state.calls.push([platform, cookie])
         await state.onVerify?.(platform, cookie)
@@ -116,6 +131,7 @@ function fixture() {
     if (Object.hasOwn(mocks, id)) return mocks[id]
     const paths = {
       './webdavCookies': 'core/sync/webdavCookies.ts',
+      './webdavSharedItems':'core/sync/webdavSharedItems.ts',
       './webdavSources': 'core/sync/webdavSources.ts',
       './webdavPlaylistMerge': 'core/sync/webdavPlaylistMerge.ts',
       './webdavSharedState': 'core/sync/webdavSharedState.ts',
@@ -127,14 +143,15 @@ function fixture() {
     }
     id = paths[id] ?? id
     if (modules.has(id)) return modules.get(id)
-    const src = readFileSync(new URL(id, base), 'utf8')
+    let src = readFileSync(new URL(id, base), 'utf8')
+    if(id==='core/sync/webdavSync.ts') src+='\nexport {cookieRound as testCookieRound, renewalOwners as testOwners}'
     const compilation = ts.transpileModule(src, { reportDiagnostics: true,
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
     })
     assert.deepEqual(compilation.diagnostics, [])
     const exports = {}
     modules.set(id, exports)
-    new Function('require', 'exports', compilation.outputText)(load, exports)
+    new Function('require', 'exports', 'global', compilation.outputText)(load, exports, env)
     if (id === 'core/sync/webdavCookies.ts') {
       const choose = exports.chooseCookieDirection
       exports.chooseCookieDirection = (...args) => {
@@ -148,6 +165,9 @@ function fixture() {
   target = contentTarget(state.settings, 'cookies.json')
   legacy = contentTarget(state.settings, 'accounts.json')
   const api = load('core/sync/webdavSharedItems.ts')
+  const scheduler=load('core/sync/webdavSync.ts')
+  const round=(options)=>scheduler.testCookieRound(options,'')
+  const owner=()=>scheduler.testOwners.get('tx')
   return {
     state, saved, target,
     renew: raw => load('utils/musicSdk/tx/login.ts').requestQQCredentialRenewal(raw),
@@ -161,15 +181,35 @@ function fixture() {
       const { getRemoteWebDAVCookieState } = load('core/sync/webdavCookies.ts')
       return api.cookieSideHash(getRemoteWebDAVCookieState(platform, { [key(platform)]: cookie, [srcKey]: 'web' }))
     },
-    scoped: platform => api.syncSharedCookies({
-      target, legacy, mode: 'sync', choices: {}, onlyCookie: platform, isCurrent: () => true, getRevision: () => state.revision,
+    scoped: (platform, extra = {}) => api.syncSharedCookies({
+      target, legacy, mode: 'sync', choices: {}, onlyCookie: platform, isCurrent: () => true, getRevision: () => state.revision, ...extra,
+    }),
+    preflight: (platform, extra = {}) => api.syncSharedCookies({
+      target, legacy, mode: 'sync', choices: {}, preflight: platform, isCurrent: () => true, getRevision: () => state.revision, ...extra,
     }),
     local: (platform, cookie) => { state.settings[key(platform)] = cookie; if (platform === 'tx') state.settings[srcKey] = 'web' },
-    claim: (current = () => true) => api.claimQQCookieRenewal(target, '', current),
-    run: (mode = 'sync', choices = {}, qq) => api.syncSharedCookies({
-      target, legacy, mode, choices, isCurrent: () => true, getRevision: () => state.revision,
-      readLegacyBackup: async () => { state.legacyReads=(state.legacyReads??0)+1; await state.onLegacy?.();return state.legacy }, qq,
-    }),
+    claim: (current = () => true) => {
+      const value={current,ready:false};scheduler.testOwners.set('tx',value)
+      return ()=>{if(owner()===value)scheduler.testOwners.delete('tx')}
+    },
+    run: async (mode = 'sync', choices = {}, qq) => {
+      const pub=qq?.kind==='publish'?qq.publication:undefined
+      const scoped=pub&&qq.only
+      const pre=qq?.kind==='preflight'
+      const guard=()=>!pub||(pub.isCurrent()&&state.settings[key('tx')]===pub.cookie)
+      const result=await round({
+        target,legacy,mode,choices,isCurrent:()=>scoped?guard():true,getRevision:()=>state.revision,
+        preflight:pre?'tx':undefined,commit:pre?qq.commit:undefined,identity:pre?qq.identity:undefined,
+        onlyCookie:scoped?'tx':undefined,proof:scoped?pub.proof:undefined,read:scoped?pub.round:undefined,
+        observedRemote:scoped?pub.observedRemote:undefined,
+        publications:pub&&!scoped?{tx:{...pub,isCurrent:guard}}:undefined,
+        skip:!pre&&!pub&&mode==='sync'?p=>p==='tx'&&!!owner()?.ready&&owner().current():undefined,
+        defer:!pre&&!pub&&mode==='sync'?p=>p==='tx'&&!!owner()?.current():undefined,
+        readLegacyBackup:async()=>{state.legacyReads=(state.legacyReads??0)+1;await state.onLegacy?.();return state.legacy},
+      })
+      if(pre&&owner())owner().ready=true
+      return result
+    },
   }
 }
 
@@ -695,8 +735,8 @@ test('source merge unknown PUT outcome with changed cloud content, and ambiguous
 })
 
 const preflight = (commit = () => assert.fail('unexpected adoption'), identity) => ({kind:'preflight',commit,identity})
-const publication = (cookie, round, isCurrent = () => true, only = true) => ({ kind:'publish', only,
-  publication:{cookie, round, isCurrent, proof:{status:'valid',cookie,profile:{verifiedAccountId:'1234567'}}} })
+const publication = (cookie, round, isCurrent = () => true, only = true, observedRemote) => ({ kind:'publish', only,
+  publication:{cookie, round, isCurrent, observedRemote, proof:{status:'valid',cookie,profile:{verifiedAccountId:'1234567'}}} })
 
 test('Q01 verified newer QQ cloud candidate installs once before renewal', async () => {
   const f = fixture()
@@ -705,9 +745,9 @@ test('Q01 verified newer QQ cloud candidate installs once before renewal', async
   f.state.remote[key('wy')] = wy('untouched')
   let count=0
   const result = await f.run('sync',{},preflight((_cookie,same,apply)=>{assert.equal(same,true);count++;apply()}))
-  assert.equal(result.qq.direction,'download')
+  assert.equal(result.outcomes.tx.proof.status,'valid')
   assert.equal(count,1)
-  assert.equal(result.qq.adoptedProof.cookie,f.state.remote[key('tx')])
+  assert.equal(result.outcomes.tx.proof.cookie,f.state.remote[key('tx')])
   assert.equal(f.state.gets,1)
   assert.equal(f.state.puts,0)
   assert.equal(f.state.calls.length,2)
@@ -730,19 +770,19 @@ test('Q02 overlapping ordinary local upload yields QQ to its renewal owner; one 
     await new Promise(setImmediate)
     release()
     const [plan]=await Promise.all([renew,normal])
-    assert.equal(plan.qq.direction,'upload')
+    assert.equal(plan.outcomes.tx.deferredUpload,true)
     assert.equal(f.state.puts,0,'old credential never uploaded')
     assert.equal(f.state.gets,1)
     assert.equal(f.state.calls.length,2)
     assert.equal(f.state.qqDirectionCalls, 1, 'only the preflight owner plans QQ')
     const renewed=qq('renewed','1234567','; psrf_musickey_expiresat=1800030000')
-    f.local('tx',renewed);finish()
-    await f.run('sync',{},publication(renewed,plan.qq.round))
+    f.rotate('tx',local,renewed,plan.outcomes.tx.remoteHash);finish()
+    await f.run('sync',{},publication(renewed,plan.outcomes.tx.read,()=>true,true,plan.outcomes.tx.remoteHash))
     assert.equal(f.state.puts,1)
     assert.equal(f.state.gets,1)
     assert.equal(f.state.calls.length,2)
     assert.equal(f.state.remote[key('tx')],renewed)
-    assert.equal(f.state.qqDirectionCalls, 2, 'one preflight and one publication decision')
+    assert.equal(f.state.qqDirectionCalls, 1, 'known predecessor publication skips repeated direction calculation')
   }
 })
 
@@ -776,7 +816,7 @@ test('overlap conflict computes and persists QQ decision once', async()=>{
   const finish=f.claim(),renew=f.run('sync',{},preflight())
   await new Promise(setImmediate);release()
   const [result]=await Promise.all([renew,normal]);finish()
-  assert.equal(result.qq.direction,'conflict')
+  assert.equal(result.outcomes.tx.conflict,true)
   assert.equal(f.state.gets,1)
   assert.equal(f.state.calls.length,2)
   assert.equal(f.state.puts,0)
@@ -801,7 +841,7 @@ test('historical exact identity is only used for lineage after invalid credentia
     f.state.failures.set(qq('expired'),'invalid')
     let same
     const result=await f.run('sync',{},preflight((_cookie,value,apply)=>{same=value;apply()},{accountId,accountKind:'qq'}))
-    assert.equal(result.qq.direction,'download');assert.equal(same,accountId==='1234567')
+    assert.equal(result.outcomes.tx.proof.status,'valid');assert.equal(same,accountId==='1234567')
     assert.equal(f.state.calls.length,2)
   }
 })
@@ -821,8 +861,8 @@ test('conflict resolution returns exact selected proof without another profile r
   await f.run()
   const before=f.state.calls.length
   const result=await f.run('resolve',{'cookies:tx':'remote'})
-  assert.equal(result.resolvedQQ.snapshot.cookie,remote)
-  assert.equal(result.resolvedQQ.proof.cookie,remote)
+  assert.equal(f.state.settings[key('tx')],remote)
+  assert.equal(result.outcomes.tx.proof.cookie,remote)
   assert.equal(f.state.calls.length-before,2)
 })
 
@@ -842,11 +882,10 @@ test('stale renewal ownership never drops newer valid, switched or logged-out or
     current=false
     if(action==='logout'){f.local('tx','');f.setIntent('tx',{kind:'logout',accountId:'1234567',accountKind:'qq'})}
     else f.local('tx',latest)
-    const result=await f.run()
+    const ordinary=f.run();release();await renew;finish();const result=await ordinary
     if(action==='same') assert.equal(f.state.remote[key('tx')],latest)
     else if(action==='different'){assert.equal(f.state.remote[key('tx')],remote);assert.equal(result.rows[0].id,'cookies:tx')}
     else {assert.equal(f.state.remote[key('tx')],undefined);assert.equal(f.state.loggedOut.tx.accountId,'1234567')}
-    release();await renew;finish()
     assert.equal(f.state.puts,action==='different'?0:1)
   }
 })
@@ -865,11 +904,11 @@ test('overlapping first migration reads old backup once and publishes exact veri
   await entered
   const normal=f.run();await new Promise(setImmediate);release()
   const [plan]=await Promise.all([renew,normal]);finish()
-  assert.equal(plan.qq.direction,'download')
+  assert.equal(plan.outcomes.tx.proof.status,'valid')
   assert.equal(f.state.legacyReads,1)
   assert.equal(f.state.gets,1)
   assert.equal(f.state.calls.length,2)
-  await f.run('sync',{},publication(adopted,plan.qq.round))
+  await f.run('sync',{},publication(adopted,plan.outcomes.tx.read))
   assert.equal(f.state.puts,1)
   assert.equal(f.state.gets,1)
   assert.equal(f.state.legacyReads,1)
@@ -999,8 +1038,8 @@ test('QQ preflight after a failed rotation still adopts a genuinely newer cloud 
   f.state.remote={[key('tx')]:concurrent,[srcKey]:'web'}
   f.rotate('tx',old,next)
   const result=await f.run('sync',{},preflight((_cookie,same,apply)=>{assert.equal(same,true);apply()}))
-  assert.equal(result.qq.direction,'download')
-  assert.equal(result.qq.adoptedProof.status,'valid')
+  assert.equal(result.outcomes.tx.proof.status,'valid')
+  assert.equal(result.outcomes.tx.proof.status,'valid')
   assert.equal(f.state.settings[key('tx')],concurrent)
   assert.deepEqual(f.state.installs,['tx'])
 })
@@ -1032,4 +1071,72 @@ test('another local renewal after an ambiguous upload can publish over the exact
   assert.equal(f.state.remote[key('wy')],c)
   assert.equal(f.state.puts,1)
   assert.deepEqual(f.state.installs,[])
+})
+
+test('preflight adopts same-account cloud Cookie, returns proof and observed predecessor; renewal writes once without revalidating cloud', async () => {
+  const f = fixture()
+  const a = wy('local'), b = wy('cloud'), c = wy('renewed')
+  f.local('wy', a)
+  f.state.remote = { [key('wy')]: b, [key('kg')]: kg('unchanged') }
+  f.state.loggedOut = { tx: identity }
+  const plan = (await f.preflight('wy')).outcomes.wy
+  assert.equal(f.state.settings[key('wy')], b)
+  assert.equal(plan.proof.cookie, b)
+  assert.equal(plan.remoteHash, f.hash('wy', b))
+  assert.equal(f.state.calls.length, 2)
+  f.rotate('wy', b, c, plan.remoteHash)
+  const result = await f.scoped('wy', { observedRemote: plan.remoteHash })
+  assert.deepEqual(result.failures, [])
+  assert.equal(f.state.puts, 1)
+  assert.equal(f.state.remote[key('wy')], c)
+  assert.equal(f.state.remote[key('kg')], kg('unchanged'))
+  assert.deepEqual(f.state.loggedOut, { tx: identity })
+  assert.deepEqual(f.state.calls.slice(2), [['wy', c]])
+  await f.run()
+  assert.equal(f.state.settings[key('wy')], c)
+})
+
+test('known predecessor fast write still compares a changed remote account and never uploads over it', async () => {
+  const f = fixture()
+  const a = wy('old'), c = wy('renewed')
+  f.local('wy', a)
+  f.state.remote = { [key('wy')]: a }
+  const plan = (await f.preflight('wy')).outcomes.wy
+  f.rotate('wy', a, c, plan.remoteHash)
+  f.state.remote[key('wy')] = wy('other', '9999999')
+  const result = await f.scoped('wy', { observedRemote: plan.remoteHash })
+  assert.equal(result.rows.length, 1)
+  assert.equal(f.state.puts, 0)
+  assert.deepEqual(f.state.calls.map(x => x[0]), ['wy','wy'])
+})
+
+test('reusable current-round proof includes trusted NetEase identity and avoids another local verification', async () => {
+  const f = fixture()
+  const a = wy('local'), b = wy('remote'), c = wy('rotated')
+  f.local('wy', a)
+  f.state.remote = {[key('wy')]:b}
+  const proof = cookie => ({status:'valid',cookie,profile:{verifiedAccountId:'3456789'}})
+  const outcome = (await f.preflight('wy', {proof:proof(a)})).outcomes.wy
+  assert.equal(outcome.proof.cookie,b)
+  assert.deepEqual(f.state.calls,[['wy',b]])
+  f.rotate('wy',b,c,outcome.remoteHash)
+  await f.scoped('wy',{proof:proof(c),observedRemote:outcome.remoteHash})
+  assert.equal(f.state.remote[key('wy')],c)
+  assert.equal(f.state.puts,1)
+  assert.deepEqual(f.state.calls,[['wy',b]])
+})
+
+test('startup conditional write conflict reports refreshed platform conflict to account initialization', async () => {
+  const f=fixture()
+  const a=wy('valid'), b=wy('invalid'), c=wy('other','9999999')
+  f.local('wy',a)
+  f.state.remote={[key('wy')]:b}
+  f.state.failures.set(b,'invalid')
+  f.state.beforePut=()=>{f.state.remote[key('wy')]=c;return true}
+  const result=await f.run()
+  assert.equal(result.outcomes.wy.conflict,true)
+  assert.equal(result.rows.some(row=>row.id==='cookies:wy'),true)
+  assert.equal(result.outcomes.wy.remoteHash,undefined)
+  assert.equal(f.state.settings[key('wy')],a)
+  assert.equal(f.state.remote[key('wy')],c)
 })

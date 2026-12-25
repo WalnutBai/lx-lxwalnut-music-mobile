@@ -109,11 +109,11 @@ test('Q02 cloud candidate still due uses it once; never recursively preflights o
   assert.deepEqual(f.state.published.map(x => x.cookie), [next])
 })
 
-test('Q03 valid replacement without trustworthy expiry ends this attempt, unchanged due key renews', async () => {
+test('Q03 adopted key still due under original fallback window renews', async () => {
   const noExpiry = cookie('candidate', now - 5 * day)
   const f = fixture({ before: async ({ adopt, publish }) => { adopt(noExpiry); return { adoptedProfile: profile, publish } } })
-  assert.equal((await f.session.run('startup')).reason, 'cloud')
-  assert.equal(f.state.renewals.length, 0)
+  assert.equal((await f.session.run('startup')).success,true)
+  assert.deepEqual(f.state.renewals,[noExpiry])
   const unchanged = fixture()
   await unchanged.session.run('startup')
   assert.deepEqual(unchanged.state.renewals, [old])
@@ -206,7 +206,7 @@ test('manual conflict ends checking using current proof with no second verificat
   assert.deepEqual(f.state.renewals, [])
 })
 
-test('debug manual force is preserved for unchanged not-due cookie and later call after adoption', async () => {
+test('debug manual force is preserved even after same-account cloud adoption', async () => {
   const unchanged = fixture({ initial: newer })
   assert.equal((await unchanged.session.run('startup')).reason, 'not_due')
   await unchanged.session.run('manual')
@@ -215,10 +215,8 @@ test('debug manual force is preserved for unchanged not-due cookie and later cal
     if (snapshot.cookie === old) { adopt(newer); return { adoptedProfile: profile, publish } }
     return { publish }
   } })
-  assert.equal((await adopted.session.run('manual')).reason, 'cloud')
-  assert.equal(adopted.state.renewals.length, 0)
-  await adopted.session.run('manual')
-  assert.deepEqual(adopted.state.renewals, [newer])
+  assert.equal((await adopted.session.run('manual')).success,true)
+  assert.deepEqual(adopted.state.renewals,[newer])
 })
 
 test('auth failure on unchanged cookie remains forced; valid adopted replacement discards old failure', async () => {
@@ -384,4 +382,13 @@ test('QQ verified rotation passes the preflight remote predecessor into the atom
   assert.equal((await f.session.run('startup')).success,true)
   assert.equal(f.state.observedRemote,'observed-cloud-hash')
   assert.equal(f.state.published.length,1)
+})
+
+test('resolving a same-account conflict resumes the original manual force, not a routine not-due check',async()=>{
+  const f=fixture({initial:newer,before:async({publish})=>({conflict:true,checked:{status:'valid',profile},publish})})
+  assert.equal((await f.session.run('manual')).reason,'conflict')
+  assert.deepEqual(f.state.renewals,[])
+  const snapshot=f.session.observe()
+  await f.session.resume(snapshot,{status:'valid',profile},{publish(){}})
+  assert.deepEqual(f.state.renewals,[newer])
 })

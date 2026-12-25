@@ -125,9 +125,9 @@ export const getRemoteWebDAVCookieState = (platform: WebDAVCookiePlatform, raw: 
   return entry ? { kind: 'cookie', entry } : { kind: 'invalid' }
 }
 
-export const verifyCookieSide = async (platform: WebDAVCookiePlatform, side: CookieSide): Promise<CookieSide> => {
+export const verifyCookieSide = async (platform: WebDAVCookiePlatform, side: CookieSide, isCurrent = () => true): Promise<CookieSide> => {
   if (side.kind !== 'cookie') return side
-  const proof = side.proof ?? await verifyWebDAVCookieCandidate(platform, side.entry.cookie)
+  const proof = side.proof ?? await verifyWebDAVCookieCandidate(platform, side.entry.cookie, isCurrent)
   const accountId = proof.status === 'valid'
     ? uuid(String(proof.profile.verifiedAccountId ?? ''))
     : undefined

@@ -549,7 +549,8 @@ function homePlaybackHarness(restorePlayInfo) {
   const { default: initHome } = load('src/core/init/index.ts', {
     './playback': initPlayback, 'react-native': { StatusBar: {} }, '@/core/common': {},
     '@/navigation': { showPactModal: noop }, './theme': async () => { themes++ }, './dataInit': asyncNoop,
-    './sync': asyncNoop, './common': asyncNoop, './uiMode': async () => { uiCalls.push('uiMode') }, './deeplink': {},
+    './sync': asyncNoop, '@/core/sync/webdavSync': {triggerHomeWebDAVSync: asyncNoop},
+    '@/core/platformAccount': {waitForStartupCookieSync: asyncNoop}, './common': asyncNoop, './uiMode': async () => { uiCalls.push('uiMode') }, './deeplink': {},
     '@/store/common/action': { setFontSize: noop },
     '@/store/setting/state': { setting },
     '@/core/version': { loadCustomVersion: asyncNoop, checkUpdate: asyncNoop },

@@ -2,7 +2,6 @@ import {
   normalizeQQCookie,
   QQAuthenticationError,
   qqRenewalDue,
-  qqMusicKeyExpiry,
   QQ_RETRY_BACKOFF,
   readQQCookie,
   type QQLoginKind,
@@ -46,6 +45,7 @@ export type QQRenewalSync<Profile> = {
   deferredUpload?: boolean
   remoteHash?: string
   finish?: () => void
+  sameTarget?: () => boolean
   publish: (cookie: string, profile: Profile | undefined, isCurrent: () => boolean, fresh?: boolean) => void
 }
 export type QQCommitRotation = (cookie: string, sameAccount: boolean, apply: () => void) => void
@@ -54,7 +54,7 @@ export type QQCommitRotation = (cookie: string, sameAccount: boolean, apply: () 
 export const createQQSession = <Profile>(dependencies: {
   getCookie: () => string
   getLoginSource?: () => QQSessionSnapshot['loginSource']
-  writeCookie: (cookie: string, sharedPublication?: boolean, observedRemote?: string) => void
+  writeCookie: (cookie: string, sharedPublication?: boolean, observedRemote?: string, targetChanged?: boolean) => void
   verify: (cookie: string, mode: 'profile' | 'renewed-key') => Promise<Profile>
   renew: (cookie: string, kind: QQLoginKind) => Promise<QQRenewal>
   beforeRenew?: (snapshot: QQSessionSnapshot, isCurrent: () => boolean,
@@ -82,6 +82,7 @@ export const createQQSession = <Profile>(dependencies: {
   let retryAt = 0
   let lastFailure: 'rejected' | 'unknown' | undefined
   let pendingRotation: string | undefined
+  let pausedForce: { accountVersion: number; cookie: string; trigger: 'manual' | 'authFailure' } | undefined
   let pendingPublication: { cookie: string; publish: QQRenewalSync<Profile>['publish'] } | undefined
 
   const observe = (): QQSessionSnapshot => {
@@ -97,6 +98,7 @@ export const createQQSession = <Profile>(dependencies: {
         accountVersion: current.accountVersion + (cookie === pendingRotation ? 0 : 1),
         ...(loginSource ? { loginSource } : {}),
       }
+      if (pausedForce && pausedForce.accountVersion !== current.accountVersion) pausedForce = undefined
       retryAt = 0
       lastFailure = undefined
       lastRenewedAt = undefined
@@ -105,6 +107,15 @@ export const createQQSession = <Profile>(dependencies: {
   }
 
   const isCurrent = (snapshot: QQSessionSnapshot) => observe() === snapshot
+  const rotateExternal = (cookie: string, apply: () => void) => {
+    const previous = observe()
+    pendingRotation = cookie
+    try {
+      apply()
+      const next = observe()
+      if (inFlight?.snapshot === previous) inFlight.snapshot = next
+    } finally { pendingRotation = undefined }
+  }
   const skipped = (reason: string): QQRefreshResult => ({ success: false, skipped: true, reason })
   const report = (
     snapshot: QQSessionSnapshot,
@@ -129,9 +140,9 @@ export const createQQSession = <Profile>(dependencies: {
       due: canRenew && now() >= retryAt && (retryAt > 0 || qqRenewalDue(snapshot.cookie, now(), lastRenewedAt, parsed)) }
   }
 
-  const run = (trigger: QQCheckTrigger, snapshot = observe(), resolved?: { checked: QQVerification<Profile>; sync: QQRenewalSync<Profile> }): Promise<QQRefreshResult> => {
-    if (!isCurrent(snapshot)) { resolved?.sync.finish?.(); return Promise.resolve(skipped('stale')) }
-    if (inFlight?.snapshot === snapshot) { resolved?.sync.finish?.(); return inFlight.task }
+  const run = (trigger: QQCheckTrigger, snapshot = observe(), resolved?: { checked: QQVerification<Profile>; sync?: QQRenewalSync<Profile>; forceRenewal?: boolean }): Promise<QQRefreshResult> => {
+    if (!isCurrent(snapshot)) { resolved?.sync?.finish?.(); return Promise.resolve(skipped('stale')) }
+    if (inFlight?.snapshot === snapshot) { resolved?.sync?.finish?.(); return inFlight.task }
     const initial = getRenewalPolicy(snapshot)
     const autoWebCheck = initial.canRenew && initial.parsed.webRefresh &&
       (trigger === 'startup' || trigger === 'foreground' || trigger === 'hourly')
@@ -144,6 +155,14 @@ export const createQQSession = <Profile>(dependencies: {
         let active = snapshot
         let policy = initial
         const stillActive = () => isCurrent(active)
+        const sameAccount = () => observe().accountVersion === snapshot.accountVersion
+        const adoptActive = () => {
+          if (!sameAccount()) return false
+          const previous = active
+          active = observe()
+          if (inFlight?.snapshot === previous) inFlight.snapshot = active
+          return true
+        }
         if (!stillActive()) return skipped('stale')
         if (!active.cookie) { report(active, 'loggedOut'); return skipped('no_cookie') }
         const { musicid, musickey, skey } = policy.parsed
@@ -158,7 +177,7 @@ export const createQQSession = <Profile>(dependencies: {
         }
         // Only the synchronous commit belongs to this rotation, never the candidate's asynchronous verification.
         const commit: QQCommitRotation = (cookie, sameAccount, apply) => {
-          if (!stillActive()) return
+          if (!adoptActive()) return
           const previous = active
           pendingRotation = sameAccount ? cookie : undefined
           try {
@@ -176,14 +195,16 @@ export const createQQSession = <Profile>(dependencies: {
         let checked = resolved?.checked ?? ((!policy.due || pendingPublication) && trigger !== 'manual' ? await verify(active.cookie) : undefined)
         if (!stillActive()) return skipped('stale')
         const shouldRenew = policy.canRenew && now() >= retryAt &&
-          (policy.due || trigger === 'manual' || checked?.status === 'expired')
+          (policy.due || trigger === 'manual' || checked?.status === 'expired' || resolved?.forceRenewal)
         let adopted = false
         if (shouldRenew && policy.parsed.webRefresh && active.loginSource !== 'native' && !sync && dependencies.beforeRenew) {
-          try { sync = await dependencies.beforeRenew(active, stillActive, commit, checked) }
+          try { sync = await dependencies.beforeRenew(active, sameAccount, commit, checked) }
           catch { /* An unavailable cloud does not block local renewal. */ }
-          if (!stillActive() || active.accountVersion !== snapshot.accountVersion) return skipped('stale')
+          if (!adoptActive()) return skipped('stale')
           checked ??= sync?.checked
           if (sync?.conflict) {
+            if (trigger === 'manual' || checked?.status === 'expired')
+              pausedForce = { accountVersion: active.accountVersion, cookie: active.cookie, trigger: trigger === 'manual' ? 'manual' : 'authFailure' }
             dependencies.setStatus(active, checked?.status === 'valid' ? 'valid' : 'error', checked?.status === 'valid' ? checked.profile : undefined, undefined, true)
             return skipped('conflict')
           }
@@ -191,8 +212,7 @@ export const createQQSession = <Profile>(dependencies: {
           if (adopted) {
             policy = getRenewalPolicy(active)
             checked = sync?.adoptedProfile ? { status: 'valid', profile: sync.adoptedProfile } : undefined
-            // A new valid cookie without a known server lifetime is accepted for this round.
-            if (!policy.due || !qqMusicKeyExpiry(policy.parsed)) {
+            if (trigger !== 'manual' && !policy.due) {
               if (sync?.deferredUpload) publish(active.cookie, sync.adoptedProfile)
               return cloudSuccess()
             }
@@ -206,7 +226,7 @@ export const createQQSession = <Profile>(dependencies: {
           if (!stillActive()) return skipped('stale')
           if (renewed.result === 'ok') {
             const parsed = readQQCookie(renewed.cookie)
-            if (parsed.musicid !== policy.parsed.musicid) renewed = { result: 'unknown' }
+            if (parsed.musicid !== policy.parsed.musicid || parsed.kind !== policy.parsed.kind) renewed = { result: 'unknown' }
             else {
               const next = parsed.toCookie()
               const result = await verify(next, 'renewed-key')
@@ -214,7 +234,7 @@ export const createQQSession = <Profile>(dependencies: {
               if (result.status !== 'expired') {
                 const before = active.cookie
                 const rotated = next !== before
-                if (rotated) commit(next, true, () => dependencies.writeCookie(next, !!sync, sync?.remoteHash))
+                if (rotated) commit(next, true, () => dependencies.writeCookie(next, !!sync, sync?.sameTarget?.() === false ? undefined : sync?.remoteHash, sync?.sameTarget?.() === false))
                 if (!stillActive() || active.accountVersion !== snapshot.accountVersion) return skipped('stale')
                 lastRenewedAt = now()
                 retryAt = 0
@@ -261,5 +281,11 @@ export const createQQSession = <Profile>(dependencies: {
     return task
   }
 
-  return { observe, isCurrent, run }
+  const resume = (snapshot: QQSessionSnapshot, checked: QQVerification<Profile>, sync?: QQRenewalSync<Profile>) => {
+    const paused = pausedForce
+    pausedForce = undefined
+    const force = paused && paused.accountVersion === snapshot.accountVersion && (paused.trigger === 'manual' || paused.cookie === snapshot.cookie)
+    return run(force && paused ? paused.trigger : 'verify', snapshot, { checked, sync, forceRenewal: !!force })
+  }
+  return { observe, isCurrent, run, rotateExternal, resume }
 }
