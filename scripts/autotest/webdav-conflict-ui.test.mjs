@@ -89,11 +89,13 @@ const getText = node => {
   if (!node || typeof node !== 'object') return []
   return getText(node.props?.children)
 }
+const resources = (resourceCount, themeCount, fields = [], examples = []) => ({ kind: 'resources', resourceCount, themeCount, fields, examples })
+const sources = (count, examples) => ({ kind: 'sources', count, examples })
 const settingRows = [
   { id: 'settings:common.drawerLayoutPosition', group: 'settings', title: '系统设置 · common.drawerLayoutPosition', local: 'left', remote: 'right' },
   { id: 'settings:common.isEnableLog', group: 'settings', title: '系统设置 · common.isEnableLog', local: 'true', remote: 'false' },
   { id: 'settings:common.homeFeedSource', group: 'settings', title: '系统设置 · common.homeFeedSource', local: 'tx', remote: 'kg' },
-  { id: 'themes', title: '主题', local: '0 个资源 · 0 个主题 · theme.id：editorial · common.isAutoTheme：true', remote: '0 个资源' },
+  { id: 'themes', title: '主题', local: resources(0, 0, [{ key: 'theme.id', value: 'editorial' }, { key: 'common.isAutoTheme', value: 'true' }]), remote: resources(0) },
   { id: 'cookies:tx', title: 'QQ', local: 'A', remote: 'B' },
 ]
 test('3 groups, one localized heading per group, all settings preserve raw decision ids', () => {
@@ -115,9 +117,11 @@ test('3 groups, one localized heading per group, all settings preserve raw decis
   const all = collectConflictSelection(settingRows, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.isEnableLog': 'remote', 'settings:common.homeFeedSource': 'remote' })
   assert.deepEqual({ ...all.selection }, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.isEnableLog': 'remote', 'settings:common.homeFeedSource': 'remote' })
 })
-test('whole-theme summaries stay concise without an expand control, even for saved verbose rows', () => {
-  const oldTheme = '2 个资源 · 1 个主题 · fonts/a.ttf · 2a2a2a2a · theme.id：editorial · theme.lightId：editorial · theme.fontShadow：true · theme.gradientBg：false · theme.sectionOpacity：40'
-  const pending = [{ id: 'themes', title: '主题', local: oldTheme, remote: '0 个资源 · theme.id：未设置 · theme.lightId：未设置 · theme.fontShadow：未设置 · theme.gradientBg：未设置 · theme.sectionOpacity：未设置' }]
+test('structured whole-theme summaries stay concise without an expand control', () => {
+  const fields = ['theme.id', 'theme.lightId', 'theme.fontShadow', 'theme.gradientBg', 'theme.sectionOpacity']
+    .map((key, i) => ({ key, value: ['editorial', 'editorial', 'true', 'false', '40'][i] }))
+  const pending = [{ id: 'themes', title: '主题', local: resources(2, 1, fields, ['fonts/a.ttf · 2a2a2a2a']),
+    remote: resources(0, undefined, fields.map(({ key }) => ({ key, value: '未设置' }))) }]
   for (const locale of ['zh-cn', 'zh-tw']) {
     activeLocale = locale
     const tree = mod.exports.default({ pending, revision: 3, disabled: false, onApply() {} }, null)
@@ -136,16 +140,21 @@ test('whole-theme summaries stay concise without an expand control, even for sav
 })
 
 test('compact whole-group examples exclude identical prefixes that hide actual differences', () => {
-  const left = '0 个资源 · 2 个主题 · A · ebf7efe9 · B · 8f233a0e'
-  const right = '0 个资源 · 2 个主题 · A · ebf7efe9 · B · 272bb19a'
+  const left = resources(0, 2, [], ['A · ebf7efe9', 'B · 深空 · 8f233a0e'])
+  const right = resources(0, 2, [], ['A · ebf7efe9', 'B · 深空 · 272bb19a'])
   const leftSummary = format.formatConflictValue('themes', left, translate, {}, right)
   const rightSummary = format.formatConflictValue('themes', right, translate, {}, left)
-  assert(leftSummary.includes('B · 8f233a0e') && rightSummary.includes('B · 272bb19a'))
+  assert(leftSummary.includes('B · 深空 · 8f233a0e') && rightSummary.includes('B · 深空 · 272bb19a'))
   assert(!leftSummary.includes('A · ebf7efe9'))
-  const lSources = '3 个音源 · A (id1) · B (id2) · C (id3)'
-  const rSources = '3 个音源 · A (id1) · B (id2) · D (id4)'
-  assert(format.formatConflictValue('userApis', lSources, translate, {}, rSources).includes('C (id3)'))
-  assert(format.formatConflictValue('userApis', rSources, translate, {}, lSources).includes('D (id4)'))
+  const lSources = sources(3, ['A (id1)', 'B (id2)', '峪溪 · 沉音 (id3)'])
+  const rSources = sources(3, ['A (id1)', 'B (id2)', 'Alpha · 音源 (id4)'])
+  for (const locale of ['zh-cn', 'zh-tw']) {
+    activeLocale = locale
+    const l = format.formatConflictValue('userApis', lSources, translate, {}, rSources)
+    const r = format.formatConflictValue('userApis', rSources, translate, {}, lSources)
+    assert.equal(l, translate('setting_sync_webdav_value_sources', { count: 3 }) + ' · 峪溪 · 沉音 (id3)')
+    assert.equal(r, translate('setting_sync_webdav_value_sources', { count: 3 }) + ' · Alpha · 音源 (id4)')
+  }
 })
 
 test('configuration and conflict processing share the borderless action row', () => {
@@ -191,4 +200,12 @@ test('conflicts share existing playback labels and distinguish mode from per-pla
   assert.equal(format.rowTitle('settings', 'settings:player.playQualityMode', '', translate), lang['zh-tw'].setting_quality_mode_play)
   assert.equal(format.rowTitle('settings', 'settings:player.playQualityBySource', '', translate), lang['zh-tw'].setting_quality_platform_play)
   assert.notEqual(lang['zh-tw'].setting_quality_mode_play, lang['zh-tw'].setting_quality_platform_play)
+})
+
+test('legacy saved source, theme and image summaries remain original opaque text', () => {
+  for (const [id, old] of [
+    ['userApis', '1 个音源 · Alpha · 音源 (11111111)'],
+    ['themes', '0 个资源 · 1 个主题 · theme.id：editorial'],
+    ['images', '1 个资源 · backgrounds/img · 12345678'],
+  ]) assert.equal(format.formatConflictValue(id, old, translate), old)
 })

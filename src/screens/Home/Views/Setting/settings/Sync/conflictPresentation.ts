@@ -1,3 +1,4 @@
+import type { WebDAVConflictValue } from '@/core/sync/webdavSharedState'
 import { FAILURE_STRATEGY_LABELS, getPlaybackQualityLabel, langList, PLAY_MODE_LABELS, type I18n, type Message } from '@/lang'
 
 type Translate = I18n['t']
@@ -279,43 +280,22 @@ const firstDifferentExample = (items: string[], other: string[]) => {
   return index < 0 ? items[0] : items[index]
 }
 
-const resourceSummaryParts = (value: string) => {
-  const counts: string[] = []
-  const fields: Array<{ key: string; value: string }> = []
-  const examples: string[] = []
-  for (const part of value.split(' · ')) {
-    if (/^\d+ 个(?:资源|主题)$/.test(part)) { counts.push(part); continue }
-    const index = part.indexOf('：')
-    const key = part.slice(0, index)
-    if (index > 0 && /^(theme\.|common\.is(?:Auto|Dark)Theme$)/.test(key)) {
-      fields.push({ key, value: part.slice(index + 1) })
-    } else if (/^[a-f0-9]{8}$/i.test(part) && examples.length) {
-      examples[examples.length - 1] += ' · ' + part
-    } else if (part) examples.push(part)
+export const formatConflictValue = (id: string, value: WebDAVConflictValue, t: Translate, themeNames: Readonly<Record<string, string>> = {}, other: WebDAVConflictValue = '') => {
+  if (typeof value === 'string') {
+    return id.startsWith('settings:') ? formatSettingValue(id.slice(9), value, t, themeNames) : value
   }
-  return { counts, fields, examples }
-}
-
-export const formatConflictValue = (id: string, value: string, t: Translate, themeNames: Readonly<Record<string, string>> = {}, other = '') => {
-  if (id.startsWith('settings:')) return formatSettingValue(id.slice(9), value, t, themeNames)
-  if (id === 'userApis') {
-    const [count, ...items] = value.split(' · ')
-    const example = firstDifferentExample(items, other.split(' · ').slice(1))
-    return [count, example].filter(Boolean).join(' · ')
+  const example = firstDifferentExample(value.examples, typeof other === 'string' ? [] : other.examples)
+  if (value.kind === 'sources') {
+    return [t('setting_sync_webdav_value_sources', { count: value.count }), example].filter(Boolean).join(' · ')
   }
-  if (id !== 'themes' && id !== 'images') return value
-  const { counts, fields, examples } = resourceSummaryParts(value)
-  if (!counts.length) return value
+  const { resourceCount, themeCount, fields } = value
   const rank = (key: string) => ['theme.id', 'theme.lightId', 'theme.darkId'].indexOf(key)
   const visible = fields.filter(({ key }) => Object.prototype.hasOwnProperty.call(labels, key))
     .sort((a, b) => (rank(a.key) < 0 ? 3 : rank(a.key)) - (rank(b.key) < 0 ? 3 : rank(b.key)) || a.key.localeCompare(b.key))
     .slice(0, 2)
-  const example = firstDifferentExample(examples, resourceSummaryParts(other).examples)
   return [
-    ...counts.map(part => {
-      const count = /^(\d+) 个(资源|主题)$/.exec(part)!
-      return t(count[2] === '资源' ? 'setting_sync_webdav_value_resources' : 'setting_sync_webdav_value_themes', { count: count[1] })
-    }),
+    t('setting_sync_webdav_value_resources', { count: resourceCount }),
+    ...(themeCount === undefined ? [] : [t('setting_sync_webdav_value_themes', { count: themeCount })]),
     ...(fields.length ? [t('setting_sync_webdav_setting_differences', { count: fields.length })] : []),
     ...visible.map(({ key, value }) => settingLabel(key, t) + '：' + formatSettingValue(key, value, t, themeNames)),
     ...(example ? [example] : []),

@@ -27,7 +27,7 @@ const item = (id, playedAt, playTime = 30, source = 'tx', musicId = id) => ({
 const json = value => JSON.parse(JSON.stringify(value))
 const keys = (...months) => months.map(month => '@play_stats:' + month)
 const fixture = ({ disk = new Map(), cloud = new Map(), records = new Map(), now = date(2026, 12, 23) } = {}) => {
-  const reads = [], keyScans = [], writes = [], removed = [], events = [], listeners = new Map(), timers = new Map()
+  const reads = [], keyScans = [], writes = [], removed = [], events = [], syncEvents = [], listeners = new Map(), timers = new Map()
   let failWrite, failRemove, failKeys, waitWrite, timer = 0
   const state = { now }
   const storage = {
@@ -46,7 +46,7 @@ const fixture = ({ disk = new Map(), cloud = new Map(), records = new Map(), now
     constructor(...args) { super(...(args.length ? args : [state.now])) }
     static now() { return state.now }
   }
-  const app_event = { webdavSyncChanged() {}, playStatsUpdated: () => events.push('stats'), playHistoryUpdated: () => events.push('history'),
+  const app_event = { webdavSyncChanged(...args) { syncEvents.push(args) }, playStatsUpdated: () => events.push('stats'), playHistoryUpdated: () => events.push('history'),
     on(name, fn) { listeners.set(name, fn) }, off() {} }
   const globals = { Date: DateMock, console: { log() {} }, global: { app_event, state_event: { on() {} }, i18n: { t: key => key } }, setTimeout, clearTimeout }
   const storageModule = load('src/plugins/storage.ts', { '@react-native-async-storage/async-storage': storage, '@/utils/log': { log: { error() {} } } }, globals)
@@ -114,7 +114,7 @@ const fixture = ({ disk = new Map(), cloud = new Map(), records = new Map(), now
     '@/core/common': { updateSetting }, '@/store/setting/state': setting,
     '@/utils/common': { debounce: fn => () => {} },
   }, globals)
-  return { disk, reads, keyScans, writes, removed, events, timers, state, storageModule, data, store, projects, agg, helpers, webdav, fmt, cloud, toasts, stats, history, requests, transport, records,
+  return { disk, reads, keyScans, writes, removed, events, syncEvents, timers, state, storageModule, data, store, projects, agg, helpers, webdav, fmt, cloud, toasts, stats, history, requests, transport, records,
     fail(key) { failWrite = key }, failKeys(value) { failKeys = value }, failRemove(key) { failRemove = key }, hold(promise) { waitWrite = promise }, setting }
 }
 const selection = { playStats: true, lists: false, settings: false, themes: false, images: false, downloadTasks: false, cookies: false, webAccounts: false }
@@ -771,4 +771,18 @@ test('B08 applying another target updates the local stamp without reupload to sa
   const reboot=fixture({disk:other.disk,cloud:f.cloud,records:f.records})
   await reboot.webdav.triggerScheduledWebDAVSync()
   assert.deepEqual(cloudIds(reboot,'2026-11'),[])
+})
+
+test('statistics producers pass only domain and immediate scheduling flag', async () => {
+  const f = fixture()
+  await f.store.loadPlayStats()
+  const a = item('first', f.state.now)
+  await f.store.addPlayStatsItem(a)
+  await f.store.flushPlayStats()
+  assert.deepEqual(f.syncEvents.at(-1), ['playStats', false])
+  await f.store.removePlayStatsItem(a.id, a.playedAt)
+  assert.deepEqual(f.syncEvents.at(-1), ['playStats', true])
+  await f.store.replacePlayStats([item('second', f.state.now), item('third', date(2026, 11))])
+  assert.deepEqual(f.syncEvents.at(-1), ['playStats', true])
+  assert(f.syncEvents.every(args => args.length === 2))
 })

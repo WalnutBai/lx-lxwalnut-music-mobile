@@ -250,14 +250,12 @@ test('W02 failed PUT reads original unchanged version; retry once, never replay 
       response(200, changed === 'cloud' ? 'other' : 'old', { etag: changed === 'cloud' ? 'new' : 'old' }))
     if (changed === 'none') replies.push(response(204))
     const before = await transport.readSharedFile(path)
-    let first = true
-    const pending = transport.writeSharedFile(path, 'mine', before, () => {
-      if (first) { first = false; return true }
-      return changed !== 'local'
-    })
+    let checks = 0
+    const pending = transport.writeSharedFile(path, 'mine', before, () => ++checks === 1 || changed !== 'local')
     if (changed === 'none') assert.equal((await pending).kind, 'written')
     else await assert.rejects(pending, /lost reply/)
     assert.equal(calls.filter(x => x.method === 'PUT').length, changed === 'none' ? 2 : 1)
+    assert.equal(checks, changed === 'cloud' ? 1 : 2)
   }
 })
 

@@ -93,12 +93,12 @@ const cookieSettingKeys = new Set([
   'common.kg_cookie', 'common.xiaomi_cookie', 'common.xiaomi_service_token', 'sync.webdav.cookieIntents',
 ])
 const sharedGroup = (row: WebDAVConflictRow) => row.group ?? row.id
-const domainForRow = (row: WebDAVConflictRow): Domain | undefined => {
+const domainForRow = (row: WebDAVConflictRow): Exclude<Domain, 'playStats'> | undefined => {
   const key = sharedGroup(row)
   if (key.startsWith('cookies:')) return 'cookies'
   return key === 'lists' || key === 'userApis' || key === 'settings' || key === 'themes' || key === 'images' ? key : undefined
 }
-const mark = (domain: Domain, _months?: string[], immediate = false) => {
+const mark = (domain: Domain, immediate = false) => {
   revision.set(domain, (revision.get(domain) ?? 0) + 1)
   if (status.pending.some(row => domainForRow(row) === domain)) {
     setStatus({ pendingRevision: status.pendingRevision + 1 })
@@ -174,7 +174,7 @@ export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Se
 }
 
 const run = async (
-  mode: WebDAVMode,
+  mode: Exclude<WebDAVMode, 'inspect'>,
   domains: Domain[],
   automatic = false,
   choices: Readonly<Record<string, WebDAVChoice>> = {},
@@ -224,11 +224,9 @@ const run = async (
           failures.push(...result.failures)
           if (result.failures.length && autoEnabled() && isCurrent()) failedDomains.add(domain)
         } else if (domain === 'playStats') {
-          if (mode !== 'resolve' && mode !== 'inspect') {
-            const errors = await syncPlayStatsMonths({ target, mode, automatic, isCurrent, readLegacyBackup })
-            failures.push(...errors.map(error => labels[domain] + '：' + error))
-            if (errors.length && autoEnabled() && isCurrent()) failedDomains.add(domain)
-          }
+          const errors = await syncPlayStatsMonths({ target, mode, automatic, isCurrent, readLegacyBackup })
+          failures.push(...errors.map(error => labels[domain] + '：' + error))
+          if (errors.length && autoEnabled() && isCurrent()) failedDomains.add(domain)
         } else rows.push(...await syncOrdinary({ domain, target, mode, choices, isCurrent, getRevision, readLegacyBackup }))
       } catch (error) {
         failures.push(`${labels[domain]}：${safeWebDAVFailure(error)}`)
@@ -311,6 +309,6 @@ export const manualDownloadBackup = () => manualDirection('download')
 export const resolveWebDAVSync = async (choices: Record<string, WebDAVChoice>) => {
   if (!checkManual()) return
   const domains = status.pending.filter(row => choices[row.id]).map(domainForRow)
-    .filter((domain): domain is Domain => domain !== undefined)
+    .filter((domain): domain is Exclude<Domain, 'playStats'> => domain !== undefined)
   await run('resolve', domains, false, choices)
 }

@@ -66,7 +66,7 @@ const saveLocalMonths = async (months: Map<string, Item[]>) => {
   await savePlayStatsMonths(months, [CHANGE_KEY, next])
   changeStamps = next
 }
-const scheduleSync = (months: string[], immediate = false) => global.app_event.webdavSyncChanged('playStats', months, immediate)
+const scheduleSync = (immediate = false) => global.app_event.webdavSyncChanged('playStats', immediate)
 
 let saveTimer: number | null = null
 let queue: Promise<unknown> = Promise.resolve()
@@ -130,7 +130,7 @@ const persist = async () => {
     try {
       await saveLocalMonths(new Map([[month, list]]))
       storedMonths?.add(month)
-      scheduleSync([month])
+      scheduleSync()
     } catch (error) {
       storedMonths = null
       dirty.add(month)
@@ -293,7 +293,7 @@ export const removePlayStatsItem = (id: string, playedAt: number, storedMonth?: 
   invalidate(month)
   discardUnused()
   notify()
-  scheduleSync([month], true)
+  scheduleSync(true)
 })
 
 export const replacePlayStats = (items: Item[]) => serial(async () => {
@@ -328,7 +328,7 @@ export const replacePlayStats = (items: Item[]) => serial(async () => {
   for (const [month, list] of next) applyMonth(month, list)
   if (!dirty.size) stopSave()
   notify()
-  if (next.size) scheduleSync([...next.keys()], true)
+  if (next.size) scheduleSync(true)
 })
 
 export const clearPlayStats = () => replacePlayStats([])
@@ -388,7 +388,7 @@ export const applyPlayStatsMonth = (month: string, decide: (latest: Item[] | nul
   if (changedWhileWriting) {
     dirty.add(month)
     scheduleSave()
-    scheduleSync([month])
+    scheduleSync()
   } else dirty.delete(month)
   invalidate(month)
   discardUnused()

@@ -8,7 +8,7 @@ import { createWebDAVResourceZip, parseWebDAVZipFile } from './webdavBackupForma
 import {
   chooseCurrentRows, decideSharedDirection, digest, getRecord, objectRecord, readTarget, saveRecord,
   WebDAVSyncFailure, writeTarget, type SharedRecord, type SharedTarget,
-  type WebDAVChoice, type WebDAVConflictRow, type WebDAVMode,
+  type WebDAVChoice, type WebDAVConflictRow, type WebDAVMode, type WebDAVResourceSummary,
 } from './webdavSharedState'
 
 type BackupData = LX.ConfigFile.AllDataV3['data']
@@ -217,7 +217,7 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
 
 const resourceEmpty = (data: BackupData) => !data.privateFiles?.length && !data.themesData?.length &&
   !Object.values(data.settings ?? {}).some(value => value !== '' && value !== undefined)
-const resourceSummary = (data: BackupData, other: BackupData) => {
+const resourceSummary = (data: BackupData, other: BackupData): WebDAVResourceSummary => {
   const previous = new Map((other.privateFiles ?? []).map(file => [file.path, file.data]))
   const differences = (data.privateFiles ?? []).filter(file => previous.get(file.path) !== file.data)
   const S = asSettings(data)
@@ -232,19 +232,19 @@ const resourceSummary = (data: BackupData, other: BackupData) => {
     themeExamples.push(theme.name + ' · ' + hash.slice(0, 8))
     if (themeExamples.length === 5) break
   }
-  return [
-    `${data.privateFiles?.length ?? 0} 个资源`,
-    ...(themes ? [`${themes.length} 个主题`] : []),
-    ...differences.slice(0, 5).map(file => file.path + ' · ' + digest(file.data).slice(0, 8)),
-    ...settings.map(key => {
+  return {
+    kind: 'resources',
+    resourceCount: data.privateFiles?.length ?? 0,
+    themeCount: themes?.length,
+    fields: settings.map(key => {
       const value = S[key]
       const theme = typeof value === 'string' && ['theme.id', 'theme.lightId', 'theme.darkId'].includes(key)
         ? themes?.find(theme => value === theme.id || value === 'user_theme_' + theme.id)
         : undefined
-      return key + '：' + (theme ? theme.name + ' (' + value + ')' : describe(value))
+      return { key, value: theme ? theme.name + ' (' + value + ')' : describe(value) }
     }),
-    ...themeExamples,
-  ].join(' · ')
+    examples: [...differences.slice(0, 5).map(file => file.path + ' · ' + digest(file.data).slice(0, 8)), ...themeExamples],
+  }
 }
 
 const syncResources = async (options: Options & { domain: 'themes' | 'images' }): Promise<WebDAVConflictRow[]> => {

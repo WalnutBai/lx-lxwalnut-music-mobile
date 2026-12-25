@@ -10,11 +10,20 @@ import type { PendingPlaylistWrite, PlaylistBase, AppliedPlaylistWrite } from '.
 
 export type WebDAVChoice = 'local' | 'remote'
 export type WebDAVMode = 'sync' | 'upload' | 'download' | 'resolve' | 'inspect'
+export type WebDAVResourceSummary = {
+  kind: 'resources'
+  resourceCount: number
+  themeCount?: number
+  fields: Array<{ key: string; value: string }>
+  examples: string[]
+}
+export type WebDAVSourceSummary = { kind: 'sources'; count: number; examples: string[] }
+export type WebDAVConflictValue = string | WebDAVResourceSummary | WebDAVSourceSummary
 export interface WebDAVConflictRow {
   id: string
   title: string
-  local: string
-  remote: string
+  local: WebDAVConflictValue
+  remote: WebDAVConflictValue
   localMissing?: boolean
   remoteMissing?: boolean
   group?: string

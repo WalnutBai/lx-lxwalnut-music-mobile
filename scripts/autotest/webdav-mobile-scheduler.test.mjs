@@ -248,13 +248,13 @@ test('busy startup and repeated foreground triggers survive without pretending d
 
 test('statistics schedules from first change and clear promotes to next round',async()=>{
   const f=fixture({ 'sync.webdav.syncPlayStats':true })
-  f.app.emit('webdavSyncChanged','playStats',['2026-12'],false)
+  f.app.emit('webdavSyncChanged','playStats',false)
   const scheduled=f.st.statsTask
   assert.equal(f.st.statsDelay,7200000)
-  f.app.emit('webdavSyncChanged','playStats',['2026-12'],false)
+  f.app.emit('webdavSyncChanged','playStats',false)
   assert.equal(f.st.statsTask,scheduled)
   assert.equal(f.calls.length,0)
-  f.app.emit('webdavSyncChanged','playStats',['2026-12'],true)
+  f.app.emit('webdavSyncChanged','playStats',true)
   assert.equal(f.st.statsTask,undefined)
   await f.runDebounced()
   assert.deepEqual(f.calls.map(x=>x[0]),['playStats'])

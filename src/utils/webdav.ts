@@ -300,7 +300,7 @@ export async function writeSharedFile(
     const unchanged = current.kind === 'missing' ? observed.kind === 'missing'
       : observed.kind === 'present' && observed.body === current.body &&
         observed.etag === current.etag && observed.lastModified === current.lastModified
-    if (!unchanged || !await isCurrent()) throw error
+    if (!unchanged) throw error
     // The first write may still complete. Any uncertain second outcome keeps the caller's receipt.
     const result = await send(observed)
     if (result.kind === 'written') return result

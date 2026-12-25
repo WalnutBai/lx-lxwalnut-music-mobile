@@ -528,11 +528,16 @@ test('S02 mapped same-script duplicates use IDs for reordering, and a known ID o
 
 test('S02 first differing sources are selected as a whole and cloud-file deletion never reads an old alias', async () => {
   const f = fixture()
-  f.state.sourceLocal = sourceBackup([['user_api_a','A']])
-  f.state.sourceRemote = sourceBackup([['cloud_b','B']])
+  f.state.sourceLocal = sourceBackup([['user_api_a','A',undefined,'峪溪 · 沉音']])
+  f.state.sourceRemote = sourceBackup([['cloud_b','B',undefined,'Alpha · 音源']])
   const rows = await f.runSources()
   assert.equal(rows.length, 1)
   assert.equal(rows[0].id, 'userApis')
+  assert.equal(rows[0].local.kind, 'sources')
+  assert.equal(rows[0].local.count, 1)
+  assert.equal(rows[0].remote.count, 1)
+  assert.match(rows[0].local.examples[0], /^峪溪 · 沉音 \([a-f0-9]{8}\)$/)
+  assert.match(rows[0].remote.examples[0], /^Alpha · 音源 \([a-f0-9]{8}\)$/)
   await f.runSources('resolve', { userApis: 'local' })
   assert.deepEqual(sharedSourceValues(f.state.sourceRemote), ['A'])
   f.state.sourceRemote = undefined

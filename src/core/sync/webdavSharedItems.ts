@@ -14,7 +14,7 @@ import { cookieIntentPatch, currentCookieIntent } from './webdavCookieIntent'
 import {
   chooseCurrentRows, decideSharedDirection, digest, getRecord, hadStoredSources, objectRecord, readTarget, safeWebDAVFailure,
   saveRecord, sharedRecordComplete, WebDAVSyncFailure, writeTarget, type SharedTarget,
-  type WebDAVChoice, type WebDAVConflictRow, type WebDAVMode,
+  type WebDAVChoice, type WebDAVConflictRow, type WebDAVMode, type WebDAVSourceSummary,
 } from './webdavSharedState'
 
 type Options = {
@@ -102,25 +102,27 @@ export const syncSharedSources = async (options: Options) => {
     else if (hasBase) direction = localUnchanged ? 'download' : remoteUnchanged ? 'upload' : 'merge'
     else if (direction === 'equal') direction = 'conflict'
   }
-  const show = (list: typeof L, other: typeof L) => {
+  const show = (list: typeof L, other: typeof L): WebDAVSourceSummary => {
     const otherSet = new Set(other.map(item => item.script))
     const changes = list.filter(item => !otherSet.has(item.script))
     const visible = changes.length ? changes : list
-    return [`${list.length} 个音源`, ...visible.slice(0, 5).map(item =>
-      `${item.name} (${hashScript(item.script).slice(0, 8)})`)].join(' · ')
+    return { kind: 'sources', count: list.length, examples: visible.slice(0, 5).map(item =>
+      `${item.name} (${hashScript(item.script).slice(0, 8)})`) }
   }
   const wholeConflict = (): WebDAVConflictRow => {
     let local = show(L, R ?? [])
-    let remote = R ? show(R, L) : '云端文件不存在（可以用本地重建）'
-    if (R && local === remote) {
+    let remote = R ? show(R, L) : undefined
+    if (R && remote && local.count === remote.count && sameOrder(local.examples, remote.examples)) {
       const index = Math.max(0, L.findIndex((row, i) =>
         row.script !== R[i]?.script || pairs?.localToCloud.get(row.id) !== R[i]?.id))
-      const aroundChange = (list: typeof L) => [`${list.length} 个音源`, ...list.slice(index, index + 5)
-        .map((item, i) => `#${index + i + 1} ${item.name} (${item.id})`)].join(' · ')
+      const aroundChange = (list: typeof L): WebDAVSourceSummary => ({
+        kind: 'sources', count: list.length,
+        examples: list.slice(index, index + 5).map((item, i) => `#${index + i + 1} ${item.name} (${item.id})`),
+      })
       local = aroundChange(L)
       remote = aroundChange(R)
     }
-    return { id: SOURCE, title: '自定义音源', local, remote, remoteMissing: R === undefined,
+    return { id: SOURCE, title: '自定义音源', local, remote: remote ?? '云端文件不存在（可以用本地重建）', remoteMissing: R === undefined,
       hint: pending ? '上次同步未完成，请选择保留的数据' : undefined }
   }
   let merged = direction === 'merge'

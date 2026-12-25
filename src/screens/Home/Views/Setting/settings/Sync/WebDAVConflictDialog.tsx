@@ -8,22 +8,12 @@ import { useAk } from '../../prts/useAk'
 import { useWindowSize } from '@/utils/hooks'
 import themes from '@/theme/themes/themes'
 import { groupTitle, rowTitle, formatConflictValue } from './conflictPresentation'
+import type { WebDAVConflictRow as Conflict } from '@/core/sync/webdavSharedState'
 
 const themeNames = Object.fromEntries(themes.map(({ id, name }) => [id, name]))
 
 type Side = 'local' | 'remote'
 type Choices = Record<string, Side>
-
-interface Conflict {
-  id: string
-  group?: string
-  title: string
-  local: string
-  remote: string
-  localMissing?: boolean
-  remoteMissing?: boolean
-  hint?: string
-}
 
 interface Props {
   pending: Conflict[]

@@ -774,6 +774,7 @@
   "setting_sync_webdav_value_unset": "未設定",
   "setting_sync_webdav_value_resources": "{count} 個資源",
   "setting_sync_webdav_value_themes": "{count} 個主題",
+  "setting_sync_webdav_value_sources": "{count} 個音源",
   "setting_sync_webdav_setting_differences": "{count} 項設定有差異",
   "setting_sync_webdav_group_count": "{count} 項",
   "setting_sync_webdav_source_order": "音源順序",
