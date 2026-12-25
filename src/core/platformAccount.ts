@@ -1,4 +1,4 @@
-import { capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
+import { applyWyPlaylistSessionRotation, capturePlaylistAccount, isCurrentPlaylistAccount } from '@/core/platformPlaylistSession'
 import { createManualCookieReplacement, type ManualCookieResult } from './manualCookieReplacement'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState } from 'react'
@@ -14,7 +14,7 @@ import {
   QQ_CHECK_INTERVAL,
   readQQCookie,
 } from '@/utils/musicSdk/tx/qqCookie'
-import { createQQSession, type QQCheckTrigger } from '@/utils/musicSdk/tx/qqSession'
+import { createQQSession, type QQCheckTrigger, type QQVerification } from '@/utils/musicSdk/tx/qqSession'
 import { bindQQSession } from '@/utils/musicSdk/tx/qqSessionAccess'
 import settingActions from '@/store/setting/action'
 import txUser from '@/utils/musicSdk/tx/user'
@@ -280,9 +280,10 @@ const writeQQCookie = (
 const qqAccount = createQQSession<PlatformAccountProfile>({
   getCookie: () => settingState.setting['common.tx_cookie'],
   getLoginSource: () => settingState.setting['common.tx_cookie_source'] || undefined,
-  writeCookie: cookie => {
-    const intent = renewalCookieIntentPatch('tx', normalizeQQCookie(settingState.setting['common.tx_cookie']), normalizeQQCookie(cookie))
-    writeQQCookie(cookie, undefined, intent['sync.webdav.cookieIntents'] ? 'webdav' : undefined, intent)
+  writeCookie: (cookie, sharedPublication, observedRemote, targetChanged) => {
+    const intent = targetChanged ? {} : renewalCookieIntentPatch('tx', normalizeQQCookie(settingState.setting['common.tx_cookie']),
+      normalizeQQCookie(cookie), observedRemote)
+    writeQQCookie(cookie, undefined, sharedPublication || intent['sync.webdav.cookieIntents'] ? 'webdav' : undefined, intent)
   },
   async verify(cookie, mode) {
     const { loginSource, refreshKey, musickey } = readQQCookie(cookie)
@@ -296,6 +297,29 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
     }
   },
   renew: requestQQCredentialRenewal,
+  async beforeRenew(snapshot, isCurrent, commit, checked) {
+    const startup = await startupCookieReady
+    const { prepareWebDAVCookieRenewal } = await import('./sync/webdavSync')
+    await loadRecords()
+    const proof: WebDAVCookieProof | undefined = checked?.status === 'valid' && checked.profile.verifiedForWebDAV
+      ? { status: 'valid', cookie: snapshot.cookie, profile: checked.profile } : undefined
+    const prepared = await prepareWebDAVCookieRenewal('tx', isCurrent, proof, startup, {
+      commit, identity: rememberedIdentity('tx', snapshot.cookie),
+    })
+    if (!prepared) return
+    const selected = prepared.proof?.status === 'valid'
+      ? { ...prepared.proof.profile, verifiedForWebDAV: true as const } : undefined
+    const currentCookie = getCookie('tx')
+    const selectedMatches = selected && prepared.proof?.status === 'valid' && prepared.proof.cookie === currentCookie
+    return {
+      ...prepared,
+      checked: selectedMatches ? { status: 'valid' as const, profile: selected! } : undefined,
+      adoptedProfile: selectedMatches && currentCookie !== snapshot.cookie ? selected : undefined,
+      publish(cookie, profile, stillCurrent, fresh) {
+        prepared.publish(cookie, profile?.verifiedForWebDAV ? { status: 'valid', cookie, profile } : undefined, stillCurrent, fresh)
+      },
+    }
+  },
   onCheckResult(trigger, snapshot, active, result) {
     if (result.skipped && result.reason !== 'unknown') return
     const sameAccount = active.accountVersion === snapshot.accountVersion
@@ -305,7 +329,7 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
       `trigger=${trigger} status=${status} result=${result.success ? 'renewed' : (result.reason ?? 'checked')} old_key=${fingerprintQQMusicKey(readQQCookie(snapshot.cookie).musickey)} active_key=${sameAccount ? fingerprintQQMusicKey(readQQCookie(active.cookie).musickey) : '-'}`
     )
   },
-  setStatus(snapshot, status, profile, previousCookie) {
+  setStatus(snapshot, status, profile, previousCookie, sharedPublication) {
     const previousRecord = records.tx
     if (status === 'loggedOut') delete records.tx
     else {
@@ -327,7 +351,7 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
     if (JSON.stringify(previousRecord) === JSON.stringify(records.tx)) return
     if (status !== 'checking') void saveRecords()
     emitUpdate()
-    if (status === 'valid' && records.tx?.verifiedForWebDAV &&
+    if (!sharedPublication && status === 'valid' && records.tx?.verifiedForWebDAV &&
         (!previousRecord?.verifiedForWebDAV || previousRecord.status !== 'valid' || previousRecord.cookieHash !== records.tx.cookieHash)) {
       if (currentCookieIntent('tx')?.kind === 'renewal') global.app_event.emit('webdavCookieRenewed', 'tx')
       else global.app_event.webdavSyncChanged('cookies')
@@ -342,7 +366,29 @@ const checkQQAccount = async (trigger: QQCheckTrigger) => {
   if (outcome?.conflict) return { success: false, skipped: true, reason: 'conflict' }
   const proof = outcome?.proof
   return qqAccount.run(trigger, undefined, proof?.status === 'valid' && proof.cookie === getCookie('tx')
-    ? proof.profile : undefined)
+    ? { checked: { status: 'valid', profile: { ...proof.profile, verifiedForWebDAV: true } } } : undefined)
+}
+
+export const commitWebDAVAccountRotation = (platform: PlatformAccountId, cookie: string, sameAccount: boolean, apply: () => void) => {
+  if (sameAccount && platform === 'tx') qqAccount.rotateExternal(cookie, apply)
+  else if (sameAccount && platform === 'wy') applyWyPlaylistSessionRotation(capturePlaylistAccount('wy'), cookie, apply)
+  else apply()
+}
+
+export const resumePlatformCookieRenewal = async (platform: PlatformAccountId, outcome: import('./sync/webdavSharedItems').CookieOutcome) => {
+  const cookie = getCookie(platform)
+  if (!cookie) return
+  const proof = outcome.proof
+  if (platform === 'tx' && proof?.status === 'valid' && proof.cookie === cookie) {
+    const { prepareWebDAVCookieRenewal } = await import('./sync/webdavSync')
+    const snapshot = qqAccount.observe()
+    const sync = await prepareWebDAVCookieRenewal('tx', () => qqAccount.isCurrent(snapshot), proof, undefined, undefined, outcome)
+    if (!qqAccount.isCurrent(snapshot)) { sync?.finish(); return }
+    await qqAccount.resume(snapshot, { status: 'valid', profile: { ...proof.profile, verifiedForWebDAV: true } },
+      sync ? { ...sync, publish(value, profile, current, fresh) {
+        sync.publish(value, profile?.verifiedForWebDAV ? { status: 'valid', cookie: value, profile } : undefined, current, fresh)
+      } } : undefined)
+  } else if (platform === 'wy') void wyUser.refreshLoginToken(cookie, true, undefined, outcome)
 }
 
 export const renewCurrentQQAccount = () => checkQQAccount('manual')
@@ -381,18 +427,31 @@ const registerCookiePersistence = (
 ) => {
   if (registeredCookieEvents.has(platform)) return
   registeredCookieEvents.add(platform)
-  type CookieEvent = { on: (event: string, handler: (cookie: string, reason?: 'login' | 'renewal', before?: string) => void) => void }
-  ;(global.app_event as unknown as CookieEvent).on(`${platform}-cookie-set`, (cookie: string, reason?: 'login' | 'renewal', before?: string) => {
+  type RenewalContext = { proof?: WebDAVCookieProof; observedRemote?: string; sameTarget?: () => boolean; publish?: (cookie: string, proof?: WebDAVCookieProof) => void }
+  type CookieEvent = { on: (event: string, handler: (cookie: string, reason?: 'login' | 'renewal', before?: string, context?: RenewalContext) => void) => void }
+  ;(global.app_event as unknown as CookieEvent).on(`${platform}-cookie-set`, (cookie, reason, before, context) => {
     if (platform === 'wy' && !cookie) cancelManualCookieReplacement('wy')
-    const renewed = reason === 'renewal' && before
+    const targetChanged = context?.sameTarget?.() === false
+    const renewed = !targetChanged && reason === 'renewal' && before
       ? renewalCookieIntentPatch(platform, sanitizeCookie(platform === 'wy' ? normalizeWyCookie(before) : before),
-        sanitizeCookie(platform === 'wy' ? normalizeWyCookie(cookie) : cookie))
+        sanitizeCookie(platform === 'wy' ? normalizeWyCookie(cookie) : cookie), context?.observedRemote)
       : {}
     const writeback = !!renewed['sync.webdav.cookieIntents']
     updateSetting({ [settingKey]: cookie, ...(reason === 'login' ? cookieIntentPatch(platform, { kind: 'login' }) : renewed) } as Partial<LX.AppSetting>,
-      writeback ? 'webdav' : undefined)
-    if (writeback) global.app_event.emit('webdavCookieRenewed', platform)
-    if (cookie) void checkPlatformAccount(platform)
+      writeback || targetChanged ? 'webdav' : undefined)
+    const proof = context?.proof
+    if (proof?.status === 'valid' && proof.cookie === getCookie(platform)) {
+      records[platform] = { cookieHash: toMD5(proof.cookie), status: 'valid', verifiedForWebDAV: true, profile: proof.profile }
+      checkSeq.set(platform, (checkSeq.get(platform) ?? 0) + 1)
+      void saveRecords()
+      emitUpdate()
+    }
+    if (writeback) {
+      if (context?.publish) {
+        if (proof?.status === 'valid') context.publish(cookie, proof)
+      } else global.app_event.emit('webdavCookieRenewed', platform)
+    }
+    if (cookie && !proof) void checkPlatformAccount(platform)
   })
 }
 
@@ -436,7 +495,7 @@ export const verifyWebDAVCookieCandidate = async (platform: PlatformAccountId, c
   }
 }
 
-const rememberedIdentity = (platform: PlatformAccountId, raw: string): WebDAVCookieIdentity | undefined => {
+export const rememberedIdentity = (platform: PlatformAccountId, raw: string): WebDAVCookieIdentity | undefined => {
   const record = records[platform]
   const cookie = normalizeCandidate(platform, raw)
   const id = exactVerifiedIdentity(record, toMD5(cookie))
@@ -651,7 +710,7 @@ export const initPlatformAccounts = async () => {
   }).catch(() => undefined)
   const result = await startupCookieReady
   const wyCookie = getCookie('wy')
-  if (wyCookie && !(await startupOutcome('wy', result))?.conflict) void wyUser.refreshLoginToken(wyCookie, true)
+  if (wyCookie && !(await startupOutcome('wy', result))?.conflict) void wyUser.refreshLoginToken(wyCookie, true, result)
   try {
     await Promise.all([
       checkPlatformAccount('wy'),

@@ -134,6 +134,7 @@ const renewalHarness = () => {
       },
     },
     setTimeout() {},
+    clearTimeout() {},
     setInterval: (fn, ms) => {
       timers.push({ fn, ms })
       return timers.length
@@ -146,6 +147,7 @@ test('two renewals replace instead of appending, preserve unrelated fields and r
   const f = renewalHarness()
   const account = f.session.capturePlaylistAccount('wy')
   const a = f.user.refreshLoginToken(account.cookie, true)
+  await Promise.resolve()
   assert.equal(f.requests[0].cookie, newestCookie)
   assert.equal(f.requests[0].body, 'params=3&encSecKey=')
   f.requests[0].resolve({ code: 200, musicU: 'D', csrf: '4' })
@@ -157,6 +159,7 @@ test('two renewals replace instead of appending, preserve unrelated fields and r
   assert.equal(f.timers[0].ms, 60 * 60 * 1000)
 
   const b = f.user.refreshLoginToken(updated, true)
+  await Promise.resolve()
   assert.equal(f.requests[1].cookie, updated)
   f.requests[1].resolve({ code: 200, musicU: 'E', csrf: '' })
   assert.equal((await b).success, true)
@@ -167,6 +170,7 @@ test('two renewals replace instead of appending, preserve unrelated fields and r
 test('a late renewal cannot overwrite a newer account', async () => {
   const f = renewalHarness()
   const request = f.user.refreshLoginToken(newestCookie, true)
+  await Promise.resolve()
   f.update({ 'common.wy_cookie': 'MUSIC_U=other; __csrf=other' })
   f.requests[0].resolve({ code: 200, musicU: 'stale', csrf: 'stale' })
   assert.equal((await request).reason, 'stale')
@@ -177,8 +181,10 @@ test('a late renewal cannot overwrite a newer account', async () => {
 test('an invalid returned token does not overwrite the saved credentials', async () => {
   const f = renewalHarness()
   const request = f.user.refreshLoginToken(newestCookie, true)
+  await Promise.resolve()
   f.requests[0].resolve({ code: 200, musicU: 'broken; other=field', csrf: 'unused' })
   assert.equal((await request).reason, 'invalid renewed cookie')
   assert.equal(f.state.setting['common.wy_cookie'], newestCookie)
   assert.deepEqual(f.writes, [])
 })
+

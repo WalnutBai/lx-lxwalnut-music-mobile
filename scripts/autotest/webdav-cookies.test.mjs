@@ -136,6 +136,25 @@ test('shared projection keeps only eligible platform credentials; including sour
   assert.deepEqual(api.projectWebDAVCookies([]), {})
 })
 
+test('QQ local and remote projection normalize the already parsed fields exactly once per candidate', () => {
+  const raw = 'Cookie: ' + qq + '; QQMusic_Key=latest==&value=1; qqmusic_key=undefined; invalid name=x'
+  const normalized = qq.replace('qqmusic_key=fixture-key', 'QQMusic_Key=latest==&value=1')
+  const api = fixture({ settings: { [qqKey]: raw, [srcKey]: 'web' } })
+  const cookieModule = api.load('utils/musicSdk/tx/qqCookie.ts')
+  const parse = cookieModule.parseQQCookie
+  let count = 0
+  cookieModule.parseQQCookie = value => { count++; return parse(value) }
+  assert.equal(api.getLocalWebDAVCookieState('tx').entry.cookie, normalized)
+  assert.equal(count, 1)
+  const remote = api.getRemoteWebDAVCookieState('tx', { [qqKey]: raw, [srcKey]: 'web' })
+  assert.equal(remote.entry.cookie, normalized)
+  assert.equal(remote.entry.accountId, '1234567')
+  assert.equal(count, 2)
+  assert.equal(parsed(api, 'tx', raw, 'web').cookie, normalized)
+  assert.equal(count, 3)
+  assert.equal(api.calls.length, 0)
+})
+
 test('existing per-platform changes replace whole cookies and source but not other or unknown fields', () => {
   const api = fixture()
   const remote = { [qqKey]: qq, [srcKey]: 'legacy', [wyKey]: wy, other: { localOnly: true } }
