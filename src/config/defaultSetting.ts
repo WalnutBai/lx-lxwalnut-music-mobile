@@ -275,6 +275,8 @@ const defaultSetting: LX.AppSetting = {
   'sync.webdav.syncImages': false,
   'sync.webdav.syncCookies': false,
   'sync.webdav.cookieIntents': {},
+  'sync.webdav.ignoredSettings': [],
+  'sync.webdav.ignoredSettingRevisions': {},
   'sync.webdav.url': '',
   'sync.webdav.username': '',
   'sync.webdav.password': '',

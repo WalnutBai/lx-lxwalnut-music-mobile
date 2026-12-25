@@ -45,6 +45,8 @@ const DEEP_KEYS = [
   'localRec.dailyCache',
   'localRec.pageLayout',
   'sync.webdav.cookieIntents',
+  'sync.webdav.ignoredSettings',
+  'sync.webdav.ignoredSettingRevisions',
 ]
 
 const mergeSetting = (

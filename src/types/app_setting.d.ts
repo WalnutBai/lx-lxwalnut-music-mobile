@@ -410,6 +410,8 @@ declare global {
       'sync.webdav.syncThemes': boolean
       'sync.webdav.syncImages': boolean
       'sync.webdav.syncCookies': boolean
+      'sync.webdav.ignoredSettings': string[]
+      'sync.webdav.ignoredSettingRevisions': Record<string, number>
       'sync.webdav.cookieIntents': Record<string, import('@/core/sync/webdavCookieIntent').WebDAVCookieIntent>
       'sync.webdav.url': string
       'sync.webdav.username': string

@@ -66,10 +66,11 @@ const fixture = ({ disk = new Map(), cloud = new Map(), records = new Map(), now
   const updateSetting = patch => Object.assign(setting.setting, patch)
   const compat = load('src/core/sync/playHistoryCompat.ts', {'@/utils/data':data})
   const history = load('src/core/player/playHistory.ts', { '@/config/constant': constant, '@/utils/data': data }, globals)
+  const profile = load('src/core/playDetailProfile.ts')
   const helpers = load('src/core/sync/syncHelpers.ts', {
     '@/core/list': {}, '@/store/list/state': {}, '@/store/setting/state': setting, '@/config/constant': constant,
     '@/utils/data': data, '@/core/player/playStatsStore': store, '@/core/player/playHistory': history, '@/utils/data/download': {}, '@/store/download/state': { tasks: [] },
-    '@/core/oneDrive/auth': {}, '@/core/common': { updateSetting }, '@/core/userApi': {},
+    '@/core/oneDrive/auth': {}, '@/core/common': { updateSetting }, '@/core/playDetailProfile': profile, '@/core/userApi': {},
     '@/plugins/storage': storageModule, '@/utils/fs': { privateStorageDirectoryPath: '/scratch' },
     '@/utils/nativeModules/musicRecognition': {}, './playHistoryCompat': compat, './listBackupCompat': {},
   }, globals)
@@ -111,7 +112,7 @@ const fixture = ({ disk = new Map(), cloud = new Map(), records = new Map(), now
     './webdavReadiness': { isWebDAVLocalDataReady: () => true },
     './webdavStats': stats, './webdavOrdinarySync': {},
     './syncHelpers': helpers, '@/utils/tools': { confirmDialog: async () => true, toast: msg => toasts.push(msg) },
-    '@/core/common': { updateSetting }, '@/store/setting/state': setting,
+    '@/core/common': { updateSetting }, '@/core/playDetailProfile': profile, '@/store/setting/state': setting, '@/store/setting/action': {},
     '@/utils/common': { debounce: fn => () => {} },
   }, globals)
   return { disk, reads, keyScans, writes, removed, events, syncEvents, timers, state, storageModule, data, store, projects, agg, helpers, webdav, fmt, cloud, toasts, stats, history, requests, transport, records,
