@@ -1,9 +1,11 @@
 import { AppState, type AppStateStatus } from 'react-native'
 import { confirmDialog, toast } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
+import { playDetailProfileShadowKeys } from '@/core/playDetailProfile'
 import settingState from '@/store/setting/state'
+import settingActions from '@/store/setting/action'
 import { debounce } from '@/utils/common'
-import { webdavSettingDomain } from './syncHelpers'
+import { webdavSettingDomain, webdavSettingItemId, isIgnoredWebDAVItem, isWebDAVIgnoreItem, getWebDAVSettingScope, sameWebDAVSettingRevision, type WebDAVSettingScope } from './syncHelpers'
 import { syncOrdinary } from './webdavOrdinarySync'
 import { syncPlayStatsMonths } from './webdavStats'
 import BackgroundTimer from 'react-native-background-timer'
@@ -98,6 +100,10 @@ const domainForRow = (row: WebDAVConflictRow): Exclude<Domain, 'playStats'> | un
   if (key.startsWith('cookies:')) return 'cookies'
   return key === 'lists' || key === 'userApis' || key === 'settings' || key === 'themes' || key === 'images' ? key : undefined
 }
+const keepSettingConflict = (
+  row: WebDAVConflictRow, group: string, previous: WebDAVSettingScope, scope: WebDAVSettingScope,
+) => !isWebDAVIgnoreItem(row.id) || (!isIgnoredWebDAVItem(row.id) &&
+  sameWebDAVSettingRevision(row.id.slice(group.length + 1), previous, scope))
 const mark = (domain: Domain, immediate = false) => {
   revision.set(domain, (revision.get(domain) ?? 0) + 1)
   if (status.pending.some(row => domainForRow(row) === domain)) {
@@ -107,7 +113,10 @@ const mark = (domain: Domain, immediate = false) => {
   else if (autoEnabled() && enabled()[domain]) queueDomains([domain])
 }
 export const markListsChanged = () => mark('lists')
-global.app_event.on('webdavSyncChanged', mark)
+global.app_event.on('webdavSyncChanged', (domain: Domain, immediate?: boolean) => {
+  // Explicit theme events mean the custom theme registry/resources changed.
+  if (domain !== 'themes' || !isIgnoredWebDAVItem('themes:pack')) mark(domain, immediate)
+})
 global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>, _values: Partial<LX.AppSetting>, origin?: 'webdav') => {
   const modified = keys.map(String)
   if (modified.some(key => ['sync.webdav.url', 'sync.webdav.username', 'sync.webdav.password', 'sync.webdav.path'].includes(key))) {
@@ -134,7 +143,13 @@ global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>, _value
     else queueDomains(selectedDomains())
   }
   if (modified.some(key => key.startsWith('sync.webdav.sync'))) queueDomains(selectedDomains())
-  for (const domain of new Set(modified.map(webdavSettingDomain))) if (domain) mark(domain)
+  const changedShadows = modified.filter(key => playDetailProfileShadowKeys.has(key))
+  const onlyIgnoredShadows = changedShadows.length > 0 && changedShadows.every(key => isIgnoredWebDAVItem('settings:' + key))
+  for (const domain of new Set(modified.filter(key => {
+    if (key === 'playDetail.profiles' && onlyIgnoredShadows) return false
+    const id = webdavSettingItemId(key)
+    return !id || !isIgnoredWebDAVItem(id)
+  }).map(webdavSettingDomain))) if (domain) mark(domain)
 })
 
 const filesFor = {
@@ -155,7 +170,13 @@ export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Se
   const records = await Promise.all(entries.map(async ({ group, target, unit }) => ({ group, record: await getRecord(target, unit) }))).catch(() => null)
   if (!records || fence !== connectionFence()) return
   const retained = status.pending.filter(row => { const domain = domainForRow(row); return domain && enabled()[domain] && !refreshed.includes(domain) })
-  const rows = [...retained, ...records.flatMap(({ record }) => record.conflicts ?? [])].filter(row => {
+  const rows = [...retained, ...records.flatMap(({ group, record }) => {
+    const conflicts = record.conflicts ?? []
+    if (group !== 'settings' && group !== 'themes') return conflicts
+    const scope = getWebDAVSettingScope(group)
+    const previous = record.settingScope ?? { ignored: [], revisions: {} }
+    return conflicts.filter(row => keepSettingConflict(row, group, previous, scope))
+  })].filter(row => {
     const domain = domainForRow(row)
     return domain && enabled()[domain]
   })
@@ -171,6 +192,53 @@ export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Se
   }
   for (const group of pendingFences.keys()) if (!active.has(group)) pendingFences.delete(group)
   if (changed) setStatus({ pending: rows, pendingRevision: status.pendingRevision + 1 })
+}
+
+const finishSync = () => {
+  setStatus({ busy: null })
+  // Only already queued edits are scheduled; failed work waits for a new trigger.
+  if (autoEnabled() && pendingDomains.size) debouncedSync()
+}
+
+// The user can manage the device-only list even while offline, without starting a sync.
+export const setIgnoredWebDAVSetting = async (id: string, ignored: boolean, expectedRevision?: number) => {
+  if (status.busy || !isWebDAVIgnoreItem(id) ||
+      (expectedRevision !== undefined && expectedRevision !== status.pendingRevision) ||
+      (ignored && !status.pending.some(row => row.id === id))) return
+  const domain = id.startsWith('settings:') ? 'settings' : 'themes'
+  const setting = settingState.setting
+  const oldList: string[] = setting['sync.webdav.ignoredSettings'] ?? []
+  const oldRevisions: Record<string, number> = setting['sync.webdav.ignoredSettingRevisions'] ?? {}
+  if (oldList.includes(id) === ignored) return
+  const previousScope = getWebDAVSettingScope(domain)
+  const nextList = ignored ? [...oldList, id].sort() : oldList.filter(key => key !== id)
+  const before = status.pendingRevision
+  setStatus({ busy: 'sync' })
+  try {
+    updateSetting({
+      'sync.webdav.ignoredSettings': nextList,
+      'sync.webdav.ignoredSettingRevisions': { ...oldRevisions, [id]: (oldRevisions[id] ?? 0) + 1 },
+    }, 'webdav')
+    try {
+      await settingActions.flushSetting(true)
+    } catch (error) {
+      updateSetting({ 'sync.webdav.ignoredSettings': oldList, 'sync.webdav.ignoredSettingRevisions': oldRevisions }, 'webdav')
+      await settingActions.flushSetting(true).catch(() => undefined)
+      await loadWebDAVSyncStatus(new Set([domain]))
+      throw error
+    }
+    revision.set(domain, (revision.get(domain) ?? 0) + 1)
+    const preserve = status.pendingRevision === before
+    const scope = getWebDAVSettingScope(domain)
+    const pending = status.pending.filter(row => sharedGroup(row) !== domain ||
+      keepSettingConflict(row, domain, previousScope, scope))
+    if (!pending.some(row => sharedGroup(row) === domain)) pendingFences.delete(domain)
+    setStatus({ pending, pendingRevision: status.pendingRevision + 1 })
+    return { revision: status.pendingRevision, preserve,
+      remaining: pending.map(row => row.id) }
+  } finally {
+    finishSync()
+  }
 }
 
 const run = async (
@@ -252,9 +320,7 @@ const run = async (
     }
     return !failures.length
   } finally {
-    setStatus({ busy: null })
-    // Only requests that arrived during the round are pending; failed work waits for a new trigger.
-    if (autoEnabled() && pendingDomains.size) debouncedSync()
+    finishSync()
   }
 }
 
@@ -306,8 +372,8 @@ const manualDirection = async (mode: 'upload' | 'download') => {
 }
 export const manualUploadBackup = () => manualDirection('upload')
 export const manualDownloadBackup = () => manualDirection('download')
-export const resolveWebDAVSync = async (choices: Record<string, WebDAVChoice>) => {
-  if (!checkManual()) return
+export const resolveWebDAVSync = async (choices: Record<string, WebDAVChoice>, expectedRevision?: number) => {
+  if ((expectedRevision !== undefined && expectedRevision !== status.pendingRevision) || !checkManual()) return
   const domains = status.pending.filter(row => choices[row.id]).map(domainForRow)
     .filter((domain): domain is Exclude<Domain, 'playStats'> => domain !== undefined)
   await run('resolve', domains, false, choices)
