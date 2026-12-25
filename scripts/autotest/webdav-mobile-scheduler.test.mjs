@@ -10,6 +10,11 @@ const filename = new URL('../../src/core/sync/webdavSync.ts', import.meta.url)
 const code = ts.transpileModule(readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText
+const profileCode = ts.transpileModule(readFileSync(new URL('../../src/core/playDetailProfile.ts',import.meta.url),'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText
+const profileModule = {}
+new Function('exports',profileCode)(profileModule)
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
 const fixture = (opts = {}) => {
@@ -34,16 +39,21 @@ const fixture = (opts = {}) => {
   const tasks = []
   const reactState = { currentState: 'active', addEventListener: (_, cb) => { reactState.listener = cb } }
   const st = { onLists: undefined, localFont: 12, dataReady: true, existingSettings: undefined }
-  const update = map => {
+  const update = (map, origin) => {
     const changed = Object.keys(map).filter(key => settings[key] !== map[key])
     Object.assign(settings, map)
-    events.emit('configUpdated', changed, map)
+    events.emit('configUpdated', changed, map, origin)
   }
   const mock = {
     'react-native': { AppState: reactState },
     '@/utils/tools': { confirmDialog: async () => true, toast: x => toasts.push(x) },
     '@/core/common': { updateSetting: update },
+    '@/core/playDetailProfile': profileModule,
     '@/store/setting/state': { setting: settings },
+    '@/store/setting/action': { flushSetting: async () => {
+      await st.onIgnoreSave?.()
+      if (st.failIgnoreSave) throw Error('fixture save failed')
+    } },
     '@/utils/common': { debounce: (fn, delay) => {
       st.debounceDelay = delay
       return () => { if (!tasks.includes(fn)) tasks.push(fn) }
@@ -52,7 +62,21 @@ const fixture = (opts = {}) => {
       setTimeout: (fn, delay) => { st.statsTask = fn; st.statsDelay = delay; return 1 },
       clearTimeout: () => { st.statsTask = undefined },
     },
-    './syncHelpers': { webdavSettingDomain: key => key === 'font.fixture' ? 'settings' : undefined },
+    './syncHelpers': {
+      webdavSettingDomain: key => key === 'font.fixture' || key === 'quality.fixture' || key === 'playDetail.profiles' || profileModule.playDetailProfileShadowKeys.has(key) ? 'settings' : key === 'theme.fontShadow' || key === 'theme.id' ? 'themes' : undefined,
+      webdavSettingItemId: key => key === 'font.fixture' || key === 'quality.fixture' || key === 'playDetail.profiles' || profileModule.playDetailProfileShadowKeys.has(key) ? 'settings:' + key : key === 'theme.id' ? 'themes:pack' : key === 'theme.fontShadow' ? 'themes:' + key : undefined,
+      isIgnoredWebDAVItem: id => (settings['sync.webdav.ignoredSettings'] ?? []).includes(id) ||
+        ((settings['sync.webdav.ignoredSettings'] ?? []).includes('settings:playDetail.profiles') && profileModule.playDetailProfileShadowKeys.has(id.slice(9))),
+      getWebDAVSettingScope: domain => ({
+        ignored:(settings['sync.webdav.ignoredSettings'] ?? []).filter(id=>id.startsWith(domain+':')).map(id=>id.slice(domain.length+1)),
+        revisions:Object.fromEntries(Object.entries(settings['sync.webdav.ignoredSettingRevisions'] ?? {})
+          .filter(([id])=>id.startsWith(domain+':')).map(([id,v])=>[id.slice(domain.length+1),v])),
+      }),
+      sameWebDAVSettingRevision: (key,before,after) => (before.revisions[key]??0)===(after.revisions[key]??0) &&
+        (key==='playDetail.profiles' ? [...profileModule.playDetailProfileShadowKeys].every(k=>(before.revisions[k]??0)===(after.revisions[k]??0)) :
+          !profileModule.playDetailProfileShadowKeys.has(key)||(before.revisions['playDetail.profiles']??0)===(after.revisions['playDetail.profiles']??0)),
+      isWebDAVIgnoreItem: id => id.startsWith('settings:') || id.startsWith('themes:'),
+    },
     './webdavOrdinarySync': { syncOrdinary: async options => {
       calls.push([options.domain, options.mode])
       await st.onOrdinary?.(options)
@@ -104,7 +128,7 @@ const fixture = (opts = {}) => {
     for (const fn of tasks.splice(0)) fn()
     while (api.getWebDAVSyncStatus().busy) await flush()
   }
-  return { api, app, update, calls, toasts, st, tasks, runDebounced, reactState, records, reads }
+  return { api, app, update, settings, calls, toasts, st, tasks, runDebounced, reactState, records, reads }
 }
 
 test('ordinary auto-sync shares a 15-second debounce without changing manual sync', async () => {
@@ -348,6 +372,7 @@ test('startup settings migration inherits the old switch only if the independent
   const oldKey = 'sync.webdav.syncSettings'
   for (const [stored, expected] of [
     [null, false],
+    [{ 'sync.webdav.ignoredSettings':['settings:player.playQuality'], 'sync.webdav.ignoredSettingRevisions':{'settings:player.playQuality':2} }, false],
     [{ [oldKey]: true }, true],
     [{ [oldKey]: false }, false],
     [{ [oldKey]: true, [key]: false }, false],
@@ -369,7 +394,147 @@ test('startup settings migration inherits the old switch only if the independent
     const result = await initSetting()
     assert.equal(result.setting[key], expected)
     assert.deepEqual(result.setting['sync.webdav.cookieIntents'], {})
+    assert.deepEqual(result.setting['sync.webdav.ignoredSettings'], stored?.['sync.webdav.ignoredSettings'] ?? [])
+    assert.deepEqual(result.setting['sync.webdav.ignoredSettingRevisions'], stored?.['sync.webdav.ignoredSettingRevisions'] ?? {})
     assert.equal(saved[0].value[key], expected)
+  }
+})
+
+const settingConflict = key => ({ id:'settings:'+key, group:'settings', title:key, local:'L', remote:'R' })
+const themeConflict = key => ({ id:'themes:'+key, group:'themes', title:key, local:'L', remote:'R' })
+const playlistConflict = { id:'lists:name',group:'lists',title:'playlist',local:'L',remote:'R' }
+
+test('ignoring one conflict is persisted locally, retains all neighboring/other rows and never sends a sync request', async () => {
+  const f=fixture()
+  const a=settingConflict('font.fixture'), b=settingConflict('quality.fixture')
+  f.records.set('/LX_Music/settings.json',{conflicts:[a,b],fence:'s'})
+  f.records.set('/LX_Music/playlists.json',{conflicts:[playlistConflict],fence:'p'})
+  await f.api.loadWebDAVSyncStatus()
+  let preview=f.api.getWebDAVSyncStatus()
+  const firstRevision=preview.pendingRevision
+  assert.deepEqual(new Set(preview.pending.map(row=>row.id)),new Set([a.id,b.id,playlistConflict.id]))
+  const ignored=await f.api.setIgnoredWebDAVSetting(a.id,true,firstRevision)
+  assert.equal(ignored.revision,firstRevision+1)
+  assert.equal(ignored.preserve,true)
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettings'],[a.id])
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettingRevisions'],{[a.id]:1})
+  await f.api.loadWebDAVSyncStatus()
+  preview=f.api.getWebDAVSyncStatus()
+  assert.deepEqual(new Set(preview.pending.map(row=>row.id)),new Set([b.id,playlistConflict.id]))
+  assert.equal(preview.pendingRevision,ignored.revision)
+  assert.deepEqual(f.calls,[])
+  assert.equal(f.tasks.length,0)
+  // An old dialog may not execute a selection after the locally saved ignore.
+  await f.api.resolveWebDAVSync({[a.id]:'local',[b.id]:'remote'},firstRevision)
+  assert.deepEqual(f.calls,[])
+  await f.api.setIgnoredWebDAVSetting(a.id,false)
+  await f.api.loadWebDAVSyncStatus()
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettings'],[])
+  assert.equal(f.settings['sync.webdav.ignoredSettingRevisions'][a.id],2)
+  assert.deepEqual(new Set(f.api.getWebDAVSyncStatus().pending.map(row=>row.id)),new Set([b.id,playlistConflict.id]))
+  assert.deepEqual(f.calls,[])
+  assert.equal(f.tasks.length,0)
+})
+
+test('failed ignore persistence rolls back list and revisions, preserving original conflict without scheduling', async () => {
+  const f=fixture()
+  const a=settingConflict('font.fixture')
+  f.records.set('/LX_Music/settings.json',{conflicts:[a],fence:'s'})
+  await f.api.loadWebDAVSyncStatus()
+  f.st.failIgnoreSave=true
+  await assert.rejects(f.api.setIgnoredWebDAVSetting(a.id,true,f.api.getWebDAVSyncStatus().pendingRevision),/fixture save failed/)
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettings'],[])
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettingRevisions'],{})
+  assert.deepEqual(f.api.getWebDAVSyncStatus().pending,[a])
+  assert.equal(f.api.getWebDAVSyncStatus().busy,null)
+  assert.equal(f.tasks.length,0)
+  assert.deepEqual(f.calls,[])
+})
+
+test('ignored settings and whole theme resource events do not schedule; independent scalar still shares ordinary 15s debounce', async () => {
+  const f=fixture({'sync.webdav.syncThemes':true})
+  const a=settingConflict('font.fixture'), p=themeConflict('pack')
+  f.records.set('/LX_Music/settings.json',{conflicts:[a],fence:'s'})
+  f.records.set('/LX_Music/themes.zip',{conflicts:[p],fence:'t'})
+  await f.api.loadWebDAVSyncStatus()
+  await f.api.setIgnoredWebDAVSetting(a.id,true,f.api.getWebDAVSyncStatus().pendingRevision)
+  await f.api.setIgnoredWebDAVSetting(p.id,true,f.api.getWebDAVSyncStatus().pendingRevision)
+  assert.deepEqual(f.api.getWebDAVSyncStatus().pending,[])
+  f.update({'font.fixture':12,'theme.id':'local-custom'})
+  f.app.emit('webdavSyncChanged','themes')
+  assert.equal(f.tasks.length,0)
+  f.update({'theme.fontShadow':true})
+  f.update({'quality.fixture':1})
+  assert.equal(f.tasks.length,1)
+  assert.equal(f.st.debounceDelay,15000)
+  await f.runDebounced()
+  assert.deepEqual(f.calls,[['themes','sync'],['settings','sync']])
+})
+
+test('unignore remains available offline without restoring old pending row after switching back to historical target', async () => {
+  const id='settings:font.fixture'
+  const f=fixture({'sync.webdav.autoSync':false})
+  const old=settingConflict('font.fixture'), other=settingConflict('quality.fixture')
+  f.records.set('/LX_Music/settings.json',{conflicts:[old,other],fence:'a'})
+  f.records.set('/B/settings.json',{conflicts:[old],fence:'b'})
+  await f.api.loadWebDAVSyncStatus()
+  await f.api.setIgnoredWebDAVSetting(id,true,f.api.getWebDAVSyncStatus().pendingRevision)
+  f.update({'sync.webdav.path':'/B/'})
+  await flush();await f.api.loadWebDAVSyncStatus()
+  assert.deepEqual(f.api.getWebDAVSyncStatus().pending,[])
+  f.update({'sync.webdav.url':''})
+  await flush()
+  assert(await f.api.setIgnoredWebDAVSetting(id,false))
+  f.update({'sync.webdav.url':'https://example.invalid','sync.webdav.path':'/LX_Music/'})
+  await flush();await f.api.loadWebDAVSyncStatus()
+  assert.deepEqual(f.api.getWebDAVSyncStatus().pending,[other])
+  assert.equal(f.settings['sync.webdav.ignoredSettingRevisions'][id],2)
+  assert.deepEqual(f.calls,[])
+  assert.equal(f.tasks.length,0)
+})
+
+test('ignored active profile shadow changes do not enqueue their derived profile update; other fields still queue', async () => {
+  const key='playDetail.vertical.style.lrcFontSize', profile='playDetail.profiles'
+  const f=fixture()
+  const a=settingConflict(key), p=settingConflict(profile)
+  f.records.set('/LX_Music/settings.json',{conflicts:[a,p],fence:'s'})
+  await f.api.loadWebDAVSyncStatus()
+  await f.api.setIgnoredWebDAVSetting(a.id,true,f.api.getWebDAVSyncStatus().pendingRevision)
+  assert.deepEqual(f.api.getWebDAVSyncStatus().pending,[]) // the old whole-profile preview was for a different range
+  f.update({[key]:310,[profile]: {v2_portrait:{lrcFontSize:310}}})
+  assert.equal(f.tasks.length,0)
+  f.update({'playDetail.style.coverRadius':25,[profile]: {v2_portrait:{lrcFontSize:310,coverRadius:25}}})
+  assert.equal(f.tasks.length,1)
+  await f.runDebounced()
+  assert.deepEqual(f.calls,[['settings','sync']])
+})
+
+
+test('queued normal edits resume after local ignore completes or fails, sharing the ordinary completion path', async () => {
+  for (const fail of [false, true]) {
+    const f=fixture()
+    const a=settingConflict('font.fixture')
+    f.records.set('/LX_Music/settings.json',{conflicts:[a],fence:'s'})
+    await f.api.loadWebDAVSyncStatus()
+    let release
+    f.st.onIgnoreSave=async()=>{
+      f.st.onIgnoreSave=undefined
+      await new Promise(resolve=>release=resolve)
+      if (fail) throw Error('fixture save failed')
+    }
+    const saving=f.api.setIgnoredWebDAVSetting(a.id,true,f.api.getWebDAVSyncStatus().pendingRevision)
+    assert.equal(f.api.getWebDAVSyncStatus().busy,'sync')
+    f.update({'quality.fixture':1})
+    assert.equal(f.tasks.length,0)
+    assert.deepEqual(f.calls,[])
+    release()
+    if(fail) await assert.rejects(saving,/fixture save failed/)
+    else assert(await saving)
+    assert.equal(f.api.getWebDAVSyncStatus().busy,null)
+    assert.equal(f.tasks.length,1)
+    assert.deepEqual(f.calls,[])
+    await f.runDebounced()
+    assert.deepEqual(f.calls,[['settings','sync']])
   }
 })
 

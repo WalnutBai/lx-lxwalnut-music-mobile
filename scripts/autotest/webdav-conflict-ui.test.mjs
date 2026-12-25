@@ -40,6 +40,8 @@ const mod = { exports: compile(dialog, {
   '../../prts/useAk': { useAk: () => ({ ak: {}, s: x => x }) },
   '@/theme/themes/themes': { default: [{ id: 'editorial', name: '暖陶晨光' }], __esModule: true },
   './conflictPresentation': format,
+  '@/core/sync/syncHelpers': { isWebDAVIgnoreItem: id => id.startsWith('settings:') || id.startsWith('themes:') },
+  '../../prts/AkButton': { default: 'AkButton', __esModule: true },
 }) }
 const { collectConflictSelection } = mod.exports
 
@@ -234,6 +236,34 @@ test('theme pack and scalar controls share one group, localized states and immut
   const choices={'themes:theme.bottomPlayerBgOpacity':'remote','themes:darkMode':'local','themes:pack':'remote'}
   assert.deepEqual({...collectConflictSelection(rows,choices).selection},choices)
   assert.deepEqual({...collectConflictSelection(rows,{'themes:pack':'remote'}).selection},{})
+})
+
+test('ignore buttons exist only on logical settings and theme rows and use stable IDs, not display text', async () => {
+  const rows=[
+    {id:'settings:player.playQuality',group:'settings',title:'alias',local:'flac',remote:'320k'},
+    {id:'themes:pack',group:'themes',title:'alias',local:resources(0,0),remote:resources(0,1)},
+    {id:'themes:darkMode',group:'themes',title:'alias',local:'dark',remote:'light'},
+    ...pending,
+  ]
+  const calls=[]
+  const walk=node=>Array.isArray(node)?node.flatMap(walk):node&&typeof node==='object'?[node,...walk(node.props?.children)]:[]
+  for (const locale of ['zh-cn','zh-tw']) {
+    activeLocale=locale
+    const tree=mod.exports.default({pending:rows,revision:42,disabled:false,onApply(){},onIgnore:async(id,revision)=>{
+      calls.push([id,revision]);return {revision:43,preserve:true,remaining:rows.filter(row=>row.id!==id).map(row=>row.id)}
+    }},null)
+    const buttons=walk(tree).filter(node=>node.type==='AkButton'&&node.props.children===translate('setting_sync_webdav_ignore'))
+    assert.equal(buttons.length,3)
+    assert(buttons.every(button=>button.props.variant==='ghost'))
+    for (const button of buttons) await button.props.onPress()
+  }
+  assert.deepEqual(calls,Array.from({length:2},()=>[
+    ['settings:player.playQuality',42],['themes:pack',42],['themes:darkMode',42],
+  ]).flat())
+  const source=readFileSync(new URL('index.tsx',screen),'utf8')
+  assert(source.indexOf('setting_sync_webdav_ignored_count')>source.indexOf('<CheckGrid'))
+  assert(source.indexOf('setting_sync_webdav_ignored_count')<source.indexOf("label={t('setting_sync_webdav_auto')}"))
+  assert.match(source,/showConfirm=\{false\}/)
 })
 
 test('playlist whole-group summary uses existing localized names and separates all three counts', () => {
