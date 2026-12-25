@@ -786,3 +786,54 @@ test('joint: verified QQ and NetEase publications drain immediately after ignore
   assert.deepEqual(f.calls.filter(x=>x[0]==='cookies').map(x=>[x[2],x[3].proof.cookie]),[['tx','new'],['wy','new-wy']])
   assert.equal(f.tasks.length,0)
 })
+
+test('failed startup Cookie round is shared by both renewals and home; a later trigger can retry', async () => {
+  for (const failure of ['throw','partial']) {
+    const f = fixture()
+    f.st.dataReady = false
+    f.st.onCookies = async () => {
+      if (failure === 'throw') throw Error('offline')
+      return {rows: [], failures: ['offline'], outcomes:{}}
+    }
+    const startup = await f.api.syncStartupCookies()
+    assert.equal(startup.failures.length,1)
+    const qq = await f.api.prepareWebDAVCookieRenewal('tx',()=>true,undefined,startup)
+    const wy = await f.api.prepareWebDAVCookieRenewal('wy',()=>true,undefined,startup)
+    qq?.finish?.(); wy?.finish?.()
+    f.st.dataReady = true
+    await f.api.triggerHomeWebDAVSync()
+    assert.deepEqual(f.calls.map(x=>x[0]),['cookies','lists','sources','settings'])
+    // No retry loop. A manual or subsequent normal trigger may try again.
+    await f.runDebounced()
+    assert.equal(f.calls.filter(x=>x[0]==='cookies').length,1)
+    f.st.onCookies = undefined
+    await f.api.manualSyncBackup()
+    assert.equal(f.calls.filter(x=>x[0]==='cookies').length,2)
+  }
+})
+test('failed startup does not requeue cookies behind an already busy home task', async () => {
+  const f = fixture()
+  f.st.onCookies = async () => {throw Error('offline')}
+  await f.api.syncStartupCookies()
+  let release
+  f.st.onLists = () => new Promise(resolve => { release=resolve })
+  const busy = f.api.triggerScheduledWebDAVSync()
+  while (!release) await flush()
+  // A real later trigger has already been explicitly initiated.
+  await f.api.triggerHomeWebDAVSync()
+  f.st.onLists = undefined; release([])
+  await busy
+  await f.runDebounced()
+  assert.equal(f.calls.filter(x=>x[0]==='cookies').length,2)
+})
+test('failed startup result is not reused after config or local account changes', async () => {
+  const f=fixture()
+  f.st.dataReady=false
+  f.st.onCookies=async()=>{throw Error('offline')}
+  const startup=await f.api.syncStartupCookies()
+  f.st.onCookies=undefined
+  f.update({'common.wy_cookie':'different'})
+  const next=await f.api.prepareWebDAVCookieRenewal('wy',()=>true,undefined,startup)
+  next?.finish?.()
+  assert.equal(f.calls.filter(x=>x[0]==='preflight').length,1)
+})
