@@ -50,7 +50,10 @@ const fixture = (opts = {}) => {
     '@/core/common': { updateSetting: update },
     '@/core/playDetailProfile': profileModule,
     '@/store/setting/state': { setting: settings },
-    '@/store/setting/action': { flushSetting: async () => { if (st.failIgnoreSave) throw Error('fixture save failed') } },
+    '@/store/setting/action': { flushSetting: async () => {
+      await st.onIgnoreSave?.()
+      if (st.failIgnoreSave) throw Error('fixture save failed')
+    } },
     '@/utils/common': { debounce: (fn, delay) => {
       st.debounceDelay = delay
       return () => { if (!tasks.includes(fn)) tasks.push(fn) }
@@ -498,4 +501,33 @@ test('ignored active profile shadow changes do not enqueue their derived profile
   assert.equal(f.tasks.length,1)
   await f.runDebounced()
   assert.deepEqual(f.calls,[['settings','sync']])
+})
+
+
+test('queued normal edits resume after local ignore completes or fails, sharing the ordinary completion path', async () => {
+  for (const fail of [false, true]) {
+    const f=fixture()
+    const a=settingConflict('font.fixture')
+    f.records.set('/LX_Music/settings.json',{conflicts:[a],fence:'s'})
+    await f.api.loadWebDAVSyncStatus()
+    let release
+    f.st.onIgnoreSave=async()=>{
+      f.st.onIgnoreSave=undefined
+      await new Promise(resolve=>release=resolve)
+      if (fail) throw Error('fixture save failed')
+    }
+    const saving=f.api.setIgnoredWebDAVSetting(a.id,true,f.api.getWebDAVSyncStatus().pendingRevision)
+    assert.equal(f.api.getWebDAVSyncStatus().busy,'sync')
+    f.update({'quality.fixture':1})
+    assert.equal(f.tasks.length,0)
+    assert.deepEqual(f.calls,[])
+    release()
+    if(fail) await assert.rejects(saving,/fixture save failed/)
+    else assert(await saving)
+    assert.equal(f.api.getWebDAVSyncStatus().busy,null)
+    assert.equal(f.tasks.length,1)
+    assert.deepEqual(f.calls,[])
+    await f.runDebounced()
+    assert.deepEqual(f.calls,[['settings','sync']])
+  }
 })
