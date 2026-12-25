@@ -132,7 +132,7 @@ export default {
           return { success: false, reason: 'invalid renewed cookie' }
         if (
           !applyWyPlaylistSessionRotation(account, newCookie, () => {
-            global.app_event.emit('wy-cookie-set', newCookie)
+            global.app_event.emit('wy-cookie-set', newCookie, 'renewal', cookie)
           })
         )
           return { success: false, reason: 'stale' }

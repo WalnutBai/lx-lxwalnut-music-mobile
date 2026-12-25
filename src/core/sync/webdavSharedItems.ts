@@ -227,7 +227,7 @@ const portableMobileCookieFields = (map: unknown) => objectRecord(map)
   )) as Partial<LX.AppSetting>
   : {}
 
-export const syncSharedCookies = async (options: Options) => {
+export const syncSharedCookies = async (options: Options & { onlyCookie?: WebDAVCookiePlatform }) => {
   const { target, legacy, mode, choices, isCurrent, getRevision } = options
   const fileRecord = await getRecord(target)
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
@@ -276,7 +276,7 @@ export const syncSharedCookies = async (options: Options) => {
       await ensureWebDAVCookiePersistence()
     }
   }
-  for (const platform of WEBDAV_COOKIE_PLATFORMS) {
+  for (const platform of options.onlyCookie ? [options.onlyCookie] : WEBDAV_COOKIE_PLATFORMS) {
     if (!isCurrent()) throw changed()
     const title = COOKIE_TITLES[platform]
     const id = 'cookies:' + platform
@@ -302,7 +302,8 @@ export const syncSharedCookies = async (options: Options) => {
       ;[L, R] = await Promise.all([verify(platform, local), verify(platform, remote)])
     }
     if (!stillCurrent()) { failures.push(title + '：账号已变化'); continue }
-    let direction = chooseCookieDirection(L, R, LHash, RHash, record, mode)
+    const intent = currentCookieIntent(platform, target.key)
+    let direction = chooseCookieDirection(L, R, LHash, RHash, record, mode, intent?.kind === 'renewal' ? intent : undefined)
     const candidateRows: WebDAVConflictRow[] = direction === 'conflict' ? [{
       id, title, local: describe(platform, L), remote: describe(platform, R),
       localMissing: !selectable(L), remoteMissing: !selectable(R),
@@ -322,7 +323,8 @@ export const syncSharedCookies = async (options: Options) => {
       direction = selected === 'local' ? 'upload' : 'download'
       candidateRows.length = 0
     }
-    if ((mode === 'upload' && direction === 'download') ||
+    if ((options.onlyCookie && direction === 'download') ||
+        (mode === 'upload' && direction === 'download') ||
         (mode === 'download' && direction === 'upload')) direction = 'hold'
     if (mode === 'inspect' || candidateRows.length || direction === 'hold' || direction === 'unavailable') {
       await saveConflict(candidateRows)
@@ -378,7 +380,7 @@ export const syncSharedCookies = async (options: Options) => {
     const previous = parsed ? cloud : buildWebDAVCookieUpload(portableMobileCookieFields(cloud), projectWebDAVCookies(cloud))
     const uploaded: CookieEntries = {}
     const logout = objectRecord(loggedOut) ? { ...loggedOut } : {}
-    for (const platform of WEBDAV_COOKIE_PLATFORMS) {
+    for (const platform of options.onlyCookie ? [options.onlyCookie] : WEBDAV_COOKIE_PLATFORMS) {
       const side = uploads[platform]
       if (side?.kind === 'cookie') { uploaded[platform] = side.entry; delete logout[platform] }
       else if (side?.kind === 'logout' && side.identity) logout[platform] = side.identity

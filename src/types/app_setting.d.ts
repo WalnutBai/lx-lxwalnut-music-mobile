@@ -410,7 +410,7 @@ declare global {
       'sync.webdav.syncThemes': boolean
       'sync.webdav.syncImages': boolean
       'sync.webdav.syncCookies': boolean
-      'sync.webdav.cookieIntents': Record<string, { kind: 'login' } | { kind: 'logout'; accountId?: string; accountKind?: 'qq' | 'wechat' }>
+      'sync.webdav.cookieIntents': Record<string, import('@/core/sync/webdavCookieIntent').WebDAVCookieIntent>
       'sync.webdav.url': string
       'sync.webdav.username': string
       'sync.webdav.password': string

@@ -23,7 +23,7 @@ import { toMD5 } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { txLog } from '@/utils/log'
 import { enqueueWyCookieNativeSync } from '@/utils/wyCookieNativeSync'
-import { cookieIntentPatch, currentCookieIntent, type WebDAVCookieIdentity } from './sync/webdavCookieIntent'
+import { cookieIntentPatch, currentCookieIntent, renewalCookieIntentPatch, type WebDAVCookieIdentity } from './sync/webdavCookieIntent'
 
 type PlatformAccountId = 'wy' | 'tx' | 'kg'
 export type PlatformCookieStatus =
@@ -267,7 +267,10 @@ const writeQQCookie = (
 const qqAccount = createQQSession<PlatformAccountProfile>({
   getCookie: () => settingState.setting['common.tx_cookie'],
   getLoginSource: () => settingState.setting['common.tx_cookie_source'] || undefined,
-  writeCookie: writeQQCookie,
+  writeCookie: cookie => {
+    const intent = renewalCookieIntentPatch('tx', normalizeQQCookie(settingState.setting['common.tx_cookie']), normalizeQQCookie(cookie))
+    writeQQCookie(cookie, undefined, intent['sync.webdav.cookieIntents'] ? 'webdav' : undefined, intent)
+  },
   async verify(cookie, mode) {
     const { loginSource, refreshKey, musickey } = readQQCookie(cookie)
     const configuredSource = settingState.setting['common.tx_cookie_source']
@@ -313,7 +316,8 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
     emitUpdate()
     if (status === 'valid' && records.tx?.verifiedForWebDAV &&
         (!previousRecord?.verifiedForWebDAV || previousRecord.status !== 'valid' || previousRecord.cookieHash !== records.tx.cookieHash)) {
-      global.app_event.webdavSyncChanged('cookies')
+      if (currentCookieIntent('tx')?.kind === 'renewal') global.app_event.emit('webdavCookieRenewed', 'tx')
+      else global.app_event.webdavSyncChanged('cookies')
     }
   },
 })
@@ -359,10 +363,17 @@ const registerCookiePersistence = (
 ) => {
   if (registeredCookieEvents.has(platform)) return
   registeredCookieEvents.add(platform)
-  type CookieEvent = { on: (event: string, handler: (cookie: string, reason?: 'login') => void) => void }
-  ;(global.app_event as unknown as CookieEvent).on(`${platform}-cookie-set`, (cookie: string, reason?: 'login') => {
+  type CookieEvent = { on: (event: string, handler: (cookie: string, reason?: 'login' | 'renewal', before?: string) => void) => void }
+  ;(global.app_event as unknown as CookieEvent).on(`${platform}-cookie-set`, (cookie: string, reason?: 'login' | 'renewal', before?: string) => {
     if (platform === 'wy' && !cookie) cancelManualCookieReplacement('wy')
-    updateSetting({ [settingKey]: cookie, ...(reason === 'login' ? cookieIntentPatch(platform, { kind: 'login' }) : {}) } as Partial<LX.AppSetting>)
+    const renewed = reason === 'renewal' && before
+      ? renewalCookieIntentPatch(platform, sanitizeCookie(platform === 'wy' ? normalizeWyCookie(before) : before),
+        sanitizeCookie(platform === 'wy' ? normalizeWyCookie(cookie) : cookie))
+      : {}
+    const writeback = !!renewed['sync.webdav.cookieIntents']
+    updateSetting({ [settingKey]: cookie, ...(reason === 'login' ? cookieIntentPatch(platform, { kind: 'login' }) : renewed) } as Partial<LX.AppSetting>,
+      writeback ? 'webdav' : undefined)
+    if (writeback) global.app_event.emit('webdavCookieRenewed', platform)
     if (cookie) void checkPlatformAccount(platform)
   })
 }
