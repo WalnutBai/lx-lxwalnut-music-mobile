@@ -2,7 +2,7 @@ import settingActions from '@/store/setting/action'
 import settingState from '@/store/setting/state'
 import { clearManualPlatformCookie, installValidatedWebDAVCookie, verifyWebDAVCookieCandidate, type WebDAVCookieProof } from '@/core/platformAccount'
 import { normalizeWyCookie, sanitizeCookie } from '@/utils/cookie'
-import { normalizeQQCookie, readQQCookie } from '@/utils/musicSdk/tx/qqCookie'
+import { readQQCookie, qqMusicKeyExpiry, qqMusicKeyIssuedAt } from '@/utils/musicSdk/tx/qqCookie'
 import { currentCookieIntent, type WebDAVCookieIdentity, type WebDAVCookieRenewal } from './webdavCookieIntent'
 import { digest, type SharedRecord, type WebDAVMode } from './webdavSharedState'
 
@@ -25,11 +25,6 @@ const uuid = (value: unknown) => typeof value === 'string' && /^[a-z0-9_-]{1,40}
   ? value
   : undefined
 
-const epoch = (value: string) => {
-  const date = /^\d{10}$/.test(value) ? Number(value) * 1000 : NaN
-  return Number.isSafeInteger(date) && date > 0 ? date : undefined
-}
-
 const cookieParts = (cookie: string) => new Map(cookie.split(';').map((part) => {
   const delimiter = part.indexOf('=')
   return [part.slice(0, delimiter).trim(), part.slice(delimiter + 1)] as const
@@ -37,26 +32,19 @@ const cookieParts = (cookie: string) => new Map(cookie.split(';').map((part) => 
 
 const projectCookie = (platform: WebDAVCookiePlatform, value: unknown, source?: unknown, identity?: ReturnType<typeof readQQCookie>): WebDAVCookieEntry | undefined => {
   if (typeof value !== 'string' || !value.trim()) return
-  const cookie = platform === 'tx'
-    ? normalizeQQCookie(value)
-    : sanitizeCookie(platform === 'wy' ? normalizeWyCookie(value) : value)
+  const qq = platform === 'tx' ? identity ?? readQQCookie(value) : undefined
+  const cookie = qq ? qq.toCookie() : sanitizeCookie(platform === 'wy' ? normalizeWyCookie(value) : value)
   if (!cookie || /[\u0000-\u001f\u007f]/.test(cookie)) return
 
-  if (platform === 'tx') {
-    const qq = identity ?? readQQCookie(cookie)
+  if (qq) {
     const accountId = uuid(qq.musicid)
     if ((source !== undefined && source !== '' && source !== 'web') ||
         qq.identityConflict || qq.refreshKey || qq.loginSource === 'native' ||
         (source !== 'web' && qq.loginSource !== 'web') || !accountId || !qq.musickey) return
     return {
       cookie, source: 'web', accountId, accountKind: qq.kind === 'wechat' ? 'wechat' : 'qq',
-      issuedAt: epoch(qq.get('psrf_musickey_createtime')),
-      expiresAt: epoch(qq.get('psrf_musickey_expiresat')) ?? (() => {
-        const issued = epoch(qq.get('psrf_musickey_createtime'))
-        const lifetime = Number(qq.get('key_expires_in') || qq.get('keyExpiresIn'))
-        return issued && Number.isSafeInteger(lifetime) && lifetime > 0 && Number.isSafeInteger(issued + lifetime * 1000)
-          ? issued + lifetime * 1000 : undefined
-      })(),
+      issuedAt: qqMusicKeyIssuedAt(qq),
+      expiresAt: qqMusicKeyExpiry(qq),
     }
   }
 
@@ -138,8 +126,8 @@ export const getRemoteWebDAVCookieState = (platform: WebDAVCookiePlatform, raw: 
 }
 
 export const verifyCookieSide = async (platform: WebDAVCookiePlatform, side: CookieSide): Promise<CookieSide> => {
-  if (side.kind !== 'cookie' || side.proof) return side
-  const proof = await verifyWebDAVCookieCandidate(platform, side.entry.cookie)
+  if (side.kind !== 'cookie') return side
+  const proof = side.proof ?? await verifyWebDAVCookieCandidate(platform, side.entry.cookie)
   const accountId = proof.status === 'valid'
     ? uuid(String(proof.profile.verifiedAccountId ?? ''))
     : undefined
