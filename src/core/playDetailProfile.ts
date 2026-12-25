@@ -54,6 +54,51 @@ const getPlayDetailProfiles = (
   }
 }
 
+// The displayed settings are shadows of each player profile. Keep one mapping for
+// activation, editing, and preserving device-local WebDAV ignore fields.
+const profileSettingFields = (landscape: boolean): Partial<Record<keyof LX.AppSetting, keyof LX.PlayDetailProfile>> => ({
+  'player.playbackRate': 'playbackRate',
+  'playDetail.isShowLyricProgressSetting': 'lyricProgressEnabled',
+  [landscape ? 'playDetail.horizontal.style.lrcFontSize' : 'playDetail.vertical.style.lrcFontSize']: 'lrcFontSize',
+  'playDetail.style.align': 'lyricAlign',
+  'playDetail.style.miniLyricFontSize': 'miniLyricFontSize',
+  'playDetail.style.miniLyricAlign': 'miniLyricAlign',
+  'playDetail.style.coverSize': 'coverSize',
+  'playDetail.style.coverRadius': 'coverRadius',
+  'playDetail.isCoverSpin': 'coverSpin',
+  'playDetail.isShowPlayerOnLyric': 'showPlayerOnLyric',
+  'playDetail.isShowSource': 'showSource',
+  'playDetail.isShowQuality': 'showQuality',
+  'playDetail.isShowAlbumName': 'showAlbumName',
+})
+export const playDetailProfileShadowKeys = new Set([...Object.keys(profileSettingFields(false)), ...Object.keys(profileSettingFields(true))])
+
+// An absent (or nonselected) cloud field is not a deletion of the other device's
+// ignored value. Passing no previous profile gives the comparison projection.
+export const preserveIgnoredProfileFields = (source: unknown, previous: unknown, ignored: readonly string[]) => {
+  if (!ignored.some(key => playDetailProfileShadowKeys.has(key))) return source
+  const record = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === 'object' && !Array.isArray(value)
+  if (!record(source)) return source
+  const result = { ...source }
+  for (const key of ['v1_portrait', 'v1_landscape', 'v2_portrait', 'v2_landscape'] as const) {
+    const fields = profileSettingFields(key.endsWith('_landscape'))
+    const excluded = ignored.map(name => fields[name as keyof LX.AppSetting]).filter((field): field is keyof LX.PlayDetailProfile => field !== undefined)
+    if (!excluded.length) continue
+    const selected = source[key]
+    const saved = record(previous) && record(previous[key]) ? previous[key] : undefined
+    if (!record(selected) && !excluded.some(field => saved && Object.prototype.hasOwnProperty.call(saved, field))) continue
+    const next = record(selected) ? { ...selected } : {}
+    for (const field of excluded) {
+      if (saved && Object.prototype.hasOwnProperty.call(saved, field)) next[field] = saved[field]
+      else delete next[field]
+    }
+    if (Object.keys(next).length) result[key] = next
+    else delete result[key]
+  }
+  return result
+}
+
 export const activatePlayDetailProfile = (
   style: LX.AppSetting['playDetail.style.newUI'],
   landscape: boolean,
@@ -67,23 +112,8 @@ export const activatePlayDetailProfile = (
   return {
     key,
     profile,
-    settings: {
-      'player.playbackRate': profile.playbackRate,
-      'playDetail.isShowLyricProgressSetting': profile.lyricProgressEnabled,
-      [landscape
-        ? 'playDetail.horizontal.style.lrcFontSize'
-        : 'playDetail.vertical.style.lrcFontSize']: profile.lrcFontSize,
-      'playDetail.style.align': profile.lyricAlign,
-      'playDetail.style.miniLyricFontSize': profile.miniLyricFontSize,
-      'playDetail.style.miniLyricAlign': profile.miniLyricAlign,
-      'playDetail.style.coverSize': profile.coverSize,
-      'playDetail.style.coverRadius': profile.coverRadius,
-      'playDetail.isCoverSpin': profile.coverSpin,
-      'playDetail.isShowPlayerOnLyric': profile.showPlayerOnLyric,
-      'playDetail.isShowSource': profile.showSource,
-      'playDetail.isShowQuality': profile.showQuality,
-      'playDetail.isShowAlbumName': profile.showAlbumName,
-    } as Partial<LX.AppSetting>,
+    settings: Object.fromEntries(Object.entries(profileSettingFields(landscape))
+      .map(([key, field]) => [key, profile[field]])) as Partial<LX.AppSetting>,
   }
 }
 
@@ -127,49 +157,9 @@ export const withActivePlayDetailProfileUpdate = (
 ): Partial<LX.AppSetting> => {
   if (!activeProfile || syncingProfile) return setting
 
-  const profilePatch: Partial<LX.PlayDetailProfile> = {}
-  if (setting['player.playbackRate'] !== undefined) {
-    profilePatch.playbackRate = setting['player.playbackRate']
-  }
-  if (setting['playDetail.isShowLyricProgressSetting'] !== undefined) {
-    profilePatch.lyricProgressEnabled = setting['playDetail.isShowLyricProgressSetting']
-  }
-
-  const lrcFontSizeKey = activeProfile.landscape
-    ? 'playDetail.horizontal.style.lrcFontSize'
-    : 'playDetail.vertical.style.lrcFontSize'
-  if (setting[lrcFontSizeKey] !== undefined) profilePatch.lrcFontSize = setting[lrcFontSizeKey]
-  if (setting['playDetail.style.align'] !== undefined) {
-    profilePatch.lyricAlign = setting['playDetail.style.align']
-  }
-  if (setting['playDetail.style.miniLyricFontSize'] !== undefined) {
-    profilePatch.miniLyricFontSize = setting['playDetail.style.miniLyricFontSize']
-  }
-  if (setting['playDetail.style.miniLyricAlign'] !== undefined) {
-    profilePatch.miniLyricAlign = setting['playDetail.style.miniLyricAlign']
-  }
-  if (setting['playDetail.style.coverSize'] !== undefined) {
-    profilePatch.coverSize = setting['playDetail.style.coverSize']
-  }
-  if (setting['playDetail.style.coverRadius'] !== undefined) {
-    profilePatch.coverRadius = setting['playDetail.style.coverRadius']
-  }
-  if (setting['playDetail.isCoverSpin'] !== undefined) {
-    profilePatch.coverSpin = setting['playDetail.isCoverSpin']
-  }
-  if (setting['playDetail.isShowPlayerOnLyric'] !== undefined) {
-    profilePatch.showPlayerOnLyric = setting['playDetail.isShowPlayerOnLyric']
-  }
-  if (setting['playDetail.isShowSource'] !== undefined) {
-    profilePatch.showSource = setting['playDetail.isShowSource']
-  }
-  if (setting['playDetail.isShowQuality'] !== undefined) {
-    profilePatch.showQuality = setting['playDetail.isShowQuality']
-  }
-  if (setting['playDetail.isShowAlbumName'] !== undefined) {
-    profilePatch.showAlbumName = setting['playDetail.isShowAlbumName']
-  }
-
+  const profilePatch = Object.fromEntries(Object.entries(profileSettingFields(activeProfile.landscape))
+    .filter(([key]) => setting[key as keyof LX.AppSetting] !== undefined)
+    .map(([key, field]) => [field, setting[key as keyof LX.AppSetting]])) as Partial<LX.PlayDetailProfile>
   if (!Object.keys(profilePatch).length) return setting
   const normalizedProfiles = getPlayDetailProfiles(profiles)
   return {

@@ -9,6 +9,8 @@ import { useWindowSize } from '@/utils/hooks'
 import themes from '@/theme/themes/themes'
 import { groupTitle, rowTitle, formatConflictValue } from './conflictPresentation'
 import type { WebDAVConflictRow as Conflict } from '@/core/sync/webdavSharedState'
+import { isWebDAVIgnoreItem } from '@/core/sync/syncHelpers'
+import AkButton from '../../prts/AkButton'
 
 const themeNames = Object.fromEntries(themes.map(({ id, name }) => [id, name]))
 
@@ -20,6 +22,7 @@ interface Props {
   revision: number
   disabled: boolean
   onApply: (choices: Choices, revision: number) => void
+  onIgnore?: (id: string, revision: number) => Promise<{ revision: number; preserve: boolean; remaining: string[] } | undefined>
 }
 
 const SIDES = ['local', 'remote'] as const
@@ -55,7 +58,7 @@ export const collectConflictSelection = (pending: Conflict[], choices: Choices) 
   return { groups, selection, selected, remainingPlaylists }
 }
 
-export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disabled, onApply }, ref) => {
+export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disabled, onApply, onIgnore }: Props, ref) => {
   const { ak, s } = useAk()
   const { width } = useWindowSize()
   const dialogWidth = `${Math.min(88, s(420) / width * 100)}%` as const
@@ -107,7 +110,7 @@ export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disable
                 local: formatConflictValue(conflict.id, conflict.local, t, themeNames, conflict.remote),
                 remote: formatConflictValue(conflict.id, conflict.remote, t, themeNames, conflict.local),
               }
-              const wholeGroup = conflict.id === key
+              const wholeGroup = conflict.id === key || conflict.id === 'themes:pack'
               const hasDetail = !wholeGroup && ((values.local + values.remote).length > 40 ||
                 values.local.includes('\n') || values.remote.includes('\n'))
               return (
@@ -118,7 +121,21 @@ export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disable
                     gap: s(4),
                   }}
                 >
-                  {title ? <Text size={14} color={ak.fg} style={{ fontWeight: '600' }}>{title}</Text> : null}
+                  {title ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Text size={14} color={ak.fg} style={{ fontWeight: '600', flex: 1 }}>{title}</Text>
+                      {onIgnore && isWebDAVIgnoreItem(conflict.id) ? (
+                        <AkButton size="sm" variant="ghost" disabled={disabled} onPress={async () => {
+                          const result = await onIgnore(conflict.id, revision)
+                          if (!result?.preserve) return
+                          setPicks((current: { revision: number; choices: Choices } | undefined) => current?.revision === revision ? {
+                            revision: result.revision,
+                            choices: Object.fromEntries(Object.entries(current.choices).filter(([id]) => result.remaining.includes(id))),
+                          } : current)
+                        }}>{t('setting_sync_webdav_ignore')}</AkButton>
+                      ) : null}
+                    </View>
+                  ) : null}
                   {SIDES.map((side) => {
                     const checked = choices?.[conflict.id] === side
                     const unavailable = side === 'remote' ? conflict.remoteMissing : conflict.localMissing

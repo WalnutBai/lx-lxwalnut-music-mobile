@@ -7,6 +7,7 @@ import {
   type SharedFileRead,
 } from '@/utils/webdav'
 import type { PendingPlaylistWrite, PlaylistBase, AppliedPlaylistWrite } from './webdavPlaylistMerge'
+import type { WebDAVSettingScope } from './syncHelpers'
 
 export type WebDAVChoice = 'local' | 'remote'
 export type WebDAVMode = 'sync' | 'upload' | 'download' | 'resolve' | 'inspect'
@@ -38,6 +39,7 @@ export interface SharedRecord<T = unknown> {
   applied?: AppliedPlaylistWrite
   applying?: boolean
   mapping?: T
+  settingScope?: WebDAVSettingScope
   conflicts?: WebDAVConflictRow[]
   fence?: string
 }

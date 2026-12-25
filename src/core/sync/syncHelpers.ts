@@ -12,6 +12,7 @@ import {
 import downloadState from '@/store/download/state'
 import { getOneDriveAuth, saveOneDriveAuth } from '@/core/oneDrive/auth'
 import { updateSetting } from '@/core/common'
+import { playDetailProfileShadowKeys } from '@/core/playDetailProfile'
 import { overwriteUserApis, getUserApiBackupSnapshot } from '@/core/userApi'
 import { getData, importDataSnapshot, saveData } from '@/plugins/storage'
 import {
@@ -48,7 +49,9 @@ const SENSITIVE_SETTING_KEYS: Array<keyof LX.AppSetting> = [
   'sync.webdav.password',
 ]
 
-const DEVICE_LOCAL_SETTING_KEYS: Array<keyof LX.AppSetting> = ['my_page.localUserAvatar', 'sync.webdav.cookieIntents']
+const DEVICE_LOCAL_SETTING_KEYS: Array<keyof LX.AppSetting> = [
+  'my_page.localUserAvatar', 'sync.webdav.cookieIntents', 'sync.webdav.ignoredSettings', 'sync.webdav.ignoredSettingRevisions',
+]
 
 export const filterSensitiveSettingsForSync = (settings: Partial<LX.AppSetting>) => {
   const nextSettings = { ...settings }
@@ -85,10 +88,59 @@ export const webdavSettingDomain = (key: string): WebDAVOrdinaryDomain | undefin
   return 'settings'
 }
 
+export const webdavThemeSettingKeys = new Set([
+  'theme.dynamicBg', 'theme.dynamicBgGlobal', 'theme.fontShadow', 'theme.isLandscapeStretch',
+  'theme.bottomPlayerBgOpacity', 'theme.bottomPlayerBgRadius', 'theme.searchTipOpacity',
+])
+export const webdavThemeDarkKeys = ['common.isAutoTheme', 'common.isDarkTheme'] as const
+const webdavThemeUnit = (key: string) => webdavThemeSettingKeys.has(key) ? key :
+  webdavThemeDarkKeys.some(item => item === key) ? 'darkMode' : 'pack'
+export const webdavSettingItemId = (key: string) => {
+  const domain = webdavSettingDomain(key)
+  return domain === 'settings' ? 'settings:' + key : domain === 'themes' ? 'themes:' + webdavThemeUnit(key) : undefined
+}
+export const isWebDAVIgnoreItem = (id: string) => {
+  if (id.startsWith('settings:')) return webdavSettingItemId(id.slice(9)) === id
+  if (!id.startsWith('themes:')) return false
+  const key = id.slice(7)
+  return key === 'pack' || key === 'darkMode' || webdavThemeSettingKeys.has(key)
+}
+
+export type WebDAVSettingScope = { ignored: string[]; revisions: Record<string, number> }
+export const getWebDAVSettingScope = (domain: 'settings' | 'themes'): WebDAVSettingScope => {
+  const prefix = domain + ':'
+  const setting: LX.AppSetting = settingState.setting
+  return {
+    ignored: [...new Set((setting['sync.webdav.ignoredSettings'] ?? [])
+      .filter(id => id.startsWith(prefix)).map(id => id.slice(prefix.length)))].sort(),
+    revisions: Object.fromEntries(Object.entries(setting['sync.webdav.ignoredSettingRevisions'] ?? {})
+      .filter(([id]) => id.startsWith(prefix)).map(([id, revision]) => [id.slice(prefix.length), revision])),
+  }
+}
+const profilesKey = 'playDetail.profiles'
+export const isIgnoredWebDAVUnit = (key: string, scope: WebDAVSettingScope) =>
+  scope.ignored.includes(key) || (scope.ignored.includes(profilesKey) && playDetailProfileShadowKeys.has(key))
+// The profile itself is still one compared object. Changing any of its excluded
+// shadows invalidates that comparison; a whole-profile ignore also covers shadows.
+export const sameWebDAVSettingRevision = (key: string, before: WebDAVSettingScope, after: WebDAVSettingScope) => {
+  const same = (id: string) => (before.revisions[id] ?? 0) === (after.revisions[id] ?? 0)
+  return same(key) && (key === profilesKey ? [...playDetailProfileShadowKeys].every(same) :
+    !playDetailProfileShadowKeys.has(key) || same(profilesKey))
+}
+export const hasWebDAVSettingUnits = (domain: 'settings' | 'themes', scope: WebDAVSettingScope) =>
+  domain === 'themes' ? [...webdavThemeSettingKeys, 'darkMode', 'pack'].some(key => !scope.ignored.includes(key)) :
+    Object.keys(settingState.setting).some(key => webdavSettingDomain(key) === 'settings' && !isIgnoredWebDAVUnit(key, scope))
+export const isIgnoredWebDAVItem = (id: string) => {
+  const list: string[] = settingState.setting['sync.webdav.ignoredSettings'] ?? []
+  return list.includes(id) || (list.includes('settings:' + profilesKey) &&
+    id.startsWith('settings:') && playDetailProfileShadowKeys.has(id.slice(9)))
+}
+
 const filterWebDAVSettings = (settings: Partial<LX.AppSetting>, domain: WebDAVOrdinaryDomain) =>
   Object.fromEntries(Object.entries(settings).filter(([key]) => webdavSettingDomain(key) === domain)) as Partial<LX.AppSetting>
 
 export const filterWebDAVSystemSettings = (settings: Partial<LX.AppSetting>) => filterWebDAVSettings(settings, 'settings')
+export const getWebDAVThemeSettings = () => filterWebDAVSettings(settingState.setting, 'themes')
 
 const getBackupCookies = (settings: Partial<LX.AppSetting>): Partial<LX.AppSetting> => {
   const cookies: Partial<LX.AppSetting> = {}
@@ -271,13 +323,23 @@ export const projectWebDAVOrdinaryData = (domain: WebDAVOrdinaryDomain, data: Ba
   return { settings, privateFiles }
 }
 
+export const refreshWebDAVTheme = async (isCurrent: () => boolean) => {
+  const check = () => { if (!isCurrent()) throw new Error('同步内容已变化，请重新查看') }
+  const { getTheme } = await import('@/theme/themes')
+  const { applyTheme } = await import('@/core/theme')
+  check()
+  const theme = await getTheme()
+  check()
+  await applyTheme(theme)
+}
+
 export const applyWebDAVResourceData = async (
   domain: 'themes' | 'images', data: BackupData, isCurrent: () => boolean,
   applySettings: (settings: Partial<LX.AppSetting>) => Promise<void>,
 ) => {
   const check = () => { if (!isCurrent()) throw new Error('同步内容已变化，请重新查看') }
   const selected = projectWebDAVOrdinaryData(domain, data)
-  const { replaceSyncedThemes, getTheme } = await import('@/theme/themes')
+  const { replaceSyncedThemes } = await import('@/theme/themes')
   await replaceSyncedThemes(domain === 'themes' ? selected.themesData : undefined, isCurrent, async () => {
     for (const file of selected.privateFiles ?? []) {
       check()
@@ -299,11 +361,7 @@ export const applyWebDAVResourceData = async (
   }
   check()
   if (Object.keys(settings).length) await applySettings(settings)
-  const { applyTheme } = await import('@/core/theme')
-  check()
-  const theme = await getTheme()
-  check()
-  await applyTheme(theme)
+  await refreshWebDAVTheme(isCurrent)
 }
 
 const getCurrentListData = async (): Promise<LX.List.ListDataFull> => {
@@ -360,7 +418,7 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     data.themesData = (await getData('@theme', webdav)) as LX.Theme[] | undefined
     if (webdav) {
       data.themesData ??= []
-      data.settings = { ...data.settings, ...filterWebDAVSettings(settingState.setting, 'themes') }
+      data.settings = { ...data.settings, ...getWebDAVThemeSettings() }
     }
   }
   if (webdav && actualSelection.images) {
