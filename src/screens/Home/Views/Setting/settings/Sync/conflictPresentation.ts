@@ -268,6 +268,9 @@ export const groupTitle = (key: string, title: string, t: Translate) => {
   return Object.prototype.hasOwnProperty.call(groupLabels, key) ? t(groupLabels[key]) : title
 }
 export const rowTitle = (key: string, id: string, title: string, t: Translate) => {
+  if (id === 'lists:initial:default') return t('list_name_default')
+  if (id === 'lists:initial:love') return t('list_name_love')
+  if (id === 'lists:initial:order') return t('setting_sync_webdav_playlist_order')
   if (id.startsWith('settings:')) return settingLabel(id.slice(9), t)
   if (id === key) return ''
   if (key === 'userApis') return title === '自定义音源顺序'

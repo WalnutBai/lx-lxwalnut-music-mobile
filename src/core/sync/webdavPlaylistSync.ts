@@ -5,6 +5,7 @@ import {
   buildPlaylistBase,
   mapPlaylistTracks,
   mergePlaylists,
+  mergeInitialPlaylists,
   recoverPlaylistWrite,
   type PlaylistWrite,
   type PlaylistBase,
@@ -190,11 +191,13 @@ export const syncSharedPlaylists = async ({
     if (direction === 'equal' || direction === 'upload') { merged = L; return }
     if (direction === 'download') { merged = R; return }
     const base = record.base
-    if (R && base && base.local === record.local && base.remote === record.remote) {
-      const result = mergePlaylists(base, L, R, trackDigest, selected, { local: LBase, remote: RBase! })
-      rows = result.conflicts.map(row => ({ ...row, group: GROUP }))
-      if (!rows.length) merged = result.playlists
-    } else previewWhole()
+    if (!R) { previewWhole(); return }
+    const prepared = { local: LBase, remote: RBase! }
+    const result = base && base.local === record.local && base.remote === record.remote
+      ? mergePlaylists(base, L, R, trackDigest, selected, prepared)
+      : mergeInitialPlaylists(L, R, trackDigest, prepared, selected)
+    rows = result.conflicts.map(row => ({ ...row, group: GROUP }))
+    if (!rows.length) merged = result.playlists
   }
 
   if (mode === 'upload') merged = L
