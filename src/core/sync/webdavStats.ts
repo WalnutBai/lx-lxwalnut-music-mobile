@@ -1,3 +1,4 @@
+import { webDAVSyncLog } from '@/core/webdavMusic/logger'
 import settingState from '@/store/setting/state'
 import * as webdav from '@/utils/webdav'
 import { isValidPlayStatsItem } from '@/utils/data'
@@ -306,5 +307,6 @@ export const syncPlayStatsMonths = async ({ target, mode, automatic, isCurrent, 
       }
     } catch (error) { failures.push('最近播放：' + safeWebDAVFailure(error)) }
   }
+  webDAVSyncLog.info(`event=stats_sync status=complete mode=${mode} months=${months.length} processed=${handled} failures=${failures.length}`)
   return failures
 }

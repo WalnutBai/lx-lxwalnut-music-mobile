@@ -39,7 +39,9 @@ const fixture = (opts = {}) => {
     Object.assign(settings, map)
     events.emit('configUpdated', changed, map, origin)
   }
+  const logs = []
   const mock = {
+    '@/core/webdavMusic/logger': { webDAVSyncLog: { info: text => logs.push(text), warn: text => logs.push(text) } },
     'react-native': { AppState: reactState },
     '@/utils/tools': { confirmDialog: async () => true, toast: x => toasts.push(x) },
     '@/core/common': { updateSetting: update },
@@ -108,7 +110,7 @@ const fixture = (opts = {}) => {
     for (const fn of tasks.splice(0)) fn()
     while (api.getWebDAVSyncStatus().busy) await flush()
   }
-  return { api, app, update, calls, toasts, st, tasks, runDebounced, reactState, records, reads }
+  return { api, app, update, calls, toasts, st, tasks, runDebounced, reactState, records, reads, logs }
 }
 
 test('ordinary auto-sync shares a 15-second debounce without changing manual sync', async () => {
@@ -652,4 +654,45 @@ test('failed startup result is not reused after config or local account changes'
   const next=await f.api.prepareWebDAVCookieRenewal('wy',()=>true,undefined,startup)
   next?.finish?.()
   assert.equal(f.calls.filter(x=>x[0]==='preflight').length,1)
+})
+
+
+test('sync diagnostics describe a failed domain without including credentials or URLs', async () => {
+  const f = fixture({ 'sync.webdav.username': 'private-user', 'sync.webdav.password': 'private-password', 'common.tx_cookie': 'private-cookie' })
+  f.st.onLists = () => { throw new Error('offline') }
+  await f.api.manualSyncBackup()
+  assert.ok(f.logs.some(line => line.includes('event=sync_round status=start mode=sync trigger=manual')))
+  assert.ok(f.logs.some(line => line.includes('event=sync_domain status=failed domain=lists')))
+  assert.ok(f.logs.some(line => line.includes('event=sync_round status=complete') && line.includes('failures=1')))
+  const text = f.logs.join(' ')
+  for (const privateValue of ['private-password', 'private-user', 'private-cookie', 'https://example.invalid', '/LX_Music/']) assert.equal(text.includes(privateValue), false)
+})
+
+
+test('shared diagnostic events reach the real SYNC log filter only when enabled', async () => {
+  const setting = { 'common.isEnableLog': true, 'common.isEnableSyncLog': false }
+  const lines = []
+  const load = (path, mock) => {
+    const source = readFileSync(new URL('../../src/' + path, import.meta.url), 'utf8')
+    const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText
+    const exports = {}
+    new Function('require', 'exports', code)(id => { assert.ok(id in mock, id); return mock[id] }, exports)
+    return exports
+  }
+  const log = load('utils/log.ts', {
+    '@/utils/fs': { temporaryDirectoryPath: '/fixture', existsFile: async () => true, stat: async () => ({size:0}), appendFile: async (_, text) => lines.push(text) },
+    'react-native-fs': {}, '@/store/setting/state': {setting}, './debugLog': {getLogFilter:()=>({})},
+  })
+  await log.init()
+  const { webDAVLog, webDAVSyncLog } = load('core/webdavMusic/logger.ts', {'@/utils/log': log})
+  webDAVSyncLog.info('event=sync_round status=start')
+  assert.equal(lines.length,0)
+  setting['common.isEnableSyncLog'] = true
+  webDAVLog.info('event=legacy status=start')
+  webDAVSyncLog.info('event=sync_round status=start')
+  assert.equal(lines.length,1)
+  assert.ok(lines[0].includes('INFO [SYNC][webdav] event=sync_round status=start'))
+  setting['common.isEnableLog'] = false
+  webDAVSyncLog.warn('event=sync_round status=failed')
+  assert.equal(lines.length,1)
 })

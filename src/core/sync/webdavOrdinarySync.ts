@@ -1,3 +1,4 @@
+import { webDAVSyncLog } from '@/core/webdavMusic/logger'
 import { updateSetting } from '@/core/common'
 import settingActions from '@/store/setting/action'
 import {
@@ -167,6 +168,7 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
   let remoteFields: Settings = { ...(parsed?.settingFields ?? R) }
   for (const key of upload) remoteFields[key] = L[key]
   const shouldWrite = mode !== 'download' && (current.kind === 'missing' || upload.length > 0)
+  webDAVSyncLog.info(`event=sync_plan status=planned domain=${options.domain} mode=${mode} upload=${shouldWrite} upload_fields=${upload.length} download_fields=${download.length} conflicts=${rows.length}`)
   if (shouldWrite) {
     const envelope = parsed?.envelope ?? { version: '2', data: {} }
     const data = parsed?.wrapped ? { ...(envelope.data as Settings), settings: remoteFields } : remoteFields
@@ -294,6 +296,7 @@ const syncResources = async (options: Options & { domain: 'themes' | 'images' })
   // never writes to the source device. Choosing cloud doesn't upload local extra files.
   const content = direction === 'upload' ? local : remote
   const shouldWrite = mode !== 'download' && (current.kind === 'missing' || (direction === 'upload' && L !== R))
+  webDAVSyncLog.info(`event=sync_plan status=planned domain=${domain} mode=${mode} direction=${direction} upload=${shouldWrite} restore=${direction === 'download' && !!remote && L !== R}`)
   if (shouldWrite) {
     if (!content) throw missing()
     await write(options, createWebDAVResourceZip(domain, content, Date.now(),
