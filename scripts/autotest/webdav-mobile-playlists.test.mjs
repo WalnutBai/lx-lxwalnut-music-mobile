@@ -21,6 +21,7 @@ function fixture() {
   state.songHashes = 0
   const modules = new Map()
   const mocks = {
+    '@/core/webdavMusic/logger': { webDAVSyncLog: { info() {}, warn() {}, error() {} } },
     'crypto-js': { SHA256(input) {
       if (input.startsWith('{"id":') && input.includes('"meta":')) state.songHashes++
       return crypto.SHA256(input)

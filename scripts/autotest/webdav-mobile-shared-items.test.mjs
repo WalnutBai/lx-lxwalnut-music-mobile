@@ -28,6 +28,7 @@ function fixture() {
   let target, legacy
   const updateSetting = (values, origin) => { assert.equal(origin, 'webdav'); Object.assign(state.settings, values) }
   const mocks = {
+    '@/core/webdavMusic/logger': { webDAVSyncLog: { info() {}, warn() {}, error() {} } },
     'crypto-js': require('crypto-js'),
     'crypto-js/sha256': value => { state.scriptHashes = (state.scriptHashes ?? 0) + 1; return require('crypto-js/sha256')(value) },
     'node-forge': { md: { sha256: { create: () => {

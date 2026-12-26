@@ -16,6 +16,7 @@ const load = (path, modules = {}) => {
     assert.deepEqual(result.diagnostics, [])
     compiled.set(path, result.outputText)
   }
+  modules = { '@/core/webdavMusic/logger': { webDAVSyncLog: { info() {}, warn() {}, error() {} } }, ...modules }
   const module = { exports: {} }
   new Function('require', 'module', 'exports', compiled.get(path))(id => {
     assert.ok(id in modules, id)

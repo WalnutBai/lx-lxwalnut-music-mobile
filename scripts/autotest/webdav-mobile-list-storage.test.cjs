@@ -7,6 +7,7 @@ const repo = resolve(process.env.LX02_PATH || process.cwd())
 const ts = createRequire(resolve(repo, 'package.json'))('typescript')
 
 function load(path, deps) {
+  deps = { '@/core/webdavMusic/logger': { webDAVSyncLog: { info() {}, warn() {}, error() {} } }, ...deps }
   const result = ts.transpileModule(fs.readFileSync(resolve(repo, path), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   })
@@ -272,6 +273,7 @@ const syncFixture = (f, domain, initial) => {
   const state = { body: JSON.stringify({ version: '2', data: initial }), puts: 0 }
   const modules = new Map()
   const dependencies = {
+    '@/core/webdavMusic/logger': { webDAVSyncLog: { info() {}, warn() {}, error() {} } },
     '@/plugins/storage': f.storage,
     '@/utils/data': f.data,
     '@/config/constant': f.settings,
