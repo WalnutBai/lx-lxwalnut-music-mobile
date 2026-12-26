@@ -32,6 +32,7 @@ function fixture() {
   let target, legacy
   const updateSetting = (values, origin) => { assert.equal(origin, 'webdav'); Object.assign(state.settings, values) }
   const mocks = {
+    '@/core/webdavMusic/logger': { webDAVSyncLog: { info() {}, warn() {}, error() {} } },
     'react-native':{AppState:{currentState:'active',addEventListener(){}}},
     'react-native-background-timer':{setTimeout(){},clearTimeout(){}},
     '@/utils/tools':{confirmDialog:async()=>true,toast(){}},

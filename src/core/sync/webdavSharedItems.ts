@@ -1,3 +1,4 @@
+import { webDAVSyncLog } from '@/core/webdavMusic/logger'
 import settingState from '@/store/setting/state'
 import { updateSetting } from '@/core/common'
 import {
@@ -168,6 +169,7 @@ export const syncSharedSources = async (options: Options) => {
   const finalRows = resultData!.rows
   const next = direction === 'upload' ? LHash : resultData === remoteData ? RHash : hash(finalRows)
   const upload = mode !== 'download' && (!parsed || !R || !sameContent(finalRows, R))
+  webDAVSyncLog.info(`event=sync_plan status=planned domain=userApis mode=${mode} direction=${direction} upload=${upload} local_count=${L.length} cloud_count=${R?.length ?? 0}`)
   let receipt = pendingState
   if (upload) {
     const beforeIds = new Map(previousMapping.map(row => [row.localId, row.cloudId]))
@@ -368,6 +370,7 @@ export const syncSharedCookies = async (options: CookieOptions) => {
         continue
       }
       if (selected === 'local' && L.kind === 'logout' && !L.identity) {
+        webDAVSyncLog.info(`event=cookie_plan status=planned platform=${platform} mode=resolve direction=keep_local_logout`)
         if (stillCurrent()) await saveRecord(target, sharedRecordComplete(LHash, RHash), id)
         continue
       }
@@ -377,6 +380,7 @@ export const syncSharedCookies = async (options: CookieOptions) => {
     if (((options.onlyCookie || (publication && intent?.kind === 'renewal')) && direction === 'download') ||
         (mode === 'upload' && direction === 'download') ||
         (mode === 'download' && direction === 'upload')) direction = 'hold'
+    webDAVSyncLog.info(`event=cookie_plan status=planned platform=${platform} mode=${mode} direction=${direction} local_state=${L.kind} cloud_state=${R.kind}`)
     if (mode === 'inspect' || candidateRows.length || direction === 'hold' || direction === 'unavailable') {
       await saveConflict(candidateRows)
       rows.push(...candidateRows)
