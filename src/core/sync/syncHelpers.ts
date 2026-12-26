@@ -2,8 +2,8 @@ import { getListMusics, overwriteListFull } from '@/core/list'
 import listState from '@/store/list/state'
 import settingState from '@/store/setting/state'
 import { LIST_IDS, storageDataPrefix } from '@/config/constant'
-import { getPlayHistory, getUserApiList, getUserApiScript, savePlayHistory } from '@/utils/data'
-import { getPlayStatsList, loadPlayStats, replacePlayStats } from '@/core/player/playStatsStore'
+import { getPlayHistory, getUserApiList, getUserApiScript, savePlayHistory, isPlayStatsStorageKey } from '@/utils/data'
+import { getPlayStatsRange, replacePlayStats } from '@/core/player/playStatsStore'
 import {
   normalizeDownloadTasksForSync,
   normalizeRemoteSyncedDownloadTasks,
@@ -112,6 +112,7 @@ const DATA_SELECTION_KEYS = [
 
 const shouldExcludeStorageKey = (key: string) =>
   DATA_SELECTION_KEYS.includes(key as (typeof DATA_SELECTION_KEYS)[number]) ||
+  isPlayStatsStorageKey(key) ||
   key.startsWith('@list__') ||
   key.startsWith('@user_api__') ||
   key === '@theme' ||
@@ -185,8 +186,7 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
   if (actualSelection.lists) data.lists = await getCurrentListData()
   if (actualSelection.playStats) {
     data.playHistory = await getPlayHistory()
-    await loadPlayStats()
-    data.playStats = getPlayStatsList().slice()
+    data.playStats = await getPlayStatsRange()
   }
   if (actualSelection.downloadTasks) {
     data.downloadTasks = normalizeDownloadTasksForSync(downloadState.tasks)
@@ -230,23 +230,23 @@ export const restoreBackupData = async (
   data: LX.ConfigFile.AllDataV3['data'],
   selection: LX.ConfigFile.BackupSelection
 ) => {
+  const compatibleStats = selection.playStats ? restoreCompatiblePlayStats(data.playStats, data.playHistory) : []
   if (selection.lists) {
     if (!data.lists) throw new Error('备份中缺少歌单数据，已拒绝覆盖本地歌单')
     await restoreListsSafely(data.lists)
   }
 
   if (selection.playStats) {
-    if (Array.isArray(data.playHistory)) {
-      await savePlayHistory(data.playHistory)
-      global.app_event.playHistoryUpdated()
-    }
-    const compatibleStats = restoreCompatiblePlayStats(data.playStats, data.playHistory)
     if (
       compatibleStats.length ||
       Array.isArray(data.playStats) ||
       Array.isArray(data.playHistory)
     ) {
       await replacePlayStats(compatibleStats)
+    }
+    if (Array.isArray(data.playHistory)) {
+      await savePlayHistory(data.playHistory)
+      global.app_event.playHistoryUpdated()
     }
   }
 

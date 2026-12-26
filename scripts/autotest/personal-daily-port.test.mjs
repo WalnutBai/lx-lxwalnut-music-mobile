@@ -55,6 +55,7 @@ const fixture = ({
   storedEnabled = true,
   initialData = {},
   stats = [],
+  history = [],
   loved = [],
   responses = {},
   platforms = Object.keys(responses),
@@ -64,6 +65,7 @@ const fixture = ({
   if (storedEnabled != null) data.set(ENABLED, storedEnabled)
   const calls = []
   const writes = []
+  let historyReads = 0
   let now = new Date(2026, 11, 18, 9).getTime()
   let timerId = 0
   const timers = new Map()
@@ -93,8 +95,8 @@ const fixture = ({
       },
       removeData: async (key) => { data.delete(key) },
     },
-    '@/utils/data': { getPlayHistory: async () => [], getPlayStats: async () => stats },
-    '@/core/player/playStatsStore': { loadPlayStats: async () => stats, getPlayStatsList: () => stats },
+    '@/utils/data': { getPlayHistory: async () => { historyReads++; return history } },
+    '@/core/player/playStatsStore': { getPlayStatsRange: async (start, end) => stats.filter(item => item.playedAt >= start && item.playedAt < end), hasPlayStats: async () => !!stats.length },
     '@/utils/listManage': { getListMusics: async () => typeof loved === 'function' ? loved() : loved },
     '@/config/constant': { LIST_IDS: { LOVE: 'love' } },
     '@/utils': convert,
@@ -109,6 +111,7 @@ const fixture = ({
   }, globals)
   return {
     ...deps,
+    get historyReads() { return historyReads },
     ...load(engine, { './deps': deps }, globals),
     calls,
     data,
@@ -470,4 +473,17 @@ test('a successful empty lookup can use local favorites but all rejected lookups
   assert.equal((await rejected.getPersonalDailyRec()).songs.length, 0)
   assert.ok(rejected.calls.length > 0)
   assert.ok(DATA_KEYS.every((key) => !rejected.data.has(key)))
+})
+
+
+
+test('statistics outside 30 days are not an empty history; only empty stats use legacy history', async () => {
+  const history = [{...compactedStats()[0], musicInfo: song(9,'Legacy song','Legacy singer')}]
+  const old = [{...compactedStats()[0], playedAt: new Date(2026,10,1).getTime()}]
+  const withOld = fixture({stats:old,history,responses:{tx:[sdkRecord]}})
+  await withOld.getPersonalDailyRec()
+  assert.equal(withOld.historyReads,0)
+  const empty = fixture({history,responses:{tx:[sdkRecord]}})
+  await empty.getPersonalDailyRec()
+  assert.equal(empty.historyReads,1)
 })

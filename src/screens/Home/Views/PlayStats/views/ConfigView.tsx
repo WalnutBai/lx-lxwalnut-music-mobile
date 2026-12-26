@@ -96,8 +96,10 @@ export default memo(() => {
   )
 
   const handleClear = useCallback(() => {
-    clearPlayStats()
-    showToast(t('play_stats_cleared'))
+    void clearPlayStats().then(
+      () => showToast(t('play_stats_cleared')),
+      () => showToast(t('play_stats_read_failed'))
+    )
   }, [t])
 
   const modes: Record<ModeKey, boolean> = {
@@ -170,6 +172,7 @@ export default memo(() => {
       </SectionCard>
 
       <SectionCard title={t('play_stats_clear')}>
+        <Text color={c.fg3} size={13}>{t('play_stats_retention')}</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('play_stats_clear')}

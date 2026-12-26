@@ -488,13 +488,55 @@ export const getPlayHistory = async () => {
   )
 }
 
-export const savePlayStats = async (list: LX.Player.PlayStatsItem[]) => {
-  return saveData(playStatsStorageKey, list)
+const playStatsMonthPrefix = playStatsStorageKey + ':'
+const validStatsMonth = /^\d{4}-(0[1-9]|1[0-2])$/
+
+export const isPlayStatsStorageKey = (key: string) => {
+  // Chunk keys use the parent key followed by a numeric part index.
+  const raw = key.replace(/^@___PART(?:_A)?___/, '')
+  if (raw === playStatsStorageKey) return true
+  if (raw.startsWith(playStatsMonthPrefix)) {
+    const month = raw.slice(playStatsMonthPrefix.length)
+    return validStatsMonth.test(month) ||
+      (raw !== key && /^\d{4}-(0[1-9]|1[0-2])\d+$/.test(month))
+  }
+  return raw !== key && raw.startsWith(playStatsStorageKey) &&
+    /^\d+$/.test(raw.slice(playStatsStorageKey.length))
 }
 
-export const getPlayStats = async () => {
-  return getData<LX.Player.PlayStatsItem[] | null>(playStatsStorageKey).then((list) => list ?? [])
+export const isValidPlayStatsItem = (value: unknown): value is LX.Player.PlayStatsItem => {
+  if (!value || typeof value !== 'object') return false
+  const item = value as Partial<LX.Player.PlayStatsItem>
+  return typeof item.id === 'string' && !!item.id &&
+    typeof item.musicId === 'string' && !!item.musicId &&
+    typeof item.source === 'string' && !!item.source &&
+    typeof item.name === 'string' &&
+    typeof item.playedAt === 'number' && Number.isFinite(item.playedAt) && item.playedAt > 0 &&
+    typeof item.playTime === 'number' && Number.isFinite(item.playTime) &&
+    typeof item.maxTime === 'number' && Number.isFinite(item.maxTime)
 }
+
+const readStats = async (key: string): Promise<LX.Player.PlayStatsItem[] | null> => {
+  const list = await getData<LX.Player.PlayStatsItem[]>(key, true)
+  if (list !== null && (!Array.isArray(list) || !list.every(isValidPlayStatsItem))) {
+    throw new Error(`Invalid playback statistics: ${key}`)
+  }
+  return list
+}
+
+export const getLegacyPlayStats = () => readStats(playStatsStorageKey)
+export const removeLegacyPlayStats = () => removeData(playStatsStorageKey)
+export const getPlayStatsMonth = (month: string) => readStats(playStatsMonthPrefix + month)
+export const savePlayStatsMonth = (month: string, list: LX.Player.PlayStatsItem[]) =>
+  saveData(playStatsMonthPrefix + month, list)
+export const savePlayStatsMonths = (months: Map<string, LX.Player.PlayStatsItem[]>) =>
+  months.size ? saveDataMultiple([...months].map(([month, list]) => [playStatsMonthPrefix + month, list])) : Promise.resolve()
+export const getPlayStatsMonths = async () => (await getAllKeys())
+  .filter(key => key.startsWith(playStatsMonthPrefix) &&
+    validStatsMonth.test(key.slice(playStatsMonthPrefix.length)))
+  .map(key => key.slice(playStatsMonthPrefix.length))
+export const removePlayStatsMonths = (months: string[]) =>
+  removeDataMultiple(months.map(month => playStatsMonthPrefix + month))
 
 let selectedManagedFolder: string | null = ''
 export const getSelectedManagedFolder = async () => {

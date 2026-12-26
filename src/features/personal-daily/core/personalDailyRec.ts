@@ -239,31 +239,18 @@ interface ArtistScore {
 
 /** 从最近 30 天收听统计 + 本地「我的收藏」歌单构建画像（无统计时回退到播放历史）。 */
 const buildProfile = async (end: number): Promise<TasteProfile> => {
+  const start = daysBefore(end, 30)
   let stats: RecPlayStatsItem[] = []
   try {
-    await deps.loadPlayStats()
-    stats = deps.getPlayStatsList()
-  } catch {
-    try {
-      stats = await deps.getPlayStats()
-    } catch {
-      stats = []
-    }
-  }
-  if (!stats.length) {
-    try {
+    stats = await deps.getPlayStats(start, end)
+    if (!stats.length && !(await deps.hasPlayStats())) {
       const history = await deps.getPlayHistory()
-      stats = history.map((h) => ({
-        ...h,
-        musicId: '',
-        fingerprint: '',
-      }))
-    } catch {
-      stats = []
+      stats = history.map(h => ({ ...h, musicId: '', fingerprint: '' }))
     }
+  } catch {
+    // An unreadable history is not the same as an empty history.
   }
 
-  const start = daysBefore(end, 30)
   const artists = new Map<string, ArtistScore>()
   const styles = new Map<string, number>()
   // 歌曲级聚合：同一首歌在 30 天内的播放次数与最高完成度，作为「高频收听」种子来源。

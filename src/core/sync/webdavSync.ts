@@ -10,7 +10,6 @@ import { debounce } from '@/utils/common'
 import { getOperationQueue, clearOperationQueue } from './opQueue'
 import { applyListOperation } from '@/utils/listManage'
 import { overwriteUserApis } from '@/core/userApi'
-import { getPlayStatsList, loadPlayStats, replacePlayStats } from '@/core/player/playStatsStore'
 import {
   normalizeDownloadTasksForSync,
   normalizeRemoteSyncedDownloadTasks,
@@ -298,16 +297,6 @@ const normalizeRemoteListsData = (value: unknown): ListsSyncFile => {
   }
 }
 
-const mergePlayStats = (
-  localStats: LX.Player.PlayStatsItem[],
-  remoteStats?: LX.Player.PlayStatsItem[]
-) => {
-  const statsMap = new Map<string, LX.Player.PlayStatsItem>()
-  for (const item of remoteStats ?? []) statsMap.set(item.id, item)
-  for (const item of localStats) statsMap.set(item.id, item)
-  return [...statsMap.values()].sort((a, b) => b.playedAt - a.playedAt).slice(0, 30000)
-}
-
 const mergeDownloadTasks = (
   localTasks: LX.Download.DownloadTask[],
   remoteTasks?: LX.Download.DownloadTask[]
@@ -347,72 +336,6 @@ const getRemoteDownloadTasksForLocal = (remoteTasks: LX.Download.DownloadTask[])
       }
     })
     .sort((a, b) => b.createdAt - a.createdAt)
-}
-
-const getMergedExtraData = async (remoteData: ListsSyncFile): Promise<ListsSyncExtraData> => {
-  await loadPlayStats()
-  const localStats = settingState.setting['sync.webdav.syncPlayStats'] ? getPlayStatsList() : []
-  return {
-    playStats: settingState.setting['sync.webdav.syncPlayStats']
-      ? mergePlayStats(localStats, remoteData.playStats)
-      : [],
-    downloadTasks: settingState.setting['sync.webdav.syncDownloadTasks']
-      ? mergeDownloadTasks(downloadState.tasks, remoteData.downloadTasks)
-      : [],
-  }
-}
-
-const getLocalExtraDataForSync = async (): Promise<ListsSyncExtraData> => {
-  await loadPlayStats()
-  return {
-    playStats: settingState.setting['sync.webdav.syncPlayStats'] ? getPlayStatsList() : [],
-    downloadTasks: settingState.setting['sync.webdav.syncDownloadTasks']
-      ? normalizeDownloadTasksForSync(downloadState.tasks)
-      : [],
-  }
-}
-
-const hasLocalExtraDataChanges = async (remoteData: ListsSyncFile) => {
-  const localExtra = await getLocalExtraDataForSync()
-  const remoteStats = settingState.setting['sync.webdav.syncPlayStats']
-    ? (remoteData.playStats ?? [])
-    : []
-  const remoteDownloads = settingState.setting['sync.webdav.syncDownloadTasks']
-    ? normalizeDownloadTasksForSync(remoteData.downloadTasks ?? [])
-    : []
-  return (
-    JSON.stringify({ playStats: localExtra.playStats, downloadTasks: localExtra.downloadTasks }) !==
-    JSON.stringify({ playStats: remoteStats, downloadTasks: remoteDownloads })
-  )
-}
-
-async function applySyncedExtraData(remoteData: ListsSyncFile) {
-  if (settingState.setting['sync.webdav.syncPlayStats'] && Array.isArray(remoteData.playStats)) {
-    await replacePlayStats(remoteData.playStats)
-  }
-  if (
-    settingState.setting['sync.webdav.syncDownloadTasks'] &&
-    Array.isArray(remoteData.downloadTasks)
-  ) {
-    const tasks = getRemoteDownloadTasksForLocal(remoteData.downloadTasks)
-    downloadState.tasks = tasks
-    await saveDownloadTasks(tasks)
-    global.app_event.download_list_changed()
-  }
-}
-
-async function applyMergedExtraData(remoteData: ListsSyncFile) {
-  if (settingState.setting['sync.webdav.syncPlayStats']) {
-    await loadPlayStats()
-    await replacePlayStats(mergePlayStats(getPlayStatsList(), remoteData.playStats))
-  }
-
-  if (settingState.setting['sync.webdav.syncDownloadTasks']) {
-    const tasks = mergeDownloadTasksForLocal(downloadState.tasks, remoteData.downloadTasks)
-    downloadState.tasks = tasks
-    await saveDownloadTasks(tasks)
-    global.app_event.download_list_changed()
-  }
 }
 
 export async function manualUploadBackup() {
