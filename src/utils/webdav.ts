@@ -3,7 +3,7 @@ import type { Response, WebDAVClient } from 'webdav'
 import { Buffer } from 'buffer'
 import RNFetchBlob from 'rn-fetch-blob'
 import settingState from '@/store/setting/state'
-import { webDAVLog } from '@/core/webdavMusic/logger'
+import { webDAVLog, webDAVSyncLog } from '@/core/webdavMusic/logger'
 
 type WebDAVConnection = { url: string; username: string; password: string }
 
@@ -205,6 +205,7 @@ const withSharedRetry = async <T>(run: (signal: AbortSignal) => Promise<T>, sign
     return await withSharedDeadline(run, signal)
   } catch (error) {
     if (signal?.aborted || !isTemporarySharedFailure(error)) throw error
+    webDAVSyncLog.warn(`event=transport_retry status=retry http_status=${requestStatus(error) ?? 'unknown'}`)
     return withSharedDeadline(run, signal)
   }
 }
@@ -294,6 +295,7 @@ export async function writeSharedFile(
     return await send(current)
   } catch (error) {
     if (!isTemporarySharedFailure(error) || !sameTarget()) throw error
+    webDAVSyncLog.warn(`event=cloud_write status=uncertain http_status=${requestStatus(error) ?? 'unknown'} action=readback`)
     const observed = await readSharedFile(path, { refresh: true, retry: false })
     if (!sameTarget()) throw error
     if (observed.kind === 'present' && observed.body === body) return { kind: 'written', current: observed }
@@ -302,6 +304,7 @@ export async function writeSharedFile(
         observed.etag === current.etag && observed.lastModified === current.lastModified
     if (!unchanged) throw error
     // The first write may still complete. Any uncertain second outcome keeps the caller's receipt.
+    webDAVSyncLog.warn('event=cloud_write status=retry action=conditional_put')
     const result = await send(observed)
     if (result.kind === 'written') return result
     throw error

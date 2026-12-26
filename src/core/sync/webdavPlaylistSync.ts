@@ -1,3 +1,4 @@
+import { webDAVSyncLog } from '@/core/webdavMusic/logger'
 import { LIST_IDS } from '@/config/constant'
 import { getStoredListMusics, getStoredUserLists } from '@/utils/data'
 import { validateListBackup } from './listBackupCompat'
@@ -228,6 +229,7 @@ export const syncSharedPlaylists = async ({
   const nextHash = nextBase.local
   const upload = (original.kind === 'missing' && mode !== 'download') || (mode !== 'download' && nextHash !== RHash)
   const restore = nextHash !== LHash
+  webDAVSyncLog.info(`event=sync_plan status=planned domain=lists mode=${mode} upload=${upload} restore=${restore} recovering=${!!record.pending}`)
   let pending = record.pending
   if (upload) {
     const ancestor = recognizedWrite ?? (pending && (pending.retry ?? (pending.confirmed || RHash !== pending.beforeRemote ? pending : undefined)))

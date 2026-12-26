@@ -1,3 +1,4 @@
+import { webDAVSyncLog } from '@/core/webdavMusic/logger'
 import { AppState, type AppStateStatus } from 'react-native'
 import { confirmDialog, toast } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
@@ -111,8 +112,18 @@ const cookieRound = async (options: Parameters<typeof syncSharedCookies>[0], fen
   const task = Promise.resolve().then(() => syncSharedCookies(options))
   const current = { fence, full: options.mode === 'sync' && !options.onlyCookie && !options.preflight, platform: options.preflight, task }
   activeCookieRound = current
-  try { return await task }
-  finally { if (activeCookieRound === current) activeCookieRound = undefined }
+  const started = Date.now()
+  const scope = options.preflight ? 'renewal_preflight' : options.onlyCookie ? 'renewal_writeback' : 'all'
+  const platform = options.preflight ?? options.onlyCookie ?? 'all'
+  webDAVSyncLog.info(`event=cookie_round status=start scope=${scope} platform=${platform} mode=${options.mode}`)
+  try {
+    const result = await task
+    webDAVSyncLog.info(`event=cookie_round status=complete scope=${scope} platform=${platform} conflicts=${result.rows.length} failures=${result.failures.length} elapsed_ms=${Date.now() - started}`)
+    return result
+  } catch (error) {
+    webDAVSyncLog.warn(`event=cookie_round status=failed scope=${scope} platform=${platform} reason=${safeWebDAVFailure(error)}`)
+    throw error
+  } finally { if (activeCookieRound === current) activeCookieRound = undefined }
 }
 const legacyReader = (s: LX.AppSetting, fence: string) => {
   let legacyRead: Promise<BackupData | undefined> | undefined
@@ -133,7 +144,11 @@ let startupCookieRound: { fence: string; revision: number; task: Promise<CookieR
 export const syncStartupCookies = () => {
   if (!canSyncCookies()) return Promise.resolve(undefined)
   const fence = connectionFence()
-  if (startupCookieRound?.fence === fence) return startupCookieRound.task
+  if (startupCookieRound?.fence === fence) {
+    webDAVSyncLog.info('event=startup_cookie status=reused')
+    return startupCookieRound.task
+  }
+  webDAVSyncLog.info('event=startup_cookie status=start')
   const s = settingState.setting
   const task = cookieRound({
     target: contentTarget(s, 'cookies.json'), legacy: contentTarget(s, 'accounts.json'),
@@ -211,6 +226,7 @@ const cookieWriteFence = (platform: WebDAVCookiePlatform) => {
 }
 export const publishWebDAVCookieRenewal = (platform: WebDAVCookiePlatform, proof?: WebDAVCookieProof, observedRemote?: string) => {
   if (!canSyncCookies()) return
+  webDAVSyncLog.info(`event=cookie_writeback status=queued platform=${platform} busy=${!!status.busy}`)
   pendingCookieWrites.set(platform, { platform, isCurrent: cookieWriteFence(platform), proof, observedRemote })
   drainCookieWrites()
 }
@@ -365,13 +381,21 @@ const run = async (
   const s = settingState.setting
   const readLegacyBackup = legacyReader(s, fence)
   setStatus({ busy: mode === 'upload' || mode === 'download' ? mode : 'sync' })
+  const started = Date.now()
+  let completed = false
+  const trigger = write ? 'renewal' : automatic ? 'automatic' : 'manual'
+  webDAVSyncLog.info(`event=sync_round status=start mode=${mode} trigger=${trigger} domains=${[...wanted].join(',')}`)
   try {
     for (const domain of wanted) {
       const sameConnection = () => fence === connectionFence()
       const isCurrent = () => sameConnection() && enabled()[domain] && (!automatic || (write ? write.isCurrent() : autoEnabled()))
       const getRevision = () => revision.get(domain) ?? 0
       const target = contentTarget(s, filesFor[domain])
-      if (!isCurrent()) continue
+      if (!isCurrent()) {
+        webDAVSyncLog.info(`event=sync_domain status=skipped domain=${domain} reason=configuration_changed`)
+        continue
+      }
+      const startedDomain = Date.now(), beforeFailures = failures.length, beforeConflicts = rows.length
       try {
         if (domain === 'lists') rows.push(...await syncSharedPlaylists({
           target, legacy: contentTarget(s, 'lists.json'), mode, choices, isCurrent, getRevision, readLegacyBackup,
@@ -393,8 +417,12 @@ const run = async (
           if (errors.length && autoEnabled() && isCurrent()) failedDomains.add(domain)
         } else rows.push(...await syncOrdinary({ domain, target, mode, choices, isCurrent, getRevision, readLegacyBackup }))
       } catch (error) {
-        failures.push(`${labels[domain]}：${safeWebDAVFailure(error)}`)
+        const reason = safeWebDAVFailure(error)
+        failures.push(`${labels[domain]}：${reason}`)
+        webDAVSyncLog.warn(`event=sync_domain status=failed domain=${domain} reason=${reason}`)
         if (autoEnabled() && isCurrent()) failedDomains.add(domain)
+      } finally {
+        webDAVSyncLog.info(`event=sync_domain status=complete domain=${domain} conflicts=${rows.length - beforeConflicts} failures=${failures.length - beforeFailures} elapsed_ms=${Date.now() - startedDomain}`)
       }
     }
     if (fence !== connectionFence()) return false
@@ -414,8 +442,10 @@ const run = async (
         toast(mode === 'upload' ? 'WebDAV 备份上传成功' : mode === 'download' ? 'WebDAV 备份下载成功' : 'WebDAV 同步完成')
       }
     }
+    completed = true
     return !failures.length
   } finally {
+    webDAVSyncLog.info(`event=sync_round status=${completed ? 'complete' : 'aborted'} mode=${mode} trigger=${trigger} conflicts=${rows.length} failures=${failures.length} elapsed_ms=${Date.now() - started}`)
     finishSync()
   }
 }
