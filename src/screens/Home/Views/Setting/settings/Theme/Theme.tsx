@@ -221,6 +221,8 @@ export default memo(() => {
 
   useEffect(() => {
     refreshThemes()
+    global.state_event.on('themeUpdated', refreshThemes)
+    return () => { global.state_event.off('themeUpdated', refreshThemes) }
   }, [refreshThemes])
 
   useEffect(() => {

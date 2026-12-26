@@ -4,7 +4,6 @@ import { setBgPic } from '@/core/common'
 import { setImmersiveFullscreen, setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 import { initPlatformUserData } from '@/core/platformPlaylists'
 import listState from '@/store/list/state'
-import { getListMusics, overwriteListMusics } from '@/core/list'
 import {
   applyPlaylistTrackChanges,
   isSameWrittenPlaylist,
@@ -109,10 +108,11 @@ export default async (setting: LX.AppSetting) => {
       const task = (pendingLocalLists.get(target.id) ?? Promise.resolve())
         .then(async () => {
           if (!isCurrentPlaylistAccount(account)) return
-          const current = await getListMusics(target.id)
-          if (!isCurrentPlaylistAccount(account)) return
-          const next = applyPlaylistTrackChanges<LX.Music.MusicInfo>(current, source, delta)
-          if (next !== current) await overwriteListMusics(target.id, next)
+          await global.list_event.editListMusics(target.id, current => {
+            if (!isCurrentPlaylistAccount(account)) return
+            const next = applyPlaylistTrackChanges<LX.Music.MusicInfo>(current, source, delta)
+            if (next !== current) return next
+          })
         })
         .catch((error: unknown) => {
           if (isCurrentPlaylistAccount(account))

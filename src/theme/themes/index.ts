@@ -40,23 +40,49 @@ export const BG_IMAGES = {
 } as const
 
 let userThemes: LX.Theme[]
-export const getAllThemes = async () => {
+let themeWriteTail: Promise<unknown> = Promise.resolve()
+const withThemeMutation = <T>(work: () => Promise<T>): Promise<T> => {
+  const next = themeWriteTail.then(work)
+  themeWriteTail = next.catch(() => undefined)
+  return next
+}
+export const getAllThemes = () => withThemeMutation(async () => {
   userThemes ??= await getUserTheme()
   return {
     themes,
     userThemes,
     dataPath: privateStorageDirectoryPath + '/theme_images',
   }
-}
+})
 
-export const saveTheme = async (theme: LX.Theme) => {
+const saveThemeInternal = async (theme: LX.Theme) => {
+  userThemes ??= await getUserTheme()
   fixThemeColorFormat(theme)
-  const targetTheme = userThemes.find((t) => t.id === theme.id)
-  if (targetTheme) Object.assign(targetTheme, theme)
-  else userThemes.push(theme)
-  await saveUserTheme(userThemes)
+  const index = userThemes.findIndex(t => t.id === theme.id)
+  const next = [...userThemes]
+  if (index >= 0) next[index] = { ...next[index], ...theme }
+  else next.push(theme)
+  await saveUserTheme(next)
+  userThemes = next
   global.app_event.webdavSyncChanged('themes')
 }
+
+export const saveTheme = (theme: LX.Theme) => withThemeMutation(() => saveThemeInternal(theme))
+
+// Apply a synchronized registry in the same order as local edits, without
+// reporting the restoration itself as a new local change.
+export const replaceSyncedThemes = (
+  themes: LX.Theme[] | undefined, isCurrent: () => boolean, restoreFiles?: () => Promise<void>,
+) => withThemeMutation(async () => {
+  if (!isCurrent()) throw new Error('同步内容已变化')
+  if (restoreFiles) await restoreFiles()
+  if (!isCurrent()) throw new Error('同步内容已变化')
+  if (themes !== undefined) {
+    await saveUserTheme(themes)
+    userThemes = themes
+  }
+  if (!isCurrent()) throw new Error('同步内容已变化')
+})
 
 const isBuiltinBgKey = (val: unknown): boolean => typeof val === 'string' && val in BG_IMAGES
 
@@ -77,14 +103,16 @@ const collectThemeImageUris = (theme: LX.Theme): string[] => {
   return uris
 }
 
-export const removeTheme = async (id: string) => {
+export const removeTheme = (id: string) => withThemeMutation(async () => {
+  userThemes ??= await getUserTheme()
   const index = userThemes.findIndex((t) => t.id === id)
   if (index < 0) {
     return
   }
-  const [removed] = userThemes.splice(index, 1)
-  await saveUserTheme(userThemes)
-  global.app_event.webdavSyncChanged('themes')
+  const removed = userThemes[index]
+  const next = userThemes.filter((_, i) => i !== index)
+  await saveUserTheme(next)
+  userThemes = next
   const stillUsed = new Set<string>()
   for (const t of userThemes) {
     for (const uri of collectThemeImageUris(t)) {
@@ -93,6 +121,7 @@ export const removeTheme = async (id: string) => {
     }
   }
   const uris = collectThemeImageUris(removed)
+  let imagesChanged = false
   for (const uri of uris) {
     const path = resolveLocalImgPath(uri).replace(/^file:\/\//, '')
     if (!path) {
@@ -103,6 +132,7 @@ export const removeTheme = async (id: string) => {
     }
     try {
       await unlink(path)
+      imagesChanged = true
       console.log('THEME_REMOVE event=image_deleted path=', path)
     } catch (err) {
       console.error(
@@ -128,8 +158,10 @@ export const removeTheme = async (id: string) => {
       )
     }
   }
+  global.app_event.webdavSyncChanged('themes')
+  if (imagesChanged) global.app_event.webdavSyncChanged('images')
   console.log('THEME_REMOVE event=finished')
-}
+})
 
 const validateTheme = (data: any): data is LX.Theme => {
   if (!data || typeof data !== 'object') return false
@@ -173,8 +205,9 @@ const extractZipImage = async (
   return `file://${imgPath}`
 }
 
-export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | null> => {
+export const importThemeFromFile = (filePath: string): Promise<LX.Theme | null> => withThemeMutation(async () => {
   try {
+    userThemes ??= await getUserTheme()
     const isZip = filePath.toLowerCase().endsWith('.zip')
 
     if (isZip) {
@@ -274,7 +307,8 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
         }
       }
 
-      await saveTheme(themeData)
+      await saveThemeInternal(themeData)
+      if (collectThemeImageUris(themeData).length) global.app_event.webdavSyncChanged('images')
       return themeData
     }
 
@@ -319,13 +353,13 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
     ) {
       themeData.id = 'user_theme_' + Date.now()
     }
-    await saveTheme(themeData)
+    await saveThemeInternal(themeData)
     return themeData
   } catch (err) {
     console.error('Import theme failed:', err instanceof Error ? err.message : err)
     throw err
   }
-}
+})
 
 export const exportThemeToFile = async (themeId: string, filePath: string): Promise<void> => {
   const theme = userThemes.find((t) => t.id === themeId)
@@ -746,11 +780,11 @@ export const getTheme = async () => {
   let themeId = userThemeId
   let theme: LocalTheme | LX.Theme | undefined = themes.find((theme) => theme.id == themeId)
   if (!theme) {
-    userThemes = await getUserTheme()
-    theme = userThemes.find((theme) => theme.id == themeId)
-    if (theme) {
-      fixThemeColorFormat(theme as LX.Theme)
-    }
+    theme = await withThemeMutation(async () => {
+      userThemes = await getUserTheme()
+      const selected = userThemes.find(theme => theme.id == themeId)
+      return selected ? fixThemeColorFormat(selected) : undefined
+    })
     if (!theme) {
       themeId = 'green'
       theme = themes.find((theme) => theme.id == themeId) as LX.Theme

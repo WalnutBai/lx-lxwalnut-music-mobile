@@ -1,6 +1,7 @@
 import {
   getUserLists as getUserListsFromStore,
-  getListMusics as getListMusicsFromStore,
+  getStoredUserLists,
+  getStoredListMusics,
   overwriteListPosition,
   overwriteListUpdateInfo,
   removeListPosition,
@@ -8,7 +9,7 @@ import {
 } from '@/utils/data'
 import { arrPush, arrPushByPosition, arrUnshift } from '@/utils/common'
 import { LIST_IDS } from '@/config/constant'
-import { type ListOperation } from '@/core/sync/opQueue'
+import settingState from '@/store/setting/state'
 
 export const userLists: LX.List.UserListInfo[] = []
 export const allMusicList = new Map<string, LX.Music.MusicInfo[]>()
@@ -213,8 +214,38 @@ export const getListMusics = async (listId: string, canApply = () => true): Prom
   if (!listId) return []
   if (allMusicList.has(listId)) return allMusicList.get(listId)!
 
-  const list = await getListMusicsFromStore(listId)
+  const stored = await getStoredListMusics(listId)
+  const list = Array.isArray(stored) ? stored : []
   return canApply() ? setMusicList(listId, list) : list
+}
+
+const getKnownPlaylistBase = async () => {
+  const setting = settingState.setting
+  if (!setting['sync.webdav.url']) return
+  const { contentTarget, getRecord, localPlaylistBase } = require('@/core/sync/webdavSharedState') as typeof import('@/core/sync/webdavSharedState')
+  return localPlaylistBase(await getRecord(contentTarget(setting, 'playlists.json')))
+}
+
+export const loadUserListsForEdit = async () => {
+  const lists = await getStoredUserLists(true)
+  if (lists == null && (userLists.length || (await getKnownPlaylistBase())?.userList.length)) {
+    throw new Error('本地歌单目录缺失')
+  }
+  setUserLists(lists ?? [])
+}
+
+export const getListMusicsForEdit = async (listId: string): Promise<LX.Music.MusicInfo[]> => {
+  const cached = allMusicList.get(listId)
+  // An empty cache may be a UI fallback for a failed read. Only edits need to check storage.
+  if (cached?.length) return cached
+  const list = await getStoredListMusics(listId, true)
+  if (list == null) {
+    const base = listId === LIST_IDS.TEMP ? undefined : await getKnownPlaylistBase()
+    const tracks = listId === LIST_IDS.DEFAULT ? base?.defaultList : listId === LIST_IDS.LOVE
+      ? base?.loveList : base?.userList.find(item => item.id === listId)?.list
+    if (tracks?.length) throw new Error('本地歌单歌曲数据缺失')
+  } else if (!Array.isArray(list)) throw new Error('本地歌单歌曲数据无效')
+  return setMusicList(listId, list ?? [])
 }
 
 export const listMusicOverwrite = async (
@@ -231,12 +262,12 @@ export const listMusicOverwrite = async (
   return [listId]
 }
 
-export const listMusicAdd = async (
+const addMusicToList = (
   id: string,
+  targetList: LX.Music.MusicInfo[],
   musicInfos: LX.Music.MusicInfo[],
   addMusicLocationType: LX.AddMusicLocationType
-): Promise<string[]> => {
-  const targetList = await getListMusics(id)
+): string[] => {
   const listSet = new Set<string>()
   for (const item of targetList) listSet.add(item.id)
   musicInfos = musicInfos.filter((item) => {
@@ -258,13 +289,21 @@ export const listMusicAdd = async (
   return [id]
 }
 
-export const listMusicRemove = async (listId: string, ids: string[]): Promise<string[]> => {
-  let targetList = await getListMusics(listId)
+export const listMusicAdd = async (
+  id: string,
+  musicInfos: LX.Music.MusicInfo[],
+  addMusicLocationType: LX.AddMusicLocationType
+) => addMusicToList(id, await getListMusicsForEdit(id), musicInfos, addMusicLocationType)
+
+const removeMusicFromList = (listId: string, targetList: LX.Music.MusicInfo[], ids: string[]): string[] => {
   const idsToRemove = new Set(ids)
   const newList = targetList.filter((mInfo) => !idsToRemove.has(mInfo.id))
   targetList.splice(0, targetList.length, ...newList)
   return [listId]
 }
+
+export const listMusicRemove = async (listId: string, ids: string[]) =>
+  removeMusicFromList(listId, await getListMusicsForEdit(listId), ids)
 
 export const listMusicMove = async (
   fromId: string,
@@ -272,12 +311,11 @@ export const listMusicMove = async (
   musicInfos: LX.Music.MusicInfo[],
   addMusicLocationType: LX.AddMusicLocationType
 ): Promise<string[]> => {
+  const from = await getListMusicsForEdit(fromId)
+  const to = fromId === toId ? from : await getListMusicsForEdit(toId)
   return [
-    ...(await listMusicRemove(
-      fromId,
-      musicInfos.map((musicInfo) => musicInfo.id)
-    )),
-    ...(await listMusicAdd(toId, musicInfos, addMusicLocationType)),
+    ...removeMusicFromList(fromId, from, musicInfos.map(musicInfo => musicInfo.id)),
+    ...addMusicToList(toId, to, musicInfos, addMusicLocationType),
   ]
 }
 
@@ -285,8 +323,9 @@ export const listMusicUpdateInfo = async (
   musicInfos: LX.List.ListActionMusicUpdate
 ): Promise<string[]> => {
   const updateListIds = new Set<string>()
+  await Promise.all([...new Set(musicInfos.map(item => item.id))].map(getListMusicsForEdit))
   for (const { id, musicInfo } of musicInfos) {
-    const targetList = await getListMusics(id)
+    const targetList = allMusicList.get(id)!
     if (!targetList.length) continue
     const index = targetList.findIndex((l) => l.id == musicInfo.id)
     if (index < 0) continue
@@ -308,7 +347,7 @@ export const listMusicUpdatePosition = async (
   position: number,
   ids: string[]
 ): Promise<string[]> => {
-  let targetList = await getListMusics(listId)
+  const targetList = await getListMusicsForEdit(listId)
   const infos: LX.Music.MusicInfo[] = []
   const map = new Map<string, LX.Music.MusicInfo>()
   for (const item of targetList) map.set(item.id, item)
@@ -335,181 +374,4 @@ export const listMusicClear = async (ids: string[]): Promise<string[]> => {
     changedIds.push(id)
   }
   return changedIds
-}
-
-export async function applyListOperation(
-  currentData: LX.List.ListDataFull,
-  operation: ListOperation
-): Promise<LX.List.ListDataFull> {
-  const data = JSON.parse(JSON.stringify(currentData))
-
-  const userListMap = new Map(data.userList.map((l) => [l.id, l]))
-  const getTargetList = (listId: string): LX.Music.MusicInfo[] | undefined => {
-    return listId === LIST_IDS.DEFAULT
-      ? data.defaultList
-      : listId === LIST_IDS.LOVE
-        ? data.loveList
-        : userListMap.get(listId)?.list
-  }
-
-  switch (operation.action) {
-    case 'list_data_overwrite':
-      return operation.data as LX.List.ListDataFull
-
-    case 'list_create': {
-      let position = operation.data.position
-      operation.data.listInfos.forEach((info) => {
-        if (userListMap.has(info.id)) return
-        const newList: LX.List.UserListInfoFull = { ...info, list: [] }
-        userListMap.set(info.id, newList)
-        data.userList.splice(position++, 0, newList)
-      })
-      break
-    }
-
-    case 'list_remove': {
-      operation.data.forEach((id) => userListMap.delete(id))
-      break
-    }
-
-    case 'list_update': {
-      operation.data.forEach((info) => {
-        const target = userListMap.get(info.id)
-        if (target) Object.assign(target, { ...info, list: target.list })
-      })
-      break
-    }
-
-    case 'list_update_position': {
-      const listsToMove: LX.List.UserListInfoFull[] = []
-      const remainingMap = new Map(userListMap)
-      const idsToMove = new Set(operation.data.ids)
-
-      idsToMove.forEach((id) => {
-        const list = remainingMap.get(id)
-        if (list) {
-          listsToMove.push(list)
-          remainingMap.delete(id)
-        }
-      })
-
-      const remainingLists = Array.from(remainingMap.values())
-      remainingLists.splice(
-        Math.min(operation.data.position, remainingLists.length),
-        0,
-        ...listsToMove
-      )
-      data.userList = remainingLists
-      break
-    }
-
-    case 'list_music_overwrite': {
-      const targetList = getTargetList(operation.data.listId)
-      if (targetList) {
-        targetList.length = 0
-        targetList.push(...operation.data.musicInfos)
-      }
-      break
-    }
-
-    case 'list_music_add': {
-      const targetList = getTargetList(operation.data.id)
-      if (!targetList) break
-
-      const existingIds = new Set(targetList.map((s) => s.id))
-      const songsToAdd = operation.data.musicInfos.filter((s) => !existingIds.has(s.id))
-
-      if (operation.data.addMusicLocationType === 'top') {
-        targetList.unshift(...songsToAdd)
-      } else {
-        targetList.push(...songsToAdd)
-      }
-      break
-    }
-
-    case 'list_music_move': {
-      const { fromId, toId, musicInfos, addMusicLocationType } = operation.data
-      const fromList = getTargetList(fromId)
-      const toList = getTargetList(toId)
-
-      if (!fromList || !toList) break
-
-      const idsToMove = new Set(musicInfos.map((m) => m.id))
-      const remainingFromSongs = fromList.filter((song) => !idsToMove.has(song.id))
-      fromList.length = 0
-      fromList.push(...remainingFromSongs)
-
-      const existingToIds = new Set(toList.map((s) => s.id))
-      const songsToAdd = musicInfos.filter((s) => !existingToIds.has(s.id))
-
-      if (addMusicLocationType === 'top') {
-        toList.unshift(...songsToAdd)
-      } else {
-        toList.push(...songsToAdd)
-      }
-      break
-    }
-
-    case 'list_music_remove': {
-      const targetList = getTargetList(operation.data.listId)
-      if (!targetList) break
-      const idsToRemove = new Set(operation.data.ids)
-      const newList = targetList.filter((song) => !idsToRemove.has(song.id))
-      targetList.length = 0
-      targetList.push(...newList)
-      break
-    }
-
-    case 'list_music_update': {
-      operation.data.forEach(({ id: listId, musicInfo }) => {
-        const targetList = getTargetList(listId)
-        if (!targetList) return
-        const index = targetList.findIndex((m) => m.id === musicInfo.id)
-        if (index > -1) {
-          const existingInfo = targetList[index]
-          targetList[index] = {
-            ...existingInfo,
-            ...musicInfo,
-            meta: { ...existingInfo.meta, ...musicInfo.meta },
-          }
-        }
-      })
-      break
-    }
-
-    case 'list_music_update_position': {
-      const { listId, position, ids } = operation.data
-      const targetList = getTargetList(listId)
-      if (!targetList) break
-
-      const songsToMove: LX.Music.MusicInfo[] = []
-      const map = new Map<string, LX.Music.MusicInfo>()
-      targetList.forEach((song) => map.set(song.id, song))
-
-      ids.forEach((id) => {
-        const song = map.get(id)
-        if (song) {
-          songsToMove.push(song)
-          map.delete(id)
-        }
-      })
-
-      const remainingSongs = Array.from(map.values())
-      remainingSongs.splice(Math.min(position, remainingSongs.length), 0, ...songsToMove)
-      targetList.length = 0
-      targetList.push(...remainingSongs)
-      break
-    }
-
-    case 'list_music_clear': {
-      operation.data.forEach((listId) => {
-        const targetList = getTargetList(listId)
-        if (targetList) targetList.length = 0
-      })
-      break
-    }
-  }
-
-  data.userList = Array.from(userListMap.values())
-  return data
 }

@@ -2,7 +2,7 @@ import { useMemo, useCallback } from 'react'
 import { toast } from '@/utils/tools'
 import { MUSIC_TOGGLE_MODE_LIST, MUSIC_TOGGLE_MODE } from '@/config/constant'
 import { useSettingValue } from '@/store/setting/hook'
-import { useI18n } from '@/lang'
+import { PLAY_MODE_LABELS, useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
 import userState from '@/store/user/state'
 import playerState from '@/store/player/state'
@@ -63,14 +63,7 @@ export const usePlayModeToggle = () => {
       return
     }
 
-    const modeNameMap: Record<string, string> = {
-      [MUSIC_TOGGLE_MODE.listLoop]: 'play_list_loop',
-      [MUSIC_TOGGLE_MODE.random]: 'play_list_random',
-      [MUSIC_TOGGLE_MODE.list]: 'play_list_order',
-      [MUSIC_TOGGLE_MODE.singleLoop]: 'play_single_loop',
-      [MUSIC_TOGGLE_MODE.heartbeat]: 'play_heartbeat',
-    }
-    toast(t((modeNameMap[mode] as any) ?? 'play_single'))
+    toast(t(PLAY_MODE_LABELS[mode] ?? 'play_single'))
   }, [togglePlayMethod, t])
 
   const playModeIcon = useMemo(() => {

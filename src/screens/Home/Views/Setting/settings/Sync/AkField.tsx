@@ -42,7 +42,7 @@ export default memo(
 
     useEffect(() => {
       setLocal(value)
-    }, [value])
+    }, [value, disabled])
 
     const input = (
       <View
@@ -62,15 +62,17 @@ export default memo(
           <SvgIcon rawSize={s(13)} name={icon} color={ak.fgSubtle} style={{ marginRight: s(6) }} />
         ) : null}
         <TextInput
-          value={local}
+          value={disabled ? value : local}
           onChangeText={(text) => {
+            if (disabled) return
             setLocal(text)
             onChangeText?.(text)
           }}
           onBlur={() => {
-            if (local !== value) onCommit?.(local)
+            if (!disabled && local !== value) onCommit?.(local)
           }}
           onSubmitEditing={() => {
+            if (disabled) return
             if (local !== value) onCommit?.(local)
             onSubmitEditing?.()
           }}

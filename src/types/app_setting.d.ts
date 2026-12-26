@@ -401,16 +401,16 @@ declare global {
 
       'sync.enable': boolean
       'sync.webdav.autoSync': boolean
-      'sync.webdav.autoSyncFrequency': 'off' | 'realtime' | 'startup' | 'daily' | 'weekly'
-      'sync.webdav.lastAutoSyncDay': string
-      'sync.webdav.lastAutoSyncWeek': string
       'sync.webdav.syncLists': boolean
       'sync.webdav.syncPlayStats': boolean
-      'sync.webdav.syncDownloadTasks': boolean
       'sync.webdav.syncSettings': boolean
+      'sync.webdav.syncUserApis': boolean
       'sync.webdav.syncThemes': boolean
       'sync.webdav.syncImages': boolean
       'sync.webdav.syncCookies': boolean
+      'sync.webdav.ignoredSettings': string[]
+      'sync.webdav.ignoredSettingRevisions': Record<string, number>
+      'sync.webdav.cookieIntents': Record<string, import('@/core/sync/webdavCookieIntent').WebDAVCookieIntent>
       'sync.webdav.url': string
       'sync.webdav.username': string
       'sync.webdav.password': string

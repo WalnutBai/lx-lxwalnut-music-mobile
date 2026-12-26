@@ -1,4 +1,4 @@
-export type ManualCookieResult = 'saved' | 'invalid' | 'unavailable' | 'stale'
+export type ManualCookieResult = 'saved' | 'unchanged' | 'invalid' | 'unavailable' | 'stale'
 
 type ManualCookieOptions<Profile> = {
   verify: () => Promise<Profile>
@@ -36,5 +36,5 @@ export const createManualCookieReplacement = <Platform extends string>() => {
     })
   }
 
-  return { begin, cancel }
+  return { begin, cancel, isPending: (platform: Platform) => pending.has(platform) }
 }

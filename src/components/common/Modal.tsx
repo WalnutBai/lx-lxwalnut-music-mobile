@@ -19,6 +19,7 @@ import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 
 export interface ModalProps extends Omit<_ModalProps, 'visible'> {
   onHide?: () => void
+  onRequestHide?: () => void
   keyHide?: boolean
   bgHide?: boolean
   bgColor?: string
@@ -33,6 +34,7 @@ export default forwardRef<ModalType, ModalProps>(
   (
     {
       onHide = () => {},
+      onRequestHide,
       keyHide = true,
       bgHide = true,
       bgColor = 'rgba(0,0,0,0)',
@@ -47,18 +49,15 @@ export default forwardRef<ModalType, ModalProps>(
     const hideNavigationBar = useSettingValue('common.hideNavigationBar')
     const immersiveFullscreen = useSettingValue('common.immersiveFullscreen') ?? true
     const hideStatusBar = useSettingValue('common.hideStatusBar')
-    const handleRequestClose = () => {
-      if (keyHide) {
+    const requestHide = () => {
+      if (onRequestHide) onRequestHide()
+      else {
         setVisible(false)
         onHide()
       }
     }
-    const handleBgClose = () => {
-      if (bgHide) {
-        setVisible(false)
-        onHide()
-      }
-    }
+    const handleRequestClose = () => { if (keyHide) requestHide() }
+    const handleBgClose = () => { if (bgHide) requestHide() }
 
     useImperativeHandle(ref, () => ({
       setVisible(_visible) {
@@ -99,7 +98,7 @@ export default forwardRef<ModalType, ModalProps>(
           <TouchableWithoutFeedback onPress={handleBgClose} style={{ flex: 1 }}>
             <View style={{ flex: 1 }} />
           </TouchableWithoutFeedback>
-          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+          <View pointerEvents={onRequestHide ? 'box-none' : undefined} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
             {memoChildren}
           </View>
         </View>

@@ -4,7 +4,7 @@ import { Icon } from '@/components/common/Icon'
 
 import AkButton from '../../prts/AkButton'
 import { useAk } from '../../prts/useAk'
-import { getSyncHostHistory, removeSyncHostHistory, setSyncHost } from '@/plugins/sync/data'
+import { getSyncHostHistory, removeSyncHostHistory } from '@/plugins/sync/data'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import { BorderWidths } from '@/theme'
 import Text from '@/components/common/Text'
@@ -132,7 +132,6 @@ export default memo(({ setHost }: { setHost: (host: string) => void }) => {
 
   const handleSelect = (item: SyncHistoryItem) => {
     setHost(item)
-    void setSyncHost(item)
   }
 
   return (

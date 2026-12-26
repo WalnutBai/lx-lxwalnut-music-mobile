@@ -176,7 +176,7 @@ export const importDataSnapshot = async (
   if (rawEntries.length) await AsyncStorage.multiSet(rawEntries)
 }
 
-export const saveDataMultiple = async (datas: Array<[string, any]>) => {
+export const saveDataMultiple = async (datas: Array<[string, any]>, beforeWrite?: () => void) => {
   const allData: Array<[string, string]> = []
   for (const [key, value] of datas) {
     buildData(key, value, allData)
@@ -192,6 +192,7 @@ export const saveDataMultiple = async (datas: Array<[string, any]>) => {
     }
   } catch {}
 
+  beforeWrite?.()
   try {
     await AsyncStorage.multiSet(allData)
     const stale = oldPartKeys.filter((k) => !allData.some(([dk]) => dk === k))

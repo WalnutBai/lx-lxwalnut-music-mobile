@@ -19,7 +19,7 @@ import { fetchIsolatedProfile } from '../../request'
 let lastTokenRefreshAt = 0
 let wyLastAttemptAt = 0
 let refreshTimer = null
-let lastRefreshCookie = ''
+let refreshing
 let lastExpiryAutoRenewAt = 0
 
 const randHex = (len) =>
@@ -88,69 +88,105 @@ export default {
     }
   },
 
-  async refreshLoginToken(cookie, force = false) {
-    if (!cookie) return { success: false, reason: 'no cookie' }
-    const account = capturePlaylistAccount('wy')
-    const currentCookie = sanitizeCookie(account.cookie)
-    if (currentCookie !== sanitizeCookie(cookie)) return { success: false, reason: 'stale' }
-    cookie = currentCookie
-    const REFRESH_INTERVAL = 1 * 60 * 60 * 1000
-    if (!force && Date.now() - lastTokenRefreshAt < REFRESH_INTERVAL) {
-      return { success: true, skipped: true }
-    }
-    if (!force && Date.now() - wyLastAttemptAt < 10 * 60 * 1000) {
-      return { success: false, skipped: true, reason: 'backoff (recent attempt failed)' }
-    }
-    wyLastAttemptAt = Date.now()
-    try {
-      lastRefreshCookie = cookie
+  refreshLoginToken(cookie, force = false, startup, resolved) {
+    if (!cookie) return Promise.resolve({ success: false, reason: 'no cookie' })
+    const original = capturePlaylistAccount('wy')
+    if (sanitizeCookie(original.cookie) !== sanitizeCookie(cookie)) return Promise.resolve({ success: false, reason: 'stale' })
+    if (refreshing?.version === original.version) return refreshing.task
+    const REFRESH_INTERVAL = 60 * 60 * 1000
+    const shouldRefresh = () => force || (Date.now() - lastTokenRefreshAt >= REFRESH_INTERVAL &&
+      Date.now() - wyLastAttemptAt >= 10 * 60 * 1000)
+    if (!shouldRefresh()) return Promise.resolve(Date.now() - lastTokenRefreshAt < REFRESH_INTERVAL
+      ? { success: true, skipped: true } : { success: false, skipped: true, reason: 'backoff (recent attempt failed)' })
+    const currentAccount = () => isCurrentPlaylistAccount(original)
+    let prepared
+    const task = Promise.resolve().then(async () => {
+      if (!currentAccount()) return { success: false, reason: 'stale' }
+      const initial = settingState.setting
+      const shared = initial['sync.webdav.autoSync'] && initial['sync.webdav.syncCookies'] && initial['sync.webdav.url']
+      let accountModule
+      if (shared) {
+        try {
+          accountModule = await import('@/core/platformAccount')
+          const { prepareWebDAVCookieRenewal } = await import('@/core/sync/webdavSync')
+          const first = startup ?? await accountModule.waitForStartupCookieSync()
+          prepared = await prepareWebDAVCookieRenewal('wy', currentAccount, undefined, first, {
+            identity: accountModule.rememberedIdentity('wy', original.cookie),
+            commit: (candidate, sameAccount, apply) => {
+              if (!currentAccount()) return
+              if (sameAccount) applyWyPlaylistSessionRotation(capturePlaylistAccount('wy'), candidate, apply)
+              else apply()
+            },
+          }, resolved)
+        } catch { /* WebDAV availability does not block local renewal. */ }
+      }
+      if (!currentAccount()) return { success: false, reason: 'stale' }
+      if (prepared?.conflict) return { success: false, skipped: true, reason: 'conflict' }
+      if (!shouldRefresh()) return { success: true, skipped: true }
+      const account = capturePlaylistAccount('wy')
+      cookie = sanitizeCookie(account.cookie)
+      if (!cookie) return { success: false, reason: 'no cookie' }
+      const stillCurrent = () => currentAccount() && capturePlaylistAccount('wy').cookie === account.cookie
+      wyLastAttemptAt = Date.now()
       const csrfToken = (cookie.match(/__csrf=([^;]+)/) || [])[1] || ''
       const payload = weapi({ csrf_token: csrfToken })
       const body = `params=${encodeURIComponent(payload.params)}&encSecKey=${encodeURIComponent(payload.encSecKey)}`
+      let timeout
       const result = await Promise.race([
         requestWyRenewal(cookie, body),
-        new Promise((resolve) =>
-          setTimeout(
-            () => resolve({ code: -1, musicU: '', csrf: '', rawBody: 'renewal timeout' }),
-            30000
-          )
-        ),
-      ])
+        new Promise(resolve => { timeout = setTimeout(() => resolve({ code: -1, musicU: '', csrf: '', rawBody: 'renewal timeout' }), 30000) }),
+      ]).finally(() => clearTimeout(timeout))
+      if (!stillCurrent()) return { success: false, reason: 'stale' }
       if (result.code !== 200) {
         const reason = result.rawBody || `接口返回 code=${result.code ?? 'unknown'}`
-        log.error(
-          `ACCOUNT cookie_refresh_failed platform=wy stage=refresh reason=unknown code=${result.code ?? 'unknown'}`
-        )
+        log.error(`ACCOUNT cookie_refresh_failed platform=wy stage=refresh reason=unknown code=${result.code ?? 'unknown'}`)
         return { success: false, reason }
       }
-
       const newCookie = result.musicU
         ? normalizeWyCookie(account.cookie, { MUSIC_U: result.musicU, __csrf: result.csrf })
         : account.cookie
-      if (result.musicU) {
+      if (result.musicU && newCookie !== account.cookie) {
         if (readCookieField(newCookie, 'MUSIC_U') !== result.musicU)
           return { success: false, reason: 'invalid renewed cookie' }
-        if (
-          !applyWyPlaylistSessionRotation(account, newCookie, () => {
-            global.app_event.emit('wy-cookie-set', newCookie)
-          })
-        )
-          return { success: false, reason: 'stale' }
+        let proof
+        if (prepared?.sameTarget() && accountModule) {
+          proof = await accountModule.verifyWebDAVCookieCandidate('wy', sanitizeCookie(newCookie), stillCurrent)
+          if (!stillCurrent()) return { success: false, reason: 'stale' }
+          if (proof.status === 'invalid') return { success: false, reason: 'invalid renewed cookie' }
+          const expected = prepared.proof?.status === 'valid' ? prepared.proof.profile.verifiedAccountId :
+            accountModule.rememberedIdentity('wy', account.cookie)?.accountId
+          if (proof.status === 'valid' && expected && proof.profile.verifiedAccountId !== expected)
+            return { success: false, reason: 'different account' }
+        }
+        if (!applyWyPlaylistSessionRotation(account, newCookie, () => {
+          global.app_event.emit('wy-cookie-set', newCookie, 'renewal', cookie, prepared ? {
+            proof, observedRemote: prepared.remoteHash, sameTarget: prepared.sameTarget,
+            publish: (value, checked) => prepared.publish(sanitizeCookie(value), checked, () => currentAccount() &&
+              sanitizeCookie(capturePlaylistAccount('wy').cookie) === sanitizeCookie(value)),
+          } : undefined)
+        })) return { success: false, reason: 'stale' }
       }
-      lastRefreshCookie = newCookie
       lastTokenRefreshAt = Date.now()
       if (!refreshTimer) {
         refreshTimer = setInterval(() => {
-          if (lastRefreshCookie) void this.refreshLoginToken(lastRefreshCookie)
+          const currentCookie = capturePlaylistAccount('wy').cookie
+          if (currentCookie) void this.refreshLoginToken(currentCookie)
         }, REFRESH_INTERVAL)
       }
-
       return { success: true }
-    } catch (error) {
+    }).catch(error => {
       const reason = error instanceof Error ? error.message : String(error ?? 'unknown error')
       log.error('ACCOUNT cookie_refresh_failed platform=wy stage=refresh reason=unknown', reason)
       return { success: false, reason }
-    }
+    }).finally(() => {
+      // A deferred local-only edit must still sync when the renewal request fails.
+      if (prepared?.deferredUpload && currentAccount() && sanitizeCookie(capturePlaylistAccount('wy').cookie) === sanitizeCookie(cookie))
+        prepared.publish(cookie, prepared.proof, currentAccount)
+      prepared?.finish()
+      if (refreshing?.task === task) refreshing = undefined
+    })
+    refreshing = { version: original.version, task }
+    return task
   },
 
   /** @param {string} cookie @param {number} retryNum @param {import('@/core/platformPlaylistSession').PlaylistAccount} [account] */

@@ -37,6 +37,7 @@ const kgAddFixture = (request) => {
     '@/utils/common': {},
     '@/utils/hooks/useCookieGuard': {},
     '@/utils/accountInfo': {},
+    '@/utils/request': { fetchIsolatedProfile: () => assert.fail('add must not request a user profile') },
   }
   runInNewContext(kgApiSource.outputText, {
     exports,

@@ -1,3 +1,4 @@
+import { markWebDAVLocalDataReady } from '@/core/sync/webdavReadiness'
 import { initSetting } from '@/core/common'
 import { initPlatformAccounts } from '@/core/platformAccount'
 import { getUserLists, setUserList } from '@/core/list'
@@ -75,6 +76,7 @@ const preparePlayback = () => {
       const lists = await getUserLists(isCurrent)
       if (!isCurrent()) return cancelled()
       setUserList(lists)
+      markWebDAVLocalDataReady()
       playerEvents ??= initPlayerEvents(setting).catch((error: unknown) => {
         playerEvents = undefined
         throw error

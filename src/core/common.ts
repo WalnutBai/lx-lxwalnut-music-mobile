@@ -33,7 +33,7 @@ export const initSetting = async () => {
   return setting
 }
 
-export const updateSetting = (setting: Partial<LX.AppSetting>) => {
+export const updateSetting = (setting: Partial<LX.AppSetting>, origin?: 'webdav') => {
   if ('common.tx_cookie' in setting && !('common.tx_cookie_source' in setting)) {
     setting = { ...setting, 'common.tx_cookie_source': '' }
   }
@@ -45,11 +45,15 @@ export const updateSetting = (setting: Partial<LX.AppSetting>) => {
     setting = { ...setting, 'playDetail.bgTuneRev': BG_TUNE_REV }
   }
   const profiles = settingState.setting['playDetail.profiles']
+  // WebDAV has already compared each top-level key, including the whole profile
+  // object. UI shadow-field propagation must not replace that decision or touch
+  // a profile key whose conflict was deliberately left unresolved.
   settingActions.updateSetting(
-    withActivePlayDetailProfileUpdate(
+    origin === 'webdav' ? setting : withActivePlayDetailProfileUpdate(
       withGlobalPlayDetailProfileUpdate(setting, profiles),
       profiles
-    )
+    ),
+    origin,
   )
   const nextSetting = { ...settingState.setting, ...setting }
   const mode = nextSetting['common.isAutoTheme']

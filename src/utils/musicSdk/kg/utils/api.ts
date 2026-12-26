@@ -11,6 +11,7 @@ import {
   playlistAesDecrypt,
 } from './crypto'
 import { formatPlayTime } from '@/utils/common'
+import { fetchIsolatedProfile } from '@/utils/request'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { extractAccountInfo, normalizeAccountAvatar } from '@/utils/accountInfo'
 import { generateDeviceId, generateMid } from './shared'
@@ -592,7 +593,7 @@ function cookieToJson(cookie: string): Record<string, string> {
   })
   return result
 }
-export async function getUserInfo(cookie: string): Promise<{
+export async function getUserInfo(cookie: string, isolated = false): Promise<{
   success: boolean
   data?: { name: string; avatar: string; userId: string }
   message: string
@@ -618,22 +619,33 @@ export async function getUserInfo(cookie: string): Promise<{
       userid: Number(userid),
       key: signParamsKey(String(clienttime)),
     }
-    const response = await axios({
-      baseURL: 'http://relation.user.kugou.com',
-      url: '/v1/get_my_userinfo',
-      method: 'POST',
-      data,
-      headers: {
-        Host: 'relation.user.kugou.com',
-        Cookie: `userid=${userid}; token=${token}; mid=${mid}`,
-      },
-      timeout: 10000,
-    })
-    if (response.data?.status !== 1 && response.data?.error_code !== 0) {
-      const code = response.data?.error_code
-      throw new Error(response.data?.msg || `酷狗账号接口失败(${code ?? 'unknown'})`)
+    const headers = { Cookie: `userid=${userid}; token=${token}; mid=${mid}` }
+    let body
+    if (isolated) {
+      const response = await fetchIsolatedProfile('https://relation.user.kugou.com/v1/get_my_userinfo', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: data,
+      })
+      if (response.statusCode === 401 || response.statusCode === 403) throw new Error('Cookie 无效')
+      if (response.statusCode !== 200) throw new Error('酷狗账号验证失败')
+      body = response.body
+    } else {
+      body = (await axios({
+        baseURL: 'http://relation.user.kugou.com',
+        url: '/v1/get_my_userinfo',
+        method: 'POST',
+        data,
+        headers: { Host: 'relation.user.kugou.com', ...headers },
+        timeout: 10000,
+      })).data
     }
-    const info = extractAccountInfo(response.data)
+    if (body?.status !== 1 && body?.error_code !== 0) {
+      if (isolated) throw new Error('酷狗账号验证失败')
+      throw new Error(body?.msg || `酷狗账号接口失败(${body?.error_code ?? 'unknown'})`)
+    }
+    const info = extractAccountInfo(body)
+    if (isolated && (!info.userId || String(info.userId) !== userid)) throw new Error('酷狗账号验证失败')
     return {
       success: true,
       data: {

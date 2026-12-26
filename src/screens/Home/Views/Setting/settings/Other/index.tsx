@@ -13,13 +13,13 @@ export default memo(() => {
   return (
     <>
       <EnterBlock>
-        <Section title={t('setting_other')} index="03" count={2} sectionId="setting_other">
+        <Section title={t('setting_other')} index="04" count={2} sectionId="setting_other">
           <ResourceCache />
           <DislikeList />
         </Section>
       </EnterBlock>
       <EnterBlock>
-        <Section title={t('setting_other_log')} index="04" count={3} sectionId="data_log">
+        <Section title={t('setting_other_log')} index="05" count={3} sectionId="data_log">
           <Log />
         </Section>
       </EnterBlock>

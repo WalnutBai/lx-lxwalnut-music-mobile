@@ -166,9 +166,10 @@ class AppEvent extends Event {
   }
 
   webdavSyncChanged(
-    domain: 'lists' | 'playStats' | 'downloadTasks' | 'settings' | 'themes' | 'images' | 'cookies'
+    domain: 'lists' | 'playStats' | 'settings' | 'themes' | 'images' | 'cookies' | 'userApis',
+    immediate?: boolean
   ) {
-    this.emit('webdavSyncChanged', domain)
+    this.emit('webdavSyncChanged', domain, immediate)
   }
 
   changeMenuVisible(visible: boolean) {

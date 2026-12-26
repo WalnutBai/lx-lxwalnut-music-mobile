@@ -11,7 +11,7 @@ import Animated, {
 
 import Text from '@/components/common/Text'
 import { updateSetting } from '@/core/common'
-import { useI18n } from '@/lang'
+import { FAILURE_STRATEGY_LABELS, useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { useAk } from '../../prts/useAk'
 import IsEnableFailureStrategy from './IsEnableFailureStrategy'
@@ -209,15 +209,9 @@ export default memo(() => {
   const isEnableAutoToggleSource = useSettingValue('player.enableAutoToggleSource')
 
   const strategyList = useMemo(() => {
-    const labelMap: Record<string, string> = {
-      togglePlatform: t('setting_play_failure_toggle_platform'),
-      lowerQuality: t('setting_play_failure_lower_quality'),
-      toggleSource: t('setting_play_failure_toggle_source'),
-      playNext: t('setting_play_failure_play_next'),
-    }
     return (failureStrategy || DEFAULT_STRATEGY).map((key) => ({
       key,
-      label: labelMap[key] || key,
+      label: FAILURE_STRATEGY_LABELS[key] ? t(FAILURE_STRATEGY_LABELS[key]) : key,
     }))
   }, [failureStrategy, t])
 

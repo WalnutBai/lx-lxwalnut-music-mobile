@@ -1,97 +1,112 @@
-﻿import { memo, useCallback, useEffect, useState } from 'react'
+﻿import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { toast } from '@/utils/tools'
-import { getSyncHost } from '@/utils/data'
-import { testConnection, resetClient } from '@/utils/webdav'
-import { manualDownloadBackup, manualUploadBackup } from '@/core/sync/webdavSync'
+import {
+  getWebDAVSyncStatus,
+  loadWebDAVSyncStatus,
+  manualDownloadBackup,
+  manualSyncBackup,
+  manualUploadBackup,
+  resolveWebDAVSync,
+  subscribeWebDAVSyncStatus,
+  setIgnoredWebDAVSetting,
+} from '@/core/sync/webdavSync'
+import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
+import Text from '@/components/common/Text'
+import { isWebDAVIgnoreItem } from '@/core/sync/syncHelpers'
 import { EnterBlock } from '@/components/common/EnterAnim'
 import Section from '../../components/Section'
 import AkButton from '../../prts/AkButton'
+import AkRow from '../../prts/AkRow'
+import AkSwitch from '../../prts/AkSwitch'
 import { useAk } from '../../prts/useAk'
-import AkField from './AkField'
-import FrequencySlider from './FrequencySlider'
 import IsEnable from './IsEnable'
-import History from './History'
 import CheckGrid, { type CheckGridItem } from '../Backup/CheckGrid'
+import ProgressRow from './ProgressRow'
+import WebDAVConflictDialog, { groupConflicts } from './WebDAVConflictDialog'
+import { rowTitle } from './conflictPresentation'
+import WebDAVConfigDialog, { type WebDAVConfigDialogType } from './WebDAVConfigDialog'
+
+type ScreenTask = 'sync' | 'upload' | 'download'
 
 export default memo(() => {
   const t = useI18n()
-  const { s } = useAk()
+  const { s, ak } = useAk()
   const isAutoSync = useSettingValue('sync.webdav.autoSync')
-  const autoSyncFrequency = useSettingValue('sync.webdav.autoSyncFrequency')
   const isSyncLists = useSettingValue('sync.webdav.syncLists')
   const isSyncPlayStats = useSettingValue('sync.webdav.syncPlayStats')
-  const isSyncDownloadTasks = useSettingValue('sync.webdav.syncDownloadTasks')
   const isSyncSettings = useSettingValue('sync.webdav.syncSettings')
+  const isSyncUserApis = useSettingValue('sync.webdav.syncUserApis')
   const isSyncThemes = useSettingValue('sync.webdav.syncThemes')
   const isSyncImages = useSettingValue('sync.webdav.syncImages')
   const isSyncCookies = useSettingValue('sync.webdav.syncCookies')
-  const webdavUrl = useSettingValue('sync.webdav.url')
-  const webdavUsername = useSettingValue('sync.webdav.username')
-  const webdavPassword = useSettingValue('sync.webdav.password')
-  const webdavPath = useSettingValue('sync.webdav.path')
+  const ignoredSettings: string[] = (useSettingValue('sync.webdav.ignoredSettings') ?? []).filter(isWebDAVIgnoreItem)
 
-  const [isTesting, setIsTesting] = useState(false)
-  const [isUploading, setIsUploading] = useState(false)
-  const [isDownloading, setIsDownloading] = useState(false)
-  const [host, setHost] = useState('')
+  const [screenTask, setScreenTask] = useState<ScreenTask | null>(null)
+  const activeTask = useRef<ScreenTask | null>(null)
+  const [sync, setSync] = useState(getWebDAVSyncStatus)
+  const conflictDialog = useRef<ConfirmAlertType>(null)
+  const configDialog = useRef<WebDAVConfigDialogType>(null)
+  const ignoredDialog = useRef<ConfirmAlertType>(null)
 
   useEffect(() => {
-    void getSyncHost().then(setHost)
+    const refresh = () => setSync(getWebDAVSyncStatus())
+    const unsubscribe = subscribeWebDAVSyncStatus(refresh)
+    refresh()
+    void loadWebDAVSyncStatus().then(refresh, refresh)
+    return unsubscribe
   }, [])
 
-  const effectiveFrequency = isAutoSync ? autoSyncFrequency : 'off'
+  const active = screenTask ?? sync.busy
+  const disabled = active !== null
+  const pendingGroups = groupConflicts(sync.pending).size
 
   const setSyncOption = (key: keyof LX.AppSetting) => (enable: boolean) => {
     updateSetting({ [key]: enable })
   }
 
-  const handleTestConnection = useCallback(async () => {
-    if (isTesting) return
-    setIsTesting(true)
-    toast('正在测试连接...')
+  const runTask = useCallback(async (task: ScreenTask, worker: () => Promise<void>) => {
+    if (activeTask.current || getWebDAVSyncStatus().busy) return
+    activeTask.current = task
+    setScreenTask(task)
     try {
-      await testConnection()
-      toast('连接成功！')
-    } catch (error: any) {
-      toast(`连接失败: ${error.message}`, 'long')
+      await worker()
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : String(error)
+      toast(t('setting_sync_webdav_action_failed', { reason }), 'long')
     } finally {
-      setIsTesting(false)
+      activeTask.current = null
+      setScreenTask(null)
     }
-  }, [isTesting])
+  }, [t])
 
-  const handleUpload = useCallback(async () => {
-    if (isUploading) return
-    setIsUploading(true)
+  const openConflicts = () => {
+    if (!activeTask.current && !getWebDAVSyncStatus().busy) conflictDialog.current?.setVisible(true)
+  }
+
+  const applyConflicts = (choices: Record<string, 'local' | 'remote'>, revision: number) => {
+    if (getWebDAVSyncStatus().pendingRevision !== revision) return
+    void runTask('sync', async () => {
+      await resolveWebDAVSync(choices, revision)
+      if (!getWebDAVSyncStatus().pending.length) conflictDialog.current?.setVisible(false)
+    })
+  }
+
+  const changeIgnore = async (id: string, ignored: boolean, revision?: number) => {
+    if (activeTask.current || getWebDAVSyncStatus().busy) return
     try {
-      await manualUploadBackup()
-    } finally {
-      setIsUploading(false)
+      const result = await setIgnoredWebDAVSetting(id, ignored, revision)
+      if (!result) return
+      toast(t(ignored ? 'setting_sync_webdav_ignored_local' : 'setting_sync_webdav_ignore_restored'))
+      if (ignored && !getWebDAVSyncStatus().pending.length) conflictDialog.current?.setVisible(false)
+      if (!ignored && ignoredSettings.length === 1) ignoredDialog.current?.setVisible(false)
+      return result
+    } catch {
+      toast(t('setting_sync_webdav_ignore_save_failed'), 'long')
     }
-  }, [isUploading])
-
-  const handleDownload = useCallback(async () => {
-    if (isDownloading) return
-    setIsDownloading(true)
-    try {
-      await manualDownloadBackup()
-    } finally {
-      setIsDownloading(false)
-    }
-  }, [isDownloading])
-
-  const handleWebdavSettingChanged =
-    (key: keyof LX.AppSetting) => (text: string, callback: (value: string) => void) => {
-      updateSetting({ [key]: text })
-      resetClient()
-      callback(text)
-    }
-
-  const commitWebdav = (key: keyof LX.AppSetting) => (text: string) => {
-    handleWebdavSettingChanged(key)(text, () => {})
   }
 
   const syncItems: CheckGridItem[] = [
@@ -108,16 +123,16 @@ export default memo(() => {
       onChange: setSyncOption('sync.webdav.syncPlayStats'),
     },
     {
-      key: 'downloadTasks',
-      label: t('setting_backup_option_download_tasks'),
-      value: isSyncDownloadTasks,
-      onChange: setSyncOption('sync.webdav.syncDownloadTasks'),
-    },
-    {
       key: 'settings',
-      label: t('setting_backup_option_settings'),
+      label: t('setting_sync_webdav_system_settings'),
       value: isSyncSettings,
       onChange: setSyncOption('sync.webdav.syncSettings'),
+    },
+    {
+      key: 'userApis',
+      label: t('setting_sync_webdav_custom_sources'),
+      value: isSyncUserApis,
+      onChange: setSyncOption('sync.webdav.syncUserApis'),
     },
     {
       key: 'themes',
@@ -141,104 +156,101 @@ export default memo(() => {
 
   return (
     <EnterBlock>
-      <Section title={t('setting_sync')} index="02" count={4} sectionId="data_sync">
+      <Section title={t('setting_sync_webdav')} index="02" count={4} sectionId="data_sync">
         <View style={{ paddingHorizontal: s(12), paddingTop: s(2), paddingBottom: s(4) }}>
-          <AkField
-            label={t('setting_sync_webdav_url')}
-            value={webdavUrl}
-            onCommit={commitWebdav('sync.webdav.url')}
-            placeholder="https://example.com/webdav"
-            icon="server"
-            keyboardType="url"
-          />
-          <View style={{ flexDirection: 'row' }}>
-            <View style={{ flex: 1, marginRight: s(8) }}>
-              <AkField
-                label={t('setting_sync_webdav_username')}
-                value={webdavUsername}
-                onCommit={commitWebdav('sync.webdav.username')}
-                placeholder={t('setting_sync_webdav_username_placeholder')}
-                icon="artist"
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <AkField
-                label={t('setting_sync_webdav_password')}
-                value={webdavPassword}
-                onCommit={commitWebdav('sync.webdav.password')}
-                placeholder={t('setting_sync_webdav_password_placeholder')}
-                icon="sync-password"
-                secure
-              />
-            </View>
-          </View>
-          <AkField
-            label={t('setting_sync_webdav_path')}
-            value={webdavPath}
-            onCommit={commitWebdav('sync.webdav.path')}
-            placeholder={t('setting_sync_webdav_path_placeholder')}
-            icon="folder"
-            keyboardType="url"
+          <ProgressRow
+            label={t('setting_sync_webdav_config')}
+            actionLabel={t('setting_sync_webdav_edit_config')}
+            onPress={() => configDialog.current?.open()}
           />
           <View style={{ flexDirection: 'row', gap: s(8), marginTop: s(6) }}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <AkButton
                 size="sm"
                 stretch
-                disabled={isUploading}
-                accessibilityLabel={t('setting_data_upload_now')}
-                onPress={() => {
-                  void handleUpload()
-                }}
+                variant="primary"
+                disabled={disabled}
+                accessibilityLabel={t('setting_sync_webdav_sync_now')}
+                onPress={() => { void runTask('sync', manualSyncBackup) }}
               >
-                {t('setting_data_upload_now')}
+                {t(active === 'sync' ? 'setting_sync_webdav_syncing' : 'setting_sync_webdav_sync_now')}
               </AkButton>
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <AkButton
                 size="sm"
                 stretch
-                disabled={isDownloading}
-                accessibilityLabel={t('setting_data_download_now')}
-                onPress={() => {
-                  void handleDownload()
-                }}
+                disabled={disabled}
+                accessibilityLabel={t('setting_sync_webdav_overwrite_remote')}
+                onPress={() => { void runTask('upload', manualUploadBackup) }}
               >
-                {t('setting_data_download_now')}
+                {t(active === 'upload' ? 'setting_sync_webdav_uploading' : 'setting_sync_webdav_overwrite_remote')}
               </AkButton>
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <AkButton
                 size="sm"
                 stretch
-                disabled={isTesting}
-                accessibilityLabel={t('setting_sync_webdav_test')}
-                onPress={() => {
-                  void handleTestConnection()
-                }}
+                disabled={disabled}
+                accessibilityLabel={t('setting_sync_webdav_overwrite_local')}
+                onPress={() => { void runTask('download', manualDownloadBackup) }}
               >
-                {t('setting_sync_webdav_test')}
+                {t(active === 'download' ? 'setting_sync_webdav_downloading' : 'setting_sync_webdav_overwrite_local')}
               </AkButton>
             </View>
           </View>
-          <FrequencySlider
-            label={t('setting_sync_webdav_frequency')}
-            value={effectiveFrequency}
-            onChange={(id) => {
-              updateSetting({
-                'sync.webdav.autoSync': id !== 'off',
-                'sync.webdav.autoSyncFrequency':
-                  id as LX.AppSetting['sync.webdav.autoSyncFrequency'],
-              })
-            }}
-          />
+          {sync.pending.length || sync.failures.length ? (
+            <ProgressRow
+              label={pendingGroups
+                ? t('setting_sync_webdav_conflict_pending', { count: pendingGroups })
+                : t('setting_sync_webdav_failed_status')}
+              info={sync.failures[0]}
+              actionLabel={pendingGroups ? t('setting_sync_webdav_conflict_handle') : undefined}
+              disabled={disabled}
+              onPress={openConflicts}
+            />
+          ) : null}
         </View>
 
         <CheckGrid items={syncItems} />
-
-        <IsEnable host={host} setHost={setHost} />
-        <History setHost={setHost} />
+        {ignoredSettings.length ? (
+          <View style={{ paddingHorizontal: s(12) }}>
+            <ProgressRow
+              label={t('setting_sync_webdav_ignored_count', { count: ignoredSettings.length })}
+              actionLabel={t('setting_sync_webdav_edit_config')}
+              disabled={disabled}
+              onPress={() => ignoredDialog.current?.setVisible(true)}
+            />
+          </View>
+        ) : null}
+        <AkRow
+          label={t('setting_sync_webdav_auto')}
+          active={isAutoSync}
+          last
+          right={<AkSwitch value={isAutoSync} onChange={setSyncOption('sync.webdav.autoSync')} />}
+        />
       </Section>
+      <Section title={t('setting_sync_service')} index="03" count={2} sectionId="data_sync_service">
+        <IsEnable />
+      </Section>
+      <WebDAVConfigDialog ref={configDialog} />
+      <WebDAVConflictDialog
+        ref={conflictDialog}
+        pending={sync.pending}
+        revision={sync.pendingRevision}
+        disabled={disabled}
+        onApply={applyConflicts}
+        onIgnore={(id: string, revision: number) => changeIgnore(id, true, revision)}
+      />
+      <ConfirmAlert ref={ignoredDialog} title={t('setting_sync_webdav_ignored_settings')} cancelText={t('close')} showConfirm={false}>
+        {ignoredSettings.map(id => (
+          <View key={id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: s(4) }}>
+            <Text color={ak.fg} style={{ flex: 1 }}>{rowTitle(id.split(':', 1)[0], id, id, t)}</Text>
+            <AkButton size="sm" variant="ghost" disabled={disabled}
+              onPress={() => { void changeIgnore(id, false) }}>{t('setting_sync_webdav_unignore')}</AkButton>
+          </View>
+        ))}
+      </ConfirmAlert>
     </EnterBlock>
   )
 })

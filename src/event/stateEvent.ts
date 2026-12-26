@@ -16,8 +16,8 @@ import { type I18n } from '@/lang'
 // }
 
 class StateEvent extends Event {
-  configUpdated(keys: Array<keyof LX.AppSetting>, setting: Partial<LX.AppSetting>) {
-    this.emit('configUpdated', keys, setting)
+  configUpdated(keys: Array<keyof LX.AppSetting>, setting: Partial<LX.AppSetting>, origin?: 'webdav') {
+    this.emit('configUpdated', keys, setting, origin)
   }
   wyLikedListChanged() {
     this.emit('wyLikedListChanged')

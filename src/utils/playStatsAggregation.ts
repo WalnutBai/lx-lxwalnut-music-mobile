@@ -480,9 +480,12 @@ export const heatmapFromDays = (dayMap: ReturnType<typeof buildDayMap>, weekCoun
 
 // ────────────────────────────── 日历 ──────────────────────────────
 
-export const buildCalendarMonth = (list: StatsItem[], year: number, month: number): CalendarMonth => {
+// A received record belongs to its stored month even when the device's timezone
+// places its original timestamp just outside that month's calendar.
+const bucketTime = (time: number, start: number, end: number) => Math.max(start, Math.min(end - 1, time))
+export const buildCalendarMonth = (list: StatsItem[], year: number, month: number, storedBucket = false): CalendarMonth => {
   const [start, end] = getMonthRange(year, month)
-  const dayMap = buildDayMap(filterByRange(list, start, end))
+  const dayMap = buildDayMap(storedBucket ? list.map(item => ({ ...item, playedAt: bucketTime(item.playedAt, start, end) })) : filterByRange(list, start, end))
 
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   // 周一起始的前置空格
@@ -528,11 +531,11 @@ export const buildCalendarMonth = (list: StatsItem[], year: number, month: numbe
   }
 }
 
-export const buildDayDetail = (list: StatsItem[], dayStartTs: number): DayDetail => {
+export const buildDayDetail = (list: StatsItem[], dayStartTs: number, bucket?: [number, number]): DayDetail => {
   const end = dayStartTs + DAY_MS
   // 降序：最新播放（如 12:00）排最上方，旧的（如 10:00）往后排
   const items = list
-    .filter((i) => i.playedAt >= dayStartTs && i.playedAt < end)
+    .filter((i) => { const time = bucket ? bucketTime(i.playedAt, bucket[0], bucket[1]) : i.playedAt; return time >= dayStartTs && time < end })
     .sort((a, b) => b.playedAt - a.playedAt)
   let totalSec = 0
   for (const i of items) totalSec += i.playTime || 0

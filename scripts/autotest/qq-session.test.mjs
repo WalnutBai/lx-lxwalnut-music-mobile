@@ -16,6 +16,7 @@ const {
   QQ_RENEW_AGE,
   QQ_RETRY_BACKOFF,
   qqRenewalDue,
+  qqMusicKeyExpiry,
 } = require('../../.tmp/autotest/src/utils/musicSdk/tx/qqCookie.js')
 const { createQQSession } = require('../../.tmp/autotest/src/utils/musicSdk/tx/qqSession.js')
 const playlistRequestModule = require('../../.tmp/autotest/src/core/platformPlaylistRequests.js')
@@ -161,6 +162,18 @@ test('QQ Cookie parser preserves large IDs, duplicate values, case, and separato
   )
 })
 
+test('startup never skips incomplete QQ web credentials just because refresh tokens exist', async () => {
+  const incomplete = payload('12345', '', NOW)
+  const q = harness({ original: incomplete, verify: () => assert.fail('must report incomplete before validation') })
+  assert.deepEqual(await q.run('startup'), { success: false, skipped: true, reason: 'incomplete' })
+  assert.equal(q.statuses.at(-1)[1], 'incomplete')
+  assert.equal(q.calls.length, 0)
+  const skey = harness({ original: incomplete + '; p_skey=fixture' })
+  await skey.run('startup')
+  assert.equal(skey.statuses.at(-1)[1], 'valid')
+  assert.equal(skey.calls.length, 0)
+})
+
 test('WeChat key keeps WeChat identity even beside complete stale QQ tokens', async () => {
   const cookie = payload() + '; wxuin=18446744073709551616; tmelogintype=1; qqmusic_key=W_X_fake'
   const parsed = parseQQCookieCredential(cookie)
@@ -302,7 +315,7 @@ for (const [name, replacements] of [
       const renew = pause()
       const q = harness({ renew: () => renew.promise })
       const attempt = q.run('startup')
-      await Promise.resolve()
+      for (let i = 0; !q.calls.length && i < 20; i++) await new Promise(setImmediate)
       assert.equal(q.calls.length, 1)
       for (const cookie of replacements) q.replace(cookie)
       if (outcome === 'success')
@@ -434,6 +447,8 @@ const accountViewFixture = ({
   }
   const api = load('src/core/platformAccount.ts', {
     './manualCookieReplacement': manualCookieReplacement,
+    './sync/webdavCookieIntent': { cookieIntentPatch: () => ({}), currentCookieIntent: () => undefined, renewalCookieIntentPatch: () => ({}) },
+    '@/utils/wyCookieNativeSync': { enqueueWyCookieNativeSync() {} },
     '@/core/platformPlaylistSession': {},
     '@react-native-async-storage/async-storage': {
       getItem: async () => cached ? JSON.stringify({ tx: { cookieHash: original, status: 'valid', profile: cached } }) : null,
@@ -1006,6 +1021,20 @@ test('web renewal uses the verified QQ request format and merges sparse or 72-ho
   assert.equal(renewed.get('keyExpiresIn'), '')
   assert.equal(renewed.get('key_expires_in'), '')
   assert.equal(qqRenewalDue(snakeCase.cookie, NOW + 258000 * 1000), true)
+  // Missing/malformed service issue time is not replaced by Date.now().
+  for (const issued of [undefined, 0, NOW, '170000000x', '1700000000.5']) {
+    expiryFields = { musickeyCreateTime: issued, keyExpiresIn: 259200 }
+    const unknownTime = await requestQQCredentialRenewal(original)
+    assert.equal(unknownTime.result, 'ok')
+    const unavailable = parseQQCookieCredential(unknownTime.cookie)
+    assert.equal(unavailable.get('psrf_musickey_createtime'), '')
+    assert.equal(unavailable.get('psrf_musickey_expiresAt'), '')
+    assert.equal(unavailable.get('key_expires_in'), '259200')
+    assert.equal(qqMusicKeyExpiry(unavailable), undefined)
+    assert.equal(qqRenewalDue(unknownTime.cookie, NOW + 2 * 86400000 - 1, NOW), false)
+    assert.equal(qqRenewalDue(unknownTime.cookie, NOW + 2 * 86400000, NOW), true)
+  }
+  expiryFields = {}
   assert.match(logs[0], /qq_refresh_reply status=key_received login=qq code=0/)
   assert.ok(logs[0].includes('old_key=' + expectedKeyId('fake-old')))
   assert.ok(logs[0].includes('received_key=' + expectedKeyId('fake-new')))
@@ -2186,10 +2215,6 @@ test('confirmed writes locally patch all matching linked replicas in order witho
     '@/utils/nativeModules/utils': { setImmersiveFullscreen() {}, setSystemBarsVisibility() {} },
     '@/core/platformPlaylists': { initPlatformUserData() {} },
     '@/store/list/state': { userList: [list, other, copy] },
-    '@/core/list': {
-      async getListMusics(id) { await pending.promise; return snapshots.get(id) },
-      async overwriteListMusics(id, next) { snapshots.set(id, next) },
-    },
     '@/core/playlistTrackChanges': trackChanges,
     '@/core/platformPlaylistSession': {
       capturePlaylistAccount: source => ({ source, accountVersion }),
@@ -2197,7 +2222,13 @@ test('confirmed writes locally patch all matching linked replicas in order witho
     },
     '@/utils/log': { log: { error() {} } },
     '@/utils/nativeModules/musicRecognition': {},
-  }, { global: { state_event: { on() {} }, app_event: { on: (key, cb) => events.set(key, cb) } } }).default
+  }, { global: { state_event: { on() {} }, app_event: { on: (key, cb) => events.set(key, cb) },
+    list_event: { async editListMusics(id, edit) {
+      await pending.promise
+      const next = edit(snapshots.get(id))
+      if (next) snapshots.set(id, next)
+    } },
+  } }).default
   await init({})
   const write = trackChanges.publishPlaylistTrackChanges
   const encode = id => snapshots.get(id).map(song => song.id).join(',')
@@ -3256,7 +3287,9 @@ test('a partial QQ/KG likes write preserves confirmed changes and runs no auto l
   assert.equal(kgReads, 0)
   assert.ok(local.state.tx_liked_song_ids.has('42'))
   assert.equal(local.state.kg_liked_song_ids.size, 0)
-  const modal = readFileSync(new URL('../../src/components/MusicMultiAddModal/MusicMultiAddModal.tsx', import.meta.url), 'utf8')
+  const multi = readFileSync(new URL('../../src/components/MusicMultiAddModal/MusicMultiAddModal.tsx', import.meta.url), 'utf8')
+  assert.match(multi, /export\s*\{\s*default,[\s\S]*?from ['"]\.\.\/MusicAddModal\/MusicAddModal['"]/)
+  const modal = readFileSync(new URL('../../src/components/MusicAddModal/MusicAddModal.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(modal, /refreshPlatformFavoriteSongs/)
   assert.doesNotMatch(modal, /notifyPlaylistDetailChanged/)
   assert.match(modal, /publishPlaylistTrackChanges\(\{ source: 'tx', listId: toListId, likes, added \}\)/)
@@ -3266,6 +3299,7 @@ test('a partial QQ/KG likes write preserves confirmed changes and runs no auto l
 test('KG batch API distinguishes all, partial, explicit zero, and unknown confirmations', async () => {
   let info
   const { addSongsToPlaylist } = load('src/utils/musicSdk/kg/utils/api.ts', {
+    '@/utils/request': {},
     axios: async () => ({ data: { status: 1, data: { info } } }),
     'react-native-quick-md5': { stringMd5: () => 'fake-hash' },
     '@craftzdog/react-native-buffer': { Buffer },
@@ -3665,8 +3699,10 @@ test('an ordinary WY playlist with the favorite title cannot send confirmed writ
   assert.equal(local.isOwnFavoriteList(account, 'wy__17'), true)
   assert.equal(local.isOwnFavoriteList(account, 'wy__18'), false)
   assert.equal(local.isOwnFavoriteList(account, 'wy__19'), false)
+  const multi = readFileSync(new URL('../../src/components/MusicMultiAddModal/MusicMultiAddModal.tsx', import.meta.url), 'utf8')
+  assert.match(multi, /export\s*\{\s*default,[\s\S]*?from ['"]\.\.\/MusicAddModal\/MusicAddModal['"]/)
   for (const path of [
-    'MusicAddModal/MusicAddModal.tsx', 'MusicMultiAddModal/MusicMultiAddModal.tsx', 'OnlineList/index.tsx',
+    'MusicAddModal/MusicAddModal.tsx', 'OnlineList/index.tsx',
   ]) {
     const text = readFileSync(new URL('../../src/components/' + path, import.meta.url), 'utf8')
     assert.match(text, /isOwnFavoriteList\(account,/)

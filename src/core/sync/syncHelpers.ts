@@ -2,7 +2,7 @@ import { getListMusics, overwriteListFull } from '@/core/list'
 import listState from '@/store/list/state'
 import settingState from '@/store/setting/state'
 import { LIST_IDS, storageDataPrefix } from '@/config/constant'
-import { getPlayHistory, getUserApiList, getUserApiScript, savePlayHistory, isPlayStatsStorageKey } from '@/utils/data'
+import { getPlayHistory, isPlayStatsStorageKey } from '@/utils/data'
 import { getPlayStatsRange, replacePlayStats } from '@/core/player/playStatsStore'
 import {
   normalizeDownloadTasksForSync,
@@ -12,7 +12,8 @@ import {
 import downloadState from '@/store/download/state'
 import { getOneDriveAuth, saveOneDriveAuth } from '@/core/oneDrive/auth'
 import { updateSetting } from '@/core/common'
-import { overwriteUserApis } from '@/core/userApi'
+import { playDetailProfileShadowKeys } from '@/core/playDetailProfile'
+import { overwriteUserApis, getUserApiBackupSnapshot } from '@/core/userApi'
 import { getData, importDataSnapshot, saveData } from '@/plugins/storage'
 import {
   existsFile,
@@ -48,7 +49,9 @@ const SENSITIVE_SETTING_KEYS: Array<keyof LX.AppSetting> = [
   'sync.webdav.password',
 ]
 
-const DEVICE_LOCAL_SETTING_KEYS: Array<keyof LX.AppSetting> = ['my_page.localUserAvatar']
+const DEVICE_LOCAL_SETTING_KEYS: Array<keyof LX.AppSetting> = [
+  'my_page.localUserAvatar', 'sync.webdav.cookieIntents', 'sync.webdav.ignoredSettings', 'sync.webdav.ignoredSettingRevisions',
+]
 
 export const filterSensitiveSettingsForSync = (settings: Partial<LX.AppSetting>) => {
   const nextSettings = { ...settings }
@@ -65,6 +68,79 @@ const filterBackupSettings = (settings: Partial<LX.AppSetting>) => {
   }
   return nextSettings
 }
+
+const DEVICE_SOURCE_KEYS = new Set(['common.apiSource', 'common.apiSourceMode', 'common.apiSourceBySource'])
+
+export type WebDAVOrdinaryDomain = 'settings' | 'themes' | 'images'
+const DEVICE_WEBDAV_KEYS = new Set([
+  ...BACKUP_COOKIE_KEYS, ...BACKUP_WEBDAV_KEYS, ...DEVICE_LOCAL_SETTING_KEYS, ...DEVICE_SOURCE_KEYS,
+  'version', 'download.path',
+  'common.localMusic.scanFolders', 'common.localMusic.blockFolders', 'common.localMusic.onlyScanFolders',
+  'localRec.favorites', 'localRec.dislikes', 'localRec.dailyCache',
+  'common.xiaomusic_did', 'common.xiaomusic_last_url', 'common.xiaomusic_last_time',
+  'common.lastOnlinePlaylistNavId', 'common.lastDriveNavId',
+])
+export const webdavSettingDomain = (key: string): WebDAVOrdinaryDomain | undefined => {
+  if (!Object.prototype.hasOwnProperty.call(settingState.setting, key) ||
+      key.startsWith('sync.') || key.startsWith('common.xiaomi_') || DEVICE_WEBDAV_KEYS.has(key)) return
+  if (key === 'theme.customBgPicPath') return 'images'
+  if (key.startsWith('theme.') || key === 'common.isAutoTheme' || key === 'common.isDarkTheme') return 'themes'
+  return 'settings'
+}
+
+export const webdavThemeSettingKeys = new Set([
+  'theme.dynamicBg', 'theme.dynamicBgGlobal', 'theme.fontShadow', 'theme.isLandscapeStretch',
+  'theme.bottomPlayerBgOpacity', 'theme.bottomPlayerBgRadius', 'theme.searchTipOpacity',
+])
+export const webdavThemeDarkKeys = ['common.isAutoTheme', 'common.isDarkTheme'] as const
+const webdavThemeUnit = (key: string) => webdavThemeSettingKeys.has(key) ? key :
+  webdavThemeDarkKeys.some(item => item === key) ? 'darkMode' : 'pack'
+export const webdavSettingItemId = (key: string) => {
+  const domain = webdavSettingDomain(key)
+  return domain === 'settings' ? 'settings:' + key : domain === 'themes' ? 'themes:' + webdavThemeUnit(key) : undefined
+}
+export const isWebDAVIgnoreItem = (id: string) => {
+  if (id.startsWith('settings:')) return webdavSettingItemId(id.slice(9)) === id
+  if (!id.startsWith('themes:')) return false
+  const key = id.slice(7)
+  return key === 'pack' || key === 'darkMode' || webdavThemeSettingKeys.has(key)
+}
+
+export type WebDAVSettingScope = { ignored: string[]; revisions: Record<string, number> }
+export const getWebDAVSettingScope = (domain: 'settings' | 'themes'): WebDAVSettingScope => {
+  const prefix = domain + ':'
+  const setting: LX.AppSetting = settingState.setting
+  return {
+    ignored: [...new Set((setting['sync.webdav.ignoredSettings'] ?? [])
+      .filter(id => id.startsWith(prefix)).map(id => id.slice(prefix.length)))].sort(),
+    revisions: Object.fromEntries(Object.entries(setting['sync.webdav.ignoredSettingRevisions'] ?? {})
+      .filter(([id]) => id.startsWith(prefix)).map(([id, revision]) => [id.slice(prefix.length), revision])),
+  }
+}
+const profilesKey = 'playDetail.profiles'
+export const isIgnoredWebDAVUnit = (key: string, scope: WebDAVSettingScope) =>
+  scope.ignored.includes(key) || (scope.ignored.includes(profilesKey) && playDetailProfileShadowKeys.has(key))
+// The profile itself is still one compared object. Changing any of its excluded
+// shadows invalidates that comparison; a whole-profile ignore also covers shadows.
+export const sameWebDAVSettingRevision = (key: string, before: WebDAVSettingScope, after: WebDAVSettingScope) => {
+  const same = (id: string) => (before.revisions[id] ?? 0) === (after.revisions[id] ?? 0)
+  return same(key) && (key === profilesKey ? [...playDetailProfileShadowKeys].every(same) :
+    !playDetailProfileShadowKeys.has(key) || same(profilesKey))
+}
+export const hasWebDAVSettingUnits = (domain: 'settings' | 'themes', scope: WebDAVSettingScope) =>
+  domain === 'themes' ? [...webdavThemeSettingKeys, 'darkMode', 'pack'].some(key => !scope.ignored.includes(key)) :
+    Object.keys(settingState.setting).some(key => webdavSettingDomain(key) === 'settings' && !isIgnoredWebDAVUnit(key, scope))
+export const isIgnoredWebDAVItem = (id: string) => {
+  const list: string[] = settingState.setting['sync.webdav.ignoredSettings'] ?? []
+  return list.includes(id) || (list.includes('settings:' + profilesKey) &&
+    id.startsWith('settings:') && playDetailProfileShadowKeys.has(id.slice(9)))
+}
+
+const filterWebDAVSettings = (settings: Partial<LX.AppSetting>, domain: WebDAVOrdinaryDomain) =>
+  Object.fromEntries(Object.entries(settings).filter(([key]) => webdavSettingDomain(key) === domain)) as Partial<LX.AppSetting>
+
+export const filterWebDAVSystemSettings = (settings: Partial<LX.AppSetting>) => filterWebDAVSettings(settings, 'settings')
+export const getWebDAVThemeSettings = () => filterWebDAVSettings(settingState.setting, 'themes')
 
 const getBackupCookies = (settings: Partial<LX.AppSetting>): Partial<LX.AppSetting> => {
   const cookies: Partial<LX.AppSetting> = {}
@@ -113,6 +189,7 @@ const DATA_SELECTION_KEYS = [
 const shouldExcludeStorageKey = (key: string) =>
   DATA_SELECTION_KEYS.includes(key as (typeof DATA_SELECTION_KEYS)[number]) ||
   isPlayStatsStorageKey(key) ||
+  key.startsWith('@webdav_sync_v2_') ||
   key.startsWith('@list__') ||
   key.startsWith('@user_api__') ||
   key === '@theme' ||
@@ -157,6 +234,136 @@ const restorePrivateFiles = async (files: LX.ConfigFile.BackupPrivateFile[]) => 
   }
 }
 
+type BackupData = LX.ConfigFile.AllDataV3['data']
+const resourceDirs = (domain: 'themes' | 'images') => domain === 'themes' ? ['fonts'] : ['theme_images', 'backgrounds']
+const relativeResourcePath = (path: string, roots: string[]) => {
+  const clean = path.replace(/\\/g, '/')
+  const segments = clean.split('/')
+  if (!roots.includes(segments[0]) || segments.length < 2 ||
+      segments.some(segment => !segment || segment === '.' || segment === '..' || segment.includes(':'))) return
+  return segments.join('/')
+}
+
+// Older mobile backups used absolute file URIs. Only recover the managed suffix,
+// never transfer the source device's private storage prefix.
+const managedPath = (value: string, roots: string[]) => {
+  const path = value.replace(/^file:\/\//, '').replace(/\\/g, '/')
+  if (!path.startsWith('/')) return relativeResourcePath(path, roots)
+  const rootIndex = roots.reduce((index, root) => Math.max(index, path.lastIndexOf('/' + root + '/')), -1)
+  return rootIndex < 0 ? undefined : relativeResourcePath(path.slice(rootIndex + 1), roots)
+}
+
+const portableThemes = (value: unknown): LX.Theme[] => {
+  if (!Array.isArray(value)) throw new Error('主题数据格式无效')
+  return value.map(item => {
+    if (!item || typeof item.id !== 'string' || typeof item.name !== 'string' ||
+        typeof item.isDark !== 'boolean' || !item.config?.themeColors || !item.config?.extInfo) {
+      throw new Error('主题数据格式无效')
+    }
+    const theme: LX.Theme = JSON.parse(JSON.stringify(item))
+    for (const config of [theme.config, theme.darkConfig]) {
+      if (!config) continue
+      for (const [key, dir] of [['font-family', 'fonts'], ['bg-image', 'theme_images'], ['bg-image-landscape', 'theme_images']] as const) {
+        const info = config.extInfo as Record<string, unknown>
+        const ref = info[key]
+        if (typeof ref !== 'string' || !ref) continue
+        if (key !== 'font-family' && /^https?:\/\//i.test(ref)) continue
+        const relative = ref.startsWith('/') || ref.startsWith('file://')
+          ? managedPath(ref, [dir])
+          : relativeResourcePath(ref.startsWith(dir + '/') ? ref : dir + '/' + ref, [dir])
+        info[key] = relative?.slice(dir.length + 1) ?? ''
+      }
+    }
+    return theme
+  })
+}
+
+const portableFiles = (files: BackupData['privateFiles'], domain: 'themes' | 'images') => {
+  if (files !== undefined && !Array.isArray(files)) throw new Error('资源备份格式无效')
+  const roots = resourceDirs(domain)
+  const result = new Map<string, LX.ConfigFile.BackupPrivateFile>()
+  for (const file of files ?? []) {
+    if (!file || typeof file.path !== 'string' || typeof file.data !== 'string') throw new Error('资源备份格式无效')
+    const normalized = file.path.replace(/\\/g, '/')
+    if (!roots.includes(normalized.split('/')[0])) continue
+    const path = relativeResourcePath(normalized, roots)
+    if (!path || result.has(path) || file.data.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(file.data))
+      throw new Error('资源路径或内容无效')
+    result.set(path, { path, data: file.data })
+  }
+  return [...result.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+}
+
+// Project every side through the same ownership rule before comparing or applying.
+export const projectWebDAVOrdinaryData = (domain: WebDAVOrdinaryDomain, data: BackupData): BackupData => {
+  if (data.settings !== undefined && (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings))) {
+    throw new Error('设置备份格式无效')
+  }
+  const settings = filterWebDAVSettings(data.settings ?? {}, domain)
+  for (const [key, value] of Object.entries(settings)) {
+    const current = settingState.setting[key as keyof LX.AppSetting]
+    const kind = (item: unknown) => item === null ? 'null' : Array.isArray(item) ? 'array' : typeof item
+    if (key === 'common.langId' ? value !== null && typeof value !== 'string' : kind(value) !== kind(current))
+      throw new Error(`设置备份格式无效：${key}`)
+  }
+  if (domain === 'settings') return { settings }
+  const privateFiles = portableFiles(data.privateFiles, domain)
+  if (domain === 'themes') return {
+    settings,
+    ...(data.themesData == null ? {} : { themesData: portableThemes(data.themesData) }),
+    privateFiles,
+  }
+  const background = settings['theme.customBgPicPath']
+  if (background !== undefined && typeof background !== 'string') throw new Error('背景设置格式无效')
+  if (background) {
+    const relative = managedPath(background, resourceDirs('images'))
+    if (relative) settings['theme.customBgPicPath'] = relative
+    else delete settings['theme.customBgPicPath']
+  }
+  return { settings, privateFiles }
+}
+
+export const refreshWebDAVTheme = async (isCurrent: () => boolean) => {
+  const check = () => { if (!isCurrent()) throw new Error('同步内容已变化，请重新查看') }
+  const { getTheme } = await import('@/theme/themes')
+  const { applyTheme } = await import('@/core/theme')
+  check()
+  const theme = await getTheme()
+  check()
+  await applyTheme(theme)
+}
+
+export const applyWebDAVResourceData = async (
+  domain: 'themes' | 'images', data: BackupData, isCurrent: () => boolean,
+  applySettings: (settings: Partial<LX.AppSetting>) => Promise<void>,
+) => {
+  const check = () => { if (!isCurrent()) throw new Error('同步内容已变化，请重新查看') }
+  const selected = projectWebDAVOrdinaryData(domain, data)
+  const { replaceSyncedThemes } = await import('@/theme/themes')
+  await replaceSyncedThemes(domain === 'themes' ? selected.themesData : undefined, isCurrent, async () => {
+    for (const file of selected.privateFiles ?? []) {
+      check()
+      const path = `${privateStorageDirectoryPath}/${file.path}`
+      await mkdir(path.slice(0, path.lastIndexOf('/')))
+      check()
+      // Restore only received paths; files not in the pack remain untouched.
+      await writeFile(path, file.data, 'base64')
+    }
+  })
+  check()
+  const settings = selected.settings ?? {}
+  if (domain === 'images' && settings['theme.customBgPicPath']) {
+    const background = settings['theme.customBgPicPath']
+    const localPath = `${privateStorageDirectoryPath}/${background}`
+    if (selected.privateFiles?.some(file => file.path === background) && await existsFile(localPath))
+      settings['theme.customBgPicPath'] = 'file://' + localPath
+    else delete settings['theme.customBgPicPath']
+  }
+  check()
+  if (Object.keys(settings).length) await applySettings(settings)
+  await refreshWebDAVTheme(isCurrent)
+}
+
 const getCurrentListData = async (): Promise<LX.List.ListDataFull> => {
   const defaultList = await getListMusics(listState.defaultList.id)
   const loveList = await getListMusics(listState.loveList.id)
@@ -171,7 +378,7 @@ const getCurrentListData = async (): Promise<LX.List.ListDataFull> => {
 const restoreListsSafely = (value: unknown) =>
   restoreListBackupSafely(value, getCurrentListData, overwriteListFull)
 
-export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelection) => {
+export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelection, webdav = false) => {
   const actualSelection = selection ?? {
     lists: true,
     playStats: true,
@@ -192,24 +399,30 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     data.downloadTasks = normalizeDownloadTasksForSync(downloadState.tasks)
   }
   if (actualSelection.settings) {
-    data.settings = selection
+    data.settings = webdav ? filterWebDAVSystemSettings(settingState.setting) : selection
       ? filterBackupSettings(settingState.setting)
       : filterSensitiveSettingsForSync(settingState.setting)
-    const userApiList = await getUserApiList()
-    const userApiScripts: Record<string, string> = {}
-    for (const api of userApiList) userApiScripts[api.id] = await getUserApiScript(api.id)
-    data.userApis = { list: userApiList, scripts: userApiScripts }
-    data.recognitionSource = await musicRecognition.getRecognitionSource()
+    if (!webdav) {
+      data.userApis = await getUserApiBackupSnapshot()
+      data.recognitionSource = await musicRecognition.getRecognitionSource()
+    }
   }
   const privateDirs: string[] = []
   if (actualSelection.themes) privateDirs.push('fonts')
   if (actualSelection.images) privateDirs.push('theme_images', 'backgrounds')
   if (privateDirs.length) {
-    data.privateStorageRoot = privateStorageDirectoryPath
+    if (!webdav) data.privateStorageRoot = privateStorageDirectoryPath
     data.privateFiles = await collectPrivateFiles(privateDirs)
   }
   if (actualSelection.themes) {
-    data.themesData = (await getData('@theme')) as LX.Theme[] | undefined
+    data.themesData = (await getData('@theme', webdav)) as LX.Theme[] | undefined
+    if (webdav) {
+      data.themesData ??= []
+      data.settings = { ...data.settings, ...getWebDAVThemeSettings() }
+    }
+  }
+  if (webdav && actualSelection.images) {
+    data.settings = { ...data.settings, ...filterWebDAVSettings(settingState.setting, 'images') }
   }
   if (actualSelection.cookies) data.cookies = getBackupCookies(settingState.setting)
   if (actualSelection.webAccounts) {
@@ -228,7 +441,7 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
 
 export const restoreBackupData = async (
   data: LX.ConfigFile.AllDataV3['data'],
-  selection: LX.ConfigFile.BackupSelection
+  selection: LX.ConfigFile.BackupSelection,
 ) => {
   const compatibleStats = selection.playStats ? restoreCompatiblePlayStats(data.playStats, data.playHistory) : []
   if (selection.lists) {
@@ -245,8 +458,8 @@ export const restoreBackupData = async (
       await replacePlayStats(compatibleStats)
     }
     if (Array.isArray(data.playHistory)) {
-      await savePlayHistory(data.playHistory)
-      global.app_event.playHistoryUpdated()
+      const { applyPlayHistory } = await import('@/core/player/playHistory')
+      await applyPlayHistory(data.playHistory, undefined, true)
     }
   }
 
@@ -320,6 +533,7 @@ export const restoreBackupData = async (
   }
 
   if (selection.themes && data.themesData) {
-    await saveData('@theme', data.themesData)
+    const { replaceSyncedThemes } = await import('@/theme/themes')
+    await replaceSyncedThemes(data.themesData, () => true)
   }
 }
