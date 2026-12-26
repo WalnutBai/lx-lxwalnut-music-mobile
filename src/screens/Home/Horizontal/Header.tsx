@@ -16,7 +16,7 @@ import { HEADER_HEIGHT as _HEADER_HEIGHT } from '@/config/constant'
 import { type InitState as CommonState } from '@/store/common/state'
 import SearchTypeSelector from '@/screens/Home/Views/Search/SearchTypeSelector'
 import GlobalSearch from '@/components/GlobalSearch'
-import { SettingGroupCount } from '../Vertical/Header'
+import SettingGroupCount from '@/screens/Home/Views/Setting/prts/SettingGroupCount'
 import { Icon } from '@/components/common/Icon'
 import { requestSettingDetailBack } from '@/core/common'
 

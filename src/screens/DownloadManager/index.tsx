@@ -21,11 +21,14 @@ import { useDownloadTasks } from '@/store/download/hook'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { createStyle } from '@/utils/tools'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { getPageScaleSoft, scaleSizeH, setSpText } from '@/utils/pixelRatio'
 import { setComponentId, requestFullscreenDetail, releaseFullscreenDetail } from '@/core/common'
 import { COMPONENT_IDS, HEADER_HEIGHT as _HEADER_HEIGHT } from '@/config/constant'
+import SettingGroupCount from '@/screens/Home/Views/Setting/prts/SettingGroupCount'
+import useBottomInset from '@/hooks/useBottomInset'
 import { removeTask, pauseAllTasks, resumeAllTasks, clearPendingTasks } from '@/core/download'
 import { BOTTOM_PLAYER_HIDDEN_KEY } from '@/hooks/useHideBottomPlayer'
+import { useWindowSize } from '@/utils/hooks'
 
 const SETTINGS_HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
@@ -61,6 +64,10 @@ export default memo(
     const theme = useTheme()
     const surface = useSurface()
     const statusBarHeight = useStatusbarHeight()
+    const { width } = useWindowSize()
+    const bottomInset = useBottomInset()
+    const detailK = getPageScaleSoft(width)
+    const settingsPadding = Math.round(15 * detailK)
 
     useEffect(() => {
       if (embedded || !componentId) return
@@ -253,22 +260,45 @@ export default memo(
 
         {settingsOpen ? (
           <SwipeBackView onBack={() => setSettingsOpen(false)} style={styles.settingsPanel}>
-            <View style={{ height: statusBarHeight }} />
-            <View style={styles.settingsHeader}>
-              <TouchableOpacity
-                onPress={() => setSettingsOpen(false)}
-                style={styles.settingsBack}
-                activeOpacity={0.7}
-              >
-                <Icon name="chevron-left" size={18} />
-              </TouchableOpacity>
-              <Text size={16} numberOfLines={1} style={styles.settingsTitle}>
-                下载设置
-              </Text>
+            <View style={{ paddingTop: statusBarHeight }}>
+              <View style={styles.settingsHeader}>
+                <TouchableOpacity
+                  onPress={() => setSettingsOpen(false)}
+                  style={[
+                    styles.settingsBack,
+                    { backgroundColor: surface.surface, borderColor: surface.border },
+                  ]}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="返回"
+                >
+                  <Icon name="chevron-left" size={18} color={theme['c-app-bar-font']} />
+                </TouchableOpacity>
+                <View style={styles.settingsTitleWrap}>
+                  <Text
+                    size={21}
+                    color={theme['c-app-bar-font']}
+                    numberOfLines={1}
+                    style={styles.settingsTitle}
+                  >
+                    下载设置
+                  </Text>
+                </View>
+                <View style={styles.settingsCount}>
+                  <SettingGroupCount count={1} />
+                </View>
+              </View>
             </View>
             <ScrollView
               style={styles.settingsBody}
-              contentContainerStyle={styles.settingsContent}
+              contentContainerStyle={[
+                styles.settingsContent,
+                {
+                  paddingTop: settingsPadding,
+                  paddingHorizontal: settingsPadding,
+                  paddingBottom: Math.max(40, settingsPadding + bottomInset),
+                },
+              ]}
               keyboardShouldPersistTaps="handled"
             >
               <DownloadSettingsSections />
@@ -342,23 +372,39 @@ const styles = createStyle({
   settingsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 4,
+    paddingLeft: 14,
     height: SETTINGS_HEADER_HEIGHT,
   },
   settingsBack: {
-    width: 44,
-    height: 44,
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
+    marginHorizontal: 2,
+  },
+  settingsTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 7,
   },
   settingsTitle: {
-    flex: 1,
+    flexShrink: 1,
+    fontSize: setSpText(21),
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+  settingsCount: {
+    flexShrink: 0,
+    marginRight: 11,
   },
   settingsBody: {
     flex: 1,
   },
   settingsContent: {
-    paddingHorizontal: 14,
     paddingBottom: 40,
   },
 })

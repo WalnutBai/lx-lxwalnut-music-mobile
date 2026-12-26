@@ -23,7 +23,9 @@ import { requestSettingDetailBack } from '@/core/common'
 import { backToEntityNav, TOOL_NAV_IDS } from './v3BackNav'
 import { useHeaderActions, useHeaderCenter } from './headerActions'
 import { useAk } from '../Views/Setting/prts/useAk'
-import { useSettingSectionCount } from '../Views/Setting/components/Section'
+import SettingGroupCount from '../Views/Setting/prts/SettingGroupCount'
+
+export { default as SettingGroupCount } from '../Views/Setting/prts/SettingGroupCount'
 
 const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {
   nav_search: <SearchTypeSelector />,
@@ -36,42 +38,6 @@ const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
 ]
 
 const SETTING_GROUP_COUNT = 6
-
-export const SettingGroupCount = ({ count: countProp }: { count?: number } = {}) => {
-  const theme = useTheme()
-  const { ak } = useAk()
-  const liveCount = useSettingSectionCount()
-  const count = countProp ?? liveCount
-  return (
-    <View style={styles.settingCount}>
-      <Text
-        size={12}
-        color={ak.accent}
-        style={{
-          fontFamily: 'monospace',
-          fontWeight: '700',
-          fontSize: setSpText(12),
-          letterSpacing: 0.6,
-        }}
-      >
-        {String(count).padStart(2, '0')}
-      </Text>
-      <Text
-        size={10}
-        color={theme['c-app-bar-font']}
-        style={{
-          fontFamily: 'monospace',
-          fontWeight: '700',
-          fontSize: setSpText(10),
-          letterSpacing: 1.4,
-          opacity: 0.55,
-        }}
-      >
-        GROUPS
-      </Text>
-    </View>
-  )
-}
 
 const useNavTitle = (id: CommonState['navActiveId']) => {
   const t = useI18n()
@@ -388,13 +354,6 @@ const styles = createStyle({
   },
   settingSearchRow: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 },
   settingTitle: { flexShrink: 0, marginLeft: 0 },
-  settingCount: {
-    flexShrink: 0,
-    marginRight: 8,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 5,
-  },
   detailCount: { marginRight: 11 },
   rightTitle: { paddingLeft: 16, paddingRight: 16, fontWeight: '500' },
 })
