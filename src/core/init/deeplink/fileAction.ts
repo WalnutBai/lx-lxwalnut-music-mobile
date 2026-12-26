@@ -28,7 +28,7 @@ export const handleFileLXMCAction = async (file: FileType) => {
   handleImportList(file.path, {
     lists: true,
     playStats: true,
-    downloadTasks: true,
+    downloadTasks: false,
     settings: true,
     themes: true,
     images: true,

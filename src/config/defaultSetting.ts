@@ -3,7 +3,7 @@ import { createDefaultPlayDetailProfiles } from '@/core/playDetailProfile'
 import { cloneOriginalTune } from '@/core/bgTune'
 
 const defaultSetting: LX.AppSetting = {
-  version: '2.15',
+  version: '2.16',
   'version.autoCheckUpdate': true,
   'common.isAutoTheme': false,
   'common.isDarkTheme': false,
@@ -47,9 +47,8 @@ const defaultSetting: LX.AppSetting = {
   'common.xiaomi_volume': -1,
   'common.xiaomusic_card_bg_opacity': 45,
   'common.xiaomi_default_source': 'wy',
-  'common.alwaysKeepStatusbarHeight': true,
   'common.lockLandscape': false,
-  'common.autoLandscapeOnCar': true,
+  'common.autoLandscapeOnCar': false,
   'common.hideNavigationBar': false,
   'common.hideStatusBar': false,
   'common.immersiveFullscreen': true,

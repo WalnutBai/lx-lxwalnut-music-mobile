@@ -88,11 +88,7 @@ export default async () => {
     },
   })
 
-  const keepStatusbarHeight =
-    setting['common.alwaysKeepStatusbarHeight'] || setting['common.hideStatusBar']
-  if (keepStatusbarHeight) {
-    setStatusbarHeight(StatusBar.currentHeight ?? 0)
-  }
+  setStatusbarHeight(StatusBar.currentHeight ?? 0)
   bootLog('Statusbar height restored.')
 
   await initTheme(setting)

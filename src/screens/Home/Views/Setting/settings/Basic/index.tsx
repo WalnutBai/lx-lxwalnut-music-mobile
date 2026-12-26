@@ -6,7 +6,6 @@ import Language from './Language'
 import FontSize from './FontSize'
 import ShareType from './ShareType'
 import SplitLeaderboard from './SplitLeaderboard'
-import IsAlwaysKeepStatusbarHeight from './IsAlwaysKeepStatusbarHeight'
 import IsUseSystemFileSelector from './IsUseSystemFileSelector'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
 import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
@@ -28,11 +27,10 @@ export default memo(() => {
         <Section
           title={t('setting_basic_group_general')}
           index="01"
-          count={6}
+          count={5}
           sectionId="setting_basic_general"
         >
           <SplitLeaderboard />
-          <IsAlwaysKeepStatusbarHeight />
           <IsUseSystemFileSelector />
           <IsStartupAutoPlay />
           <IsStartupPushPlayDetailScreen />

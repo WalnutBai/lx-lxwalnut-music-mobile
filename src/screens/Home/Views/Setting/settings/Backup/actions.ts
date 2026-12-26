@@ -205,8 +205,7 @@ const importBackupData = async (
     playStats:
       requestedSelection.playStats &&
       (storedSelection?.playStats ?? (!!data.playStats || !!data.playHistory)),
-    downloadTasks:
-      requestedSelection.downloadTasks && (storedSelection?.downloadTasks ?? !!data.downloadTasks),
+    downloadTasks: false,
     settings:
       requestedSelection.settings &&
       (storedSelection?.settings ?? (!!data.settings || !!data.userApis || !!data.appStorage)),

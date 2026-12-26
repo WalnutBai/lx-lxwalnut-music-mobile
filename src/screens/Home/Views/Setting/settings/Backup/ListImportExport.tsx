@@ -18,7 +18,7 @@ interface SelectInfo {
 const initialSelection: LX.ConfigFile.BackupSelection = {
   lists: true,
   playStats: true,
-  downloadTasks: true,
+  downloadTasks: false,
   settings: true,
   themes: true,
   images: true,

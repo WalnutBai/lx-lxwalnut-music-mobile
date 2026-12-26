@@ -46,8 +46,29 @@ export default {
   page: 0,
   allPage: 1,
 
-  musicSearch(str, page, limit) {
-    const searchRequest = eapiRequest('/api/search/song/list/page', {
+  cloudSearch(str, page, limit) {
+    return eapiRequest('/api/cloudsearch/pc', {
+      s: str,
+      type: 1,
+      limit,
+      total: page == 1,
+      offset: limit * (page - 1),
+    }).promise.then(({ body }) => body)
+  },
+
+  wrapCloudSearchResult(result) {
+    const songs = result?.result?.songs || []
+    return {
+      ...result,
+      data: {
+        resources: songs.map((song) => ({ baseInfo: { simpleSongData: song } })),
+        totalCount: result?.result?.songCount || songs.length,
+      },
+    }
+  },
+
+  songListPageSearch(str, page, limit) {
+    return eapiRequest('/api/search/song/list/page', {
       keyword: str,
       needCorrect: '1',
       channel: 'typing',
@@ -55,8 +76,26 @@ export default {
       scene: 'normal',
       total: page == 1,
       limit,
-    })
-    return searchRequest.promise.then(({ body }) => body)
+    }).promise.then(({ body }) => body)
+  },
+
+  async musicSearch(str, page, limit) {
+    const hasCookie = Boolean(settingState.setting['common.wy_cookie']?.trim())
+    if (hasCookie) {
+      try {
+        const result = await this.songListPageSearch(str, page, limit)
+        if (result?.code === 200 && result.data?.resources?.length) return result
+      } catch (error) {
+        console.log('[WY][search] song_list_page_failed:', error?.message)
+      }
+    }
+    try {
+      const result = await this.cloudSearch(str, page, limit)
+      if (result?.code === 200) return this.wrapCloudSearchResult(result)
+    } catch (error) {
+      console.log('[WY][search] cloudsearch_failed:', error?.message)
+    }
+    return null
   },
 
   async searchBySerpApi(str) {

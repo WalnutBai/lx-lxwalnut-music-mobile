@@ -1193,13 +1193,6 @@ export default memo(
                       <SheetRow label={t('back')} onPress={() => setSheetView('list')} />
                     </SheetCard>
                   </View>
-                  {sheetPlatform === 'kg' ? null : (
-                    <View style={styles.sheetRowWrap}>
-                      <SheetCard>
-                        <SheetRow label={t('login_phone_method')} onPress={() => startPlatformLogin('phone')} />
-                      </SheetCard>
-                    </View>
-                  )}
                   <View style={styles.sheetRowWrap}>
                     <SheetCard>
                       <SheetRow label={t('login_web_method')} onPress={() => startPlatformLogin('web')} />

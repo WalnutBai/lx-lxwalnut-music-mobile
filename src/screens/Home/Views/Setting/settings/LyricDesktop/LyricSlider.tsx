@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import AkSlider from '@/components/common/AkSlider'
@@ -37,6 +37,7 @@ export default memo(
     const theme = useTheme()
     const { s } = useAk()
     const [local, setLocal] = useState(value)
+    const slidingRef = useRef(false)
 
     useEffect(() => {
       setLocal(value)
@@ -58,9 +59,19 @@ export default memo(
               minimumValue={min}
               maximumValue={max}
               step={step}
-              onValueChange={setLocal}
+              onSlidingStart={() => {
+                slidingRef.current = true
+              }}
+              onValueChange={(next) => {
+                if (!slidingRef.current) return
+                setLocal(next)
+              }}
               onSlidingComplete={(next) => {
-                onCommit(Math.round(next))
+                if (!slidingRef.current) return
+                slidingRef.current = false
+                const rounded = Math.round(next)
+                if (rounded === value) return
+                onCommit(rounded)
               }}
             />
             <Text

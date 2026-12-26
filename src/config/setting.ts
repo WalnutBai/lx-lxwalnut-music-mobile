@@ -383,6 +383,10 @@ export const initSetting = async () => {
     }
   }
 
+  if (setting && compareVer((setting.version as string) ?? '', '2.16') < 0) {
+    setting['common.autoLandscapeOnCar'] = false
+  }
+
   if (setting) {
     const radius = setting['theme.bottomPlayerBgRadius']
     if (typeof radius === 'number' && (radius < 16 || radius > 32)) {

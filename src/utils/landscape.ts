@@ -22,7 +22,7 @@ const hasManualLock = (): boolean => settingState.setting['common.lockLandscape'
 const isProjection = (env: DisplayEnvironment): boolean =>
   env.onExternalDisplay || (env.externalDisplay && !env.deskMode)
 
-const autoEnabled = (): boolean => settingState.setting['common.autoLandscapeOnCar'] !== false
+const autoEnabled = (): boolean => settingState.setting['common.autoLandscapeOnCar'] === true
 
 export const shouldLockLandscape = (): boolean => hasManualLock() || (autoEnabled() && castActive)
 

@@ -34,7 +34,9 @@ const rsaEncrypt = (buffer, key) => {
 
 export const weapi = (object) => {
   const text = JSON.stringify(object)
-  const secretKey = String(Math.random()).substring(2, 18)
+  const secretChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+  let secretKey = ''
+  for (let i = 0; i < 16; i++) secretKey += secretChars.charAt(Math.floor(Math.random() * secretChars.length))
   return {
     params: aesEncrypt(
       btoa(

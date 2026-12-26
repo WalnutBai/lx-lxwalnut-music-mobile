@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useI18n } from '@/lang'
+import { weapi } from '@/utils/musicSdk/wy/utils/crypto.js'
 import Modal, { type ModalType } from '@/components/common/Modal'
 import {
   LoginButton,
@@ -21,8 +22,8 @@ export interface WyPhoneLoginModalType {
   show: () => void
 }
 
-const SEND_CAPTCHA_URL = 'https://music.163.com/api/sms/captcha/sent'
-const LOGIN_URL = 'https://music.163.com/api/w/login/cellphone'
+const SEND_CAPTCHA_URL = 'https://music.163.com/weapi/sms/captcha/sent'
+const LOGIN_URL = 'https://music.163.com/weapi/w/login/cellphone'
 
 const isWyRiskVerifyRequired = (body: unknown): string | null => {
   if (!body || typeof body !== 'object') return null
@@ -33,7 +34,7 @@ const isWyRiskVerifyRequired = (body: unknown): string | null => {
   return String(data.url)
 }
 
-const VERIFY_DETECT_JS = `
+export const VERIFY_DETECT_JS = `
 (function() {
   var sent = false
   function notify() {
@@ -159,7 +160,7 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
     if (cooldown > 0) return
     setSending(true)
     try {
-      const formData = { ctcode: '86', secrete: 'music_middleuser_pclogin', cellphone: phone }
+      const formData = weapi({ ctcode: '86', secrete: 'music_middleuser_pclogin', cellphone: phone })
       const { body } = await httpFetch(SEND_CAPTCHA_URL, {
         method: 'post',
         headers: { Referer: 'https://music.163.com' },
@@ -211,7 +212,16 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
     }
     setLogging(true)
     try {
-      const formBody = `type=1&https=true&phone=${encodeURIComponent(phone)}&countrycode=86&captcha=${encodeURIComponent(captcha)}&remember=true`
+      const encrypted = weapi({
+        type: '1',
+        https: 'true',
+        phone,
+        countrycode: '86',
+        captcha,
+        remember: 'true',
+        secureCaptcha: '',
+      })
+      const formBody = `params=${encodeURIComponent(encrypted.params)}&encSecKey=${encodeURIComponent(encrypted.encSecKey)}`
       const resp = await RNFetchBlob.config({ timeout: 20000 }).fetch(
         'POST',
         LOGIN_URL,

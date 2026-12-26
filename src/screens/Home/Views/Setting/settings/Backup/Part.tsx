@@ -15,7 +15,7 @@ const SELECTION_STORAGE_KEY = 'backup_part_selection'
 const INITIAL_SELECTION: LX.ConfigFile.BackupSelection = {
   lists: true,
   playStats: true,
-  downloadTasks: true,
+  downloadTasks: false,
   settings: true,
   themes: true,
   images: true,
@@ -30,7 +30,6 @@ const OPTIONS: Array<{
 }> = [
   { key: 'lists', label: 'setting_backup_option_lists', labelEn: 'lists' },
   { key: 'playStats', label: 'setting_backup_option_play_stats', labelEn: 'stats' },
-  { key: 'downloadTasks', label: 'setting_backup_option_download_tasks', labelEn: 'tasks' },
   { key: 'settings', label: 'setting_backup_option_settings', labelEn: 'config' },
   { key: 'themes', label: 'setting_backup_option_themes', labelEn: 'theme' },
   { key: 'images', label: 'setting_backup_option_images', labelEn: 'images' },
@@ -39,7 +38,7 @@ const OPTIONS: Array<{
 
 let cachedSelection: LX.ConfigFile.BackupSelection | null = null
 const selectionReady = getData<LX.ConfigFile.BackupSelection>(SELECTION_STORAGE_KEY)
-  .then((saved) => (cachedSelection = { ...INITIAL_SELECTION, ...(saved ?? {}) }))
+  .then((saved) => (cachedSelection = { ...INITIAL_SELECTION, ...(saved ?? {}), downloadTasks: false }))
   .catch(() => (cachedSelection = { ...INITIAL_SELECTION }))
 
 export default memo(() => {

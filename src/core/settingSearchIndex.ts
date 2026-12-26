@@ -78,7 +78,6 @@ export const SETTING_SEARCH_MAP: Record<string, GroupId> = {
   setting_backup_part: 'data',
   setting_backup_part_export_list: 'data',
   setting_backup_part_import_list: 'data',
-  setting_basic_always_keep_statusbar_height: 'basic',
   setting_basic_drawer_layout_position: 'basic',
   setting_basic_drawer_layout_position_left: 'basic',
   setting_basic_drawer_layout_position_right: 'basic',

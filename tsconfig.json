@@ -9,5 +9,5 @@
       "@/*": ["src/*"]
     }
   },
-  "exclude": ["node_modules", "build", "dist", "docs"]
+  "exclude": ["node_modules", "build", "dist", "docs", "02-手机端-我爱听歌"]
 }

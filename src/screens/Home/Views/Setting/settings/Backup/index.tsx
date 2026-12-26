@@ -13,7 +13,7 @@ export default memo(() => {
       <Section
         title={t('setting_data_backup')}
         index="01"
-        count={7}
+        count={6}
         sectionId="data_backup"
       >
         <Part />

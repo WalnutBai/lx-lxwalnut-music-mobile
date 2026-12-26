@@ -108,8 +108,6 @@ declare global {
       'common.xiaomusic_card_bg_opacity': number
       'common.xiaomi_default_source': 'wy' | 'tx' | 'kg' | 'kw' | 'mg'
 
-      'common.alwaysKeepStatusbarHeight': boolean
-
       'common.lockLandscape': boolean
 
       'common.autoLandscapeOnCar': boolean
