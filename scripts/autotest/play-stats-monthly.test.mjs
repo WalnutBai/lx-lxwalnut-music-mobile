@@ -12,6 +12,7 @@ const load = (path, modules = {}, globals = {}) => {
     assert.deepEqual(result.diagnostics, [])
     compile.set(path, result.outputText)
   }
+  modules = { '@/core/webdavMusic/logger': { webDAVSyncLog: { info() {}, warn() {}, error() {} } }, ...modules }
   const module = { exports: {} }
   runInNewContext(compile.get(path), { module, exports: module.exports, require(name) {
     assert.ok(name in modules, 'unmocked ' + name); return modules[name]

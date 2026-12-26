@@ -11,3 +11,6 @@ export const webDAVLog = {
     writer.error(...msgs)
   },
 }
+
+// Shared sync emits bounded status events through the existing log filter.
+export const webDAVSyncLog = writer

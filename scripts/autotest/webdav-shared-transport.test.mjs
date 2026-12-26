@@ -28,6 +28,7 @@ const response = (status, data, headers = {}) => ({
 
 const fixture = () => {
   const calls = []
+  const logs = []
   const replies = []
   const factoryCalls = []
   const legacyCalls = []
@@ -113,11 +114,11 @@ const fixture = () => {
           },
         }
       case '@/store/setting/state': return { default: { setting } }
-      case '@/core/webdavMusic/logger': return { webDAVLog: { warn() {}, error() {} } }
+      case '@/core/webdavMusic/logger': return { webDAVLog: { warn() {}, error() {} }, webDAVSyncLog: { warn: text => logs.push(text) } }
       default: return {}
     }
   }, exports)
-  return { transport: exports, calls, replies, factoryCalls, legacyCalls, connectionCalls, connectionReplies, setting, probeCalls, probeReplies, probeFiles, directories, directoryCalls }
+  return { transport: exports, logs, calls, replies, factoryCalls, legacyCalls, connectionCalls, connectionReplies, setting, probeCalls, probeReplies, probeFiles, directories, directoryCalls }
 }
 
 for (const etag of ['"quoted"', 'providerUnquoted']) {
@@ -511,4 +512,14 @@ test('cancel during cleanup; allow the owned deletion to complete without a test
   await assert.rejects(active, /取消/)
   assert.deepEqual(probeCalls.map(x => x.method), ['PUT', 'GET', 'DELETE'])
   assert.equal(probeFiles.size, 0)
+})
+
+
+test('read retry records HTTP status once without logging body or DAV path', async () => {
+  const f = fixture()
+  f.replies.push(httpError(503), response(200,'do-not-log-body', {etag:'v1'}))
+  assert.equal((await f.transport.readSharedFile(path)).kind,'present')
+  assert.equal(f.logs.filter(line => line.includes('event=transport_retry status=retry http_status=503')).length,1)
+  assert.equal(f.logs.join(' ').includes(path),false)
+  assert.equal(f.logs.join(' ').includes('do-not-log-body'),false)
 })
