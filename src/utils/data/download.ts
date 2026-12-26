@@ -3,12 +3,24 @@ import { storageDataPrefix } from '@/config/constant'
 
 const DOWNLOAD_TASKS_KEY = storageDataPrefix.downloadList
 
+// Imported paths belong to another installation and never represent a locally owned file.
+const clearImportedPaths = (task: LX.Download.DownloadTask): LX.Download.DownloadTask => ({
+  ...task,
+  filePath: '',
+  localFilePath: undefined,
+  remotePath: undefined,
+  remoteUrl: undefined,
+  musicInfo: task.musicInfo?.source === 'local'
+    ? { ...task.musicInfo, meta: { ...task.musicInfo.meta, filePath: '' } }
+    : task.musicInfo,
+})
+
 const normalizeDownloadTasks = (tasks: LX.Download.DownloadTask[]): LX.Download.DownloadTask[] =>
   tasks.map((task) => {
-    if (task.status === 'downloading' || task.status === 'waiting') {
-      return { ...task, status: 'paused' }
-    }
-    return task
+    const normalized = task.status === 'downloading' || task.status === 'waiting'
+      ? { ...task, status: 'paused' as const }
+      : task
+    return normalized.isRemoteSynced ? clearImportedPaths(normalized) : normalized
   })
 
 export const normalizeDownloadTasksForSync = (
@@ -35,10 +47,9 @@ export const normalizeDownloadTasksForSync = (
 export const normalizeRemoteSyncedDownloadTasks = (
   tasks: LX.Download.DownloadTask[]
 ): LX.Download.DownloadTask[] =>
-  normalizeDownloadTasksForSync(tasks).map((task) => ({
-    ...task,
-    isRemoteSynced: true,
-  }))
+  normalizeDownloadTasksForSync(tasks).map((task) =>
+    clearImportedPaths({ ...task, isRemoteSynced: true })
+  )
 
 export const getDownloadTasks = async (): Promise<LX.Download.DownloadTask[]> => {
   const tasks = await getData<LX.Download.DownloadTask[]>(DOWNLOAD_TASKS_KEY)
