@@ -106,7 +106,7 @@ export default forwardRef<WebDAVConfigDialogType>((_, ref) => {
   }
 
   return (
-    <Dialog ref={dialogRef} title={t('setting_sync_webdav_config')} onRequestHide={requestCancel}>
+    <Dialog ref={dialogRef} title={t('setting_sync_webdav_config')} width="86%" onRequestHide={requestCancel}>
       <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled">
         <AkField
           label={t('setting_sync_webdav_url')}
