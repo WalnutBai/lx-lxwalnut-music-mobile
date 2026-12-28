@@ -27,9 +27,11 @@ const sharedLabels = compile(readFileSync(new URL('../../src/lang/index.ts', imp
   './zh-cn.json': lang['zh-cn'], './zh-tw.json': lang['zh-tw'], './i18n': {},
 })
 const format = compile(presentation, { '@/lang': sharedLabels })
+const profile = compile(readFileSync(new URL('../../src/core/playDetailProfile.ts', import.meta.url), 'utf8'))
+const { filterWebDAVSettingSelections } = compile(readFileSync(new URL('../../src/core/sync/syncHelpers.ts', import.meta.url), 'utf8'), { '@/core/playDetailProfile': profile })
 const translate = (key, values = {}) => Object.entries(values).reduce((msg, [k, v]) => msg.replaceAll('{' + k + '}', String(v)), lang[activeLocale][key] ?? '')
 const jsx = (type, props) => ({ type, props })
-const mod = { exports: compile(dialog, {
+const dialogMocks = {
   react: { forwardRef: render => render, useMemo: fn => fn(), useState: () => [undefined, () => {}] },
   'react/jsx-runtime': { jsx, jsxs: jsx },
   'react-native': { View: 'View', Pressable: 'Pressable' },
@@ -40,9 +42,10 @@ const mod = { exports: compile(dialog, {
   '../../prts/useAk': { useAk: () => ({ ak: {}, s: x => x }) },
   '@/theme/themes/themes': { default: [{ id: 'editorial', name: '暖陶晨光' }], __esModule: true },
   './conflictPresentation': format,
-  '@/core/sync/syncHelpers': { isWebDAVIgnoreItem: id => id.startsWith('settings:') || id.startsWith('themes:') },
+  '@/core/sync/syncHelpers': { filterWebDAVSettingSelections, isWebDAVIgnoreItem: id => id.startsWith('settings:') || id.startsWith('themes:') },
   '../../prts/AkButton': { default: 'AkButton', __esModule: true },
-}) }
+}
+const mod = { exports: compile(dialog, dialogMocks) }
 const { collectConflictSelection } = mod.exports
 
 const pending = [
@@ -74,8 +77,43 @@ test('all playlist decisions submit together, and missing remote and unknown cho
   assert.equal(result.selected.length, 1)
 })
 
+test('playlist apply button shows synchronizing while busy and prevents repeat submits', () => {
+  const rows = pending.slice(0, 2)
+  const choices = { 'song:n': 'remote', 'song:o': 'local' }
+  let picks, hook
+  const { default: render } = compile(dialog, {
+    ...dialogMocks,
+    react: { ...dialogMocks.react, useState: () => [hook++ === 0 ? picks : undefined, () => {}] },
+  })
+  const calls = []
+  for (const locale of ['zh-cn', 'zh-tw']) {
+    activeLocale = locale
+    const run = (disabled, selected) => {
+      picks = { revision: 7, choices: selected }
+      hook = 0
+      return render({ pending: rows, revision: 7, disabled,
+        onApply: (selection, revision) => calls.push([{ ...selection }, revision]) }, null).props
+    }
+    const incomplete = run(false, { 'song:n': 'remote' })
+    assert.equal(incomplete.disabledConfirm, true)
+    assert.equal(incomplete.confirmText, translate('setting_sync_webdav_conflict_apply'))
+    const ready = run(false, choices)
+    assert.equal(ready.disabledConfirm, false)
+    assert.equal(ready.confirmText, translate('setting_sync_webdav_conflict_apply'))
+    ready.onConfirm()
+    const busy = run(true, choices)
+    assert.equal(busy.disabledConfirm, true)
+    assert.equal(busy.confirmText, translate('setting_sync_webdav_syncing'))
+    busy.onConfirm()
+    const done = run(false, choices)
+    assert.equal(done.disabledConfirm, false)
+    assert.equal(done.confirmText, translate('setting_sync_webdav_conflict_apply'))
+  }
+  assert.deepEqual(calls, [[choices, 7], [choices, 7]])
+})
+
 test('each new WebDAV label is available in both UI locales', () => {
-  const ui = dialog + presentation + readFileSync(new URL('index.tsx', screen), 'utf8')
+  const ui = dialog + presentation + readFileSync(new URL('index.tsx', screen), 'utf8') + readFileSync(new URL('WebDAVIgnoreList.tsx', screen), 'utf8')
   const keys = [...new Set([...ui.matchAll(/['"](setting_sync_webdav_[a-z_]+)['"]/g)].map((match) => match[1]))]
   assert(keys.length > 20)
   for (const locale of ['zh-cn', 'zh-tw']) {
@@ -95,7 +133,7 @@ const resources = (resourceCount, themeCount, fields = [], examples = []) => ({ 
 const sources = (count, examples) => ({ kind: 'sources', count, examples })
 const settingRows = [
   { id: 'settings:common.drawerLayoutPosition', group: 'settings', title: '系统设置 · common.drawerLayoutPosition', local: 'left', remote: 'right' },
-  { id: 'settings:common.isEnableLog', group: 'settings', title: '系统设置 · common.isEnableLog', local: 'true', remote: 'false' },
+  { id: 'settings:common.hideStatusBar', group: 'settings', title: '系统设置 · common.hideStatusBar', local: 'true', remote: 'false' },
   { id: 'settings:common.homeFeedSource', group: 'settings', title: '系统设置 · common.homeFeedSource', local: 'tx', remote: 'kg' },
   { id: 'themes', title: '主题', local: resources(0, 0, [{ key: 'theme.id', value: 'editorial' }, { key: 'common.isAutoTheme', value: 'true' }]), remote: resources(0) },
   { id: 'cookies:tx', title: 'QQ', local: 'A', remote: 'B' },
@@ -112,12 +150,23 @@ test('3 groups, one localized heading per group, all settings preserve raw decis
     assert(displayed.includes(lang[locale].setting_sync_webdav_value_enabled))
     assert(displayed.includes(lang[locale].source_real_tx))
     assert(displayed.some(v => v.includes('暖陶晨光')))
-    assert(!displayed.some(v => /common\.(drawerLayoutPosition|isEnableLog|homeFeedSource|isAutoTheme)/.test(v)))
+    assert(!displayed.some(v => /common\.(drawerLayoutPosition|hideStatusBar|homeFeedSource|isAutoTheme)/.test(v)))
   }
   const partial = collectConflictSelection(settingRows, { 'settings:common.drawerLayoutPosition': 'local', themes: 'remote' })
-  assert.deepEqual({ ...partial.selection }, { themes: 'remote' })
-  const all = collectConflictSelection(settingRows, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.isEnableLog': 'remote', 'settings:common.homeFeedSource': 'remote' })
-  assert.deepEqual({ ...all.selection }, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.isEnableLog': 'remote', 'settings:common.homeFeedSource': 'remote' })
+  assert.deepEqual({ ...partial.selection }, { 'settings:common.drawerLayoutPosition': 'local', themes: 'remote' })
+  assert.equal(partial.selected.find(item => item.key === 'settings').count, 1)
+  const all = collectConflictSelection(settingRows, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.hideStatusBar': 'remote', 'settings:common.homeFeedSource': 'remote' })
+  assert.deepEqual({ ...all.selection }, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.hideStatusBar': 'remote', 'settings:common.homeFeedSource': 'remote' })
+})
+test('related playback profile conflicts submit together; unrelated settings submit independently', () => {
+  const ids = ['settings:playDetail.profiles', 'settings:playDetail.style.newUI', 'settings:playDetail.vertical.style.lrcFontSize', 'settings:player.playQuality']
+  const rows = ids.map(id => ({ id, group: 'settings', title: '', local: 'L', remote: 'R' }))
+  const partial = collectConflictSelection(rows, { [ids[0]]: 'remote', [ids[3]]: 'local' })
+  assert.deepEqual({ ...partial.selection }, { [ids[3]]: 'local' })
+  assert.equal(partial.incompleteProfile, true)
+  assert.equal(collectConflictSelection(rows, { [ids[2]]: 'local' }).selected.length, 0)
+  const all = Object.fromEntries(ids.map(id => [id, 'remote']))
+  assert.deepEqual({ ...collectConflictSelection(rows, all).selection }, all)
 })
 test('structured whole-theme summaries stay concise without an expand control', () => {
   const fields = ['theme.id', 'theme.lightId', 'theme.fontShadow', 'theme.gradientBg', 'theme.sectionOpacity']
@@ -235,7 +284,7 @@ test('theme pack and scalar controls share one group, localized states and immut
   }
   const choices={'themes:theme.bottomPlayerBgOpacity':'remote','themes:darkMode':'local','themes:pack':'remote'}
   assert.deepEqual({...collectConflictSelection(rows,choices).selection},choices)
-  assert.deepEqual({...collectConflictSelection(rows,{'themes:pack':'remote'}).selection},{})
+  assert.deepEqual({...collectConflictSelection(rows,{'themes:pack':'remote'}).selection},{'themes:pack':'remote'})
 })
 
 test('ignore buttons exist only on logical settings and theme rows and use stable IDs, not display text', async () => {
@@ -295,4 +344,57 @@ test('initial playlist conflicts are titled using the existing locale and must a
 test('unknown setting and removed translation both fall back to the actual setting key',()=>{
   assert.equal(format.rowTitle('settings','settings:future.setting','',()=>''),'future.setting')
   assert.equal(format.rowTitle('settings','settings:player.playQuality','',()=>''),'player.playQuality')
+})
+
+test('ignore manager renders localized groups, searches, filters and keeps the profile shadow read-only', () => {
+  const ids = ['settings:player.playQuality', 'settings:playDetail.profiles', 'settings:playDetail.vertical.style.lrcFontSize', 'themes:darkMode', 'themes:pack']
+  let state = ['', false], nextHook = 0
+  const { default: render } = compile(readFileSync(new URL('WebDAVIgnoreList.tsx', screen), 'utf8'), {
+    ...dialogMocks,
+    react: { memo: fn => fn, useMemo: fn => fn(), useState: initial => {
+      const index = nextHook++
+      return [state[index] ?? initial, value => { state[index] = typeof value === 'function' ? value(state[index]) : value }]
+    }},
+    '@/core/sync/syncHelpers': { getWebDAVIgnoreItems: () => ids },
+    '@/core/playDetailProfile': { playDetailProfileShadowKeys: new Set(['playDetail.vertical.style.lrcFontSize']) },
+    '@/components/common/Input': { default: 'Input', __esModule: true },
+    '../../prts/AkCheck': { default: 'AkCheck', __esModule: true },
+  })
+  const calls = []
+  const walk = node => Array.isArray(node) ? node.flatMap(walk) : node && typeof node === 'object' ? [node, ...walk(node.props?.children)] : []
+  const show = (ignored = [], disabled = false) => {
+    nextHook = 0
+    return walk(render({ ignored, disabled, onChange: (...args) => calls.push(args) }))
+  }
+  for (const locale of ['zh-cn','zh-tw']) {
+    activeLocale = locale
+    state = ['', false]
+    let nodes = show(['settings:playDetail.profiles'])
+    let checks = nodes.filter(node => node.type === 'AkCheck')
+    assert.equal(checks.length, 6)
+    assert.equal(checks[1].props.value, false)
+    assert.equal(checks[2].props.value, true)
+    assert.equal(checks[3].props.value, true)
+    assert.equal(checks[3].props.disabled, true)
+    assert(nodes.some(node => node.type === 'Text' && node.props.children === translate('setting_sync_webdav_ignore_profile')))
+    checks[1].props.onChange(true)
+    const qualityLabel = format.rowTitle('settings', ids[0], ids[0], translate)
+    nodes.find(node => node.type === 'Input').props.onChangeText('  ' + qualityLabel + '  ')
+    nodes = show()
+    assert.equal(nodes.filter(node => node.type === 'AkCheck').length, 2)
+    nodes.find(node => node.type === 'Input').props.onChangeText('')
+    nodes = show(['settings:player.playQuality'])
+    nodes.filter(node => node.type === 'AkCheck')[0].props.onChange(true)
+    nodes = show(['settings:player.playQuality'])
+    checks = nodes.filter(node => node.type === 'AkCheck')
+    assert.equal(checks.length, 2)
+    assert.equal(checks[1].props.value, true)
+    checks[1].props.onChange(false)
+    nodes = show([])
+    assert.equal(nodes.filter(node => node.type === 'AkCheck').length, 1)
+    assert(nodes.some(node => node.type === 'Text' && node.props.children === translate('setting_sync_webdav_ignore_empty')))
+    state = ['', false]
+    assert(show([], true).filter(node => node.type === 'AkCheck').slice(1).every(node => node.props.disabled))
+  }
+  assert.deepEqual(calls, Array.from({length: 2}, () => [[ids[0], true], [ids[0], false]]).flat())
 })

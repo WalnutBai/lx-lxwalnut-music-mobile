@@ -4,7 +4,7 @@ import { preserveIgnoredProfileFields } from '@/core/playDetailProfile'
 import settingActions from '@/store/setting/action'
 import {
   applyWebDAVResourceData, getAllDataForSync, getWebDAVThemeSettings, projectWebDAVOrdinaryData, refreshWebDAVTheme, webdavSettingDomain,
-  getWebDAVSettingScope, filterWebDAVSettingScope, hasWebDAVSettingUnits, isIgnoredWebDAVUnit, isWebDAVIgnoreItem, sameWebDAVSettingRevision, webdavThemeSettingKeys as themeKeys, webdavThemeDarkKeys as darkKeys,
+  getWebDAVSettingScope, filterWebDAVSettingScope, filterWebDAVSettingSelections, hasWebDAVSettingUnits, isIgnoredWebDAVUnit, isWebDAVIgnoreItem, sameWebDAVSettingRevision, webdavThemeSettingKeys as themeKeys, webdavThemeDarkKeys as darkKeys,
   type WebDAVOrdinaryDomain, type WebDAVSettingScope,
 } from './syncHelpers'
 import { createWebDAVResourceZip, parseWebDAVZipFile } from './webdavBackupFormat'
@@ -121,18 +121,19 @@ const compareFields = (
     else if (direction === 'download') download.push(key)
     else equal.push(key)
   }
-  let valid = mode !== 'resolve' || !!chooseCurrentRows(rows, domain, choices, record, fence)
-  if (!valid && isReducedScope(previous, scope)) {
+  let selected = mode === 'resolve' ? chooseCurrentRows(rows, domain, choices, record, fence, true) : undefined
+  if (mode === 'resolve' && !selected && isReducedScope(previous, scope)) {
     const oldFence = makeFence(target, hashFields(scoped(L, previous)), hashFields(scoped(R, previous)), originalBase, previous)
-    valid = !!chooseCurrentRows(rows, domain, choices, record, oldFence)
+    selected = chooseCurrentRows(rows, domain, choices, record, oldFence, true)
   }
-  if (mode === 'resolve' && valid) {
-    for (const row of rows.splice(0)) {
-      const key = row.id.slice(domain.length + 1)
-      ;(choices[row.id] === 'local' ? upload : download).push(key)
-    }
+  const accepted = selected ? filterWebDAVSettingSelections(rows, rows.filter(row => selected.has(row.id))) : []
+  const acceptedIds = new Set(accepted.map(row => row.id))
+  for (const { id } of accepted) {
+    const key = id.slice(domain.length + 1)
+    ;(selected!.get(id) === 'local' ? upload : download).push(key)
   }
-  return { lHash, rHash, base, scope, fence, rows, upload, download, equal, valid }
+  const remaining = rows.filter(row => !acceptedIds.has(row.id))
+  return { lHash, rHash, base, scope, fence, rows: remaining, upload, download, equal, valid: mode !== 'resolve' || !!accepted.length }
 }
 
 const finishFields = async (

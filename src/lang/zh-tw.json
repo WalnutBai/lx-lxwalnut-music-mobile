@@ -813,6 +813,7 @@
   "setting_sync_webdav_conflict_scope": "將處理：{items}",
   "setting_sync_webdav_conflict_pending": "有 {count} 組衝突待處理",
   "setting_sync_webdav_conflict_handle": "處理 ›",
+  "setting_sync_webdav_profile_choices_required": "播放詳情版面和關聯設定的衝突需一起選擇",
   "setting_sync_webdav_playlist_choices_remaining": "歌單還有 {count} 處待選擇",
   "setting_sync_webdav_sync_now": "立即同步",
   "setting_sync_webdav_syncing": "同步中…",

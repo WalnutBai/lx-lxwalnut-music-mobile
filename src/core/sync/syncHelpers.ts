@@ -149,6 +149,16 @@ export const getWebDAVSettingScope = (domain: 'settings' | 'themes'): WebDAVSett
   })
 }
 const profilesKey = 'playDetail.profiles'
+// Applying a profile or changing its layout can regenerate the displayed shadow fields.
+// Submit their conflicting choices together so an unselected shadow cannot be overwritten.
+export const filterWebDAVSettingSelections = <T extends { id: string }>(rows: T[], picked: T[]): T[] => {
+  const activatesProfile = (id: string) => id === 'settings:' + profilesKey || id === 'settings:playDetail.style.newUI'
+  if (!rows.some(row => activatesProfile(row.id))) return picked
+  const related = (id: string) => activatesProfile(id) ||
+    (id.startsWith('settings:') && playDetailProfileShadowKeys.has(id.slice(9)))
+  const selected = new Set(picked.map(row => row.id))
+  return rows.some(row => related(row.id) && !selected.has(row.id)) ? picked.filter(row => !related(row.id)) : picked
+}
 export const isIgnoredWebDAVUnit = (key: string, scope: WebDAVSettingScope) =>
   scope.ignored.includes(key) || (scope.ignored.includes(profilesKey) && playDetailProfileShadowKeys.has(key))
 // The profile itself is still one compared object. Changing any of its excluded

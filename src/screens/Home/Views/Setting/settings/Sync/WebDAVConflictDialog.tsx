@@ -9,7 +9,7 @@ import { useWindowSize } from '@/utils/hooks'
 import themes from '@/theme/themes/themes'
 import { groupTitle, rowTitle, formatConflictValue } from './conflictPresentation'
 import type { WebDAVConflictRow as Conflict } from '@/core/sync/webdavSharedState'
-import { isWebDAVIgnoreItem } from '@/core/sync/syncHelpers'
+import { filterWebDAVSettingSelections, isWebDAVIgnoreItem } from '@/core/sync/syncHelpers'
 import AkButton from '../../prts/AkButton'
 
 const themeNames = Object.fromEntries(themes.map(({ id, name }) => [id, name]))
@@ -144,20 +144,28 @@ export const groupConflicts = (pending: Conflict[]) => {
 export const collectConflictSelection = (pending: Conflict[], choices: Choices) => {
   const groups = groupConflicts(pending)
   const selection: Choices = Object.create(null)
-  const selected: Array<{ key: string; title: string }> = []
+  const selected: Array<{ key: string; title: string; count?: number }> = []
   let remainingPlaylists = 0
+  let incompleteProfile = false
   for (const [key, group] of groups) {
-    const remaining = group.filter(({ id, localMissing, remoteMissing }) => {
+    let picked = group.filter(({ id, localMissing, remoteMissing }) => {
       const side = choices[id]
-      return side === 'local' ? !!localMissing : side !== 'remote' || !!remoteMissing
-    }).length
+      return side === 'local' ? !localMissing : side === 'remote' && !remoteMissing
+    })
+    if (key === 'settings') {
+      const accepted = filterWebDAVSettingSelections(group, picked)
+      incompleteProfile = accepted.length !== picked.length
+      picked = accepted
+    }
+    const remaining = group.length - picked.length
     if (key === 'playlists' || key === 'lists') remainingPlaylists = remaining
-    if (remaining) continue
-    for (const { id } of group) selection[id] = choices[id]
-    selected.push({ key, title: group[0].title })
+    const byField = key === 'settings' || key === 'themes'
+    if (!picked.length || (remaining && !byField)) continue
+    for (const { id } of picked) selection[id] = choices[id]
+    selected.push({ key, title: group[0].title, ...(byField && remaining ? { count: picked.length } : {}) })
   }
 
-  return { groups, selection, selected, remainingPlaylists }
+  return { groups, selection, selected, remainingPlaylists, incompleteProfile }
 }
 
 export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disabled, onApply, onIgnore, onClose }: Props, ref) => {
@@ -168,7 +176,7 @@ export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disable
   const [picks, setPicks] = useState<{ revision: number; choices: Choices }>()
   const [expanded, setExpanded] = useState<{ revision: number; id: string }>()
   const choices = picks?.revision === revision ? picks.choices : undefined
-  const { groups, selection, selected, remainingPlaylists } = useMemo(
+  const { groups, selection, selected, remainingPlaylists, incompleteProfile } = useMemo(
     () => collectConflictSelection(pending, choices ?? {}),
     [pending, choices]
   )
@@ -218,6 +226,11 @@ export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disable
             {t('setting_sync_webdav_playlist_choices_remaining', { count: remainingPlaylists })}
           </Text>
         ) : null}
+        {incompleteProfile ? (
+          <Text size={13} color={ak.fgSecondary} style={{ marginBottom: s(8) }}>
+            {t('setting_sync_webdav_profile_choices_required')}
+          </Text>
+        ) : null}
         {[...groups].map(([key, group]) => (
           <View key={key} style={{ marginBottom: s(12), borderBottomWidth: s(1), borderBottomColor: ak.borderSubtle, paddingBottom: s(8) }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: s(8) }}>
@@ -250,8 +263,8 @@ export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disable
         {selected.length ? (
           <Text color={ak.fgSecondary} size={12} style={{ marginBottom: s(8) }}>
             {t('setting_sync_webdav_conflict_scope', {
-              items: selected.map(({ key, title }) => (
-                groupTitle(key, title, t)
+              items: selected.map(({ key, title, count }) => (
+                groupTitle(key, title, t) + (count === undefined ? '' : `（${t('setting_sync_webdav_group_count', { count })}）`)
               )).join('、'),
             })}
           </Text>

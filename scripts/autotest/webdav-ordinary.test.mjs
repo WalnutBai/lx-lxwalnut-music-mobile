@@ -254,6 +254,30 @@ test('W05: independent setting edits merge once and only a same-key conflict is 
   assert.equal(f.writes.length, count)
   assert.equal((await f.record('settings')).conflicts, undefined)
 })
+test('settings resolve only selected rows while preserving both versions and the pending comparison', async () => {
+  const f = fixture()
+  await f.run('settings')
+  const prior = (await f.record('settings')).mapping[fontSize]
+  f.updateSetting({ [quality]: 'flac', [fontSize]: 350 })
+  f.putSettings({ ...f.getSettings().data, [quality]: '128k', [fontSize]: 400 })
+  const rows = await f.run('settings')
+  assert.deepEqual(new Set(rows.map(row => row.id)), new Set([settingId(quality), settingId(fontSize)]))
+  const writes = f.writes.length
+  const remaining = await f.run('settings', 'resolve', { [settingId(quality)]: 'local' })
+  assert.deepEqual(remaining.map(row => row.id), [settingId(fontSize)])
+  assert.equal(f.writes.length, writes + 1)
+  assert.equal(f.getSettings().data[quality], 'flac')
+  assert.equal(f.getSettings().data[fontSize], 400)
+  assert.equal(f.settings[fontSize], 350)
+  assert.deepEqual((await f.record('settings')).mapping[fontSize], prior)
+  assert.deepEqual((await f.record('settings')).conflicts, remaining)
+  assert.deepEqual(await f.run('settings'), remaining)
+  assert.equal(f.writes.length, writes + 1)
+  assert.deepEqual(await f.run('settings', 'resolve', { [settingId(fontSize)]: 'remote' }), [])
+  assert.equal(f.settings[fontSize], 400)
+  assert.equal(f.writes.length, writes + 1)
+})
+
 test('W03: a stale settings choice cannot overwrite changed content; unrelated data does not reset it', async () => {
   const f = fixture()
   f.putSettings({ [fontSize]: 300 })
@@ -466,6 +490,31 @@ test('actual common.updateSetting keeps downloaded full playback profiles and in
   assert.ok(Object.values(f.settings['playDetail.profiles']).every(p => p.showQuality))
 })
 
+test('partial setting resolution does not overwrite an unselected profile shadow on player activation', async () => {
+  const f=fixture({actualProfiles:true})
+  activate(f, 'v2', false)
+  await f.run('settings', 'upload')
+  f.updateSetting({[fontSize]:310, [quality]:'flac'})
+  const cloud=f.getSettings().data
+  cloud[profilesKey].v2_portrait.lrcFontSize=190
+  cloud[fontSize]=190
+  cloud[quality]='128k'
+  f.putSettings(cloud)
+  const rows=await f.run('settings')
+  assert.deepEqual(new Set(rows.map(row=>row.id)),new Set([settingId(profilesKey),settingId(fontSize),settingId(quality)]))
+  await assert.rejects(f.run('settings','resolve',{[settingId(profilesKey)]:'remote'}),/同步内容已变化/)
+  const remaining=await f.run('settings','resolve',{[settingId(profilesKey)]:'remote',[settingId(quality)]:'local'})
+  assert.deepEqual(new Set(remaining.map(row=>row.id)),new Set([settingId(profilesKey),settingId(fontSize)]))
+  assert.equal(f.getSettings().data[quality],'flac')
+  assert.equal(f.settings[fontSize],310)
+  assert.equal(f.settings[profilesKey].v2_portrait.lrcFontSize,310)
+  activate(f,'v2',false)
+  assert.equal(f.settings[fontSize],310)
+  assert.deepEqual(await f.run('settings','resolve',{[settingId(profilesKey)]:'remote',[settingId(fontSize)]:'remote'}),[])
+  activate(f,'v2',false)
+  assert.equal(f.settings[fontSize],190)
+})
+
 test('actual theme mutation registry queues local save and removal after cloud replacement; failure never changes cache', async () => {
   const original = global.app_event
   const events = []
@@ -639,6 +688,36 @@ test('theme settings merge independent units once while preserving unresolved va
   assert.equal(f.writes.length, writes + 1)
   assert.equal(f.restoredFiles.length,0)
   assert.equal(f.refreshes,0)
+})
+
+test('theme pack and other scalar conflicts remain unresolved after applying a single scalar', async () => {
+  const f = fixture()
+  f.storage.set('@theme', [theme()])
+  f.files.set(root + '/fonts/test.ttf', file('fonts/test.ttf', 'local-font').data)
+  await f.run('themes', 'upload')
+  const before = await f.record('themes')
+  f.updateSetting({ [themeOpacity]: 55, [themeRadius]: 30 })
+  f.storage.set('@theme', [theme('#000')])
+  const cloud = remoteThemes(f)
+  f.putResource('themes', { ...cloud, themesData: [theme('#123')], settings: { ...cloud.settings, [themeOpacity]: 65, [themeRadius]: 25 } })
+  const pending = await f.run('themes')
+  assert.deepEqual(new Set(pending.map(row => row.id)), new Set([themeRow(themeOpacity), themeRow(themeRadius), 'themes:pack']))
+  const writes = f.writes.length
+  const remaining = await f.run('themes', 'resolve', { [themeRow(themeOpacity)]: 'remote' })
+  assert.deepEqual(new Set(remaining.map(row => row.id)), new Set([themeRow(themeRadius), 'themes:pack']))
+  assert.equal(f.settings[themeOpacity], 65)
+  assert.equal(f.settings[themeRadius], 30)
+  assert.equal(remoteThemes(f).settings[themeRadius], 25)
+  assert.equal(f.writes.length, writes)
+  assert.equal(f.restoredFiles.length, 0)
+  assert.equal(f.themeReplacements, 0)
+  assert.deepEqual((await f.record('themes')).mapping.pack, before.mapping.pack)
+  assert.deepEqual(await f.run('themes'), remaining)
+  const second = await f.run('themes', 'resolve', { [themeRow(themeRadius)]: 'local' })
+  assert.deepEqual(second.map(row => row.id), ['themes:pack'])
+  assert.equal(remoteThemes(f).settings[themeRadius], 30)
+  assert.equal(f.writes.length, writes + 1)
+  assert.equal(f.themeReplacements, 0)
 })
 
 test('old aggregate-only theme baseline uses first per-unit comparison, without silently overwriting', async () => {

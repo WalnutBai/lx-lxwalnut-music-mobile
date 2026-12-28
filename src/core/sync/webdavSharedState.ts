@@ -125,9 +125,11 @@ export const chooseCurrentRows = (
   choices: Readonly<Record<string, WebDAVChoice>>,
   record: SharedRecord,
   fence: string,
+  partial = false,
 ) => {
   if (record.fence !== fence) return undefined
-  const current = rows.filter(row => (row.group ?? row.id) === group)
+  const current = rows.filter(row => (row.group ?? row.id) === group &&
+    (!partial || Object.prototype.hasOwnProperty.call(choices, row.id)))
   if (!current.length || current.some(row => !((choices[row.id] === 'local' && !row.localMissing) || (choices[row.id] === 'remote' && !row.remoteMissing)))) {
     return undefined
   }
