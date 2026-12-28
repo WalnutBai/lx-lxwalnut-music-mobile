@@ -2,11 +2,11 @@ import { webDAVSyncLog } from '@/core/webdavMusic/logger'
 import { AppState, type AppStateStatus } from 'react-native'
 import { confirmDialog, toast } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
-import { playDetailProfileShadowKeys } from '@/core/playDetailProfile'
+import { devicePlayDetailProfileKeys, playDetailProfileShadowKeys } from '@/core/playDetailProfile'
 import settingState from '@/store/setting/state'
 import settingActions from '@/store/setting/action'
 import { debounce } from '@/utils/common'
-import { webdavSettingDomain, webdavSettingItemId, isIgnoredWebDAVItem, isWebDAVIgnoreItem, getWebDAVSettingScope, filterWebDAVSettingScope, sameWebDAVSettingRevision, type WebDAVSettingScope } from './syncHelpers'
+import { webdavSyncSettingDomain, webdavSettingItemId, isIgnoredWebDAVItem, isWebDAVIgnoreItem, isWebDAVComparedItem, getWebDAVSettingScope, filterWebDAVSettingScope, sameWebDAVSettingRevision, type WebDAVSettingScope } from './syncHelpers'
 import { syncOrdinary } from './webdavOrdinarySync'
 import { syncPlayStatsMonths } from './webdavStats'
 import BackgroundTimer from 'react-native-background-timer'
@@ -312,7 +312,7 @@ const domainForRow = (row: WebDAVConflictRow): Exclude<Domain, 'playStats'> | un
 }
 const keepSettingConflict = (
   row: WebDAVConflictRow, group: string, previous: WebDAVSettingScope, scope: WebDAVSettingScope,
-) => row.id.startsWith(group + ':') && isWebDAVIgnoreItem(row.id) && !isIgnoredWebDAVItem(row.id) &&
+) => row.id.startsWith(group + ':') && isWebDAVComparedItem(row.id) && !isIgnoredWebDAVItem(row.id) &&
   sameWebDAVSettingRevision(row.id.slice(group.length + 1), previous, scope)
 const mark = (domain: Domain, immediate = false) => {
   revision.set(domain, (revision.get(domain) ?? 0) + 1)
@@ -375,12 +375,12 @@ global.state_event.on('configUpdated', (keys: Array<keyof LX.AppSetting>, _value
   }
   if (modified.some(key => key.startsWith('sync.webdav.sync'))) queueDomains(selectedDomains())
   const changedShadows = modified.filter(key => playDetailProfileShadowKeys.has(key))
-  const onlyIgnoredShadows = changedShadows.length > 0 && changedShadows.every(key => isIgnoredWebDAVItem('settings:' + key))
+  const onlyIgnoredShadows = changedShadows.length > 0 && changedShadows.every(key => devicePlayDetailProfileKeys.has(key) || isIgnoredWebDAVItem('settings:' + key))
   for (const domain of new Set(modified.filter(key => {
     if (key === 'playDetail.profiles' && onlyIgnoredShadows) return false
     const id = webdavSettingItemId(key)
     return !id || !isIgnoredWebDAVItem(id)
-  }).map(webdavSettingDomain))) if (domain) mark(domain)
+  }).map(webdavSyncSettingDomain))) if (domain) mark(domain)
 })
 
 const filesFor = {

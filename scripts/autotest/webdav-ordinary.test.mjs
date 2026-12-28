@@ -27,11 +27,12 @@ const load = (path, modules = {}) => {
 
 const root = '/deviceA/files'
 const quality = 'player.playQuality'
+const ordinaryNumber = 'playStats.minListenSeconds'
 const fontSize = 'playDetail.vertical.style.lrcFontSize'
 const bg = 'theme.customBgPicPath'
 const file = (path, content) => ({ path, data: Buffer.from(content).toString('base64') })
 const state = () => ({
-  [quality]: '320k', [fontSize]: 250,
+  [quality]: '320k', [ordinaryNumber]: 250, [fontSize]: 250,
   'common.localMusic.scanFolders': ['/local'], 'common.localMusic.blockFolders': ['/skip'],
   'common.localMusic.onlyScanFolders': true, 'download.path': '/downloads',
   'common.tx_cookie': 'local-placeholder', 'common.apiSource': 'source-a',
@@ -64,6 +65,8 @@ const fixture = ({ actualProfiles = false } = {}) => {
   }).default
   const profile = actualProfiles ? profileModule : undefined
   if (profile) {
+    settings['playDetail.style.newUI'] = 'v2'
+    settings['player.playbackRate'] = 1
     settings['playDetail.profiles'] = profile.createDefaultPlayDetailProfiles()
     settings['playDetail.isShowQuality'] = true
   }
@@ -94,8 +97,9 @@ const fixture = ({ actualProfiles = false } = {}) => {
     flushCount++
     if (flushFailure === true || flushFailure === flushCount) throw Error('simulated settings persistence failure')
   } }
+  let viewport = {width:390,height:800}
   const updateSetting = profile ? load('src/core/common.ts', {
-    'react-native': {}, './desktopLyric': {}, '@/utils/nativeModules/utils': { setStartupThemeMode() {} },
+    'react-native': { Dimensions: { get: () => viewport } }, './desktopLyric': {}, '@/utils/nativeModules/utils': { setStartupThemeMode() {} },
     '@/utils/nativeModules/musicWidget': {}, '@/plugins/player/utils': {}, '@/config/setting': {},
     '@/core/bgTune': {}, '@/lang/i18n': {}, '@/store/setting/action': settingActions, '@/store/common/action': {},
     '@/store/common/state': {}, '@/store/setting/state': { setting: settings }, '@/config/constant': {},
@@ -182,7 +186,7 @@ const fixture = ({ actualProfiles = false } = {}) => {
     format.createWebDAVResourceZip(domain, data, time, key => helpers.webdavSettingDomain(key) === domain, previous))
   const record = domain => shared.getRecord(target(domain))
   return { settings, files, storage, remote, calls, writes, profile: profileModule, restoredFiles, helpers, shared, run, path, target,
-    putSettings, getSettings, putResource, record, updateSetting, setFolder(value) { folder = value },
+    putSettings, getSettings, putResource, record, updateSetting, setLandscape(value) { viewport = value ? {width:800,height:390} : {width:390,height:800} }, setFolder(value) { folder = value },
     setLegacy(data) { legacy = data }, get legacyReads() { return legacyReads },
     setCurrent(value) { current = value }, onWrite(fn) { onWrite = fn },
     failFlush(value) { flushFailure = value === 'next-apply' ? flushCount + 2 : value }, failFile(value) { failFile = value },
@@ -196,15 +200,15 @@ test('W06: settings ownership excludes credentials, source, account paths, local
   await f.run('settings', 'upload')
   const uploaded = f.getSettings().data
   assert.deepEqual(uploaded, {
-    [quality]: '320k', [fontSize]: 250, 'localRec.strength': 1, 'localRec.artistWeights': { Alice: 2 },
+    [quality]: '320k', [ordinaryNumber]: 250, 'localRec.strength': 1, 'localRec.artistWeights': { Alice: 2 },
   })
   f.putSettings({ ...uploaded, 'common.localMusic.scanFolders': ['/remote'], 'common.localMusic.onlyScanFolders': false,
     'download.path': '/remote', 'common.tx_cookie': 'other', 'common.apiSource': 'source-b',
     'localRec.favorites': ['foreign-song'], 'localRec.dislikes': ['foreign-song'],
-    'localRec.dailyCache': null, 'common.isAutoTheme': true, [bg]: '/remote/backgrounds/wrong.jpg', [fontSize]: 290,
+    'localRec.dailyCache': null, 'common.isAutoTheme': true, [bg]: '/remote/backgrounds/wrong.jpg', [ordinaryNumber]: 290,
   })
   await f.run('settings', 'download')
-  assert.equal(f.settings[fontSize], 290)
+  assert.equal(f.settings[ordinaryNumber], 290)
   assert.deepEqual(f.settings['common.localMusic.scanFolders'], ['/local'])
   assert.equal(f.settings['download.path'], '/downloads')
   assert.equal(f.settings['common.tx_cookie'], 'local-placeholder')
@@ -218,7 +222,7 @@ test('W06: settings ownership excludes credentials, source, account paths, local
 test('settings upload preserves mixed legacy sources, Cookie fields, unknown settings and envelope fields', async () => {
   const f = fixture()
   const sources = { list: [], scripts: {} }
-  f.putSettings({ settings: { [fontSize]: 100, 'other.unknown': 'preserve' }, userApis: sources,
+  f.putSettings({ settings: { [ordinaryNumber]: 100, 'other.unknown': 'preserve' }, userApis: sources,
     cookies: { example: 'placeholder' }, extension: true }, { extra: [1] })
   await f.run('settings', 'upload')
   const cloud = f.getSettings()
@@ -227,28 +231,28 @@ test('settings upload preserves mixed legacy sources, Cookie fields, unknown set
   assert.equal(cloud.data.extension, true)
   assert.deepEqual(cloud.extra, [1])
   assert.equal(cloud.data.settings['other.unknown'], 'preserve')
-  assert.equal(cloud.data.settings[fontSize], 100)
-  assert.equal(cloud.data[fontSize], 250)
+  assert.equal(cloud.data.settings[ordinaryNumber], 100)
+  assert.equal(cloud.data[ordinaryNumber], 250)
   assert.equal(f.calls.find(call => call[0] === 'PUT')[2], true)
 })
 test('W05: independent setting edits merge once and only a same-key conflict is surfaced', async () => {
   const f = fixture()
   await f.run('settings')
-  f.putSettings({ ...f.getSettings().data, [fontSize]: 300 })
+  f.putSettings({ ...f.getSettings().data, [ordinaryNumber]: 300 })
   f.updateSetting({ [quality]: 'flac' })
   assert.deepEqual(await f.run('settings'), [])
-  assert.equal(f.settings[fontSize], 300)
+  assert.equal(f.settings[ordinaryNumber], 300)
   assert.equal(f.getSettings().data[quality], 'flac')
-  f.putSettings({ ...f.getSettings().data, [fontSize]: 400 })
-  f.updateSetting({ [fontSize]: 350, [quality]: '128k' })
+  f.putSettings({ ...f.getSettings().data, [ordinaryNumber]: 400 })
+  f.updateSetting({ [ordinaryNumber]: 350, [quality]: '128k' })
   const rows = await f.run('settings')
   assert.equal(rows.length, 1)
-  assert.equal(rows[0].id, 'settings:' + fontSize)
+  assert.equal(rows[0].id, 'settings:' + ordinaryNumber)
   assert.equal(f.getSettings().data[quality], '128k')
-  assert.equal(f.settings[fontSize], 350)
+  assert.equal(f.settings[ordinaryNumber], 350)
   assert.deepEqual((await f.record('settings')).conflicts, rows)
   assert.deepEqual(await f.run('settings', 'resolve', { [rows[0].id]: 'remote' }), [])
-  assert.equal(f.settings[fontSize], 400)
+  assert.equal(f.settings[ordinaryNumber], 400)
   const count = f.writes.length
   await f.run('settings')
   assert.equal(f.writes.length, count)
@@ -257,39 +261,39 @@ test('W05: independent setting edits merge once and only a same-key conflict is 
 test('settings resolve only selected rows while preserving both versions and the pending comparison', async () => {
   const f = fixture()
   await f.run('settings')
-  const prior = (await f.record('settings')).mapping[fontSize]
-  f.updateSetting({ [quality]: 'flac', [fontSize]: 350 })
-  f.putSettings({ ...f.getSettings().data, [quality]: '128k', [fontSize]: 400 })
+  const prior = (await f.record('settings')).mapping[ordinaryNumber]
+  f.updateSetting({ [quality]: 'flac', [ordinaryNumber]: 350 })
+  f.putSettings({ ...f.getSettings().data, [quality]: '128k', [ordinaryNumber]: 400 })
   const rows = await f.run('settings')
-  assert.deepEqual(new Set(rows.map(row => row.id)), new Set([settingId(quality), settingId(fontSize)]))
+  assert.deepEqual(new Set(rows.map(row => row.id)), new Set([settingId(quality), settingId(ordinaryNumber)]))
   const writes = f.writes.length
   const remaining = await f.run('settings', 'resolve', { [settingId(quality)]: 'local' })
-  assert.deepEqual(remaining.map(row => row.id), [settingId(fontSize)])
+  assert.deepEqual(remaining.map(row => row.id), [settingId(ordinaryNumber)])
   assert.equal(f.writes.length, writes + 1)
   assert.equal(f.getSettings().data[quality], 'flac')
-  assert.equal(f.getSettings().data[fontSize], 400)
-  assert.equal(f.settings[fontSize], 350)
-  assert.deepEqual((await f.record('settings')).mapping[fontSize], prior)
+  assert.equal(f.getSettings().data[ordinaryNumber], 400)
+  assert.equal(f.settings[ordinaryNumber], 350)
+  assert.deepEqual((await f.record('settings')).mapping[ordinaryNumber], prior)
   assert.deepEqual((await f.record('settings')).conflicts, remaining)
   assert.deepEqual(await f.run('settings'), remaining)
   assert.equal(f.writes.length, writes + 1)
-  assert.deepEqual(await f.run('settings', 'resolve', { [settingId(fontSize)]: 'remote' }), [])
-  assert.equal(f.settings[fontSize], 400)
+  assert.deepEqual(await f.run('settings', 'resolve', { [settingId(ordinaryNumber)]: 'remote' }), [])
+  assert.equal(f.settings[ordinaryNumber], 400)
   assert.equal(f.writes.length, writes + 1)
 })
 
 test('W03: a stale settings choice cannot overwrite changed content; unrelated data does not reset it', async () => {
   const f = fixture()
-  f.putSettings({ [fontSize]: 300 })
+  f.putSettings({ [ordinaryNumber]: 300 })
   const rows = await f.run('settings')
   assert.equal(rows.length, 1)
-  f.putSettings({ ...f.getSettings().data, [fontSize]: 380 })
+  f.putSettings({ ...f.getSettings().data, [ordinaryNumber]: 380 })
   await assert.rejects(f.run('settings', 'resolve', { [rows[0].id]: 'local' }), /同步内容已变化/)
-  assert.equal(f.getSettings().data[fontSize], 380)
+  assert.equal(f.getSettings().data[ordinaryNumber], 380)
   f.updateSetting({ [bg]: 'file://' + root + '/backgrounds/other.jpg' })
   const pending = (await f.record('settings')).conflicts[0]
   assert.deepEqual(await f.run('settings', 'resolve', { [pending.id]: 'remote' }), [])
-  assert.equal(f.settings[fontSize], 380)
+  assert.equal(f.settings[ordinaryNumber], 380)
 })
 test('W01: missing, malformed and valid empty selected files do not all report success', async () => {
   const f = fixture()
@@ -303,11 +307,11 @@ test('W01: missing, malformed and valid empty selected files do not all report s
   assert.deepEqual(await f.run('settings', 'download'),[])
   f.putSettings({ userApis: {} })
   assert.deepEqual(await f.run('settings', 'download'),[])
-  f.putSettings({ [fontSize]: { invalid: true } })
+  f.putSettings({ [ordinaryNumber]: { invalid: true } })
   await assert.rejects(f.run('settings', 'download'), /格式无效/)
   f.putSettings({})
   await f.run('settings', 'download')
-  assert.equal(f.settings[fontSize], 250)
+  assert.equal(f.settings[ordinaryNumber], 250)
   f.putResource('images', { privateFiles: [] })
   await f.run('images', 'download')
   assert.equal(f.settings[bg], '')
@@ -419,23 +423,23 @@ test('resources: corruption/truncated ZIP and failed file restore leave the sett
 })
 test('N03: missing canonical never reads backup.json, manual download fails, and known missing stays missing', async () => {
   const f = fixture()
-  f.setLegacy({ settings: { [fontSize]: 290 } })
+  f.setLegacy({ settings: { [ordinaryNumber]: 290 } })
   await assert.rejects(f.run('settings', 'download'), /未找到对应备份/)
-  assert.equal(f.settings[fontSize], 250)
+  assert.equal(f.settings[ordinaryNumber], 250)
   assert.equal(f.legacyReads, 0)
   await f.run('settings')
   assert.equal(f.legacyReads, 0)
-  assert.equal(f.getSettings().data[fontSize], 250)
+  assert.equal(f.getSettings().data[ordinaryNumber], 250)
   f.remote.delete(f.path('settings'))
   await assert.rejects(f.run('settings'), /未找到对应备份/)
-  assert.equal(f.settings[fontSize], 250)
+  assert.equal(f.settings[ordinaryNumber], 250)
   assert.equal(f.legacyReads, 0)
 })
 
 test('settings partial upload baseline survives local download-save failure; next round does not rewrite succeeded key', async () => {
   const f = fixture()
   await f.run('settings')
-  f.putSettings({ ...f.getSettings().data, [fontSize]: 290 })
+  f.putSettings({ ...f.getSettings().data, [ordinaryNumber]: 290 })
   f.updateSetting({ [quality]: 'flac' })
   f.failFlush('next-apply')
   await assert.rejects(f.run('settings'), /persistence failure/)
@@ -450,69 +454,74 @@ test('settings partial upload baseline survives local download-save failure; nex
 })
 test('412 after conflict confirmation refreshes actual rows; never retries old content', async () => {
   const f = fixture()
-  f.putSettings({ [fontSize]: 300 })
+  f.putSettings({ [ordinaryNumber]: 300 })
   const rows = await f.run('settings')
   f.onWrite(() => {
-    f.putSettings({ ...f.getSettings().data, [fontSize]: 420 })
+    f.putSettings({ ...f.getSettings().data, [ordinaryNumber]: 420 })
     return 'precondition_failed'
   })
   await assert.rejects(f.run('settings','resolve',{[rows[0].id]:'local'}), /云端已变化/)
-  assert.equal(f.getSettings().data[fontSize], 420)
+  assert.equal(f.getSettings().data[ordinaryNumber], 420)
   assert.equal((await f.record('settings')).conflicts[0].remote, '420')
-  assert.equal(f.settings[fontSize], 250)
+  assert.equal(f.settings[ordinaryNumber], 250)
 })
 
-test('actual common.updateSetting keeps downloaded full playback profiles and independent shadow key changes', async () => {
+test('WebDAV restores only profile data and applies portable values without overriding device settings', async () => {
   const f = fixture({ actualProfiles: true })
-  await f.run('settings')
-  const remoteProfiles = structuredClone(f.getSettings().data['playDetail.profiles'])
-  remoteProfiles.v1_portrait.lrcFontSize = 333
-  for (const p of Object.values(remoteProfiles)) p.showQuality = false
-  f.putSettings({ ...f.getSettings().data, 'playDetail.profiles': remoteProfiles, 'playDetail.isShowQuality': false })
-  assert.deepEqual(await f.run('settings'), [])
-  assert.equal(f.settings['playDetail.profiles'].v1_portrait.lrcFontSize, 333)
-  assert.equal(f.settings['playDetail.isShowQuality'], false)
-  assert.deepEqual(f.settings['playDetail.profiles'], remoteProfiles)
-  assert.equal((await f.record('settings')).mapping['playDetail.profiles'].local,
-    f.shared.digest(remoteProfiles))
-  const local = structuredClone(remoteProfiles)
-  local.v2_landscape.lrcFontSize = 999
-  const remote = structuredClone(remoteProfiles)
-  remote.v1_landscape.lrcFontSize = 444
-  f.updateSetting({ 'playDetail.profiles': local })
-  f.putSettings({ ...f.getSettings().data, 'playDetail.profiles': remote, 'playDetail.isShowQuality': true })
-  const rows = await f.run('settings')
-  assert.equal(rows[0].id, 'settings:playDetail.profiles')
-  // The unresolved local profile must not be changed by the separately received shadow key.
-  assert.deepEqual(f.settings['playDetail.profiles'], local)
-  assert.equal(f.settings['playDetail.isShowQuality'], true)
-  f.updateSetting({ 'playDetail.isShowQuality': true })
-  assert.ok(Object.values(f.settings['playDetail.profiles']).every(p => p.showQuality))
+  activate(f,'v2',false)
+  f.updateSetting({[fontSize]:310,'player.playbackRate':1.6})
+  await f.run('settings','upload')
+  const before=f.getSettings().data
+  assert.equal(before[fontSize],undefined)
+  assert.equal(before['player.playbackRate'],undefined)
+  assert.equal(before['playDetail.isShowQuality'],undefined)
+  const changed=structuredClone(before[profilesKey])
+  changed.v2_portrait.lrcFontSize=190
+  changed.v2_portrait.playbackRate=0.8
+  changed.v2_portrait.coverRadius=32
+  changed.v2_portrait.showQuality=false
+  changed.v2_landscape.coverRadius=24
+  f.putSettings({...before,[profilesKey]:changed,[fontSize]:190,'player.playbackRate':0.8,'playDetail.isShowQuality':true})
+  assert.deepEqual(await f.run('settings'),[])
+  assert.equal(f.settings[profilesKey].v2_portrait.lrcFontSize,310)
+  assert.equal(f.settings[profilesKey].v2_portrait.playbackRate,1.6)
+  assert.equal(f.settings[fontSize],310)
+  assert.equal(f.settings['player.playbackRate'],1.6)
+  assert.equal(f.settings['playDetail.style.coverRadius'],32)
+  assert.equal(f.settings['playDetail.isShowQuality'],false)
+  activate(f,'v2',false)
+  assert.equal(f.settings[fontSize],310)
+  assert.equal(f.settings['player.playbackRate'],1.6)
+  f.setLandscape(true); activate(f,'v2',true)
+  assert.equal(f.settings['playDetail.style.coverRadius'],24)
+  const writes=f.writes.length
+  assert.deepEqual(await f.run('settings'),[])
+  assert.equal(f.writes.length,writes)
 })
 
-test('partial setting resolution does not overwrite an unselected profile shadow on player activation', async () => {
+test('profile, player style and an ordinary setting can resolve independently; legacy shadows never conflict', async () => {
   const f=fixture({actualProfiles:true})
-  activate(f, 'v2', false)
-  await f.run('settings', 'upload')
-  f.updateSetting({[fontSize]:310, [quality]:'flac'})
+  activate(f,'v2',false)
+  await f.run('settings','upload')
+  f.updateSetting({'playDetail.style.coverRadius':26, [fontSize]:310,[quality]:'flac', 'playDetail.style.newUI':'v1'})
   const cloud=f.getSettings().data
+  cloud[profilesKey].v2_portrait.coverRadius=31
   cloud[profilesKey].v2_portrait.lrcFontSize=190
   cloud[fontSize]=190
   cloud[quality]='128k'
+  cloud['playDetail.style.newUI']='v3'
   f.putSettings(cloud)
   const rows=await f.run('settings')
-  assert.deepEqual(new Set(rows.map(row=>row.id)),new Set([settingId(profilesKey),settingId(fontSize),settingId(quality)]))
-  await assert.rejects(f.run('settings','resolve',{[settingId(profilesKey)]:'remote'}),/同步内容已变化/)
-  const remaining=await f.run('settings','resolve',{[settingId(profilesKey)]:'remote',[settingId(quality)]:'local'})
-  assert.deepEqual(new Set(remaining.map(row=>row.id)),new Set([settingId(profilesKey),settingId(fontSize)]))
-  assert.equal(f.getSettings().data[quality],'flac')
-  assert.equal(f.settings[fontSize],310)
+  assert.deepEqual(new Set(rows.map(row=>row.id)),new Set([settingId(profilesKey),settingId(quality),settingId('playDetail.style.newUI')]))
+  const rem=await f.run('settings','resolve',{[settingId(profilesKey)]:'remote'})
+  assert.deepEqual(new Set(rem.map(row=>row.id)),new Set([settingId(quality),settingId('playDetail.style.newUI')]))
   assert.equal(f.settings[profilesKey].v2_portrait.lrcFontSize,310)
-  activate(f,'v2',false)
-  assert.equal(f.settings[fontSize],310)
-  assert.deepEqual(await f.run('settings','resolve',{[settingId(profilesKey)]:'remote',[settingId(fontSize)]:'remote'}),[])
-  activate(f,'v2',false)
-  assert.equal(f.settings[fontSize],190)
+  assert.equal(f.settings[profilesKey].v2_portrait.coverRadius,31)
+  assert.equal(f.settings['playDetail.style.newUI'],'v1')
+  assert.equal(f.settings[quality],'flac')
+  assert.equal(f.getSettings().data[fontSize],190)
+  await f.run('settings','resolve',{[settingId('playDetail.style.newUI')]:'remote'})
+  assert.equal(f.settings['playDetail.style.coverRadius'],31)
 })
 
 test('actual theme mutation registry queues local save and removal after cloud replacement; failure never changes cache', async () => {
@@ -1031,14 +1040,14 @@ test('settings ignore preserves both sides in automatic/manual sync and both exp
     await f.run('settings', 'upload')
     ignore(f, settingId(quality))
     const before = f.getSettings().data
-    f.updateSetting({ [quality]: 'flac', [fontSize]: mode === 'download' ? 250 : 300 })
-    f.putSettings({ ...before, [quality]: '192k', [fontSize]: mode === 'download' ? 350 : 250 })
+    f.updateSetting({ [quality]: 'flac', [ordinaryNumber]: mode === 'download' ? 250 : 300 })
+    f.putSettings({ ...before, [quality]: '192k', [ordinaryNumber]: mode === 'download' ? 350 : 250 })
     const count = f.writes.length
     assert.deepEqual(await f.run('settings', mode), [])
     assert.equal(f.settings[quality], 'flac')
     assert.equal(f.getSettings().data[quality], '192k')
-    assert.equal(f.settings[fontSize], mode === 'download' ? 350 : 300)
-    assert.equal(f.getSettings().data[fontSize], f.settings[fontSize])
+    assert.equal(f.settings[ordinaryNumber], mode === 'download' ? 350 : 300)
+    assert.equal(f.getSettings().data[ordinaryNumber], f.settings[ordinaryNumber])
     assert.equal((await f.record('settings')).mapping[quality], undefined)
     assert.equal(f.writes.length - count, mode === 'download' ? 0 : 1)
     const body = f.remote.get(f.path('settings'))
@@ -1055,17 +1064,17 @@ test('ignored setting stays absent on a newly created cloud file, and a missing 
   await f.run('settings', 'upload')
   assert.equal(Object.hasOwn(f.getSettings().data, quality), false)
   f.updateSetting({ [quality]: 'flac' })
-  f.putSettings({ [fontSize]: 320 })
+  f.putSettings({ [ordinaryNumber]: 320 })
   await f.run('settings', 'download')
   assert.equal(f.settings[quality], 'flac')
-  assert.equal(f.settings[fontSize], 320)
+  assert.equal(f.settings[ordinaryNumber], 320)
   assert.equal(f.getSettings().data[quality], undefined)
 })
 
 test('canonical settings retains its ignored eligible remote value but does not import it locally', async () => {
   const f = fixture()
   ignore(f, settingId(quality))
-  f.putSettings({ [quality]: 'flac', [fontSize]: 250 })
+  f.putSettings({ [quality]: 'flac', [ordinaryNumber]: 250 })
   assert.deepEqual(await f.run('settings'), [])
   assert.equal(f.settings[quality], '320k')
   assert.equal(f.getSettings().data[quality], 'flac')
@@ -1124,21 +1133,21 @@ test('reduced pending scope accepts remaining choices only with an exact old fen
   for (const stale of ['none', 'local', 'remote', 'unignore']) {
     const f = fixture()
     await f.run('settings', 'upload')
-    f.updateSetting({ [quality]: 'flac', [fontSize]: 300 })
-    f.putSettings({ ...f.getSettings().data, [quality]: '192k', [fontSize]: 350 })
-    assert.deepEqual(new Set((await f.run('settings')).map(row => row.id)), new Set([settingId(quality), settingId(fontSize)]))
+    f.updateSetting({ [quality]: 'flac', [ordinaryNumber]: 300 })
+    f.putSettings({ ...f.getSettings().data, [quality]: '192k', [ordinaryNumber]: 350 })
+    assert.deepEqual(new Set((await f.run('settings')).map(row => row.id)), new Set([settingId(quality), settingId(ordinaryNumber)]))
     ignore(f, settingId(quality))
-    if (stale === 'local') f.updateSetting({ [fontSize]: 330 })
-    if (stale === 'remote') f.putSettings({ ...f.getSettings().data, [fontSize]: 380 })
+    if (stale === 'local') f.updateSetting({ [ordinaryNumber]: 330 })
+    if (stale === 'remote') f.putSettings({ ...f.getSettings().data, [ordinaryNumber]: 380 })
     if (stale === 'unignore') ignore(f, settingId(quality), false)
     const writes = f.writes.length
     if (stale === 'none') {
-      assert.deepEqual(await f.run('settings', 'resolve', { [settingId(fontSize)]: 'local' }), [])
-      assert.equal(f.getSettings().data[fontSize], 300)
+      assert.deepEqual(await f.run('settings', 'resolve', { [settingId(ordinaryNumber)]: 'local' }), [])
+      assert.equal(f.getSettings().data[ordinaryNumber], 300)
       assert.equal(f.writes.length, writes + 1)
       assert.equal(f.getSettings().data[quality], '192k')
     } else {
-      await assert.rejects(f.run('settings', 'resolve', { [settingId(fontSize)]: 'local' }), /同步内容已变化/)
+      await assert.rejects(f.run('settings', 'resolve', { [settingId(ordinaryNumber)]: 'local' }), /同步内容已变化/)
       assert.equal(f.writes.length, writes)
       assert.equal(f.getSettings().data[quality], '192k')
     }
@@ -1260,18 +1269,18 @@ test('412 on ignored setting change cannot overwrite the cloud ignored value, ne
   const f=fixture()
   await f.run('settings','upload')
   ignore(f,settingId(quality))
-  f.updateSetting({[fontSize]:300})
+  f.updateSetting({[ordinaryNumber]:300})
   f.onWrite(()=>{
     f.putSettings({...f.getSettings().data,[quality]:'flac'})
     return 'precondition_failed'
   })
   await assert.rejects(f.run('settings'),/云端已变化/)
   assert.equal(f.getSettings().data[quality],'flac')
-  assert.equal(f.getSettings().data[fontSize],250)
+  assert.equal(f.getSettings().data[ordinaryNumber],250)
   f.onWrite(undefined)
   assert.deepEqual(await f.run('settings'),[])
   assert.equal(f.getSettings().data[quality],'flac')
-  assert.equal(f.getSettings().data[fontSize],300)
+  assert.equal(f.getSettings().data[ordinaryNumber],300)
 })
 
 const profilesKey='playDetail.profiles'
@@ -1282,11 +1291,10 @@ const activate = (f,version,landscape) => {
     f.updateSetting(active.settings)
   } finally { f.profile.endPlayDetailProfileSync() }
 }
-test('ignored portrait lyric font size preserves nested values across actual profile activation, while other fields sync', async () => {
+test('device-only portrait lyric font size preserves nested values across actual profile activation, while other fields sync', async () => {
   const f=fixture({ actualProfiles:true })
   await f.run('settings','upload')
-  ignore(f,settingId(fontSize))
-  await f.run('settings')
+  // Device-only fields never register as user ignored.
   // Local user changes each portrait profile through the original activation/edit path.
   activate(f,'v1',false); f.updateSetting({[fontSize]:310})
   activate(f,'v2',false); f.updateSetting({[fontSize]:320})
@@ -1310,18 +1318,17 @@ test('ignored portrait lyric font size preserves nested values across actual pro
   assert.equal(f.settings[profilesKey].v2_portrait.coverRadius,31)
   activate(f,'v1',false);assert.equal(f.settings[fontSize],310)
   activate(f,'v2',false);assert.equal(f.settings[fontSize],320)
-  activate(f,'v2',true);assert.equal(f.settings['playDetail.horizontal.style.lrcFontSize'],333)
+  activate(f,'v2',true);assert.equal(f.settings['playDetail.horizontal.style.lrcFontSize'],220)
 })
 
-test('upload never fills absent ignored profile leaves and retains the cloud value when present', async () => {
+test('upload never fills absent device profile leaves and retains the cloud value when present', async () => {
   const f=fixture({ actualProfiles:true })
-  ignore(f,settingId(fontSize))
   await f.run('settings','upload')
   const data=f.getSettings().data
   assert.equal(data[fontSize],undefined)
   assert.equal(data[profilesKey].v1_portrait.lrcFontSize,undefined)
   assert.equal(data[profilesKey].v2_portrait.lrcFontSize,undefined)
-  assert.equal(data[profilesKey].v1_landscape.lrcFontSize,220)
+  assert.equal(data[profilesKey].v1_landscape.lrcFontSize,undefined)
   const prior=structuredClone(data[profilesKey]);prior.v1_portrait.lrcFontSize=777
   f.putSettings({...data,[profilesKey]:prior})
   activate(f,'v2',false);f.updateSetting({'playDetail.style.coverRadius':25})
@@ -1331,6 +1338,45 @@ test('upload never fills absent ignored profile leaves and retains the cloud val
   assert.equal(Object.hasOwn(cloud.v2_portrait,'lrcFontSize'),false)
   assert.equal(cloud.v2_portrait.coverRadius,25)
   assert.equal(f.settings[profilesKey].v2_portrait.lrcFontSize,250)
+})
+
+test('legacy shadow values and stored shadow comparisons never participate; nine ordinary profile fields can be ignored', async () => {
+  const f=fixture({actualProfiles:true})
+  activate(f,'v2',false)
+  await f.run('settings','upload')
+  const prior=await f.record('settings')
+  const cloud=f.getSettings().data
+  cloud[fontSize]=190
+  cloud['playDetail.style.coverRadius']=30
+  f.putSettings(cloud)
+  await f.shared.saveRecord(f.target('settings'),{...prior,mapping:{...prior.mapping,[fontSize]:{local:'old',remote:'old'},'playDetail.style.coverRadius':{local:'old',remote:'old'}}})
+  const writes=f.writes.length
+  assert.deepEqual(await f.run('settings'),[])
+  assert.equal(f.writes.length,writes)
+  assert.equal(f.settings[fontSize],250)
+  assert.equal(f.settings['playDetail.style.coverRadius'],16)
+  assert.equal((await f.record('settings')).mapping[fontSize],undefined)
+  assert.equal((await f.record('settings')).mapping['playDetail.style.coverRadius'],undefined)
+  const shadow='playDetail.style.coverRadius'
+  ignore(f,settingId(shadow))
+  f.updateSetting({[shadow]:25})
+  const remote=structuredClone(f.getSettings().data)
+  remote[profilesKey].v2_portrait.coverRadius=35
+  remote[profilesKey].v2_portrait.showQuality=false
+  f.putSettings(remote)
+  await f.run('settings','download')
+  assert.equal(f.settings[shadow],25)
+  assert.equal(f.settings[profilesKey].v2_portrait.coverRadius,25)
+  assert.equal(f.settings['playDetail.isShowQuality'],false)
+  f.updateSetting({'playDetail.isShowQuality':true})
+  await f.run('settings','upload')
+  assert.equal(f.getSettings().data[profilesKey].v2_portrait.coverRadius,35)
+  assert.equal(f.getSettings().data[profilesKey].v2_portrait.showQuality,true)
+  // The old flat field is preserved verbatim, never rewritten from the local shadow.
+  assert.equal(f.getSettings().data[shadow],30)
+  const backup=await f.helpers.getAllDataForSync({settings:true})
+  assert.equal(backup.settings[shadow],25)
+  assert.equal(backup.settings[profilesKey].v2_portrait.coverRadius,25)
 })
 
 test('whole profile ignore also covers derived shadows in both directions and invalidates historical aliases when restored', async () => {
@@ -1353,7 +1399,7 @@ test('whole profile ignore also covers derived shadows in both directions and in
   ignore(f,settingId(profilesKey),false)
   const rows=await f.run('settings')
   assert(rows.some(row=>row.id===settingId(profilesKey)))
-  assert(rows.some(row=>row.id===settingId(fontSize)))
+  assert(!rows.some(row=>row.id===settingId(fontSize)))
   assert.equal((await f.record('settings')).mapping[profilesKey],undefined)
   assert.equal((await f.record('settings')).mapping[fontSize],undefined)
 })
@@ -1361,7 +1407,8 @@ test('whole profile ignore also covers derived shadows in both directions and in
 test('profile conflict summaries omit ignored nested fields; unignore invalidates composite history', async () => {
   const f=fixture({ actualProfiles:true })
   await f.run('settings','upload')
-  ignore(f,settingId(fontSize))
+  const shadow='playDetail.isShowQuality'
+  ignore(f,settingId(shadow))
   await f.run('settings')
   const local=structuredClone(f.settings[profilesKey]);local.v2_portrait.coverRadius=25
   local.v2_portrait.lrcFontSize=333
@@ -1372,10 +1419,12 @@ test('profile conflict summaries omit ignored nested fields; unignore invalidate
   const row=(await f.run('settings')).find(row=>row.id===settingId(profilesKey))
   assert(row)
   assert.equal(JSON.parse(row.local).v2_portrait.lrcFontSize,undefined)
+  assert.equal(JSON.parse(row.local).v2_portrait.showQuality,undefined)
+  assert.equal(JSON.parse(row.remote).v2_portrait.showQuality,undefined)
   assert.equal(JSON.parse(row.remote).v2_portrait.lrcFontSize,undefined)
   assert.equal(JSON.parse(row.local).v2_portrait.coverRadius,25)
   assert.equal(JSON.parse(row.remote).v2_portrait.coverRadius,29)
-  ignore(f,settingId(fontSize),false)
+  ignore(f,settingId(shadow),false)
   await assert.rejects(f.run('settings','resolve',{[row.id]:'local'}),/同步内容已变化/)
   assert.equal((await f.record('settings')).mapping[profilesKey],undefined)
   assert.equal(f.getSettings().data[profilesKey].v2_portrait.lrcFontSize,444)
@@ -1385,17 +1434,17 @@ test('unknown-only settings are valid; download skips, ordinary upload preserves
   const f=fixture()
   const stale='common.alwaysKeepStatusbarHeight'
   f.settings[stale]=true
-  f.putSettings({[stale]:false,'upstream.futureSetting':{x:1},settings:{[fontSize]:999}})
+  f.putSettings({[stale]:false,'upstream.futureSetting':{x:1},settings:{[ordinaryNumber]:999}})
   assert.deepEqual(await f.run('settings','download'),[])
-  assert.equal(f.settings[fontSize],250)
+  assert.equal(f.settings[ordinaryNumber],250)
   assert.equal(f.settings[stale],true)
   assert.equal(f.writes.length,0)
   assert.deepEqual(await f.run('settings'),[])
   const cloud=f.getSettings().data
   assert.equal(cloud[stale],false)
   assert.deepEqual(cloud['upstream.futureSetting'],{x:1})
-  assert.deepEqual(cloud.settings,{[fontSize]:999})
-  assert.equal(cloud[fontSize],250)
+  assert.deepEqual(cloud.settings,{[ordinaryNumber]:999})
+  assert.equal(cloud[ordinaryNumber],250)
   assert.equal(f.helpers.webdavSettingDomain(stale),undefined)
   for(const key of ['common.xiaomusic_did','common.customAppIconPath','common.customAppIconTransform','player.debugLyricOverlay','playDetail.bgTuneRev'])
     assert.equal(f.helpers.webdavSettingDomain(key),undefined)
@@ -1409,7 +1458,7 @@ test('stale baseline and ignore metadata are filtered without deleting active th
   f.settings['sync.webdav.ignoredSettingRevisions']={[id]:9,'themes:pack':1,'themes:darkMode':2}
   assert.deepEqual(f.helpers.getWebDAVSettingScope('settings'),{ignored:[],revisions:{}})
   assert.deepEqual(f.helpers.getWebDAVSettingScope('themes'),{ignored:['darkMode','pack'],revisions:{pack:1,darkMode:2}})
-  f.putSettings({[quality]:'flac',[fontSize]:250,[stale]:false})
+  f.putSettings({[quality]:'flac',[ordinaryNumber]:250,[stale]:false})
   const target=f.target('settings'), valid=settingId(quality)
   await f.shared.saveRecord(target,{mapping:{[stale]:{local:'x',remote:'y'}},
     settingScope:{ignored:[stale],revisions:{[stale]:9}},
@@ -1425,6 +1474,35 @@ test('stale baseline and ignore metadata are filtered without deleting active th
 test('device-specific settings stay local across every WebDAV settings direction and remain in local backups', async () => {
   const f = fixture()
   const deviceKeys = [
+    ...f.profile.devicePlayDetailProfileKeys,
+    'common.localMusic.enableDurationFilter',
+    'common.localMusic.minDuration',
+    'common.homeFeedSource',
+    'common.myPageSource',
+    'player.startupAutoPlay',
+    'player.startupPushPlayDetailScreen',
+    'player.timeoutExitPlayed',
+    'player.isHandleAudioFocus',
+    'player.isShowBluetoothLyric',
+    'playDetail.isKeepAwake',
+    'player.isEnableSoundSetting',
+    'player.liquidGlassEnabled',
+    'player.liquidGlassOpacity',
+    'player.liquidGlassShadow',
+    'player.liquidGlassStyle',
+    'player.liquidGlassEffect',
+    'player.liquidGlassTintOpacity',
+    'common.autoHidePlayBar',
+    'common.showBackBtn',
+    'common.xiaomusic_card_bg_opacity',
+    'common.navOrder',
+    'localRec.pageLayout',
+    'player.isShowNotificationImage',
+    'playDetail.bgMaskStyle',
+    'list.isSaveScrollLocation',
+    'menu.moveTo',
+    'menu.changePosition',
+    'menu.changeSource',
     'common.isAgreePact',
     'common.useSystemFileSelector',
     'common.localMusic.useMediaStore',
@@ -1477,14 +1555,12 @@ test('device-specific settings stay local across every WebDAV settings direction
   }))
   const cloud = Object.fromEntries(deviceKeys.map(key => [key, defaults[key]]))
   Object.assign(f.settings, local)
-  f.settings['player.startupAutoPlay'] = true
-  f.settings['player.isShowBluetoothLyric'] = true
   f.settings['download.writeLyric'] = true
   for (const key of deviceKeys) {
     assert.equal(f.helpers.webdavSettingDomain(key), undefined, key)
     assert.equal(f.helpers.isWebDAVIgnoreItem(settingId(key)), false, key)
   }
-  for (const key of [quality, fontSize, 'player.startupAutoPlay', 'player.isShowBluetoothLyric', 'download.writeLyric', 'playStats.enableXiaoai'])
+  for (const key of [quality, ordinaryNumber, 'player.isEnableAudioPreload', 'player.isShowLyricTranslation', 'download.writeLyric', 'playStats.enableXiaoai'])
     assert.equal(f.helpers.webdavSettingDomain(key), 'settings', key)
   const selection = { lists: false, playStats: false, downloadTasks: false, settings: true, userApis: false, themes: false, images: false, cookies: false, webAccounts: false }
   const backup = await f.helpers.getAllDataForSync(selection)
@@ -1504,9 +1580,9 @@ test('device-specific settings stay local across every WebDAV settings direction
   for (const key of deviceKeys) assert.deepEqual(f.getSettings().data[key], cloud[key], key)
   const legacyKey = 'common.xiaoai_enabled'
   const legacyId = settingId(legacyKey)
-  f.settings['sync.webdav.ignoredSettings'] = [legacyId, settingId(fontSize)]
-  f.settings['sync.webdav.ignoredSettingRevisions'] = { [legacyId]: 3, [settingId(fontSize)]: 2 }
-  assert.deepEqual(f.helpers.getWebDAVSettingScope('settings'), { ignored: [fontSize], revisions: { [fontSize]: 2 } })
+  f.settings['sync.webdav.ignoredSettings'] = [legacyId, settingId(ordinaryNumber)]
+  f.settings['sync.webdav.ignoredSettingRevisions'] = { [legacyId]: 3, [settingId(ordinaryNumber)]: 2 }
+  assert.deepEqual(f.helpers.getWebDAVSettingScope('settings'), { ignored: [ordinaryNumber], revisions: { [ordinaryNumber]: 2 } })
   await f.shared.saveRecord(f.target('settings'), { ...(await f.record('settings')), mapping: { [legacyKey]: { local: 'old', remote: 'old' } }, conflicts: [{ id: legacyId, group: 'settings', title: legacyKey, local: 'true', remote: 'false' }] })
   assert(!(await f.run('settings')).some(({id}) => id === legacyId))
   assert.equal((await f.record('settings')).mapping[legacyKey], undefined)
@@ -1518,6 +1594,7 @@ test('device-specific settings stay local across every WebDAV settings direction
 test('manager enumerates the actual portable settings and unique theme units, not excluded fields or image paths', () => {
   const f = fixture()
   const ids = f.helpers.getWebDAVIgnoreItems()
+  assert.equal(ids.length,105)
   assert.equal(new Set(ids).size, ids.length)
   assert(ids.every(f.helpers.isWebDAVIgnoreItem))
   assert.deepEqual(new Set(ids.filter(id => id.startsWith('themes:'))), new Set([
@@ -1525,8 +1602,8 @@ test('manager enumerates the actual portable settings and unique theme units, no
     'themes:theme.fontShadow', 'themes:theme.isLandscapeStretch', 'themes:theme.bottomPlayerBgOpacity',
     'themes:theme.bottomPlayerBgRadius', 'themes:theme.searchTipOpacity',
   ]))
-  for (const key of ['player.playQuality', 'playDetail.profiles', 'player.playQualityBySource', 'download.fileName', 'playStats.enableXiaoai'])
+  for (const key of ['player.playQuality', 'playDetail.profiles', 'player.playQualityBySource', 'download.fileName', 'playStats.enableXiaoai', ...[...f.profile.playDetailProfileShadowKeys].filter(key=>!f.profile.devicePlayDetailProfileKeys.has(key))])
     assert(ids.includes('settings:' + key), key)
-  for (const key of ['download.path', 'player.volume', 'player.debugInjectFakeUrl', 'common.isEnableSyncLog', 'theme.customBgPicPath', 'common.tx_cookie', 'common.apiSource', 'sync.webdav.password', 'common.isCarMode', 'common.xiaoai_enabled'])
+  for (const key of [...f.profile.devicePlayDetailProfileKeys, 'download.path', 'player.volume', 'player.debugInjectFakeUrl', 'common.isEnableSyncLog', 'theme.customBgPicPath', 'common.tx_cookie', 'common.apiSource', 'sync.webdav.password', 'common.isCarMode', 'common.xiaoai_enabled'])
     assert(!ids.includes('settings:' + key), key)
 })

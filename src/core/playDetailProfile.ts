@@ -72,6 +72,8 @@ const profileSettingFields = (landscape: boolean): Partial<Record<keyof LX.AppSe
   'playDetail.isShowAlbumName': 'showAlbumName',
 })
 export const playDetailProfileShadowKeys = new Set([...Object.keys(profileSettingFields(false)), ...Object.keys(profileSettingFields(true))])
+export const devicePlayDetailProfileKeys = new Set(['playDetail.vertical.style.lrcFontSize', 'playDetail.horizontal.style.lrcFontSize',
+  'playDetail.style.miniLyricFontSize', 'playDetail.style.coverSize', 'player.playbackRate'])
 
 // An absent (or nonselected) cloud field is not a deletion of the other device's
 // ignored value. Passing no previous profile gives the comparison projection.
@@ -99,22 +101,30 @@ export const preserveIgnoredProfileFields = (source: unknown, previous: unknown,
   return result
 }
 
-export const activatePlayDetailProfile = (
+export const getPlayDetailProfileSettings = (
   style: LX.AppSetting['playDetail.style.newUI'],
   landscape: boolean,
   profiles: Partial<LX.PlayDetailProfiles> | undefined,
-  owner: string
 ) => {
   const key = getPlayDetailProfileKey(style, landscape)
-  const normalizedProfiles = getPlayDetailProfiles(profiles)
-  const profile = normalizedProfiles[key]
-  activeProfile = { key, landscape, owner }
+  const profile = getPlayDetailProfiles(profiles)[key]
   return {
     key,
     profile,
     settings: Object.fromEntries(Object.entries(profileSettingFields(landscape))
       .map(([key, field]) => [key, profile[field]])) as Partial<LX.AppSetting>,
   }
+}
+
+export const activatePlayDetailProfile = (
+  style: LX.AppSetting['playDetail.style.newUI'],
+  landscape: boolean,
+  profiles: Partial<LX.PlayDetailProfiles> | undefined,
+  owner: string
+) => {
+  const activation = getPlayDetailProfileSettings(style, landscape, profiles)
+  activeProfile = { key: activation.key, landscape, owner }
+  return activation
 }
 
 export const deactivatePlayDetailProfile = (owner: string) => {

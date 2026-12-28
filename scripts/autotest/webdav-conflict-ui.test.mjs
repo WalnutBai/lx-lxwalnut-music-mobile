@@ -27,12 +27,10 @@ const sharedLabels = compile(readFileSync(new URL('../../src/lang/index.ts', imp
   './zh-cn.json': lang['zh-cn'], './zh-tw.json': lang['zh-tw'], './i18n': {},
 })
 const format = compile(presentation, { '@/lang': sharedLabels })
-const profile = compile(readFileSync(new URL('../../src/core/playDetailProfile.ts', import.meta.url), 'utf8'))
-const { filterWebDAVSettingSelections } = compile(readFileSync(new URL('../../src/core/sync/syncHelpers.ts', import.meta.url), 'utf8'), { '@/core/playDetailProfile': profile, '@/config/constant': { storageDataPrefix: {} } })
 const translate = (key, values = {}) => Object.entries(values).reduce((msg, [k, v]) => msg.replaceAll('{' + k + '}', String(v)), lang[activeLocale][key] ?? '')
 const jsx = (type, props) => ({ type, props })
 const dialogMocks = {
-  react: { memo: fn => fn, useCallback: fn => fn, forwardRef: render => render, useMemo: fn => fn(), useState: () => [undefined, () => {}] },
+  react: { forwardRef: render => render, useMemo: fn => fn(), useState: () => [undefined, () => {}] },
   'react/jsx-runtime': { jsx, jsxs: jsx },
   'react-native': { View: 'View', Pressable: 'Pressable' },
   '@/components/common/ConfirmAlert': { default: 'ConfirmAlert', __esModule: true },
@@ -42,7 +40,7 @@ const dialogMocks = {
   '../../prts/useAk': { useAk: () => ({ ak: {}, s: x => x }) },
   '@/theme/themes/themes': { default: [{ id: 'editorial', name: '暖陶晨光' }], __esModule: true },
   './conflictPresentation': format,
-  '@/core/sync/syncHelpers': { filterWebDAVSettingSelections, isWebDAVIgnoreItem: id => id.startsWith('settings:') || id.startsWith('themes:') },
+  '@/core/sync/syncHelpers': { isWebDAVIgnoreItem: id => id.startsWith('settings:') || id.startsWith('themes:') },
   '../../prts/AkButton': { default: 'AkButton', __esModule: true },
 }
 const mod = { exports: compile(dialog, dialogMocks) }
@@ -127,7 +125,6 @@ const getText = node => {
   if (Array.isArray(node)) return node.flatMap(getText)
   if (typeof node === 'string' || typeof node === 'number') return [String(node)]
   if (!node || typeof node !== 'object') return []
-  if (typeof node.type === 'function') return getText(node.type(node.props))
   return getText(node.props?.children)
 }
 const resources = (resourceCount, themeCount, fields = [], examples = []) => ({ kind: 'resources', resourceCount, themeCount, fields, examples })
@@ -135,7 +132,7 @@ const sources = (count, examples) => ({ kind: 'sources', count, examples })
 const settingRows = [
   { id: 'settings:common.drawerLayoutPosition', group: 'settings', title: '系统设置 · common.drawerLayoutPosition', local: 'left', remote: 'right' },
   { id: 'settings:common.hideStatusBar', group: 'settings', title: '系统设置 · common.hideStatusBar', local: 'true', remote: 'false' },
-  { id: 'settings:common.homeFeedSource', group: 'settings', title: '系统设置 · common.homeFeedSource', local: 'tx', remote: 'kg' },
+  { id: 'settings:common.shareType', group: 'settings', title: '系统设置 · common.shareType', local: 'system', remote: 'clipboard' },
   { id: 'themes', title: '主题', local: resources(0, 0, [{ key: 'theme.id', value: 'editorial' }, { key: 'common.isAutoTheme', value: 'true' }]), remote: resources(0) },
   { id: 'cookies:tx', title: 'QQ', local: 'A', remote: 'B' },
 ]
@@ -149,15 +146,20 @@ test('3 groups, one localized heading per group, all settings preserve raw decis
     assert(displayed.includes(lang[locale].setting_basic_drawer_layout_position))
     assert(displayed.includes(lang[locale].setting_basic_drawer_layout_position_left))
     assert(displayed.includes(lang[locale].setting_sync_webdav_value_enabled))
-    assert(displayed.includes(lang[locale].source_real_tx))
+    assert(displayed.includes(lang[locale].setting_basic_share_type_system))
     assert(displayed.some(v => v.includes('暖陶晨光')))
-    assert(!displayed.some(v => /common\.(drawerLayoutPosition|hideStatusBar|homeFeedSource|isAutoTheme)/.test(v)))
+    assert(!displayed.some(v => /common\.(drawerLayoutPosition|hideStatusBar|shareType|isAutoTheme)/.test(v)))
   }
   const partial = collectConflictSelection(settingRows, { 'settings:common.drawerLayoutPosition': 'local', themes: 'remote' })
   assert.deepEqual({ ...partial.selection }, { 'settings:common.drawerLayoutPosition': 'local', themes: 'remote' })
   assert.equal(partial.selected.find(item => item.key === 'settings').count, 1)
-  const all = collectConflictSelection(settingRows, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.hideStatusBar': 'remote', 'settings:common.homeFeedSource': 'remote' })
-  assert.deepEqual({ ...all.selection }, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.hideStatusBar': 'remote', 'settings:common.homeFeedSource': 'remote' })
+  const all = collectConflictSelection(settingRows, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.hideStatusBar': 'remote', 'settings:common.shareType': 'remote' })
+  assert.deepEqual({ ...all.selection }, { 'settings:common.drawerLayoutPosition': 'local', 'settings:common.hideStatusBar': 'remote', 'settings:common.shareType': 'remote' })
+})
+test('profile configuration, player style and sound quality are independent rows', () => {
+  const ids = ['settings:playDetail.profiles', 'settings:playDetail.style.newUI', 'settings:player.playQuality']
+  const rows = ids.map(id => ({ id, group:'settings', title:'', local:'L', remote:'R' }))
+  for (const id of ids) assert.deepEqual({...collectConflictSelection(rows,{[id]:'remote'}).selection},{[id]:'remote'})
 })
 test('structured whole-theme summaries stay concise without an expand control', () => {
   const fields = ['theme.id', 'theme.lightId', 'theme.fontShadow', 'theme.gradientBg', 'theme.sectionOpacity']
@@ -212,7 +214,7 @@ test('settings use translated enum values, keep literal account name and custom 
   activeLocale = 'zh-tw'
   assert.equal(format.formatSettingValue('player.togglePlayMethod', 'singleLoop', translate), lang['zh-tw'].play_single_loop)
   assert.equal(format.formatSettingValue('player.togglePlayMethod', 'random', translate), lang['zh-tw'].play_list_random)
-  assert.equal(format.formatSettingValue('common.myPageSource', 'local', translate), lang['zh-tw'].setting_sync_webdav_conflict_local)
+  assert.equal(format.formatSettingValue('common.shareType', 'clipboard', translate), lang['zh-tw'].setting_basic_share_type_clipboard)
   assert.equal(format.formatSettingValue('my_page.localUserName', 'true', translate), 'true')
   assert.equal(format.formatSettingValue('download.fileName', '歌名 - 歌手', translate), lang['zh-tw'].setting_download_filename_format_1)
 })
@@ -286,7 +288,7 @@ test('ignore buttons exist only on logical settings and theme rows and use stabl
     ...pending,
   ]
   const calls=[]
-  const walk=node=>Array.isArray(node)?node.flatMap(walk):node&&typeof node==='object'?[node,...(typeof node.type==='function'?walk(node.type(node.props)):walk(node.props?.children))]:[]
+  const walk=node=>Array.isArray(node)?node.flatMap(walk):node&&typeof node==='object'?[node,...walk(node.props?.children)]:[]
   for (const locale of ['zh-cn','zh-tw']) {
     activeLocale=locale
     const tree=mod.exports.default({pending:rows,revision:42,disabled:false,onApply(){},onIgnore:async(id,revision)=>{
@@ -338,7 +340,7 @@ test('unknown setting and removed translation both fall back to the actual setti
 })
 
 test('ignore manager renders localized groups, searches, filters and keeps the profile shadow read-only', () => {
-  const ids = ['settings:player.playQuality', 'settings:playDetail.profiles', 'settings:playDetail.vertical.style.lrcFontSize', 'themes:darkMode', 'themes:pack']
+  const ids = ['settings:player.playQuality', 'settings:playDetail.profiles', 'settings:playDetail.style.coverRadius', 'themes:darkMode', 'themes:pack']
   let state = ['', false], nextHook = 0
   const { default: render } = compile(readFileSync(new URL('WebDAVIgnoreList.tsx', screen), 'utf8'), {
     ...dialogMocks,
@@ -347,12 +349,12 @@ test('ignore manager renders localized groups, searches, filters and keeps the p
       return [state[index] ?? initial, value => { state[index] = typeof value === 'function' ? value(state[index]) : value }]
     }},
     '@/core/sync/syncHelpers': { getWebDAVIgnoreItems: () => ids },
-    '@/core/playDetailProfile': { playDetailProfileShadowKeys: new Set(['playDetail.vertical.style.lrcFontSize']) },
+    '@/core/playDetailProfile': { playDetailProfileShadowKeys: new Set(['playDetail.style.coverRadius']) },
     '@/components/common/Input': { default: 'Input', __esModule: true },
     '../../prts/AkCheck': { default: 'AkCheck', __esModule: true },
   })
   const calls = []
-  const walk = node => Array.isArray(node) ? node.flatMap(walk) : node && typeof node === 'object' ? [node, ...(typeof node.type === 'function' ? walk(node.type(node.props)) : walk(node.props?.children))] : []
+  const walk = node => Array.isArray(node) ? node.flatMap(walk) : node && typeof node === 'object' ? [node, ...walk(node.props?.children)] : []
   const show = (ignored = [], disabled = false) => {
     nextHook = 0
     return walk(render({ ignored, disabled, onChange: (...args) => calls.push(args) }))

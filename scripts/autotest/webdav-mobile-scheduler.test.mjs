@@ -45,7 +45,7 @@ const fixture = (opts = {}) => {
     events.emit('configUpdated', changed, map, origin)
   }
   const logs = []
-  const validItem = id => id==='settings:font.fixture'||id==='settings:quality.fixture'||id==='settings:playDetail.profiles'||id.startsWith('settings:')&&profileModule.playDetailProfileShadowKeys.has(id.slice(9))||['themes:pack','themes:darkMode','themes:theme.fontShadow'].includes(id)
+  const validItem = id => id==='settings:font.fixture'||id==='settings:quality.fixture'||id==='settings:playDetail.profiles'||id.startsWith('settings:')&&profileModule.playDetailProfileShadowKeys.has(id.slice(9))&&!profileModule.devicePlayDetailProfileKeys.has(id.slice(9))||['themes:pack','themes:darkMode','themes:theme.fontShadow'].includes(id)
   const mock = {
     '@/core/webdavMusic/logger': { webDAVSyncLog: { info: text => logs.push(text), warn: text => logs.push(text) } },
     'react-native': { AppState: reactState },
@@ -66,7 +66,7 @@ const fixture = (opts = {}) => {
       clearTimeout: () => { st.statsTask = undefined },
     },
     './syncHelpers': {
-      webdavSettingDomain: key => key === 'font.fixture' || key === 'quality.fixture' || key === 'playDetail.profiles' || profileModule.playDetailProfileShadowKeys.has(key) ? 'settings' : key === 'theme.fontShadow' || key === 'theme.id' ? 'themes' : undefined,
+      webdavSyncSettingDomain: key => key === 'font.fixture' || key === 'quality.fixture' || key === 'playDetail.profiles' ? 'settings' : key === 'theme.fontShadow' || key === 'theme.id' ? 'themes' : undefined,
       webdavSettingItemId: key => key === 'font.fixture' || key === 'quality.fixture' || key === 'playDetail.profiles' || profileModule.playDetailProfileShadowKeys.has(key) ? 'settings:' + key : key === 'theme.id' ? 'themes:pack' : key === 'theme.fontShadow' ? 'themes:' + key : undefined,
       isIgnoredWebDAVItem: id => (settings['sync.webdav.ignoredSettings'] ?? []).includes(id) ||
         ((settings['sync.webdav.ignoredSettings'] ?? []).includes('settings:playDetail.profiles') && profileModule.playDetailProfileShadowKeys.has(id.slice(9))),
@@ -79,6 +79,7 @@ const fixture = (opts = {}) => {
         (key==='playDetail.profiles' ? [...profileModule.playDetailProfileShadowKeys].every(k=>(before.revisions[k]??0)===(after.revisions[k]??0)) :
           !profileModule.playDetailProfileShadowKeys.has(key)||(before.revisions['playDetail.profiles']??0)===(after.revisions['playDetail.profiles']??0)),
       isWebDAVIgnoreItem: validItem,
+      isWebDAVComparedItem: id=>validItem(id)&&!profileModule.playDetailProfileShadowKeys.has(id.slice(9)),
       filterWebDAVSettingScope: (domain,scope) => ({ignored:scope.ignored.filter(key=>validItem(domain+':'+key)),revisions:Object.fromEntries(Object.entries(scope.revisions).filter(([key])=>validItem(domain+':'+key)))}),
     },
     './webdavOrdinarySync': { syncOrdinary: async options => {
@@ -660,16 +661,20 @@ test('unignore remains available offline without restoring old pending row after
 })
 
 test('ignored active profile shadow changes do not enqueue their derived profile update; other fields still queue', async () => {
-  const key='playDetail.vertical.style.lrcFontSize', profile='playDetail.profiles'
+  const key='playDetail.style.coverRadius', profile='playDetail.profiles'
   const f=fixture()
   const a=settingConflict(key), p=settingConflict(profile)
   f.records.set('/LX_Music/settings.json',{conflicts:[a,p],fence:'s'})
   await f.api.loadWebDAVSyncStatus()
-  await f.api.setIgnoredWebDAVSetting(a.id,true,f.api.getWebDAVSyncStatus().pendingRevision)
+  await f.api.setIgnoredWebDAVSetting(a.id,true)
   assert.deepEqual(f.api.getWebDAVSyncStatus().pending,[]) // the old whole-profile preview was for a different range
-  f.update({[key]:310,[profile]: {v2_portrait:{lrcFontSize:310}}})
+  f.update({[key]:25,[profile]: {v2_portrait:{coverRadius:25}}})
   assert.equal(f.tasks.length,0)
-  f.update({'playDetail.style.coverRadius':25,[profile]: {v2_portrait:{lrcFontSize:310,coverRadius:25}}})
+  f.update({'playDetail.vertical.style.lrcFontSize':310,[profile]: {v2_portrait:{lrcFontSize:310,coverRadius:25}}})
+  assert.equal(f.tasks.length,0)
+  f.update({'playDetail.style.coverRadius':26}) // a profile activation changes only a shadow
+  assert.equal(f.tasks.length,0)
+  f.update({'playDetail.isShowQuality':false,[profile]: {v2_portrait:{lrcFontSize:310,coverRadius:25,showQuality:false}}})
   assert.equal(f.tasks.length,1)
   await f.runDebounced()
   assert.deepEqual(f.calls,[['settings','sync']])

@@ -13,7 +13,7 @@ import {
 import downloadState from '@/store/download/state'
 import { getOneDriveAuth, saveOneDriveAuth } from '@/core/oneDrive/auth'
 import { updateSetting } from '@/core/common'
-import { playDetailProfileShadowKeys } from '@/core/playDetailProfile'
+import { devicePlayDetailProfileKeys, playDetailProfileShadowKeys } from '@/core/playDetailProfile'
 import { overwriteUserApis, getUserApiBackupSnapshot } from '@/core/userApi'
 import { getData, importDataSnapshot, saveData } from '@/plugins/storage'
 import {
@@ -99,7 +99,7 @@ const collectBackupAppStorage = async (): Promise<Record<string, unknown> | unde
 
 export type WebDAVOrdinaryDomain = 'settings' | 'themes' | 'images'
 const DEVICE_WEBDAV_KEYS = new Set([
-  ...BACKUP_COOKIE_KEYS, ...BACKUP_WEBDAV_KEYS, ...DEVICE_LOCAL_SETTING_KEYS, ...DEVICE_SOURCE_KEYS,
+  ...BACKUP_COOKIE_KEYS, ...BACKUP_WEBDAV_KEYS, ...DEVICE_LOCAL_SETTING_KEYS, ...DEVICE_SOURCE_KEYS, ...devicePlayDetailProfileKeys,
   'version', 'download.path',
   'common.localMusic.scanFolders', 'common.localMusic.blockFolders', 'common.localMusic.onlyScanFolders',
   'localRec.favorites', 'localRec.dislikes', 'localRec.dailyCache',
@@ -119,6 +119,13 @@ const DEVICE_WEBDAV_KEYS = new Set([
   'desktopLyric.width', 'desktopLyric.maxLineNum', 'desktopLyric.style.fontSize',
   'desktopLyric.style.opacity',
   'download.concurrentCount', 'localRec.statsOpen', 'localRec.statsRange',
+  'common.localMusic.enableDurationFilter', 'common.localMusic.minDuration', 'common.homeFeedSource', 'common.myPageSource',
+  'player.startupAutoPlay', 'player.startupPushPlayDetailScreen', 'player.timeoutExitPlayed', 'player.isHandleAudioFocus',
+  'player.isShowBluetoothLyric', 'playDetail.isKeepAwake', 'player.isEnableSoundSetting', 'player.liquidGlassEnabled',
+  'player.liquidGlassOpacity', 'player.liquidGlassShadow', 'player.liquidGlassStyle', 'player.liquidGlassEffect', 'player.liquidGlassTintOpacity',
+  'common.autoHidePlayBar', 'common.showBackBtn', 'common.xiaomusic_card_bg_opacity', 'common.navOrder', 'localRec.pageLayout',
+  'player.isShowNotificationImage', 'playDetail.bgMaskStyle', 'list.isSaveScrollLocation',
+  'menu.moveTo', 'menu.changePosition', 'menu.changeSource',
 ])
 export const webdavSettingDomain = (key: string): WebDAVOrdinaryDomain | undefined => {
   if (!Object.prototype.hasOwnProperty.call(defaultSetting, key) ||
@@ -127,6 +134,10 @@ export const webdavSettingDomain = (key: string): WebDAVOrdinaryDomain | undefin
   if (key.startsWith('theme.') || key === 'common.isAutoTheme' || key === 'common.isDarkTheme') return 'themes'
   return 'settings'
 }
+
+// Shadow fields remain individually ignorable, but only the profile object is synchronized.
+export const webdavSyncSettingDomain = (key: string) =>
+  playDetailProfileShadowKeys.has(key) ? undefined : webdavSettingDomain(key)
 
 export const webdavThemeSettingKeys = new Set([
   'theme.dynamicBg', 'theme.dynamicBgGlobal', 'theme.fontShadow', 'theme.isLandscapeStretch',
@@ -145,6 +156,9 @@ export const isWebDAVIgnoreItem = (id: string) => {
   const key = id.slice(7)
   return key === 'pack' || key === 'darkMode' || webdavThemeSettingKeys.has(key)
 }
+
+export const isWebDAVComparedItem = (id: string) => isWebDAVIgnoreItem(id) &&
+  (!id.startsWith('settings:') || !playDetailProfileShadowKeys.has(id.slice(9)))
 
 export const getWebDAVIgnoreItems = () => {
   const items = new Set<string>()
@@ -192,7 +206,7 @@ export const sameWebDAVSettingRevision = (key: string, before: WebDAVSettingScop
 }
 export const hasWebDAVSettingUnits = (domain: 'settings' | 'themes', scope: WebDAVSettingScope) =>
   domain === 'themes' ? [...webdavThemeSettingKeys, 'darkMode', 'pack'].some(key => !scope.ignored.includes(key)) :
-    Object.keys(settingState.setting).some(key => webdavSettingDomain(key) === 'settings' && !isIgnoredWebDAVUnit(key, scope))
+    Object.keys(settingState.setting).some(key => webdavSyncSettingDomain(key) === 'settings' && !isIgnoredWebDAVUnit(key, scope))
 export const isIgnoredWebDAVItem = (id: string) => {
   const list: string[] = settingState.setting['sync.webdav.ignoredSettings'] ?? []
   return list.includes(id) || (list.includes('settings:' + profilesKey) &&
@@ -200,7 +214,7 @@ export const isIgnoredWebDAVItem = (id: string) => {
 }
 
 const filterWebDAVSettings = (settings: Partial<LX.AppSetting>, domain: WebDAVOrdinaryDomain) =>
-  Object.fromEntries(Object.entries(settings).filter(([key]) => webdavSettingDomain(key) === domain)) as Partial<LX.AppSetting>
+  Object.fromEntries(Object.entries(settings).filter(([key]) => webdavSyncSettingDomain(key) === domain)) as Partial<LX.AppSetting>
 
 export const filterWebDAVSystemSettings = (settings: Partial<LX.AppSetting>) => filterWebDAVSettings(settings, 'settings')
 export const getWebDAVThemeSettings = () => filterWebDAVSettings(settingState.setting, 'themes')

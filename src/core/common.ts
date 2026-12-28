@@ -1,4 +1,4 @@
-import { InteractionManager } from 'react-native'
+import { Dimensions, InteractionManager } from 'react-native'
 import { hideDesktopLyric } from './desktopLyric'
 import { exitApp as utilExitApp, setStartupThemeMode } from '@/utils/nativeModules/utils'
 import { updateWidget } from '@/utils/nativeModules/musicWidget'
@@ -18,6 +18,7 @@ import { saveFontSize, saveViewPrevState } from '@/utils/data'
 import { hideDesktopLyricView } from '@/utils/nativeModules/lyricDesktop'
 import { log } from '@/utils/log'
 import {
+  devicePlayDetailProfileKeys, getPlayDetailProfileSettings,
   withActivePlayDetailProfileUpdate,
   withGlobalPlayDetailProfileUpdate,
 } from '@/core/playDetailProfile'
@@ -45,9 +46,16 @@ export const updateSetting = (setting: Partial<LX.AppSetting>, origin?: 'webdav'
     setting = { ...setting, 'playDetail.bgTuneRev': BG_TUNE_REV }
   }
   const profiles = settingState.setting['playDetail.profiles']
-  // WebDAV has already compared each top-level key, including the whole profile
-  // object. UI shadow-field propagation must not replace that decision or touch
-  // a profile key whose conflict was deliberately left unresolved.
+  if (origin === 'webdav' && (setting['playDetail.profiles'] || setting['playDetail.style.newUI'] !== undefined)) {
+    const { width, height } = Dimensions.get('window')
+    const { settings } = getPlayDetailProfileSettings(
+      setting['playDetail.style.newUI'] ?? settingState.setting['playDetail.style.newUI'],
+      width >= height, setting['playDetail.profiles'] ?? profiles,
+    )
+    // Project the synchronized profile without writing back to it or touching device-local controls.
+    setting = { ...Object.fromEntries(Object.entries(settings).filter(([key]) =>
+      !devicePlayDetailProfileKeys.has(key))), ...setting }
+  }
   settingActions.updateSetting(
     origin === 'webdav' ? setting : withActivePlayDetailProfileUpdate(
       withGlobalPlayDetailProfileUpdate(setting, profiles),

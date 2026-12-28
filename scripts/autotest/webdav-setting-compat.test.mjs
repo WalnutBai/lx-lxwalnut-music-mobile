@@ -106,14 +106,15 @@ test('actual startup, action persistence, backup restore and projected WebDAV da
   assert.equal(current()['common.customAppIconTransform'],'restored')
   assert.equal(current()[obsolete],undefined)
   const projection=f.helpers.projectWebDAVOrdinaryData('settings',{settings:{
-    'player.startupAutoPlay':true,[obsolete]:true,'common.customAppIconTransform':'wrong-device',
+    'player.startupAutoPlay':true,'player.isEnableAudioPreload':true,[obsolete]:true,'common.customAppIconTransform':'wrong-device',
     'common.xiaomusic_did':'wrong-device','player.debugLyricOverlay':false,'playDetail.bgTuneRev':99,
   }})
-  assert.deepEqual(projection.settings,{'player.startupAutoPlay':true})
+  assert.deepEqual(projection.settings,{'player.isEnableAudioPreload':true})
   f.action.updateSetting(projection.settings,'webdav')
   await f.action.flushSetting(true)
   f=await harness(disk)
-  assert.equal(current()['player.startupAutoPlay'],true)
+  assert.equal(current()['player.startupAutoPlay'],false)
+  assert.equal(current()['player.isEnableAudioPreload'],true)
   assert.equal(current()['common.xiaomusic_did'],'test-speaker')
   assert.equal(current()['common.customAppIconTransform'],'restored')
   assert.equal(current()['playDetail.bgTune'].blur,31)
@@ -159,4 +160,21 @@ test('local backup restores source selection only together with selected source 
       assert.deepEqual(pick(receiver.sourceRestores[0].settings),expected)
     }
   }
+})
+
+test('device-local playback rate survives cold startup and local backup without adding default ignores', async () => {
+  const disk=new Map()
+  const fresh=await harness(disk)
+  assert.deepEqual(fresh.state.setting['sync.webdav.ignoredSettings'],[])
+  const localProfiles=profiles.createDefaultPlayDetailProfiles()
+  localProfiles.v2_portrait.playbackRate=1.65
+  fresh.action.updateSetting({'player.playbackRate':1.65,'playDetail.profiles':localProfiles})
+  await fresh.action.flushSetting(true)
+  const restarted=await harness(disk)
+  assert.equal(restarted.state.setting['player.playbackRate'],1.65)
+  assert.equal(restarted.state.setting['playDetail.profiles'].v2_portrait.playbackRate,1.65)
+  assert.deepEqual(restarted.state.setting['sync.webdav.ignoredSettings'],[])
+  const data=await restarted.helpers.getAllDataForSync({settings:true})
+  assert.equal(data.settings['player.playbackRate'],1.65)
+  assert.equal(data.settings['playDetail.profiles'].v2_portrait.playbackRate,1.65)
 })
