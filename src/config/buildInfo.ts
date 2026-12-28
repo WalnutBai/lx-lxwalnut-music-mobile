@@ -2,8 +2,8 @@
 export const buildInfo = {
   version: '26.12.28',
   versionCode: 261228,
-  buildTime: '2026-11-28T19:21:07+08:00',
-  gitCommit: '2b14820a',
+  buildTime: '2026-12-28T16:44:54+08:00',
+  gitCommit: 'bba4be73',
 }
 
 export default buildInfo

@@ -258,3 +258,14 @@ dependencies {
 }
 
 apply from: file("../../node_modules/@react-native-community/cli-platform-android/native_modules.gradle"); applyNativeModulesAppBuildGradle(project)
+
+tasks.register("generateBuildInfo", Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine "node", "scripts/generate-build-info.js"
+}
+
+tasks.configureEach { task ->
+    if (task.name == "preBuild" || task.name.endsWith("PreBuild") || (task.name.startsWith("bundle") && task.name.endsWith("JsAndAssets"))) {
+        task.dependsOn("generateBuildInfo")
+    }
+}
