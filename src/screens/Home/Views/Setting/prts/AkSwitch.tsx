@@ -59,7 +59,6 @@ export default memo(({ value, onChange, disabled = false, size = 'md' }: AkSwitc
       hitSlop={s(8)}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled }}
-      style={{ opacity: disabled ? 0.45 : 1 }}
     >
       <View
         style={{
