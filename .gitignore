@@ -133,3 +133,4 @@ graphify-out/
 /.prettierignore
 /.ncurc.js
 /.vscode/
+/app.json
