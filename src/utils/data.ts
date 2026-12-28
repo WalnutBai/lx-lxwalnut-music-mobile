@@ -679,9 +679,14 @@ const matchInfo = (scriptInfo: string) => {
 
   return infos as Record<keyof typeof INFO_NAMES, string>
 }
-export const addUserApi = async (script: string): Promise<LX.UserApi.UserApiInfo> => {
+export const addUserApi = async (script: string): Promise<LX.UserApi.UserApiInfo | null> => {
   const result = /^\/\*[\S|\s]+?\*\//.exec(script)
   if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
+
+  await ensureUserApisLoaded()
+  for (const { id } of userApis) {
+    if (await getUserApiScript(id) === script) return null
+  }
 
   let scriptInfo = matchInfo(result[0])
 
@@ -692,12 +697,12 @@ export const addUserApi = async (script: string): Promise<LX.UserApi.UserApiInfo
 
     allowShowUpdateAlert: true,
   }
-  await ensureUserApisLoaded()
-  userApis.push(apiInfo)
+  const next = [...userApis, apiInfo]
   await saveDataMultiple([
-    [userApiPrefix, userApis],
+    [userApiPrefix, next],
     [`${userApiPrefix}${apiInfo.id}`, script],
   ])
+  userApis = next
   return apiInfo
 }
 export const removeUserApi = async (ids: string[]) => {

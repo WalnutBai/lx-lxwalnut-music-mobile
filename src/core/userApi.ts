@@ -284,6 +284,7 @@ const withUserApiStorage = <T>(task: () => Promise<T>): Promise<T> => {
 export const importUserApi = async (script: string, sourceUrl?: string) => {
   const id = await withUserApiStorage(async () => {
     const info = await addUserApi(script)
+    if (!info) return null
     action.addUserApi(info)
     if (sourceUrl) {
       try {
@@ -296,7 +297,9 @@ export const importUserApi = async (script: string, sourceUrl?: string) => {
     global.app_event.webdavSyncChanged('userApis')
     return info.id
   })
+  if (!id) return false
   await setUserApi(id)
+  return true
 }
 
 export const hasUserApiRuntime = (apiId: string) => runtimes.has(apiId) || loadingIds.has(apiId)

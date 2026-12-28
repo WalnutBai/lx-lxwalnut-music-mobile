@@ -6,8 +6,8 @@ import { toast } from '@/utils/tools'
 
 export const handleImportScript = async (script: string, sourceUrl?: string) => {
   await importUserApi(script, sourceUrl)
-    .then(() => {
-      toast(global.i18n.t('user_api_import_success_tip'))
+    .then((imported) => {
+      toast(global.i18n.t(imported ? 'user_api_import_success_tip' : 'user_api_import_duplicate_tip'))
     })
     .catch((error: any) => {
       log.error('ACCOUNT user_api_import_failed stage=import reason=unknown', error.stack)
@@ -18,12 +18,13 @@ export const handleImportScript = async (script: string, sourceUrl?: string) => 
 export const handleImportLocalFiles = async (paths: string[]) => {
   let success = 0
   let failed = 0
+  let skipped = 0
   for (const path of paths) {
     try {
       const script = await readFile(path)
       if (script == null) throw new Error('Read file failed')
-      await importUserApi(script)
-      success++
+      if (await importUserApi(script)) success++
+      else skipped++
     } catch (error: unknown) {
       failed++
       log.error(
@@ -34,8 +35,8 @@ export const handleImportLocalFiles = async (paths: string[]) => {
   }
   toast(
     global.i18n.t(
-      failed ? 'user_api_import_batch_partial_tip' : 'user_api_import_batch_success_tip',
-      { success, failed }
+      skipped ? 'user_api_import_batch_skipped_tip' : failed ? 'user_api_import_batch_partial_tip' : 'user_api_import_batch_success_tip',
+      { success, failed, skipped }
     ),
     failed ? 'long' : 'short'
   )

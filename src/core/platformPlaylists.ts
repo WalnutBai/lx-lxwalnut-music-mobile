@@ -289,18 +289,23 @@ export const refreshPlatformFavoriteSongs = (account: PlaylistAccount) => {
       }
       if (source === 'tx') {
         const seen = new Set<string>()
+        const size = 100
         let begin = 0
         let total: number | undefined
+        let expectMore = false
         while (isFresh()) {
-          const { list, hasMore, total: pageTotal } = await txUser.getFavSongs(begin, 100)
+          const { list, hasMore, total: pageTotal } = await txUser.getFavSongs(begin, size)
           if (total !== undefined && pageTotal !== undefined && pageTotal !== total)
             throw new Error('获取喜欢歌曲失败：读取时歌单发生变化')
           total ??= pageTotal
+          if (!list.length && (expectMore || (begin === 0 && total !== 0)))
+            throw new Error('获取喜欢歌曲失败：分页不完整')
           begin += list.length
           for (const song of list) seen.add(song.mid)
           if (seen.size !== begin || (total !== undefined && begin > total))
             throw new Error('获取喜欢歌曲失败：服务端返回了重复或不一致的结果')
-          if (!hasMore && (total === undefined || begin === total)) break
+          expectMore = hasMore === true || (total !== undefined && begin < total)
+          if (!expectMore && (total !== undefined || hasMore === false || list.length < size)) break
           if (!list.length) throw new Error('获取喜欢歌曲失败：分页不完整')
         }
         return [...seen]

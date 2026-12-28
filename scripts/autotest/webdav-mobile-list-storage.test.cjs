@@ -57,7 +57,7 @@ function fixture(pauseRead, failWrite = () => false) {
   })
   const data = load('src/utils/data.ts', {
     '@/core/sync/webdavSharedState': sharedState, '@/store/setting/state': { __esModule: true, default: { setting: webdavSetting } },
-    '@/plugins/storage': storage, '@/config/constant': settings, './userApiImport': {},
+    '@/plugins/storage': storage, '@/config/constant': settings, './userApiImport': load('src/utils/userApiImport.ts', {}),
     'react-native': { AppState: { addEventListener() {} } }, './common': { throttle: fn => fn },
   })
   return { values, writes, entered, release, storage, data, settings, log, webdavSetting, sharedState }
@@ -180,8 +180,8 @@ test('a stale WebDAV restore checks again after earlier local writes finish', as
   assert.deepEqual(ids(await f.manager.getListMusics('love')), ['B'])
 })
 
-function sourceFixture(pauseRead) {
-  const f = fixture(pauseRead)
+function sourceFixture(pauseRead, failWrite) {
+  const f = fixture(pauseRead, failWrite)
   const rows = ['a', 'b', 'c', 'd'].map(id => ({ id: 'user_api_' + id, name: id }))
   const prefix = f.settings.storageDataPrefix.userApi
   const state = { list: rows.slice(0, 3) }
@@ -192,16 +192,150 @@ function sourceFixture(pauseRead) {
   let revision = 0
   global.app_event = { webdavSyncChanged() { revision++ } }
   global.lx = {}
+  const loaded = []
   const user = load('src/core/userApi.ts', {
-    '@/store/userApi': { state, action: { setUserApiList: next => { state.list = next } } },
+    '@/store/userApi': { state, action: { setUserApiList: next => { state.list = next }, addUserApi: row => { state.list.push(row) } } },
     '@/utils/data': f.data, '@/utils/userApiImport': {}, '@/utils/request': {},
-    '@/utils/nativeModules/userApi': { destroyScript() {} }, '@/utils/log': { log: f.log },
+    '@/utils/nativeModules/userApi': {
+      destroyScript() {},
+      loadScript({ id }) {
+        loaded.push(id)
+        user.registerUserApiRuntime(id, {}, {})
+      },
+    }, '@/utils/log': { log: f.log },
     '@/utils/tools': { toast() {} }, '@/plugins/storage': f.storage, '@/config/constant': f.settings,
     '@/store/setting/state': { setting }, './common': { updateSetting() {} },
     './apiSourceReconcile': { planApiSourceReconcile: () => ({}) },
   })
-  return { ...f, rows, scripts, user, state, prefix, revision: () => revision }
+  return { ...f, rows, scripts, user, state, prefix, loaded, revision: () => revision }
 }
+
+const sourceScript = value => '/*\n * @name same-name\n */\n// ' + value
+
+test('online and local source imports skip exact duplicates, including within a batch, but allow equal names', async () => {
+  const f = sourceFixture(() => false)
+  const [a, b, c, d] = ['A', 'B', 'C', 'D'].map(sourceScript)
+  const toasts = []
+  const action = load('src/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/action.ts', {
+    '@/core/userApi': f.user,
+    '@/utils/fs': { readFile: async path => ({ a, b, c, d })[path] },
+    '@/utils/data': f.data,
+    '@/utils/log': { log: f.log },
+    '@/utils/tools': { toast: (...args) => toasts.push(args) },
+  })
+  global.i18n = { t: (key, args) => ({ key, args }) }
+  await action.handleImportLocalFiles(['a'])
+  const initial = f.state.list.at(-1)
+  const before = f.writes.length
+  await action.handleImportScript(a, 'https://example.com/a.js')
+  assert.equal(f.writes.length, before)
+  assert.equal(f.revision(), 1)
+  assert.deepEqual(f.loaded, [initial.id])
+  assert.equal(f.state.list.at(-1).sourceUrl, undefined)
+  assert.equal(toasts.at(-1)[0].key, 'user_api_import_duplicate_tip')
+
+  await action.handleImportLocalFiles(['b', 'a', 'c', 'c', 'missing'])
+  assert.deepEqual(toasts.at(-1)[0], {
+    key: 'user_api_import_batch_skipped_tip', args: { success: 2, failed: 1, skipped: 2 },
+  })
+  const newRows = f.state.list.slice(3)
+  assert.equal(newRows.length, 3)
+  assert.deepEqual(newRows.map(row => row.name), Array(3).fill('same-name'))
+  assert.deepEqual(await Promise.all(newRows.map(row => f.data.getUserApiScript(row.id))), [a, b, c])
+  assert.deepEqual(f.loaded, ids(newRows))
+  assert.equal(f.revision(), 3)
+
+  await action.handleImportScript(d, 'https://example.com/d.js')
+  const last = f.state.list.at(-1)
+  assert.equal(last.sourceUrl, 'https://example.com/d.js')
+  await action.handleImportLocalFiles(['d'])
+  assert.deepEqual(toasts.at(-1)[0], {
+    key: 'user_api_import_batch_skipped_tip', args: { success: 0, failed: 0, skipped: 1 },
+  })
+  assert.equal(f.state.list.length, 7)
+  assert.equal(f.loaded.length, 4)
+  assert.equal(f.revision(), 4)
+})
+
+test('manual source imports skip unreadable old scripts without changing their stored data', async () => {
+  const f = sourceFixture(() => false)
+  const broken = [
+    [f.prefix + f.rows[0].id, 'invalid JSON'],
+    [f.prefix + f.rows[1].id, '@___PART_A___["missing-part"]'],
+    [f.prefix + f.rows[2].id, '{"invalid":"script"}'],
+  ]
+  for (const [key, value] of broken) f.values.set(key, value)
+  const [a, b] = ['A', 'B'].map(sourceScript)
+  const toasts = []
+  const action = load('src/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/action.ts', {
+    '@/core/userApi': f.user,
+    '@/utils/fs': { readFile: async path => ({ a, b })[path] },
+    '@/utils/data': f.data,
+    '@/utils/log': { log: f.log },
+    '@/utils/tools': { toast: (...args) => toasts.push(args) },
+  })
+  global.i18n = { t: (key, args) => ({ key, args }) }
+  await action.handleImportLocalFiles(['a', 'b', 'a'])
+  assert.deepEqual(toasts.at(-1)[0], {
+    key: 'user_api_import_batch_skipped_tip', args: { success: 2, failed: 0, skipped: 1 },
+  })
+  assert.deepEqual(f.state.list.slice(0, 3), f.rows.slice(0, 3))
+  const added = f.state.list.slice(3)
+  assert.deepEqual(await Promise.all(added.map(row => f.data.getUserApiScript(row.id))), [a, b])
+  assert.equal(f.revision(), 2)
+  assert.deepEqual(f.loaded, ids(added))
+  for (const [key, value] of broken) {
+    assert.equal(f.values.get(key), value)
+    assert.ok(f.writes.every(write => write.key !== key))
+  }
+  await assert.rejects(f.user.getUserApiBackupSnapshot(true), /Invalid storage data/)
+})
+
+test('simultaneous manual source imports check persisted content inside the existing write queue', async () => {
+  const f = sourceFixture(keys => keys.includes('src_'))
+  const script = sourceScript('A')
+  const first = f.user.importUserApi(script)
+  await f.entered
+  const second = f.user.importUserApi(script, 'https://example.com/a.js')
+  f.release()
+  assert.deepEqual(await Promise.all([first, second]), [true, false])
+  assert.equal(f.state.list.length, 4)
+  assert.equal(JSON.parse(f.values.get(f.prefix)).length, 4)
+  assert.equal(f.revision(), 1)
+  assert.equal(f.loaded.length, 1)
+})
+
+test('failed manual source save does not leave a phantom row or stop retry', async () => {
+  let fail = true
+  const f = sourceFixture(() => false, () => fail)
+  const script = sourceScript('A')
+  await assert.rejects(f.user.importUserApi(script), /fixture write failed/)
+  assert.equal(f.state.list.length, 3)
+  assert.equal(f.revision(), 0)
+  assert.equal(f.loaded.length, 0)
+  fail = false
+  assert.equal(await f.user.importUserApi(script), true)
+  assert.equal(f.state.list.length, 4)
+  assert.equal(JSON.parse(f.values.get(f.prefix)).length, 4)
+  assert.equal(f.revision(), 1)
+})
+
+test('WebDAV script replacement preserves existing source IDs even if new scripts equal one another', async () => {
+  const f = sourceFixture(() => false)
+  const a = sourceScript('A')
+  const b = sourceScript('B')
+  await f.user.importUserApi(a)
+  await f.user.importUserApi(b)
+  const previous = await f.user.getUserApiBackupSnapshot()
+  const [first, second] = previous.list.slice(-2)
+  const next = { list: previous.list, scripts: { ...previous.scripts, [second.id]: a } }
+  await f.user.applySyncedUserApis(next, previous.scripts)
+  assert.deepEqual(ids(f.state.list), ids(previous.list))
+  assert.equal(await f.data.getUserApiScript(first.id), a)
+  assert.equal(await f.data.getUserApiScript(second.id), a)
+  assert.equal(await f.user.importUserApi(a), false)
+  assert.equal(f.loaded.at(-1), second.id)
+})
 
 test('during a blocked source restore, a local reorder is applied to the new registry without deleting added sources', async () => {
   const f = sourceFixture(keys => keys.includes('src_') && keys.includes('src_user_api_d'))

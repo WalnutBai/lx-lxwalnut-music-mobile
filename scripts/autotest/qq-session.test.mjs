@@ -1831,7 +1831,7 @@ const playlistStore = (q, user, initial = [], platformMocks = {}) => {
         default: {
           getUserPlaylists: async () => [],
           getFavPlaylists: async () => ({ list: [] }),
-          getFavSongs: async () => ({ list: [] }),
+          getFavSongs: async () => ({ list: [], total: 0 }),
           getAllFavAlbums: async () => [],
           ...user,
         },
@@ -2264,7 +2264,7 @@ test('Mine and add-song demand load only the current platform; same-account rene
         calls.push('tx-collected')
         return { list: [{ id: '11', isCollected: true }] }
       },
-      getFavSongs: async () => ({ list: [], hasMore: false }),
+      getFavSongs: async () => ({ list: [], total: 0, hasMore: false }),
       getAllFavAlbums: async () => [],
     },
     [],
@@ -2631,7 +2631,7 @@ test('opening Mine while cold QQ owned preload is pending joins it and loads col
       calls.push('collected')
       return { list: [{ id: '21', isCollected: true }] }
     },
-    getFavSongs: async () => { calls.push('likes'); return { list: [] } },
+    getFavSongs: async () => { calls.push('likes'); return { list: [], total: 0 } },
     getAllFavAlbums: async () => { calls.push('albums'); return [] },
   })
   const mine = mountMineDirectory(local)
@@ -2660,7 +2660,7 @@ test('a later Mine opening refreshes both directories, but only manual refresh r
       if (++calls.collected === 1) throw new Error('collections not available')
       return { list: [], total: 0 }
     },
-    getFavSongs: async () => { calls.likes++; return { list: [] } },
+    getFavSongs: async () => { calls.likes++; return { list: [], total: 0 } },
     getAllFavAlbums: async () => {
       if (++calls.albums === 1) throw new Error('albums not available')
       return []
@@ -3020,7 +3020,7 @@ test('a business-loaded owned QQ directory is reused by the SDK, and a song writ
     getUserPlaylists: async () => owned,
     getFavPlaylists: async () => ({ list: [{ id: '13', tid: 13, dirid: 80, isCollected: true }], total: 1 }),
     getAllFavAlbums: () => albumReply?.promise ?? Promise.resolve([]),
-    getFavSongs: () => likesReply?.promise ?? Promise.resolve({ list: [], hasMore: false }),
+    getFavSongs: () => likesReply?.promise ?? Promise.resolve({ list: [], total: 0, hasMore: false }),
   })
   await local.refreshPlatformPlaylists('tx')
   const sdk = pendingPlaylistWrite(q, local)
@@ -3121,7 +3121,7 @@ test('QQ directory confirmation, not a stale display flag, scopes direct writes 
   let likesRequests = 0
   const local = playlistStore(q, {
     getFavSongs: () => ++likesRequests === 1
-      ? Promise.resolve({ list: [], hasMore: false })
+      ? Promise.resolve({ list: [], total: 0, hasMore: false })
       : lateLikes.promise,
   })
   const sdk = pendingPlaylistWrite(q, local)
@@ -3264,12 +3264,74 @@ test('QQ likes preserve prior state if paging is incomplete and use the actual o
   }
 })
 
+test('QQ likes only clear prior state after a confirmed zero count', async () => {
+  for (const [metadata, confirmed] of [
+    [{ total_song_num: 0 }, true],
+    [{ songnum: '0' }, true],
+    [{ dirinfo: { songCount: 0 } }, true],
+    [{}, false],
+    [{ hasmore: 0 }, false],
+    ...[false, true, null, '', -1, 1.5, {}, 2 ** 53].flatMap((value) => [
+      [{ total_song_num: value }, false],
+      [{ dirinfo: { songCount: value } }, false],
+    ]),
+  ]) {
+    const q = harness()
+    const { sdk, offsets } = likesSdk(q, () => ({ songlist: [], ...metadata }))
+    const local = playlistStore(q, { getFavSongs: (...args) => sdk.getFavSongs(...args) })
+    local.state.tx_liked_song_ids.add('previous')
+    const attempt = local.refreshPlatformFavoriteSongs(local.capturePlaylistAccount('tx'))
+    if (confirmed) {
+      await attempt
+      assert.equal(local.state.tx_liked_song_ids.size, 0)
+    } else {
+      await assert.rejects(attempt, /获取喜欢歌曲失败/)
+      assert.deepEqual(Array.from(local.state.tx_liked_song_ids), ['previous'])
+    }
+    assert.deepEqual(offsets, [0])
+  }
+})
+
+test('QQ likes infer an extra page only when a full page has no conclusive count or pagination flag', async () => {
+  for (const [firstMetadata, nextMetadata, nextSize, expectedOffsets, finalCount] of [
+    [{}, {}, 15, [0, 100], 115],
+    [{ total_song_num: false }, {}, 15, [0, 100], 115],
+    [{}, {}, 0, [0, 100], 100],
+    [{ total_song_num: 100 }, {}, 15, [0], 100],
+    [{ hasmore: 0 }, {}, 15, [0], 100],
+    [{ total_song_num: 200 }, {}, 100, [0, 100], 200],
+  ]) {
+    const q = harness()
+    const { sdk, offsets } = likesSdk(q, (begin) => {
+      if (begin === 0) return { songlist: qqSongs(1, 100), ...firstMetadata }
+      assert.equal(begin, 100)
+      return { songlist: qqSongs(101, nextSize), ...nextMetadata }
+    })
+    const local = playlistStore(q, { getFavSongs: (...args) => sdk.getFavSongs(...args) })
+    await local.refreshPlatformFavoriteSongs(local.capturePlaylistAccount('tx'))
+    assert.deepEqual(offsets, expectedOffsets)
+    assert.equal(local.state.tx_liked_song_ids.size, finalCount)
+  }
+})
+
+test('QQ likes reject an empty next page promised by a pagination flag, even without a total', async () => {
+  const q = harness()
+  const { sdk, offsets } = likesSdk(q, (begin) => begin === 0
+    ? { songlist: qqSongs(1, 100), hasmore: '1' }
+    : { songlist: [], hasmore: 0 })
+  const local = playlistStore(q, { getFavSongs: (...args) => sdk.getFavSongs(...args) })
+  local.state.tx_liked_song_ids.add('previous')
+  await assert.rejects(local.refreshPlatformFavoriteSongs(local.capturePlaylistAccount('tx')), /获取喜欢歌曲失败/)
+  assert.deepEqual(Array.from(local.state.tx_liked_song_ids), ['previous'])
+  assert.deepEqual(offsets, [0, 100])
+})
+
 test('a partial QQ/KG likes write preserves confirmed changes and runs no auto likes reload', async () => {
   const q = harness()
   let qqReads = 0
   let kgReads = 0
   const local = playlistStore(q, {
-    getFavSongs: async () => { qqReads++; return { list: [] } },
+    getFavSongs: async () => { qqReads++; return { list: [], total: 0 } },
   }, [], {
     settings: { 'common.kg_cookie': 'userid=7; token=test' },
     kg: { getUserPlaylists: async () => { kgReads++; return { success: true, data: { createdList: [], collectedList: [] } } } },
@@ -3438,7 +3500,7 @@ test('QQ own favorites force the initial filled display; a cold read cannot reve
 test('QQ heart shows the intent immediately and 50 taps at 200 ms never write an unchanged state', async () => {
   const writes = []
   const f = await likeActionHarness(undefined, {
-    getFavSongs: async () => ({ list: [], hasMore: false }),
+    getFavSongs: async () => ({ list: [], total: 0, hasMore: false }),
     likeSong: async (...args) => { writes.push(args); return true },
   })
   await f.refreshPlatformFavoriteSongs(f.capturePlaylistAccount('tx'))
@@ -3468,7 +3530,7 @@ test('QQ heart keeps the last intent while a write is in flight and waits before
   const writes = []
   const first = pause()
   const f = await likeActionHarness(undefined, {
-    getFavSongs: async () => ({ list: [], hasMore: false }),
+    getFavSongs: async () => ({ list: [], total: 0, hasMore: false }),
     likeSong: async (...args) => {
       writes.push(args)
       if (writes.length === 1) await first.promise
@@ -3497,7 +3559,7 @@ test('QQ heart keeps the last intent while a write is in flight and waits before
 test('QQ heart rolls the display back on write failure without retrying', async () => {
   const writes = []
   const f = await likeActionHarness(undefined, {
-    getFavSongs: async () => ({ list: [], hasMore: false }),
+    getFavSongs: async () => ({ list: [], total: 0, hasMore: false }),
     likeSong: async (...args) => { writes.push(args); throw new Error('write failed') },
   })
   const song = { source: 'tx', id: 'tx_Heart44', meta: { id: '44', songId: 'Heart44' } }
@@ -3515,7 +3577,7 @@ test('QQ heart rolls the display back on write failure without retrying', async 
 test('QQ pending heart does not leak into a new account even for the same song', async () => {
   const writes = []
   const f = await likeActionHarness(undefined, {
-    getFavSongs: async () => ({ list: [], hasMore: false }),
+    getFavSongs: async () => ({ list: [], total: 0, hasMore: false }),
     likeSong: async (...args) => { writes.push(args); return true },
   })
   const song = { source: 'tx', meta: { id: '45', songId: 'Heart45' } }
