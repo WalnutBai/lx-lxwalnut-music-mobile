@@ -118,3 +118,8 @@ publish/*
 
 # Local knowledge-graph output
 graphify-out/
+
+# Local preview and temporary artifacts
+/preview/
+/crop_*.png
+/.tmp*.js
