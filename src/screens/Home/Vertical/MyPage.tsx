@@ -76,7 +76,6 @@ import { recPlaylistNames, recSongsCache, saveSongsAsPlaylist } from '@/core/rec
 import { useRecommendationDay } from './recommendationDay'
 import { createPlaylistDirectoryRefresh } from './playlistDirectoryRefresh'
 
-import InputItem from '@/screens/Home/Views/Setting/components/InputItem'
 import { enqueueWyCookieNativeSync } from '@/screens/Home/Views/Setting/settings/Basic/WyCookie'
 import SerpApiKey from '@/screens/Home/Views/Setting/settings/Basic/SerpApiKey'
 import Text from '@/components/common/Text'
@@ -870,7 +869,8 @@ export default memo(
     )
 
     const { width: windowWidth, height: windowHeight } = useWindowDimensions()
-    const accountSheetHeight = Math.round(windowHeight * (sheetView === 'cookie' ? 0.56 : 0.42))
+    const accountSheetHeight = Math.round(windowHeight * (sheetView === 'cookie' ? 0.58 : 0.42))
+    const cookieInputHeight = Math.max(140, Math.round(accountSheetHeight * 0.42))
     const onlineCardWidth = Math.round(
       (windowWidth - MINE.pagePaddingH * 2) * MINE.quickCard.widthRatio
     )
@@ -1270,40 +1270,37 @@ export default memo(
                       styles.cookieEditor,
                       {
                         backgroundColor: palette.card,
-                        height: Math.max(160, accountSheetHeight - 235),
                         marginHorizontal: s(12),
+                        marginBottom: s(8),
                       },
                     ]}
                   >
-                      <InputItem
-                        key={sheetPlatform}
-                        compact
-                        label={t('cookie_label')}
-                        value={cookieDraft}
-                        onValueChange={setCookieDraft}
-                        onEdited={() => cancelManualCookieReplacement(sheetPlatform)}
-                        onChanged={(text, restore) => {
-                          setCookieDraft(text)
-                          restore(text)
-                        }}
-                        placeholder={t('cookie_label')}
-                        placeholderTextColor={palette.fg3}
-                        multiline
-                        textAlignVertical="top"
-                        autoCorrect={false}
-                        autoCapitalize="none"
-                        style={[
-                          styles.cookieInput,
-                          {
-                            backgroundColor: palette.card,
-                            borderWidth: 0,
-                            color: palette.fg,
-                            flex: 0,
-                            height: Math.max(120, accountSheetHeight - 290),
-                            maxWidth: '100%',
-                          },
-                        ]}
-                      />
+                    <Input
+                      value={cookieDraft}
+                      onChangeText={setCookieDraft}
+                      placeholder={t('cookie_label')}
+                      placeholderTextColor={palette.fg3}
+                      multiline
+                      textAlignVertical="top"
+                      autoCorrect={false}
+                      autoCapitalize="none"
+                      style={{
+                        width: '100%',
+                        height: cookieInputHeight,
+                        paddingTop: s(12),
+                        paddingBottom: s(12),
+                        paddingLeft: s(12),
+                        paddingRight: s(12),
+                        fontSize: 11.5,
+                        lineHeight: s(16),
+                        fontFamily: 'monospace',
+                        color: palette.fg,
+                        backgroundColor: 'transparent',
+                        borderWidth: 0,
+                        borderRadius: 0,
+                        textAlignVertical: 'top',
+                      }}
+                    />
                   </View>
                   <View style={styles.sheetRowWrap}>
                     <SheetCard>
