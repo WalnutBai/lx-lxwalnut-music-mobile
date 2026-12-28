@@ -30,7 +30,7 @@ const SIDES = ['local', 'remote'] as const
 export const groupConflicts = (pending: Conflict[]) => {
   const groups = new Map<string, Conflict[]>()
   for (const conflict of pending) {
-    const key = conflict.group ?? conflict.id
+    const key = conflict.group === 'lists' && conflict.playlistUnit ? 'lists:' + conflict.playlistUnit : conflict.group ?? conflict.id
     const group = groups.get(key)
     if (group) group.push(conflict)
     else groups.set(key, [conflict])
@@ -50,11 +50,11 @@ export const collectConflictSelection = (pending: Conflict[], choices: Choices) 
       return side === 'local' ? !localMissing : side === 'remote' && !remoteMissing
     })
     const remaining = group.length - picked.length
-    if (key === 'playlists' || key === 'lists') remainingPlaylists = remaining
+    if (key === 'playlists' || key === 'lists' || key.startsWith('lists:')) remainingPlaylists += remaining
     const byField = key === 'settings' || key === 'themes'
     if (!picked.length || (remaining && !byField)) continue
     for (const { id } of picked) selection[id] = choices[id]
-    selected.push({ key, title: group[0].title, ...(byField && remaining ? { count: picked.length } : {}) })
+    selected.push({ key, title: group[0].playlistTitle ?? group[0].title, ...(byField && remaining ? { count: picked.length } : {}) })
   }
 
   return { groups, selection, selected, remainingPlaylists }
@@ -99,7 +99,7 @@ export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disable
           <View key={key} style={{ marginBottom: s(12), borderBottomWidth: s(1), borderBottomColor: ak.borderSubtle, paddingBottom: s(8) }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: s(8) }}>
               <Text size={16} color={ak.fg} style={{ fontWeight: '700', flex: 1 }}>
-                {groupTitle(key, group[0].title, t)}
+                {groupTitle(key, group[0].playlistTitle ?? group[0].title, t)}
               </Text>
               {group.length > 1 ? (
                 <Text size={12} color={ak.fgSecondary}>{t('setting_sync_webdav_group_count', { count: group.length })}</Text>

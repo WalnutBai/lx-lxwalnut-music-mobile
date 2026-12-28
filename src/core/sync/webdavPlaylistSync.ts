@@ -7,14 +7,15 @@ import {
   buildPlaylistBase,
   mapPlaylistTracks,
   mergePlaylists,
-  mergeInitialPlaylists,
+  initialPlaylistBase,
+  planPartialPlaylists,
   recoverPlaylistWrite,
   type PlaylistWrite,
   type PlaylistBase,
   type SharedPlaylists,
 } from './webdavPlaylistMerge'
 import {
-  chooseCurrentRows, decideSharedDirection, digest, getRecord, localPlaylistBase, objectRecord, readTarget,
+  decideSharedDirection, digest, getRecord, localPlaylistBase, objectRecord, readTarget,
   saveRecord, WebDAVSyncFailure, writeTarget, type SharedTarget, type WebDAVChoice,
   type WebDAVConflictRow, type WebDAVMode, type WebDAVPlaylistSummary,
 } from './webdavSharedState'
@@ -53,7 +54,7 @@ const checkDuplicateTracks = (data: SharedPlaylists) => {
   }
 }
 // Read storage directly: the UI may already have cached an empty fallback for damaged data.
-const readLocal = async (base: PlaylistBase | undefined, cloud?: SharedPlaylists) => {
+const readLocal = async (base: PlaylistBase | undefined, cloud?: SharedPlaylists, repairable = (_unit: string) => true) => {
   const directory = await getStoredUserLists(true)
   if (directory == null && base?.userList.length) throw new WebDAVSyncFailure('本地歌单目录缺失')
   const known = new Set(base?.userList.filter(item => item.list.length).map(item => item.id))
@@ -75,10 +76,10 @@ const readLocal = async (base: PlaylistBase | undefined, cloud?: SharedPlaylists
   }
   const cloudLists = new Map(cloud?.userList.map(item => [item.id, item.list]))
   const [defaultList, loveList, tempList, userList] = await Promise.all([
-    readSongs(LIST_IDS.DEFAULT, !!base?.defaultList.length, cloud?.defaultList),
-    readSongs(LIST_IDS.LOVE, !!base?.loveList.length, cloud?.loveList),
+    readSongs(LIST_IDS.DEFAULT, !!base?.defaultList.length, repairable('default') ? cloud?.defaultList : undefined),
+    readSongs(LIST_IDS.LOVE, !!base?.loveList.length, repairable('love') ? cloud?.loveList : undefined),
     readSongs(LIST_IDS.TEMP),
-    Promise.all((directory ?? []).map(async item => ({ ...item, list: await readSongs(item.id, known.has(item.id), cloudLists.get(item.id)) }))),
+    Promise.all((directory ?? []).map(async item => ({ ...item, list: await readSongs(item.id, known.has(item.id), repairable('user:' + item.id) ? cloudLists.get(item.id) : undefined) }))),
   ])
   const data = validateListBackup({ defaultList, loveList, tempList, userList })
   checkDuplicateTracks(project(data))
@@ -97,7 +98,7 @@ const parse = (body: string): PlaylistEnvelope => {
 
 // A missing/malformed song array is recoverable only when the known matching list
 // still exists locally. A valid empty array is an intentional clear, not damage.
-const repairCloudSongs = (body: string, base: PlaylistBase, local: SharedPlaylists): string | undefined => {
+const repairCloudSongs = (body: string, base: PlaylistBase, local: SharedPlaylists, repairable: (unit: string) => boolean): string | undefined => {
   const value: unknown = JSON.parse(body)
   if (!objectRecord(value) || !objectRecord(value.data) || !Array.isArray(value.data.userList)) return
   const data = value.data
@@ -115,10 +116,10 @@ const repairCloudSongs = (body: string, base: PlaylistBase, local: SharedPlaylis
     lastModified: Date.now(),
     data: {
       ...data,
-      defaultList: songs(data.defaultList, !!base.defaultList.length, local.defaultList),
-      loveList: songs(data.loveList, !!base.loveList.length, local.loveList),
+      defaultList: songs(data.defaultList, !!base.defaultList.length && repairable('default'), local.defaultList),
+      loveList: songs(data.loveList, !!base.loveList.length && repairable('love'), local.loveList),
       userList: directory.map((item: unknown) => objectRecord(item) && typeof item.id === 'string' && !privateListId.test(item.id)
-        ? { ...item, list: songs(item.list, known.has(item.id), localLists.get(item.id)) } : item),
+        ? { ...item, list: songs(item.list, known.has(item.id) && repairable('user:' + item.id), localLists.get(item.id)) } : item),
     },
   }
   if (!repaired) return
@@ -170,6 +171,12 @@ export const syncSharedPlaylists = async ({
   const read = async () => (await readLocal(localBase)).data
   const settledBase = record.base && record.base.local === record.local && record.base.remote === record.remote &&
     !record.pending && !record.applying && !record.applied ? record.base : undefined
+  const unresolved = new Set(record.conflicts?.map(row => row.playlistUnit))
+  // A mixed snapshot is authoritative for completed units only. Explicit full
+  // download may still recover the known local damage from the chosen cloud side.
+  const repairable = (unit: string) => mode === 'download' ||
+    !(record.local !== record.remote && (!unresolved.size || unresolved.has(undefined))) &&
+    !unresolved.has(unit) && !settledBase?.initialUnits?.includes(unit)
   let cloud: PlaylistEnvelope | undefined
   if (original.kind === 'present') {
     try {
@@ -177,7 +184,7 @@ export const syncSharedPlaylists = async ({
     } catch (error) {
       if (!settledBase || mode !== 'sync') throw error
       const local = project(await global.list_event.readWebDAVLists(read))
-      const body = repairCloudSongs(original.body, settledBase, local)
+      const body = repairCloudSongs(original.body, settledBase, local, repairable)
       if (!body) throw error
       const hash = hashLists(local)
       const written = await writeTarget(target, body, original, async () =>
@@ -194,7 +201,7 @@ export const syncSharedPlaylists = async ({
   const mayRepair = R && settledBase &&
     (mode === 'sync' || mode === 'download' || mode === 'resolve' && Object.values(choices).includes('remote'))
   const { data: local, repaired } = mayRepair
-    ? await global.list_event.repairWebDAVListMusics(() => readLocal(localBase, R), current)
+    ? await global.list_event.repairWebDAVListMusics(() => readLocal(localBase, R, repairable), current)
     : { data: await global.list_event.readWebDAVLists(read), repaired: false }
   if (!current()) throw abortChanged()
   if (repaired && mode === 'resolve') mode = 'inspect'
@@ -218,11 +225,29 @@ export const syncSharedPlaylists = async ({
   }
   const RBase = identical ? LBase : R ? snapshot(R) : undefined
   const RHash = RBase?.remote ?? ''
-  const fence = digest([LHash, RHash, record.base, record.pending, record.applied, record.applying])
-  let merged: SharedPlaylists | undefined
+  const makeFence = (local: string, remote: string, previous: typeof record) =>
+    digest([local, remote, previous.base, previous.pending, previous.applied, previous.applying])
+  const fence = makeFence(LHash, RHash, record)
+  let nextLocal: SharedPlaylists | undefined
+  let nextRemote: SharedPlaylists | undefined
+  let partial: ReturnType<typeof planPartialPlaylists>['partial']
   let rows: WebDAVConflictRow[] = []
   let recognizedWrite: PlaylistWrite | undefined
+  const setMerged = (merged: SharedPlaylists | undefined) => {
+    nextLocal = nextRemote = merged
+    partial = undefined
+    rows = []
+  }
+  const setPlan = (base: PlaylistBase, result: ReturnType<typeof mergePlaylists>) => {
+    const plan = planPartialPlaylists(base, result, L, R!, trackDigest)
+    nextLocal = plan.local
+    nextRemote = plan.remote
+    partial = plan.partial
+    rows = plan.conflicts.map(row => ({ ...row, group: GROUP }))
+  }
   const previewWhole = () => {
+    nextLocal = nextRemote = undefined
+    partial = undefined
     rows = [{
       id: GROUP, group: GROUP, title: '歌单', local: displayListCounts(L),
       remote: R ? displayListCounts(R) : '云端文件不存在（可以用本地重建）',
@@ -232,62 +257,75 @@ export const syncSharedPlaylists = async ({
   const resultFor = (selected?: ReadonlyMap<string, WebDAVChoice>) => {
     if (record.pending) {
       if (record.applying && !record.applied && LHash !== record.pending.beforeLocal.local &&
-          LHash !== record.pending.planned.local && LHash !== RHash) {
+          LHash !== (record.pending.partial?.local ?? record.pending.planned).local && LHash !== RHash) {
         previewWhole()
         return
       }
       const result = recoverPlaylistWrite(record.pending, record.applied, L, R, trackDigest, selected)
-      if (result.action === 'complete') { merged = result.playlists; return }
+      if (result.action === 'complete') { setMerged(result.playlists); return }
       if (result.action === 'merge') {
-        rows = result.conflicts.map(row => ({ ...row, group: GROUP }))
-        if (!rows.length) merged = result.playlists
+        setPlan(result.mergeBase, result)
         recognizedWrite = result.knownWrite
         return
       }
       if (result.action === 'review') { previewWhole(); return }
     }
-    const direction = decideSharedDirection(record, !!R, LHash, RHash,
-      !L.defaultList.length && !L.loveList.length && !L.userList.length)
-    if (direction === 'equal' || direction === 'upload') { merged = L; return }
-    if (direction === 'download') { merged = R; return }
-    const base = record.base
+    const base = record.base && record.base.local === record.local && record.base.remote === record.remote
+      ? record.base : undefined
+    // A partially settled common snapshot is not either device's current file.
+    // The whole-file direction shortcut would otherwise accept an outstanding conflict.
+    const direction = base && R && record.local !== record.remote && LHash !== RHash ? 'conflict'
+      : decideSharedDirection(record, !!R, LHash, RHash,
+        !L.defaultList.length && !L.loveList.length && !L.userList.length)
+    if (direction === 'equal' || direction === 'upload') { setMerged(L); return }
+    if (direction === 'download') { setMerged(R); return }
     if (!R) { previewWhole(); return }
-    const prepared = { local: LBase, remote: RBase! }
-    const result = base && base.local === record.local && base.remote === record.remote
-      ? mergePlaylists(base, L, R, trackDigest, selected, prepared)
-      : mergeInitialPlaylists(L, R, trackDigest, prepared, selected)
-    rows = result.conflicts.map(row => ({ ...row, group: GROUP }))
-    if (!rows.length) merged = result.playlists
+    const common = base ?? initialPlaylistBase(L, R)
+    setPlan(common, mergePlaylists(common, L, R, trackDigest, selected, { local: LBase, remote: RBase! }))
   }
 
-  if (mode === 'upload') merged = L
+  if (mode === 'upload') setMerged(L)
   else if (mode === 'download') {
     if (!R) throw new WebDAVSyncFailure('云端未找到歌单备份')
-    merged = R
+    setMerged(R)
   } else {
     resultFor()
     if (mode === 'resolve') {
-      const selected = chooseCurrentRows(rows, GROUP, choices, record, fence)
-      if (!selected) {
+      const groups = new Map<string, WebDAVConflictRow[]>()
+      for (const row of rows) {
+        const key = row.playlistUnit ?? GROUP
+        const group = groups.get(key)
+        if (group) group.push(row)
+        else groups.set(key, [row])
+      }
+      const selected = new Map<string, WebDAVChoice>()
+      if (record.fence === fence) for (const group of groups.values()) {
+        if (group.every(row => (choices[row.id] === 'local' && !row.localMissing) ||
+          (choices[row.id] === 'remote' && !row.remoteMissing))) {
+          for (const row of group) selected.set(row.id, choices[row.id])
+        }
+      }
+      if (!selected.size) {
         await saveRecord(target, { ...record, conflicts: rows, fence })
         throw abortChanged()
       }
-      if (selected.has(GROUP)) {
-        merged = selected.get(GROUP) === 'local' ? L : R
-        rows = []
-      } else resultFor(selected)
+      if (selected.has(GROUP)) setMerged(selected.get(GROUP) === 'local' ? L : R)
+      else resultFor(selected)
     }
   }
-  if (rows.length || mode === 'inspect') {
+  if (mode === 'inspect' || !nextLocal || !nextRemote) {
     await saveRecord(target, { ...record, conflicts: rows, fence })
     return rows
   }
-  if (!merged) throw abortChanged()
 
-  const nextBase = merged === L ? LBase : merged === R ? RBase! : snapshot(merged)
-  const nextHash = nextBase.local
-  const upload = (original.kind === 'missing' && mode !== 'download') || (mode !== 'download' && nextHash !== RHash)
-  const restore = nextHash !== LHash
+  const nextLocalBase = nextLocal === L ? LBase : nextLocal === R ? RBase! : snapshot(nextLocal)
+  const nextRemoteBase = nextRemote === nextLocal ? nextLocalBase : nextRemote === R ? RBase! : nextRemote === L ? LBase : snapshot(nextRemote)
+  const nextLocalHash = nextLocalBase.local
+  const nextRemoteHash = nextRemoteBase.remote
+  const nextBase = partial ? { ...partial.base, local: nextLocalHash, remote: nextRemoteHash } : nextLocalBase
+  const partialWrite = partial && { ...partial, base: nextBase, local: nextLocalBase }
+  const upload = (original.kind === 'missing' && mode !== 'download') || (mode !== 'download' && nextRemoteHash !== RHash)
+  const restore = nextLocalHash !== LHash
   webDAVSyncLog.info(`event=sync_plan status=planned domain=lists mode=${mode} upload=${upload} restore=${restore} recovering=${!!record.pending}`)
   let pending = record.pending
   if (upload) {
@@ -295,16 +333,17 @@ export const syncSharedPlaylists = async ({
     const cleanAncestor = ancestor && {
       id: ancestor.id, beforeLocal: ancestor.beforeLocal, beforeRemote: ancestor.beforeRemote,
       beforeRemoteMissing: ancestor.beforeRemoteMissing, planned: ancestor.planned, confirmed: ancestor.confirmed,
+      ...(ancestor.partial ? { partial: ancestor.partial } : {}),
     }
     pending = {
-      id: digest([target.key, fence, nextHash, Date.now()]), beforeLocal: LBase,
+      id: digest([target.key, fence, nextLocalHash, nextRemoteHash, Date.now()]), beforeLocal: LBase,
       beforeRemote: RHash, beforeRemoteMissing: original.kind === 'missing',
-      planned: nextBase, confirmed: false, retry: cleanAncestor,
+      planned: nextRemoteBase, confirmed: false, retry: cleanAncestor, partial: partialWrite,
     }
     await saveRecord(target, { ...record, pending })
     const body = JSON.stringify({
       ...cloud, version: '2', lastModified: Date.now(),
-      data: retainListProperties(merged, cloud?.data, false),
+      data: retainListProperties(nextRemote, cloud?.data, false),
     })
     const written = await writeTarget(target, body, original, sameLocal, mode === 'upload')
     if (written !== 'written') {
@@ -322,14 +361,14 @@ export const syncSharedPlaylists = async ({
     throw upload ? new WebDAVSyncFailure('云端已更新，本地歌单已变化，稍后继续同步') : abortChanged()
   }
   if (restore) {
-    const appliedId = pending?.id ?? digest([target.key, fence, nextHash, Date.now()])
-    const appliedBase = nextBase
-    const applyingWrite = pending?.planned.local === nextHash ? pending : {
+    const appliedId = pending?.id ?? digest([target.key, fence, nextLocalHash, nextRemoteHash, Date.now()])
+    const appliedBase = nextLocalBase
+    const applyingWrite = upload && pending ? pending : {
       id: appliedId, beforeLocal: LBase, beforeRemote: RHash,
-      beforeRemoteMissing: original.kind === 'missing', planned: appliedBase, confirmed: true,
+      beforeRemoteMissing: original.kind === 'missing', planned: nextRemoteBase, confirmed: true, partial: partialWrite,
     }
     await saveRecord(target, { ...record, pending: applyingWrite, applied: undefined, applying: true })
-    const selectedLists = merged
+    const selectedLists = nextLocal
     const applied = await global.list_event.applyWebDAVLists(async () => {
       if (!await sameLocal(true)) return
       return { incoming: retainListProperties(selectedLists, latestLocal), previous: latestLocal }
@@ -345,7 +384,8 @@ export const syncSharedPlaylists = async ({
       throw new WebDAVSyncFailure('歌单已恢复，本地又有修改，稍后继续同步')
     }
   }
-  const playlistHash = merged === L ? localHash : merged === R ? remoteHash : hashLists(merged)
-  await saveRecord(target, { local: nextHash, remote: nextHash, base: nextBase, playlistHash })
-  return []
+  const playlistHash = partial ? undefined : nextLocal === L ? localHash : nextLocal === R ? remoteHash : hashLists(nextLocal)
+  const completed = { local: nextLocalHash, remote: nextRemoteHash, base: nextBase, playlistHash }
+  await saveRecord(target, rows.length ? { ...completed, conflicts: rows, fence: makeFence(nextLocalHash, nextRemoteHash, completed) } : completed)
+  return rows
 }

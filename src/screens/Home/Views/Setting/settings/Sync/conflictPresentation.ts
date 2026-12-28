@@ -189,6 +189,9 @@ const groupLabels: Record<string, keyof Message> = {
 }
 export const groupTitle = (key: string, title: string, t: Translate) => {
   if (key.startsWith('cookies:')) return t('setting_backup_option_cookies') + ' · ' + optionLabel(key.slice(8), platformKeys, t)
+  if (key === 'lists:default') return t('list_name_default')
+  if (key === 'lists:love') return t('list_name_love')
+  if (key === 'lists:directory') return t('setting_sync_webdav_playlist_order')
   return Object.prototype.hasOwnProperty.call(groupLabels, key) ? t(groupLabels[key]) : title
 }
 export const rowTitle = (key: string, id: string, title: string, t: Translate) => {

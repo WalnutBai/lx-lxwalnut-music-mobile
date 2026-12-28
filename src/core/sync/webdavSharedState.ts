@@ -36,6 +36,8 @@ export interface WebDAVConflictRow {
   localMissing?: boolean
   remoteMissing?: boolean
   group?: string
+  playlistUnit?: string
+  playlistTitle?: string
   hint?: string
 }
 export interface SharedRecord<T = unknown> {

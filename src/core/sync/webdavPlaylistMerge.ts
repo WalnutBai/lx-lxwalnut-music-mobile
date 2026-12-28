@@ -19,6 +19,8 @@ export interface PlaylistBase {
   defaultList: TrackBase[]
   loveList: TrackBase[]
   userList: ListBase[]
+  // Only first-sync units whose decision is still outstanding lack a common ancestor.
+  initialUnits?: string[]
 }
 
 export interface PlaylistConflict {
@@ -27,8 +29,12 @@ export interface PlaylistConflict {
   title: string
   local: string
   remote: string
+  playlistUnit: string
+  playlistTitle: string
+  membership?: boolean
 }
 
+const userUnit = (id: string) => 'user:' + id
 const byId = <T extends { id: string }>(items: readonly T[]) => new Map(items.map(item => [item.id, item]))
 const ids = (items: ReadonlyArray<{ id: string }>) => items.map(item => item.id)
 const sameOrder = <T>(l: readonly T[], r: readonly T[]) => l.length === r.length && l.every((item, i) => item === r[i])
@@ -236,47 +242,16 @@ const trackListPair = (l: Track[], r: Track[], digest: Digest,
   return [left, right]
 }
 
-// Without a common snapshot, missing lists may be creations or deletions. Require a choice
-// for each differing list, rather than treating either side as an empty historical base.
+// First-sync units must not treat absent entries as historical deletions.
+export const initialPlaylistBase = (local: Playlists, remote: Playlists): PlaylistBase => ({
+  local: '', remote: '', defaultList: [], loveList: [], userList: [],
+  initialUnits: ['default', 'love', 'directory', ...new Set([...local.userList, ...remote.userList].map(item => userUnit(item.id)))],
+})
+
 export const mergeInitialPlaylists = (
   local: Playlists, remote: Playlists, digest: Digest,
   prepared: { local: PlaylistBase; remote: PlaylistBase }, choices?: ReadonlyMap<string, Side>,
-): { playlists: Playlists; conflicts: PlaylistConflict[] } => {
-  const { local: left, remote: right } = prepared
-  const conflicts: PlaylistConflict[] = []
-  const choose = (id: string, title: string, kind: PlaylistConflict['kind'], describe: () => [string, string]): Side => {
-    const choice = choices?.get(id)
-    if (choice) return choice
-    const [local, remote] = describe()
-    conflicts.push({ id, title, kind, local, remote })
-    return 'local'
-  }
-  const pickTracks = (key: 'defaultList' | 'loveList', id: string, title: string) =>
-    sameTracks(left[key], right[key]) || choose(id, title, 'playlist', () => trackListPair(local[key], remote[key], digest)) === 'local'
-      ? local[key] : remote[key]
-  const defaultList = pickTracks('defaultList', 'lists:initial:default', '试听列表')
-  const loveList = pickTracks('loveList', 'lists:initial:love', '我的收藏')
-  const leftLists = byId(left.userList), rightLists = byId(right.userList)
-  const leftData = byId(local.userList), rightData = byId(remote.userList)
-  const kept = new Map<string, Playlist>()
-  for (const id of new Set([...leftLists.keys(), ...rightLists.keys()])) {
-    const l = leftLists.get(id), r = rightLists.get(id)
-    const lList = leftData.get(id), rList = rightData.get(id)
-    const side = l && r && sameList(l, r) ? 'local' : choose('lists:initial:' + digest(['user', id]),
-      (l ?? r)!.name, 'playlist', () => listPair(lList, rList, digest))
-    const list = side === 'local' ? lList : rList
-    if (list) kept.set(id, list)
-  }
-  // Shared directory entries always survive. Their order needs a decision only when it differs.
-  // Unilateral retained entries use the same anchor rules as ordinary three-way merging.
-  const localOrder = ids(left.userList), remoteOrder = ids(right.userList)
-  const localCommon = localOrder.filter(id => rightLists.has(id))
-  const remoteCommon = remoteOrder.filter(id => leftLists.has(id))
-  const orderSide = sameOrder(localCommon, remoteCommon) ? 'local' : choose('lists:initial:order', '歌单目录', 'order',
-    () => orderPair(localCommon, remoteCommon, id => kept.get(id)!.name))
-  const order = mergeOrder(orderSide === 'local' ? remoteCommon : localCommon, localOrder, remoteOrder, new Set(kept.keys()))
-  return { playlists: { defaultList, loveList, userList: order.map(id => kept.get(id)!) }, conflicts }
-}
+) => mergePlaylists(initialPlaylistBase(local, remote), local, remote, digest, choices, prepared)
 
 export const mergePlaylists = (
   base: PlaylistBase,
@@ -289,29 +264,41 @@ export const mergePlaylists = (
   const left = prepared?.local ?? contentBase(local, digest)
   const right = prepared?.remote ?? contentBase(remote, digest)
   const conflicts: PlaylistConflict[] = []
+  const initial = new Set(base.initialUnits)
   const choose = (
     kind: PlaylistConflict['kind'],
     key: readonly string[],
     title: string,
+    playlistUnit: string,
+    playlistTitle: string,
     describe: () => [string, string],
+    membership = false,
+    initialId?: string,
   ): Side => {
-    const id = digest([kind, ...key])
+    const id = initialId ?? digest([kind, ...key])
     const choice = choices?.get(id)
     if (choice) return choice
     const [local, remote] = describe()
-    conflicts.push({ id, kind, title, local, remote })
+    conflicts.push({ id, kind, title, local, remote, playlistUnit, playlistTitle, ...(membership ? { membership } : {}) })
     return 'local'
   }
 
   const tracks = (
     key: string,
+    unit: string,
     title: string,
+    playlistTitle: string,
     old: TrackBase[],
     l: TrackBase[],
     r: TrackBase[],
     localTracks: Track[],
     remoteTracks: Track[],
   ) => {
+    if (initial.has(unit)) {
+      return sameTracks(l, r) || choose('playlist', [key], title, unit, playlistTitle,
+        () => trackListPair(localTracks, remoteTracks, digest), false, 'lists:initial:' + key) === 'local'
+        ? localTracks : remoteTracks
+    }
     const oldItems = byId(old)
     const localItems = byId(l)
     const remoteItems = byId(r)
@@ -324,17 +311,17 @@ export const mergePlaylists = (
       const lTrack = localData.get(id)
       const rTrack = remoteData.get(id)
       const side = conflictSide(oldItems.get(id)?.digest, lDigest, rDigest, equal) ??
-        choose('track', [key, id], `${title} · ${trackLabel((lTrack ?? rTrack)!)}`, () => trackPair(lTrack, rTrack, digest))
+        choose('track', [key, id], `${title} · ${trackLabel((lTrack ?? rTrack)!)}`, unit, playlistTitle, () => trackPair(lTrack, rTrack, digest))
       const track = side === 'local' ? lTrack : rTrack
       if (track) kept.set(id, track)
     }
     const order = mergeOrder(ids(old), ids(l), ids(r), new Set(kept.keys()), (l, r) =>
-      choose('order', [key], title, () => orderPair(l, r, id => trackLabel(kept.get(id)!))))
+      choose('order', [key], title, unit, playlistTitle, () => orderPair(l, r, id => trackLabel(kept.get(id)!))))
     return order.map(id => kept.get(id)!)
   }
 
-  const defaultList = tracks('default', '试听列表', base.defaultList, left.defaultList, right.defaultList, local.defaultList, remote.defaultList)
-  const loveList = tracks('love', '我的收藏', base.loveList, left.loveList, right.loveList, local.loveList, remote.loveList)
+  const defaultList = tracks('default', 'default', '试听列表', '试听列表', base.defaultList, left.defaultList, right.defaultList, local.defaultList, remote.defaultList)
+  const loveList = tracks('love', 'love', '我的收藏', '我的收藏', base.loveList, left.loveList, right.loveList, local.loveList, remote.loveList)
   const oldLists = byId(base.userList)
   const leftLists = byId(left.userList)
   const rightLists = byId(right.userList)
@@ -350,26 +337,44 @@ export const mergePlaylists = (
     const rList = rightData.get(id)
     const title = l?.name ?? r!.name
     const locationUpdateTime = maxTime(lList?.locationUpdateTime, rList?.locationUpdateTime)
-    if (!old || !l || !r) {
-      const side = conflictSide(old, l, r, (a, b) => a && b ? sameList(a, b) : a === b) ??
-        choose('playlist', [id], title, () => listPair(lList, rList, digest))
+    const unit = userUnit(id)
+    if (initial.has(unit) || !old || !l || !r) {
+      const initialId = initial.has(unit) ? 'lists:initial:' + digest(['user', id]) : undefined
+      const automatic = initialId ? l && r && sameList(l, r) ? 'local' : undefined
+        : conflictSide(old, l, r, (a, b) => a && b ? sameList(a, b) : a === b)
+      const side = automatic ?? choose('playlist', [id], title, unit, title,
+        () => listPair(lList, rList, digest), !l || !r, initialId)
       const list = side === 'local' ? lList : rList
       if (list) kept.set(id, { ...list, locationUpdateTime })
       continue
     }
     const nameSide = conflictSide(old.name, l.name, r.name, equal) ??
-      choose('name', [id], title, () => textPair(l.name, r.name))
+      choose('name', [id], title, unit, title, () => textPair(l.name, r.name))
     const name = nameSide === 'local' ? l.name : r.name
     const lSource = sourceOf(l)
     const rSource = sourceOf(r)
     const sourceSide = conflictSide(sourceOf(old), lSource, rSource, sameOrder) ??
-      choose('source', [id], title, () => textPair(bindingLabel(lSource), bindingLabel(rSource)))
+      choose('source', [id], title, unit, title, () => textPair(bindingLabel(lSource), bindingLabel(rSource)))
     const [source, sourceListId] = sourceSide === 'local' ? lSource : rSource
-    const list = tracks(id, name, old.list, l.list, r.list, lList!.list, rList!.list)
+    const list = tracks(id, unit, name, title, old.list, l.list, r.list, lList!.list, rList!.list)
     kept.set(id, { id, name, source, sourceListId, list, locationUpdateTime })
   }
-  const order = mergeOrder(ids(base.userList), ids(left.userList), ids(right.userList), new Set(kept.keys()), (l, r) =>
-    choose('order', [], '歌单目录', () => orderPair(l, r, id => kept.get(id)!.name)))
+  const localOrder = ids(left.userList), remoteOrder = ids(right.userList)
+  const retained = new Set(kept.keys())
+  // Until membership is settled, directory order has no stable set of entries to compare.
+  let order: string[]
+  if (conflicts.some(row => row.membership)) {
+    order = [...localOrder.filter(id => retained.has(id)), ...remoteOrder.filter(id => retained.has(id) && !leftLists.has(id))]
+  } else if (initial.has('directory')) {
+    const localCommon = localOrder.filter(id => rightLists.has(id))
+    const remoteCommon = remoteOrder.filter(id => leftLists.has(id))
+    const side = sameOrder(localCommon, remoteCommon) ? 'local' : choose('order', [], '歌单目录', 'directory', '歌单目录',
+      () => orderPair(localCommon, remoteCommon, id => kept.get(id)!.name), false, 'lists:initial:order')
+    order = mergeOrder(side === 'local' ? remoteCommon : localCommon, localOrder, remoteOrder, retained)
+  } else {
+    order = mergeOrder(ids(base.userList), localOrder, remoteOrder, retained, (l, r) =>
+      choose('order', [], '歌单目录', 'directory', '歌单目录', () => orderPair(l, r, id => kept.get(id)!.name)))
+  }
   const playlists = { defaultList, loveList, userList: order.map(id => kept.get(id)!) }
 
   const changes = { added: 0, removed: 0 }
@@ -387,6 +392,45 @@ export const mergePlaylists = (
   return { playlists, conflicts, changes }
 }
 
+// Keep one common snapshot: copy unchanged ancestors for outstanding units, and
+// the newly agreed content for completed units. Directory order is a separate unit.
+const preserveUnits = <T extends { defaultList: unknown; loveList: unknown; userList: Array<{ id: string }> }>(
+  settled: T, previous: T, unresolved: ReadonlySet<string>,
+): T => {
+  const kept = new Map(settled.userList.filter(list => !unresolved.has(userUnit(list.id))).map(list => [list.id, list]))
+  for (const list of previous.userList) if (unresolved.has(userUnit(list.id))) kept.set(list.id, list)
+  const primary = unresolved.has('directory') ? previous.userList : settled.userList
+  const secondary = unresolved.has('directory') ? settled.userList : previous.userList
+  const order = [...new Set([...ids(primary), ...ids(secondary)])].filter(id => kept.has(id))
+  return {
+    ...settled,
+    defaultList: unresolved.has('default') ? previous.defaultList : settled.defaultList,
+    loveList: unresolved.has('love') ? previous.loveList : settled.loveList,
+    userList: order.map(id => kept.get(id)!),
+  }
+}
+
+const preserveBase = (settled: PlaylistBase, previous: PlaylistBase, unresolved: ReadonlySet<string>): PlaylistBase => {
+  const result = preserveUnits(settled, previous, unresolved)
+  const initialUnits = previous.initialUnits?.filter(unit => unresolved.has(unit))
+  return { ...result, initialUnits: initialUnits?.length ? initialUnits : undefined }
+}
+
+export const planPartialPlaylists = (
+  base: PlaylistBase, merged: ReturnType<typeof mergePlaylists>, local: Playlists, remote: Playlists, hash: Digest,
+) => {
+  const unresolved = new Set(merged.conflicts.map(row => row.playlistUnit))
+  if (merged.conflicts.some(row => row.membership)) unresolved.add('directory')
+  if (!unresolved.size) return { local: merged.playlists, remote: merged.playlists, conflicts: merged.conflicts }
+  const common = preserveBase(buildPlaylistBase(merged.playlists, '', '', hash), base, unresolved)
+  return {
+    local: preserveUnits(merged.playlists, local, unresolved),
+    remote: preserveUnits(merged.playlists, remote, unresolved),
+    conflicts: merged.conflicts,
+    partial: { base: common, unresolved: [...unresolved] },
+  }
+}
+
 export interface PlaylistWrite {
   id: string
   beforeLocal: PlaylistBase
@@ -394,6 +438,8 @@ export interface PlaylistWrite {
   beforeRemoteMissing: boolean
   planned: PlaylistBase
   confirmed: boolean
+  // A partial write has distinct local and remote outputs and a mixed common base.
+  partial?: { local: PlaylistBase; base: PlaylistBase; unresolved: string[] }
 }
 
 export interface PendingPlaylistWrite extends PlaylistWrite {
@@ -422,22 +468,26 @@ export const recoverPlaylistWrite = (
 
   const write = applied?.id !== pending.id && !pending.confirmed && remoteDigest !== pending.planned.remote &&
     remoteDigest === pending.beforeRemote && pending.retry ? pending.retry : pending
-  if (applied?.id === write.id) {
-    return { action: 'merge' as const, ...mergePlaylists(applied.base, local, remote, hash, choices), knownWrite: { ...write, confirmed: true } }
-  }
+  const merge = (base: PlaylistBase, left = local) => ({
+    action: 'merge' as const, ...mergePlaylists(base, left, remote, hash, choices), mergeBase: base, knownWrite: { ...write, confirmed: true },
+  })
+  if (applied?.id === write.id) return merge(write.partial?.base ?? applied.base)
   if (!write.confirmed && remoteDigest !== write.planned.remote) {
     return { action: remoteDigest === write.beforeRemote ? 'replan' as const : 'review' as const }
   }
-  const knownWrite = { ...write, confirmed: true }
-  if (localDigest === write.planned.local) {
-    return { action: 'merge' as const, ...mergePlaylists(write.planned, local, remote, hash, choices), knownWrite }
-  }
-  if (remoteDigest === write.planned.remote) {
-    return { action: 'merge' as const, ...mergePlaylists(write.beforeLocal, local, remote, hash, choices), knownWrite }
-  }
-  const planned = restorePlaylistBase(write.planned, [local, remote], hash)
+  const localPlan = write.partial?.local ?? write.planned
+  const common = write.partial?.base ?? write.planned
+  const pendingUnits = new Set(write.partial?.unresolved)
+  const before = write.partial ? preserveBase(write.beforeLocal, common, pendingUnits) : write.beforeLocal
+  if (localDigest === localPlan.local) return merge(common)
+  if (remoteDigest === write.planned.remote) return merge(before)
+  // An unresolved unit was never going to be restored. Don't require its old
+  // songs to still be available when reconstructing the interrupted local plan.
+  const replayPlan = write.partial
+    ? preserveUnits(localPlan, buildPlaylistBase(local, '', '', hash), pendingUnits) : localPlan
+  const planned = restorePlaylistBase(replayPlan, [local, remote], hash)
   if (!planned) return { action: 'review' as const }
   const replay = mergePlaylists(write.beforeLocal, local, planned, hash, choices)
   if (replay.conflicts.length) return { action: 'review' as const }
-  return { action: 'merge' as const, ...mergePlaylists(write.planned, replay.playlists, remote, hash, choices), knownWrite }
+  return merge(common, replay.playlists)
 }

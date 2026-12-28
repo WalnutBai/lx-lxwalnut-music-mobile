@@ -391,3 +391,26 @@ test('ignore manager renders localized groups, searches, filters and keeps the p
   }
   assert.deepEqual(calls, Array.from({length: 2}, () => [[ids[0], true], [ids[0], false]]).flat())
 })
+
+test('individual playlist selections are submitted only after all conflicts of that playlist are chosen', () => {
+  const rows = [
+    { id: 'a-name', group: 'lists', title: 'Name', playlistUnit: 'user:a', playlistTitle: 'A', local: 'L', remote: 'R' },
+    { id: 'a-order', group: 'lists', title: 'Order', playlistUnit: 'user:a', playlistTitle: 'A', local: 'L', remote: 'R' },
+    { id: 'b-name', group: 'lists', title: 'Name', playlistUnit: 'user:b', playlistTitle: 'B', local: 'L', remote: 'R' },
+    { id: 'dir', group: 'lists', title: 'Directory', playlistUnit: 'directory', playlistTitle: 'Directory', local: 'L', remote: 'R' },
+  ]
+  const result = collectConflictSelection(rows, { 'a-name': 'local', 'b-name': 'remote', dir: 'local' })
+  assert.deepEqual({...result.selection}, { 'b-name': 'remote', dir: 'local' })
+  assert.deepEqual(JSON.parse(JSON.stringify(result.selected)), [{ key: 'lists:user:b', title: 'B' }, { key: 'lists:directory', title: 'Directory' }])
+  assert.equal(result.groups.size, 3)
+  assert.equal(result.remainingPlaylists, 1)
+  const complete = collectConflictSelection(rows, { 'a-name': 'local', 'a-order': 'remote' })
+  assert.deepEqual({...complete.selection}, { 'a-name': 'local', 'a-order': 'remote' })
+  assert.equal(complete.remainingPlaylists, 2)
+  for (const locale of ['zh-cn', 'zh-tw']) {
+    activeLocale = locale
+    assert.equal(format.groupTitle('lists:default', '试听列表', translate), translate('list_name_default'))
+    assert.equal(format.groupTitle('lists:love', '我的收藏', translate), translate('list_name_love'))
+    assert.equal(format.groupTitle('lists:directory', '歌单目录', translate), translate('setting_sync_webdav_playlist_order'))
+  }
+})

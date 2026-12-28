@@ -69,6 +69,7 @@ function fixture() {
       if (!data) return false
       state.restores++
       state.local = structuredClone(data.incoming)
+      state.afterApply?.()
       return true
     },
   } }
@@ -303,13 +304,21 @@ test('initial conflict allows independent complete selections, includes unilater
   assert(!rows.some(row => row.title === 'same' || row.title.includes('private')))
   assert(rows.every(row => row.local !== row.remote))
   const choose = Object.fromEntries(rows.map(row => [row.id, ['lists:initial:default', 'left'].includes(row.id) || row.title === 'left' ? 'local' : 'remote']))
-  const partial = { ...choose }; delete partial[rows.at(-1).id]
-  await assert.rejects(run('resolve', partial), /歌单已变化/)
-  assert.equal(state.puts, 0)
-  assert.equal(state.restores, 0)
-  await run('resolve', choose)
+  const unresolved = rows.find(row => row.playlistUnit === 'user:both')
+  const partial = { ...choose }; delete partial[unresolved.id]
+  const left = await run('resolve', partial)
+  assert.deepEqual(left.map(row => row.id), [unresolved.id])
   assert.equal(state.puts, 1)
   assert.equal(state.restores, 1)
+  const localBefore = state.local.userList.find(x => x.id === 'both')
+  const cloudBefore = JSON.parse(state.remote).data.userList.find(x => x.id === 'both')
+  // The outstanding unit is still a first-use decision, not a new creation.
+  assert.deepEqual(localBefore.list.map(x => x.id), ['old'])
+  assert.deepEqual(cloudBefore.list.map(x => x.id), ['new'])
+  assert.deepEqual((await run()).map(row => row.id), [unresolved.id])
+  await run('resolve', { [unresolved.id]: choose[unresolved.id] })
+  assert.equal(state.puts, 1)
+  assert.equal(state.restores, 2)
   assert.deepEqual(state.local.defaultList.map(x => x.id), ['local-trial'])
   assert.deepEqual(state.local.loveList.map(x => x.id), ['remote-love'])
   assert.deepEqual(state.local.userList.filter(x => !x.id.includes('_sync_')).map(x => x.id).sort(), ['both', 'left', 'right', 'same'])
@@ -326,11 +335,276 @@ test('initial directory order chooses a common order, unilateral missing side is
   state.local.userList = ['a', 'local-only', 'b', 'c'].map(list)
   state.remote = encode({ ...empty(), userList: ['c', 'b', 'remote-only', 'a'].map(list) })
   const rows = await run()
-  assert.equal(rows.length, 3)
+  assert.equal(rows.length, 2)
+  assert(rows.every(row => row.playlistUnit !== 'directory'))
   const choose = Object.fromEntries(rows.map(row => [row.id, row.title === 'remote-only' ? 'local' : 'remote']))
-  await run('resolve', choose)
+  const [order] = await run('resolve', choose)
+  assert.equal(order.playlistUnit, 'directory')
+  assert.deepEqual(state.local.userList.map(x => x.id), ['a', 'b', 'c'])
+  assert.deepEqual(JSON.parse(state.remote).data.userList.map(x => x.id), ['c', 'b', 'a'])
+  await run('resolve', { [order.id]: 'remote' })
   assert.deepEqual(state.local.userList.map(x => x.id), ['c', 'b', 'a'])
   assert.equal(state.puts, 1)
-  assert.equal(state.restores, 1)
+  assert.equal(state.restores, 2)
   assert.deepEqual(JSON.parse(state.remote).data.userList.map(x => x.id), ['c', 'b', 'a'])
+})
+
+
+const namedList = (id, tracks, fields = {}) => ({ id, name: id, list: tracks.map(x => typeof x === 'string' ? song(x) : x), locationUpdateTime: null, ...fields })
+const fromCloud = state => JSON.parse(state.remote).data
+const getList = (data, id) => data.userList.find(list => list.id === id)
+
+test('a whole selected playlist commits while another playlist with incomplete name and source choices stays untouched', async () => {
+  const { state, run } = fixture()
+  state.local.userList = [namedList('a', ['X'], { source: 'wy', sourceListId: 'base' }), namedList('b', ['Y']), namedList('c', ['Z'])]
+  state.remote = encode(state.local)
+  await run()
+  state.local.userList = [namedList('a', ['X', 'L'], { name: 'a-left', source: 'tx', sourceListId: 'left' }),
+    namedList('b', ['Y'], { name: 'b-left' }), namedList('c', ['Z', 'C-left'])]
+  state.remote = encode({ ...empty(), userList: [
+    namedList('a', ['X', 'R'], { name: 'a-right', source: 'kg', sourceListId: 'right' }),
+    namedList('b', ['Y'], { name: 'b-right' }), namedList('c', ['Z', 'C-right'])] })
+  const leftA = structuredClone(getList(state.local, 'a'))
+  const rightA = structuredClone(getList(fromCloud(state), 'a'))
+  let rows = await run()
+  assert.equal(rows.length, 3)
+  assert.deepEqual([...new Set(rows.map(row => row.playlistUnit))], ['user:a', 'user:b'])
+  assert.equal(state.puts, 1)
+  assert.equal(state.restores, 1)
+  assert.deepEqual(getList(state.local, 'c').list.map(x => x.id), ['Z', 'C-right', 'C-left'])
+  assert.deepEqual(getList(fromCloud(state), 'c').list.map(x => x.id), ['Z', 'C-right', 'C-left'])
+  const a = rows.filter(row => row.playlistUnit === 'user:a')
+  const b = rows.find(row => row.playlistUnit === 'user:b')
+  rows = await run('resolve', { [a[0].id]: 'remote', [b.id]: 'local' })
+  assert.equal(rows.length, 2)
+  assert(rows.every(row => row.playlistUnit === 'user:a'))
+  assert.deepEqual(getList(state.local, 'a'), leftA)
+  assert.deepEqual(getList(fromCloud(state), 'a'), rightA)
+  assert.equal(getList(fromCloud(state), 'b').name, 'b-left')
+  assert.equal(state.puts, 2)
+  assert.equal(state.restores, 1)
+  await assert.rejects(run('resolve', { [a[0].id]: 'remote' }), /歌单已变化/)
+  rows = await run()
+  assert.equal(rows.length, 2)
+  await run('resolve', { [a[0].id]: 'remote', [a[1].id]: 'local' })
+  assert.equal(getList(state.local, 'a').name, 'a-right')
+  assert.equal(getList(state.local, 'a').sourceListId, 'left')
+  assert.deepEqual(getList(state.local, 'a').list.map(x => x.id), ['X', 'R', 'L'])
+  assert.deepEqual(fromCloud(state).userList, JSON.parse(JSON.stringify(state.local.userList)))
+  assert.deepEqual(await run(), [])
+})
+
+test('partial backup uploads once, preserves a deletion made during the PUT and keeps the outstanding playlist conflict after recovery', async () => {
+  const { state, run, storage } = fixture()
+  state.local.userList = [namedList('a', ['X']), namedList('b', ['Y'])]
+  state.remote = encode(state.local)
+  await run()
+  state.local.userList = [namedList('a', ['X'], { name: 'left-A' }), namedList('b', ['Y', 'L'])]
+  state.remote = encode({ ...empty(), userList: [namedList('a', ['X'], { name: 'right-A' }), namedList('b', ['Y', 'R'])] })
+  state.beforeWrite = () => {
+    getList(state.local, 'b').list = []
+    state.revision++
+  }
+  await assert.rejects(run(), /云端已更新/)
+  assert.equal(state.puts, 1)
+  assert.equal(state.restores, 0)
+  const record = [...storage.values()][0]
+  assert(record.pending.partial)
+  assert.equal(getList(fromCloud(state), 'a').name, 'right-A')
+  state.beforeWrite = undefined
+  const rows = await run()
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].playlistUnit, 'user:a')
+  assert.equal(getList(state.local, 'a').name, 'left-A')
+  assert.equal(getList(fromCloud(state), 'a').name, 'right-A')
+  assert.deepEqual(getList(state.local, 'b').list.map(x => x.id), ['R'])
+  assert.deepEqual(getList(fromCloud(state), 'b').list.map(x => x.id), ['R'])
+  assert.deepEqual((await run()).map(x => x.id), rows.map(x => x.id))
+  await run('resolve', { [rows[0].id]: 'remote' })
+  assert.equal(getList(state.local, 'a').name, 'right-A')
+})
+
+test('an outstanding delete-vs-edit does not overwrite either side directory or unrelated playlist contents', async () => {
+  const { state, run } = fixture()
+  const [a,b,c,d] = ['a','b','c','d'].map(id => namedList(id, [id]))
+  state.local.userList = [a,b,c,d]
+  state.remote = encode(state.local)
+  await run()
+  state.local.userList = [c,b, namedList('d', ['d', 'new-local'])]
+  state.remote = encode({ ...empty(), userList: [namedList('a', ['a','edit']), d,c,b] })
+  let rows = await run()
+  assert.deepEqual(rows.map(x => x.playlistUnit), ['user:a'])
+  assert.deepEqual(state.local.userList.map(x => x.id), ['c','b','d'])
+  assert.deepEqual(fromCloud(state).userList.map(x => x.id), ['a','d','c','b'])
+  assert.deepEqual(getList(fromCloud(state), 'd').list.map(x => x.id), ['d','new-local'])
+  rows = await run('resolve', { [rows[0].id]: 'local' })
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].playlistUnit, 'directory')
+  assert.deepEqual(fromCloud(state).userList.map(x => x.id), ['d','c','b'])
+  await run('resolve', { [rows[0].id]: 'remote' })
+  assert.deepEqual(state.local.userList.map(x => x.id), ['d','c','b'])
+  assert.deepEqual(await run(), [])
+})
+
+test('partial conflict with a restore-only plan never writes the cloud or accepts the still-unresolved unit', async () => {
+  const { state, run } = fixture()
+  state.local.userList = [namedList('a', ['X']), namedList('b', ['Y'])]
+  state.remote = encode(state.local)
+  await run()
+  getList(state.local, 'a').name = 'local'
+  state.remote = encode({ ...empty(), userList: [namedList('a', ['X'], { name: 'remote' }), namedList('b', ['Y','R'])] })
+  const rows = await run()
+  assert.equal(rows.length, 1)
+  assert.equal(state.puts, 0)
+  assert.equal(state.restores, 1)
+  assert.equal(getList(state.local, 'a').name, 'local')
+  assert.equal(getList(fromCloud(state), 'a').name, 'remote')
+  assert.deepEqual(getList(state.local, 'b').list.map(x => x.id), ['Y','R'])
+  assert.deepEqual((await run()).map(x => x.id), rows.map(x => x.id))
+})
+
+test('a confirmed partial write followed by edits on both devices replays only settled units; outstanding local tracks may be gone', async () => {
+  const { state, run } = fixture()
+  state.local.userList = [namedList('a', ['X']), namedList('b', ['Y'])]
+  state.remote = encode(state.local)
+  await run()
+  state.local.userList = [namedList('a', ['X','local-only'], { name: 'left' }), namedList('b', ['Y','L'])]
+  state.remote = encode({ ...empty(), userList: [namedList('a', ['X','right-only'], { name: 'right' }), namedList('b', ['Y','R'])] })
+  state.beforeWrite = () => {
+    getList(state.local,'a').list = [song('X')]
+    getList(state.local,'b').list = []
+    state.revision++
+  }
+  await assert.rejects(run(), /云端已更新/)
+  state.beforeWrite = undefined
+  const cloud = fromCloud(state)
+  getList(cloud,'b').list.push(song('C'))
+  state.remote = encode(cloud)
+  const rows = await run()
+  assert.deepEqual(rows.map(x => x.playlistUnit), ['user:a'])
+  assert.equal(getList(state.local,'a').name,'left')
+  assert.deepEqual(getList(state.local,'a').list.map(x=>x.id), ['X'])
+  assert.deepEqual(getList(fromCloud(state),'a').list.map(x=>x.id), ['X','right-only'])
+  assert.deepEqual(getList(state.local,'b').list.map(x=>x.id), ['R','C'])
+  assert.deepEqual(getList(fromCloud(state),'b').list.map(x=>x.id), ['R','C'])
+})
+
+test('a deletion after partial local restore is not resurrected; persisted apply marker retains outstanding ancestors', async () => {
+  const { state, run, storage } = fixture()
+  state.local.userList = [namedList('a',['X']),namedList('b',['Y'])]
+  state.remote=encode(state.local)
+  await run()
+  state.local.userList=[namedList('a',['X'],{name:'left'}),namedList('b',['Y','L'])]
+  state.remote=encode({...empty(),userList:[namedList('a',['X'],{name:'right'}),namedList('b',['Y','R'])]})
+  state.afterApply=()=>{
+    getList(state.local,'b').list=getList(state.local,'b').list.filter(x=>x.id!=='R')
+    state.revision++
+  }
+  await assert.rejects(run(), /歌单已恢复/)
+  assert([...storage.values()][0].applied)
+  state.afterApply=undefined
+  const rows=await run()
+  assert.deepEqual(rows.map(x=>x.playlistUnit),['user:a'])
+  assert.deepEqual(getList(state.local,'b').list.map(x=>x.id),['Y','L'])
+  assert.deepEqual(getList(fromCloud(state),'b').list.map(x=>x.id),['Y','L'])
+  assert.equal(getList(state.local,'a').name,'left')
+  assert.equal(getList(fromCloud(state),'a').name,'right')
+})
+
+test('a 412 during scoped resolution refreshes choices and never applies an old remote decision', async () => {
+  const { state, run }=fixture()
+  state.local.userList=[namedList('a',['X']),namedList('b',['Y'])]
+  state.remote=encode(state.local)
+  await run()
+  state.local.userList=[namedList('a',['X'],{name:'a-local'}),namedList('b',['Y'],{name:'b-local'})]
+  state.remote=encode({...empty(),userList:[namedList('a',['X'],{name:'a-cloud'}),namedList('b',['Y'],{name:'b-cloud'})]})
+  const rows=await run()
+  const b=rows.find(x=>x.playlistUnit==='user:b')
+  state.beforeWrite=()=>{
+    const remote=fromCloud(state)
+    getList(remote,'b').name='b-new'
+    state.remote=encode(remote)
+    return '412'
+  }
+  await assert.rejects(run('resolve',{[b.id]:'local'}),/云端歌单已变化/)
+  assert.equal(state.restores,0)
+  assert.equal(getList(state.local,'a').name,'a-local')
+  assert.equal(getList(fromCloud(state),'a').name,'a-cloud')
+  assert.equal(getList(fromCloud(state),'b').name,'b-new')
+  state.beforeWrite=undefined
+  const fresh=await run()
+  assert.deepEqual(fresh.map(x=>x.playlistUnit),['user:a','user:b'])
+  assert.equal(fresh.find(x=>x.id===b.id).remote,'b-new')
+})
+
+const partialDamageFixture = async () => {
+  const f = fixture()
+  const { state, run } = f
+  state.local = { ...empty(), defaultList: [song('A')], loveList: [song('old')] }
+  state.remote = encode(state.local)
+  await run()
+  state.local.defaultList.push(song('L'))
+  state.local.loveList[0].name = 'local'
+  state.remote = encode({ ...empty(), defaultList: [song('A'), song('R')], loveList: [{ ...song('old'), name: 'remote' }] })
+  const rows = await run()
+  assert.deepEqual(rows.map(row => row.playlistUnit), ['love'])
+  assert.deepEqual(state.local.defaultList.map(x => x.id), ['A', 'R', 'L'])
+  return { ...f, rows }
+}
+
+test('a completed audition list is reparable locally despite a separate outstanding favorites decision', async () => {
+  const { state, run, rows } = await partialDamageFixture()
+  state.local.defaultList = null
+  const remaining = await run()
+  assert.deepEqual(remaining.map(row => row.id), rows.map(row => row.id))
+  assert.deepEqual(state.local.defaultList.map(x => x.id), ['A','R','L'])
+  assert.equal(state.local.loveList[0].name, 'local')
+  assert.equal(fromCloud(state).loveList[0].name, 'remote')
+  assert.equal(state.puts, 1)
+})
+
+test('the valid cloud peer can repair completed local damage during explicit full download; outstanding unit follows the chosen side', async () => {
+  const { state, run } = await partialDamageFixture()
+  state.local.defaultList = null
+  assert.deepEqual(await run('download'), [])
+  assert.deepEqual(state.local.defaultList.map(x => x.id), ['A','R','L'])
+  assert.equal(state.local.loveList[0].name, 'remote')
+  assert.equal(state.puts, 1)
+})
+
+test('a completed audition list is reparable in the cloud without overwriting a separate unresolved favorites list', async () => {
+  const { state, run, rows } = await partialDamageFixture()
+  const damaged = fromCloud(state)
+  damaged.defaultList = null
+  state.remote = encode(damaged)
+  const remaining = await run()
+  assert.deepEqual(remaining.map(row => row.id), rows.map(row => row.id))
+  assert.equal(state.puts, 2, 'only one conditional repair PUT')
+  assert.deepEqual(fromCloud(state).defaultList.map(x => x.id), ['A','R','L'])
+  assert.equal(state.local.loveList[0].name, 'local')
+  assert.equal(fromCloud(state).loveList[0].name, 'remote')
+})
+
+test('unresolved units are not silently repaired across either side; explicit cloud download remains possible', async () => {
+  {
+    const { state, run } = await partialDamageFixture()
+    state.local.loveList = null
+    await assert.rejects(run(), /本地歌单歌曲数据无效或缺失/)
+    assert.equal(state.local.loveList, null)
+    assert.equal(fromCloud(state).loveList[0].name, 'remote')
+    assert.equal(state.puts, 1)
+    assert.deepEqual(await run('download'), [])
+    assert.equal(state.local.loveList[0].name, 'remote')
+  }
+  {
+    const { state, run } = await partialDamageFixture()
+    const damaged = fromCloud(state)
+    damaged.loveList = null
+    state.remote = encode(damaged)
+    const before = state.remote
+    await assert.rejects(run())
+    assert.equal(state.remote, before)
+    assert.equal(state.puts, 1)
+    assert.equal(state.local.loveList[0].name, 'local')
+  }
 })
