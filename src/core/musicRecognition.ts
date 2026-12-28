@@ -67,6 +67,10 @@ export const startMusicRecognition = async () => {
 
 const handleRecognitionEvent = (event: RecognitionResult) => {
   console.log('[MusicRecognition] event:', event)
+  if (event.action === 'toast' && event.message) {
+    toast(event.message)
+    return
+  }
   if (event.action === 'play') {
     console.log('[MusicRecognition] play event details:', JSON.stringify(event))
     playRecognizedSong(event)

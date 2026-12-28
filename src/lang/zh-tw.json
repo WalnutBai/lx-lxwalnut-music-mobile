@@ -462,6 +462,7 @@
   "setting_basic_source_test_close": "關閉",
   "setting_basic_source_test_clear_logs": "清空日誌",
   "setting_basic_source_test_copy_all": "複製全部",
+  "setting_basic_source_test_copy_log": "複製日誌",
   "setting_basic_source_test_copy_success": "複製成功",
   "setting_basic_source_test_copy_failed": "複製失敗",
   "setting_basic_source_test_logs_cleared": "日誌已清空",

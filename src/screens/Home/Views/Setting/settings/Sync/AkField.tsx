@@ -4,6 +4,7 @@ import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native'
 import Text from '@/components/common/Text'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { useAk } from '../../prts/useAk'
+import { localizeZhTw } from '@/lang/zhTw'
 
 interface Props {
   label?: string
@@ -80,7 +81,7 @@ export default memo(
           secureTextEntry={secure}
           keyboardType={keyboardType}
           returnKeyType={returnKeyType}
-          placeholder={placeholder}
+          placeholder={placeholder ? localizeZhTw(placeholder) : placeholder}
           placeholderTextColor={ak.fgSubtle}
           style={{
             flexGrow: 1,

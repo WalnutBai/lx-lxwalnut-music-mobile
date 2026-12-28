@@ -1819,7 +1819,16 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                             android.content.ClipboardManager clipboard = (android.content.ClipboardManager) reactContext.getSystemService(Context.CLIPBOARD_SERVICE);
                             android.content.ClipData clip = android.content.ClipData.newPlainText("歌曲信息", copyText);
                             clipboard.setPrimaryClip(clip);
-                            android.widget.Toast.makeText(reactContext, "已复制: " + copyText, android.widget.Toast.LENGTH_SHORT).show();
+                            try {
+                                WritableMap toastEvent = Arguments.createMap();
+                                toastEvent.putString("action", "toast");
+                                toastEvent.putString("message", "已复制: " + copyText);
+                                reactContext
+                                        .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+                                        .emit("MusicRecognitionEvent", toastEvent);
+                            } catch (Exception e) {
+                                android.widget.Toast.makeText(reactContext, copyText, android.widget.Toast.LENGTH_SHORT).show();
+                            }
                             return true;
                         });
 

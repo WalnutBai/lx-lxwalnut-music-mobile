@@ -15,7 +15,7 @@ interface MusicRecognitionInterface {
 }
 
 export type RecognitionResult = {
-  action: 'log' | 'play'
+  action: 'log' | 'play' | 'toast'
   message?: string
   songname?: string
   singername?: string

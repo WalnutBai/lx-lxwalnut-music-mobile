@@ -6,6 +6,7 @@ import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import { setSpText } from '@/utils/pixelRatio'
 import type { CustomPreset } from '@/utils/equalizer'
 import { useAk } from '../../../prts/useAk'
+import { localizeZhTw } from '@/lang/zhTw'
 
 const CHIP_H = 30
 const ROW_H = 26
@@ -157,7 +158,7 @@ export default memo(
             <TextInput
               value={name}
               onChangeText={onChangeName}
-              placeholder={placeholder}
+              placeholder={localizeZhTw(placeholder)}
               placeholderTextColor={ak.fgSubtle}
               maxLength={20}
               autoFocus

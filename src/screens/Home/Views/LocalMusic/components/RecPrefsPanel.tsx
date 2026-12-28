@@ -96,7 +96,7 @@ const NumberField = ({
         keyboardType={clearable ? 'numbers-and-punctuation' : 'numeric'}
         returnKeyType="done"
         selectTextOnFocus
-        placeholder={placeholder}
+        placeholder={placeholder ? localizeZhTw(placeholder) : placeholder}
         placeholderTextColor={theme['c-font-label']}
         style={[styles.fieldInput, { color: theme['c-font'] }]}
       />
