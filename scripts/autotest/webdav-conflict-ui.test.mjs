@@ -291,3 +291,8 @@ test('initial playlist conflicts are titled using the existing locale and must a
   assert.equal(collectConflictSelection(rows, { [rows[0].id]: 'local' }).selected.length, 0)
   assert.equal(collectConflictSelection(rows, Object.fromEntries(rows.map(row => [row.id, 'remote']))).selected.length, 1)
 })
+
+test('unknown setting and removed translation both fall back to the actual setting key',()=>{
+  assert.equal(format.rowTitle('settings','settings:future.setting','',()=>''),'future.setting')
+  assert.equal(format.rowTitle('settings','settings:player.playQuality','',()=>''),'player.playQuality')
+})

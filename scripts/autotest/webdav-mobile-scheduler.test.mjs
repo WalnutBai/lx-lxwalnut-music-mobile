@@ -45,6 +45,7 @@ const fixture = (opts = {}) => {
     events.emit('configUpdated', changed, map, origin)
   }
   const logs = []
+  const validItem = id => id==='settings:font.fixture'||id==='settings:quality.fixture'||id==='settings:playDetail.profiles'||id.startsWith('settings:')&&profileModule.playDetailProfileShadowKeys.has(id.slice(9))||['themes:pack','themes:darkMode','themes:theme.fontShadow'].includes(id)
   const mock = {
     '@/core/webdavMusic/logger': { webDAVSyncLog: { info: text => logs.push(text), warn: text => logs.push(text) } },
     'react-native': { AppState: reactState },
@@ -77,7 +78,8 @@ const fixture = (opts = {}) => {
       sameWebDAVSettingRevision: (key,before,after) => (before.revisions[key]??0)===(after.revisions[key]??0) &&
         (key==='playDetail.profiles' ? [...profileModule.playDetailProfileShadowKeys].every(k=>(before.revisions[k]??0)===(after.revisions[k]??0)) :
           !profileModule.playDetailProfileShadowKeys.has(key)||(before.revisions['playDetail.profiles']??0)===(after.revisions['playDetail.profiles']??0)),
-      isWebDAVIgnoreItem: id => id.startsWith('settings:') || id.startsWith('themes:'),
+      isWebDAVIgnoreItem: validItem,
+      filterWebDAVSettingScope: (domain,scope) => ({ignored:scope.ignored.filter(key=>validItem(domain+':'+key)),revisions:Object.fromEntries(Object.entries(scope.revisions).filter(([key])=>validItem(domain+':'+key)))}),
     },
     './webdavOrdinarySync': { syncOrdinary: async options => {
       calls.push([options.domain, options.mode])
@@ -879,4 +881,15 @@ test('shared diagnostic events reach the real SYNC log filter only when enabled'
   setting['common.isEnableLog'] = false
   webDAVSyncLog.warn('event=sync_round status=failed')
   assert.equal(lines.length,1)
+})
+
+test('historical obsolete setting conflicts and scopes disappear without touching valid theme and playlist conflicts',async()=>{
+  const f=fixture({'sync.webdav.syncThemes':true})
+  const valid=settingConflict('font.fixture'), stale=settingConflict('common.alwaysKeepStatusbarHeight'), theme=themeConflict('darkMode')
+  f.records.set('/LX_Music/settings.json',{conflicts:[valid,stale],fence:'s',settingScope:{ignored:[],revisions:{'common.alwaysKeepStatusbarHeight':3}}})
+  f.records.set('/LX_Music/themes.zip',{conflicts:[theme,themeConflict('obsolete')],fence:'t'})
+  f.records.set('/LX_Music/playlists.json',{conflicts:[playlistConflict],fence:'p'})
+  await f.api.loadWebDAVSyncStatus()
+  assert.deepEqual(new Set(f.api.getWebDAVSyncStatus().pending.map(row=>row.id)),new Set([valid.id,theme.id,playlistConflict.id]))
+  assert.deepEqual(f.calls,[])
 })

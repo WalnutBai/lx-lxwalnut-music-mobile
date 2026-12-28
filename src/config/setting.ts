@@ -25,30 +25,6 @@ const arraysEqual = (a: any[], b: any[]): boolean => {
   return true
 }
 
-const DEEP_KEYS = [
-  'common.navStatus',
-  'common.navOrder',
-  'common.sectionExpandedStatus',
-  'player.failureStrategy',
-  'common.localMusic.scanFolders',
-  'common.localMusic.blockFolders',
-  'common.apiSourceBySource',
-  'player.playQualityBySource',
-  'player.relayBySource',
-  'download.qualityBySource',
-  'playDetail.profiles',
-  'playDetail.bgTune',
-  'online.platformVisibility',
-  'localRec.favorites',
-  'localRec.dislikes',
-  'localRec.artistWeights',
-  'localRec.dailyCache',
-  'localRec.pageLayout',
-  'sync.webdav.cookieIntents',
-  'sync.webdav.ignoredSettings',
-  'sync.webdav.ignoredSettingRevisions',
-]
-
 const mergeSetting = (
   originSetting: LX.AppSetting,
   targetSetting?: Partial<LX.AppSetting> | null
@@ -62,21 +38,34 @@ const mergeSetting = (
   const updatedSetting: Partial<LX.AppSetting> = {}
 
   if (targetSetting) {
-    const targetSettingKeys = Object.keys(targetSetting).filter(key =>
-      !['sync.webdav.autoSyncFrequency', 'sync.webdav.lastAutoSyncDay', 'sync.webdav.lastAutoSyncWeek'].includes(key))
+    const legacyHiddenPlatforms = (targetSetting as Record<string, unknown>)['home.hiddenOnlinePlatforms']
+    if (Array.isArray(legacyHiddenPlatforms) && legacyHiddenPlatforms.length) {
+      const explicit = targetSetting['online.platformVisibility'] as Record<string, Record<string, boolean>> | undefined
+      const visibility = { ...(explicit ?? originSettingCopy['online.platformVisibility']) } as Record<string, Record<string, boolean>>
+      for (const id of legacyHiddenPlatforms) {
+        const key = String(id)
+        if (explicit?.[key]?.home !== undefined) continue
+        visibility[key] = { ...visibility[key], home: false }
+      }
+      targetSetting = { ...targetSetting, 'online.platformVisibility': visibility as LX.OnlinePlatformVisibility }
+    }
+    const target = targetSetting
+    const targetSettingKeys = Object.keys(target).filter(key =>
+      Object.prototype.hasOwnProperty.call(defaultSetting, key))
 
     const processKey = (key: keyof LX.AppSetting) => {
-      const rawValue = targetSetting[key]
+      const rawValue = target[key]
       const targetValue: any =
         key === 'common.wy_cookie' && typeof rawValue === 'string'
           ? normalizeWyCookie(rawValue)
           : rawValue
-      const isPrimitive = checkPrimitiveType(targetValue)
+      const defaultValue = defaultSetting[key]
+      const structured = (defaultValue !== null && typeof defaultValue === 'object') || key === 'localRec.dailyCache'
       let shouldSkip = false
 
-      if (!isPrimitive && !DEEP_KEYS.includes(key as string)) {
+      if (!checkPrimitiveType(targetValue) && !structured) {
         shouldSkip = true
-      } else if (DEEP_KEYS.includes(key as string)) {
+      } else if (structured) {
         if (Array.isArray(targetValue) && Array.isArray(originSettingCopy[key])) {
           if (arraysEqual(targetValue, originSettingCopy[key])) shouldSkip = true
         } else if (
@@ -123,43 +112,11 @@ const mergeSetting = (
     updatedSetting['common.navOrder'] = sanitizedOrder
   }
 
-  const obsoleteGroupKeys = [
-    'common.navGroupExpanded',
-    'common.navGroupEnabled',
-    'common.navGroupOrder',
-    'common.navFlatOrder',
-    'common.navGroupVisible',
-  ]
-  const settingRecord = originSettingCopy as unknown as Record<string, unknown>
-  for (const key of obsoleteGroupKeys) delete settingRecord[key]
-  delete settingRecord['list.isShowInterval']
-  delete settingRecord['list.isClickPlayList']
   if (!originSettingCopy['common.showExitBtn']) {
     originSettingCopy['common.showExitBtn'] = true
     updatedSettingKeys.push('common.showExitBtn')
     updatedSetting['common.showExitBtn'] = true
   }
-  delete settingRecord['theme.mylistDynamicBg']
-  delete settingRecord['theme.sidebarDynamicBg']
-  delete settingRecord['theme.sidebarFollowCustomTheme']
-  delete settingRecord['theme.sidebarFollowGlobal']
-  const legacyHiddenPlatforms = settingRecord['home.hiddenOnlinePlatforms']
-  if (Array.isArray(legacyHiddenPlatforms) && legacyHiddenPlatforms.length) {
-    const visibility = {
-      ...((originSettingCopy['online.platformVisibility'] ?? {}) as Record<
-        string,
-        Record<string, boolean>
-      >),
-    }
-    for (const id of legacyHiddenPlatforms) {
-      const key = String(id)
-      visibility[key] = { ...(visibility[key] ?? {}), home: false }
-    }
-    originSettingCopy['online.platformVisibility'] = visibility as LX.OnlinePlatformVisibility
-    updatedSettingKeys.push('online.platformVisibility')
-    updatedSetting['online.platformVisibility'] = originSettingCopy['online.platformVisibility']
-  }
-  delete settingRecord['home.hiddenOnlinePlatforms']
 
   const currentStatus = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined
   if (currentStatus) {
@@ -415,9 +372,6 @@ export const initSetting = async () => {
     const legacy = setting as Record<string, unknown>
     if (legacy['sync.webdav.autoSyncFrequency'] === 'off') setting['sync.webdav.autoSync'] = false
     if (setting['sync.webdav.syncUserApis'] === undefined) setting['sync.webdav.syncUserApis'] = !!setting['sync.webdav.syncSettings']
-    delete legacy['sync.webdav.autoSyncFrequency']
-    delete legacy['sync.webdav.lastAutoSyncDay']
-    delete legacy['sync.webdav.lastAutoSyncWeek']
   }
   const updatedSetting = updateSetting(setting, true)
   void saveData(storageDataPrefix.setting, updatedSetting.setting)

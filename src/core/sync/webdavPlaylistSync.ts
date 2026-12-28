@@ -70,12 +70,12 @@ const readLocal = async (base: PlaylistBase | undefined): Promise<LX.List.ListDa
   return validateListBackup({ defaultList, loveList, tempList, userList })
 }
 type PlaylistEnvelope = Record<string, unknown> & { data: LX.List.ListDataFull }
-const parse = (body: string, legacy = false): PlaylistEnvelope => {
+const parse = (body: string): PlaylistEnvelope => {
   const value: unknown = JSON.parse(body)
   if (!objectRecord(value) || !objectRecord(value.data)) throw new WebDAVSyncFailure('歌单备份格式无效')
   const { data, ...header } = value
-  if (!legacy && value.version !== '2' && value.version !== undefined) throw new WebDAVSyncFailure('歌单备份版本不受支持')
-  const list = validateListBackup(legacy && objectRecord(data.lists) ? data.lists : data)
+  if (value.version !== '2' && value.version !== undefined) throw new WebDAVSyncFailure('歌单备份版本不受支持')
+  const list = validateListBackup(data)
   checkDuplicateTracks(project(list))
   return { ...header, data: list }
 }
@@ -103,34 +103,21 @@ const retainListProperties = (shared: SharedPlaylists, previous?: LX.List.ListDa
 
 type PlaylistOptions = {
   target: SharedTarget
-  legacy: SharedTarget
   mode: WebDAVMode
   choices: Readonly<Record<string, WebDAVChoice>>
   isCurrent: () => boolean
   getRevision: () => number
-  readLegacyBackup?: () => Promise<LX.ConfigFile.AllDataV3['data'] | undefined>
 }
 const abortChanged = () => new WebDAVSyncFailure('歌单已变化，请重新查看')
 const GROUP = 'lists'
 
 export const syncSharedPlaylists = async ({
-  target, legacy, mode, choices, isCurrent, getRevision, readLegacyBackup,
+  target, mode, choices, isCurrent, getRevision,
 }: PlaylistOptions): Promise<WebDAVConflictRow[]> => {
   const record = await getRecord(target)
   const original = await readTarget(target, mode === 'resolve' || mode === 'inspect')
   if (!isCurrent()) throw abortChanged()
-  const old = original.kind === 'missing' && !record.remote && !record.pending
-    ? await readTarget(legacy, mode === 'resolve') : undefined
-  let cloud = original.kind === 'present' ? parse(original.body)
-    : old?.kind === 'present' ? parse(old.body, true) : undefined
-  if (!cloud && old?.kind === 'missing' && isCurrent()) {
-    const data = (await readLegacyBackup?.())?.lists
-    if (data !== undefined) {
-      const legacyLists = validateListBackup(data)
-      checkDuplicateTracks(project(legacyLists))
-      cloud = { data: legacyLists }
-    }
-  }
+  const cloud = original.kind === 'present' ? parse(original.body) : undefined
   const revision = getRevision()
   const current = () => isCurrent() && revision === getRevision()
   const localBase = localPlaylistBase(record)
@@ -251,7 +238,7 @@ export const syncSharedPlaylists = async ({
     if (written !== 'written') {
       await saveRecord(target, record)
       if (written === 'precondition_failed' && isCurrent()) {
-        await syncSharedPlaylists({ target, legacy, mode: 'inspect', choices: {}, isCurrent, getRevision, readLegacyBackup })
+        await syncSharedPlaylists({ target, mode: 'inspect', choices: {}, isCurrent, getRevision })
       }
       throw new WebDAVSyncFailure(written === 'missing_validator' ? '云端没有可用的写入版本，未覆盖' : '云端歌单已变化，请重新同步')
     }
@@ -286,12 +273,7 @@ export const syncSharedPlaylists = async ({
       throw new WebDAVSyncFailure('歌单已恢复，本地又有修改，稍后继续同步')
     }
   }
-  if (original.kind === 'missing' && mode === 'download') {
-    // Explicitly reading a legacy alias must not mark the canonical file as migrated.
-    await saveRecord(target, { conflicts: [] })
-  } else {
-    const playlistHash = merged === L ? localHash : merged === R ? remoteHash : hashLists(merged)
-    await saveRecord(target, { local: nextHash, remote: nextHash, base: nextBase, playlistHash })
-  }
+  const playlistHash = merged === L ? localHash : merged === R ? remoteHash : hashLists(merged)
+  await saveRecord(target, { local: nextHash, remote: nextHash, base: nextBase, playlistHash })
   return []
 }

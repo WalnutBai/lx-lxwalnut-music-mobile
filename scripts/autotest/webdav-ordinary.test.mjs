@@ -58,6 +58,10 @@ const format = load('src/core/sync/webdavBackupFormat.ts', { '@/theme/themes/zip
 const fixture = ({ actualProfiles = false } = {}) => {
   const settings = state()
   const profileModule = load('src/core/playDetailProfile.ts')
+  const defaults = load('src/config/defaultSetting.ts', {
+    './constant': { SIDEBAR_NAV_IDS: [] }, '@/core/playDetailProfile': profileModule,
+    '@/core/bgTune': { BG_TUNE_REV: 1, cloneOriginalTune: () => ({}) },
+  }).default
   const profile = actualProfiles ? profileModule : undefined
   if (profile) {
     settings['playDetail.profiles'] = profile.createDefaultPlayDetailProfiles()
@@ -144,6 +148,7 @@ const fixture = ({ actualProfiles = false } = {}) => {
   }
   const helpers = load('src/core/sync/syncHelpers.ts', {
     '@/core/list': {}, '@/store/list/state': {}, '@/store/setting/state': { setting: settings },
+    '@/config/defaultSetting': { __esModule: true, default: defaults },
     '@/config/constant': { LIST_IDS: {}, storageDataPrefix: {} }, '@/utils/data': {},
     '@/core/player/playStatsStore': {}, '@/utils/data/download': {}, '@/store/download/state': {},
     '@/core/oneDrive/auth': {}, '@/core/common': { updateSetting }, '@/core/playDetailProfile': profileModule, '@/core/userApi': { getUserApiBackupSnapshot: async () => undefined },
@@ -222,7 +227,8 @@ test('settings upload preserves mixed legacy sources, Cookie fields, unknown set
   assert.equal(cloud.data.extension, true)
   assert.deepEqual(cloud.extra, [1])
   assert.equal(cloud.data.settings['other.unknown'], 'preserve')
-  assert.equal(cloud.data.settings[fontSize], 250)
+  assert.equal(cloud.data.settings[fontSize], 100)
+  assert.equal(cloud.data[fontSize], 250)
   assert.equal(f.calls.find(call => call[0] === 'PUT')[2], true)
 })
 test('W05: independent setting edits merge once and only a same-key conflict is surfaced', async () => {
@@ -270,9 +276,9 @@ test('W01: missing, malformed and valid empty selected files do not all report s
     f.remote.delete(f.path(domain))
   }
   f.putSettings({ settings: null })
-  await assert.rejects(f.run('settings', 'download'), /格式无效/)
+  assert.deepEqual(await f.run('settings', 'download'),[])
   f.putSettings({ userApis: {} })
-  await assert.rejects(f.run('settings', 'download'), /未找到对应备份/)
+  assert.deepEqual(await f.run('settings', 'download'),[])
   f.putSettings({ [fontSize]: { invalid: true } })
   await assert.rejects(f.run('settings', 'download'), /格式无效/)
   f.putSettings({})
@@ -387,21 +393,21 @@ test('resources: corruption/truncated ZIP and failed file restore leave the sett
   assert.equal(f.settings[bg], 'file://' + root + '/backgrounds/original.jpg')
   assert.deepEqual(await f.record('images'), before)
 })
-test('N03: only first legacy input is read; known missing canonical never restores stale backup', async () => {
+test('N03: missing canonical never reads backup.json, manual download fails, and known missing stays missing', async () => {
   const f = fixture()
   f.setLegacy({ settings: { [fontSize]: 290 } })
-  await f.run('settings', 'download')
-  assert.equal(f.settings[fontSize], 290)
-  assert.equal(f.legacyReads, 1)
+  await assert.rejects(f.run('settings', 'download'), /未找到对应备份/)
+  assert.equal(f.settings[fontSize], 250)
+  assert.equal(f.legacyReads, 0)
   await f.run('settings')
-  assert.equal(f.legacyReads, 1)
-  assert.equal(f.getSettings().data[fontSize], 290)
+  assert.equal(f.legacyReads, 0)
+  assert.equal(f.getSettings().data[fontSize], 250)
   f.remote.delete(f.path('settings'))
-  f.setLegacy({ settings: { [fontSize]: 100 } })
   await assert.rejects(f.run('settings'), /未找到对应备份/)
-  assert.equal(f.settings[fontSize], 290)
-  assert.equal(f.legacyReads, 1)
+  assert.equal(f.settings[fontSize], 250)
+  assert.equal(f.legacyReads, 0)
 })
+
 test('settings partial upload baseline survives local download-save failure; next round does not rewrite succeeded key', async () => {
   const f = fixture()
   await f.run('settings')
@@ -635,7 +641,7 @@ test('theme settings merge independent units once while preserving unresolved va
   assert.equal(f.refreshes,0)
 })
 
-test('legacy aggregate theme baseline migrates the proven direction without manufacturing conflicts', async () => {
+test('old aggregate-only theme baseline uses first per-unit comparison, without silently overwriting', async () => {
   for (const changedSide of ['none', 'local', 'remote', 'both']) {
     const f = fixture()
     await f.run('themes','upload')
@@ -644,24 +650,21 @@ test('legacy aggregate theme baseline migrates the proven direction without manu
     if (changedSide === 'remote' || changedSide === 'both') updateRemoteThemeSettings(f,{[themeRadius]:23})
     const writes = f.writes.length
     const rows = await f.run('themes')
-    if (changedSide === 'both') {
-      assert.deepEqual(new Set(rows.map(row => row.id)), new Set([themeRow(themeOpacity),themeRow(themeRadius)]))
-      assert.equal(f.writes.length,writes)
-      assert.equal(f.settings[themeRadius],16)
-      const record=await f.record('themes')
-      assert.equal(record.mapping[themeOpacity],undefined)
-      assert.equal(record.mapping[themeRadius],undefined)
-    } else {
-      assert.deepEqual(rows,[])
-      assert.ok((await f.record('themes')).mapping)
-      assert.equal(f.writes.length,writes+(changedSide==='local'?1:0))
-      if (changedSide==='local') assert.equal(remoteThemes(f).settings[themeOpacity],55)
-      if (changedSide==='remote') assert.equal(f.settings[themeRadius],23)
-    }
+    const expected = [
+      ...(['local','both'].includes(changedSide) ? [themeRow(themeOpacity)] : []),
+      ...(['remote','both'].includes(changedSide) ? [themeRow(themeRadius)] : []),
+    ]
+    assert.deepEqual(new Set(rows.map(row => row.id)),new Set(expected))
+    assert.equal(f.writes.length,writes)
+    assert.equal(f.settings[themeRadius],16)
+    assert.equal(remoteThemes(f).settings[themeOpacity],95)
+    const record = await f.record('themes')
+    assert.ok(record.mapping)
+    for (const id of expected) assert.equal(record.mapping[id.slice(7)],undefined)
   }
 })
 
-test('legacy aggregate legitimately unequal pack snapshots are not uploaded or conflicted merely by upgrading', async () => {
+test('old aggregate-only unequal resource snapshots require a pack choice instead of overwriting', async () => {
   const f=fixture()
   f.storage.set('@theme',[theme()])
   const font = file('fonts/test.ttf','font')
@@ -671,8 +674,7 @@ test('legacy aggregate legitimately unequal pack snapshots are not uploaded or c
   f.putResource('themes',{...cloud,privateFiles:[]})
   await captureOldThemeBaseline(f)
   const writes=f.writes.length
-  assert.deepEqual(await f.run('themes'),[])
-  assert.deepEqual(await f.run('themes'),[])
+  assert.deepEqual((await f.run('themes')).map(row=>row.id),[themeRow('pack')])
   assert.equal(f.writes.length,writes)
   assert.ok(f.files.has(root+'/'+font.path))
   assert.deepEqual(remoteThemes(f).privateFiles,[])
@@ -981,10 +983,10 @@ test('ignored setting stays absent on a newly created cloud file, and a missing 
   assert.equal(f.getSettings().data[quality], undefined)
 })
 
-test('legacy settings migration retains its ignored eligible remote value but does not import it locally', async () => {
+test('canonical settings retains its ignored eligible remote value but does not import it locally', async () => {
   const f = fixture()
   ignore(f, settingId(quality))
-  f.setLegacy({ settings: { [quality]: 'flac', [fontSize]: 250 } })
+  f.putSettings({ [quality]: 'flac', [fontSize]: 250 })
   assert.deepEqual(await f.run('settings'), [])
   assert.equal(f.settings[quality], '320k')
   assert.equal(f.getSettings().data[quality], 'flac')
@@ -1133,7 +1135,7 @@ test('theme ignore preserves pack, fonts, dark pair and scalar through both over
   }
 })
 
-test('new theme ZIP never uploads absent ignored pack; legacy migration retains remote ignored pack and value', async () => {
+test('new theme ZIP never uploads absent ignored pack; canonical ZIP retains remote ignored pack and value', async () => {
   for (const legacy of [false,true]) {
     const f = fixture()
     ignore(f,themeRow('pack'));ignore(f,themeRow(themeOpacity))
@@ -1141,7 +1143,7 @@ test('new theme ZIP never uploads absent ignored pack; legacy migration retains 
     f.files.set(root+'/fonts/test.ttf',file('fonts/test.ttf','local').data)
     const other={...theme('#555'),id:'user_theme_remote'}
     const font=file('fonts/test.ttf','remote')
-    if(legacy) f.setLegacy({settings:{'theme.id':other.id,[themeOpacity]:66,[themeRadius]:16},
+    if(legacy) f.putResource('themes',{settings:{'theme.id':other.id,[themeOpacity]:66,[themeRadius]:16},
       themesData:[other],privateFiles:[font]})
     assert.deepEqual(await f.run('themes'),[])
     const after=remoteThemes(f)
@@ -1298,4 +1300,45 @@ test('profile conflict summaries omit ignored nested fields; unignore invalidate
   await assert.rejects(f.run('settings','resolve',{[row.id]:'local'}),/同步内容已变化/)
   assert.equal((await f.record('settings')).mapping[profilesKey],undefined)
   assert.equal(f.getSettings().data[profilesKey].v2_portrait.lrcFontSize,444)
+})
+
+test('unknown-only settings are valid; download skips, ordinary upload preserves opaque values and never restores removed keys', async () => {
+  const f=fixture()
+  const stale='common.alwaysKeepStatusbarHeight'
+  f.settings[stale]=true
+  f.putSettings({[stale]:false,'upstream.futureSetting':{x:1},settings:{[fontSize]:999}})
+  assert.deepEqual(await f.run('settings','download'),[])
+  assert.equal(f.settings[fontSize],250)
+  assert.equal(f.settings[stale],true)
+  assert.equal(f.writes.length,0)
+  assert.deepEqual(await f.run('settings'),[])
+  const cloud=f.getSettings().data
+  assert.equal(cloud[stale],false)
+  assert.deepEqual(cloud['upstream.futureSetting'],{x:1})
+  assert.deepEqual(cloud.settings,{[fontSize]:999})
+  assert.equal(cloud[fontSize],250)
+  assert.equal(f.helpers.webdavSettingDomain(stale),undefined)
+  for(const key of ['common.xiaomusic_did','common.customAppIconPath','common.customAppIconTransform','player.debugLyricOverlay','playDetail.bgTuneRev'])
+    assert.equal(f.helpers.webdavSettingDomain(key),undefined)
+})
+
+test('stale baseline and ignore metadata are filtered without deleting active theme units or accepting stale preview',async()=>{
+  const f=fixture()
+  const stale='common.alwaysKeepStatusbarHeight'
+  const id=settingId(stale)
+  f.settings['sync.webdav.ignoredSettings']=[id,'themes:pack','themes:darkMode']
+  f.settings['sync.webdav.ignoredSettingRevisions']={[id]:9,'themes:pack':1,'themes:darkMode':2}
+  assert.deepEqual(f.helpers.getWebDAVSettingScope('settings'),{ignored:[],revisions:{}})
+  assert.deepEqual(f.helpers.getWebDAVSettingScope('themes'),{ignored:['darkMode','pack'],revisions:{pack:1,darkMode:2}})
+  f.putSettings({[quality]:'flac',[fontSize]:250,[stale]:false})
+  const target=f.target('settings'), valid=settingId(quality)
+  await f.shared.saveRecord(target,{mapping:{[stale]:{local:'x',remote:'y'}},
+    settingScope:{ignored:[stale],revisions:{[stale]:9}},
+    conflicts:[{id:valid,group:'settings',title:quality,local:'320k',remote:'flac'}],fence:'old-fence'})
+  await assert.rejects(f.run('settings','resolve',{[valid]:'remote'}),/同步内容已变化/)
+  assert.equal(f.settings[quality],'320k')
+  assert.equal((await f.record('settings')).mapping[stale],undefined)
+  assert.deepEqual((await f.record('settings')).conflicts.map(row=>row.id),[valid])
+  assert.deepEqual(await f.run('settings','resolve',{[valid]:'remote'}),[])
+  assert.equal(f.settings[quality],'flac')
 })

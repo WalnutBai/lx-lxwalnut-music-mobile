@@ -89,6 +89,8 @@ declare global {
       'common.tx_cookie': string
       'common.tx_cookie_source': '' | 'web' | 'native'
       'common.kg_cookie': string
+      'common.customAppIconPath': string
+      'common.customAppIconTransform': string
       'common.xiaomusic_did': string
       'common.xiaomusic_last_url': string
       'common.xiaomusic_last_time': number

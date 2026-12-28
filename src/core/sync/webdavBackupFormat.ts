@@ -1,20 +1,5 @@
 import { base64ToUint8, createZipBytes, parseZip, uint8ToBase64 } from '@/theme/themes/zipUtils'
 
-const WEBDAV_BACKUP_FILES = {
-  playlists: 'playlists.json',
-  settings: 'settings.json',
-  userApis: 'user_apis.json',
-  playStats: 'play-stats.json',
-  themes: 'themes.zip',
-  images: 'images.zip',
-  cookies: 'cookies.json',
-} as const
-
-export const WEBDAV_BACKUP_FILE_ALIASES: Partial<Record<string, string>> = {
-  [WEBDAV_BACKUP_FILES.playlists]: 'lists.json',
-  [WEBDAV_BACKUP_FILES.cookies]: 'accounts.json',
-}
-
 type BackupData = LX.ConfigFile.AllDataV3['data']
 type BackupPart = {
   lastModified: number
@@ -60,40 +45,23 @@ const parseEnvelope = (content: string) => {
   return { lastModified, data: value.data, metadata: value as Record<string, unknown> }
 }
 
-export const parseWebDAVJsonFile = (name: string, content: string): BackupPart => {
+export const parseWebDAVJsonFile = (name: 'play-stats.json' | 'playlists.json', content: string): BackupPart => {
   const envelope = parseEnvelope(content)
-  const legacyName = Object.entries(WEBDAV_BACKUP_FILE_ALIASES).find(
-    ([, alias]) => alias === name
-  )?.[0]
-  const canonicalName = legacyName ?? name
-  switch (canonicalName) {
-    case WEBDAV_BACKUP_FILES.playlists: {
-      const value = JSON.parse(content) as Record<string, unknown>
-      const wrapped =
-        envelope.data && typeof envelope.data === 'object' && 'lists' in envelope.data
-          ? (envelope.data as BackupData)
-          : null
-      return {
-        lastModified: envelope.lastModified,
-        data: wrapped ?? {
-          lists: envelope.data as LX.List.ListDataFull,
-          playHistory: Array.isArray(value.playHistory)
-            ? (value.playHistory as LX.Player.PlayHistoryItem[])
-            : undefined,
-          // Keep a present invalid value for the selected statistics restore to reject.
-          playStats: value.playStats as LX.Player.PlayStatsItem[] | undefined,
-        },
-      }
-    }
-    default:
-      if (!envelope.data || typeof envelope.data !== 'object') throw new Error(`${name} 格式无效`)
-      return { lastModified: envelope.lastModified, data: envelope.data as BackupData }
+  if (name === 'play-stats.json' && (!envelope.data || typeof envelope.data !== 'object')) throw new Error(`${name} 格式无效`)
+  const source = (name === 'playlists.json' ? envelope.metadata : envelope.data) as BackupData
+  return {
+    lastModified: envelope.lastModified,
+    data: {
+      playHistory: name === 'play-stats.json' || Array.isArray(source.playHistory) ? source.playHistory : undefined,
+      // Keep a present invalid value for the selected statistics restore to reject.
+      playStats: source.playStats,
+    },
   }
 }
 
 export const parseWebDAVZipFile = (name: string, contentBase64: string): ZipSnapshot => {
   const files = parseZip(contentBase64, true)
-  const metadataName = name === WEBDAV_BACKUP_FILES.themes ? 'themes.json' : 'manifest.json'
+  const metadataName = name === 'themes.zip' ? 'themes.json' : 'manifest.json'
   const metadataFile = files.find((file) => file.name === metadataName)
   if (!metadataFile) throw new Error(`${name} 缺少 ${metadataName}`)
   const { metadata, lastModified, data } = parseEnvelope(metadataFile.dataStr)

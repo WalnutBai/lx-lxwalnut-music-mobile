@@ -1,6 +1,6 @@
 import { SIDEBAR_NAV_IDS } from './constant'
 import { createDefaultPlayDetailProfiles } from '@/core/playDetailProfile'
-import { cloneOriginalTune } from '@/core/bgTune'
+import { BG_TUNE_REV, cloneOriginalTune } from '@/core/bgTune'
 
 const defaultSetting: LX.AppSetting = {
   version: '2.16',
@@ -34,6 +34,7 @@ const defaultSetting: LX.AppSetting = {
   'common.tx_cookie': '',
   'common.tx_cookie_source': '',
   'common.kg_cookie': '',
+  'common.xiaomusic_did': '',
   'common.xiaomusic_last_url': '',
   'common.xiaomusic_last_time': 0,
   'common.xiaomi_cookie': '',
@@ -81,6 +82,8 @@ const defaultSetting: LX.AppSetting = {
   'common.navOrder': [...SIDEBAR_NAV_IDS],
   'common.homeFeedSource': 'wy',
   'common.myPageSource': 'local',
+  'common.customAppIconPath': '',
+  'common.customAppIconTransform': '',
 
   'common.lastOnlinePlaylistNavId': 'nav_my_playlist',
   'common.lastDriveNavId': 'nav_onedrive',
@@ -168,6 +171,7 @@ const defaultSetting: LX.AppSetting = {
   'player.mainProcessTimeout': '8',
   'player.failureStrategy': ['lowerQuality', 'togglePlatform', 'playNext', 'toggleSource'],
   'player.enableCacheValidation': false,
+  'player.debugLyricOverlay': false,
   'player.debugCacheMode': 'none',
   'player.debugInjectFakeUrl': false,
   'player.isEnableSoundSetting': false,
@@ -197,6 +201,7 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.bgDynamic': true,
   'playDetail.bgMaskStyle': 'original',
   'playDetail.bgTune': cloneOriginalTune(),
+  'playDetail.bgTuneRev': BG_TUNE_REV,
   'playDetail.profiles': createDefaultPlayDetailProfiles(),
 
   'desktopLyric.enable': false,

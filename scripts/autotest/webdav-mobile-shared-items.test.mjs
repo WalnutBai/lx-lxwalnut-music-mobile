@@ -66,6 +66,11 @@ function fixture() {
     },
     '@/utils/webdav': {
       readSharedFile: async path => {
+        state.paths = [...(state.paths ?? []),path]
+        if (path === legacy.path) {
+          state.legacyReads=(state.legacyReads??0)+1; await state.onLegacy?.()
+          return state.legacy === undefined ? {kind:'missing'} : {kind:'present',body:JSON.stringify({version:'2',data:state.legacy})}
+        }
         if (path === target.path) state.gets++
         return path.endsWith('/user_apis.json') && state.sourceRemote ? { kind:'present', body:JSON.stringify({version:'2', data:state.sourceRemote}), etag:'sources' } : path === target.path && !state.missing
         ? { kind: 'present', body: JSON.stringify({ version: '3', data: { cookies: state.remote, loggedOut: state.loggedOut, extension: 1 } }), etag: 'v1' }
@@ -172,7 +177,7 @@ function fixture() {
   return {
     state, saved, target,
     renew: raw => load('utils/musicSdk/tx/login.ts').requestQQCredentialRenewal(raw),
-    runSources: (mode = 'sync', choices = {}) => api.syncSharedSources({ target:contentTarget(state.settings,'user_apis.json'), legacy:contentTarget(state.settings,'settings.json'), mode, choices, isCurrent:()=>true,getRevision:()=>state.revision }),
+    runSources: (mode = 'sync', choices = {}) => api.syncSharedSources({ target:contentTarget(state.settings,'user_apis.json'), mode, choices, isCurrent:()=>true,getRevision:()=>state.revision }),
     setIntent: (platform, intent) => Object.assign(state.settings, load('core/sync/webdavCookieIntent.ts').cookieIntentPatch(platform, intent)),
     rotate(platform, before, after, observedRemote) {
       const patch = load('core/sync/webdavCookieIntent.ts').renewalCookieIntentPatch(platform, before, after, observedRemote)
@@ -206,7 +211,6 @@ function fixture() {
         publications:pub&&!scoped?{tx:{...pub,isCurrent:guard}}:undefined,
         skip:!pre&&!pub&&mode==='sync'?p=>p==='tx'&&!!owner()?.ready&&owner().current():undefined,
         defer:!pre&&!pub&&mode==='sync'?p=>p==='tx'&&!!owner()?.current():undefined,
-        readLegacyBackup:async()=>{state.legacyReads=(state.legacyReads??0)+1;await state.onLegacy?.();return state.legacy},
       })
       if(pre&&owner())owner().ready=true
       return result
@@ -1140,4 +1144,42 @@ test('startup conditional write conflict reports refreshed platform conflict to 
   assert.equal(result.outcomes.wy.remoteHash,undefined)
   assert.equal(f.state.settings[key('wy')],a)
   assert.equal(f.state.remote[key('wy')],c)
+})
+
+test('accounts migration reads only data.cookies; webAccounts-only and malformed cookies never clear local credentials',async()=>{
+  const f=fixture()
+  f.state.missing=true;f.state.legacy={webAccounts:{cookies:{[key('wy')]:wy('legacy')}}}
+  f.local('wy',wy('local'))
+  const result=await f.run('download')
+  assert.ok(result.failures.includes('云端未找到 Cookie 备份'))
+  assert.equal(f.state.settings[key('wy')],wy('local'))
+  assert.equal(f.state.puts,0)
+  f.state.legacy={cookies:'invalid'}
+  await assert.rejects(f.run(),/Cookie 备份格式无效/)
+  assert.equal(f.state.puts,0)
+  assert.equal(f.state.settings[key('wy')],wy('local'))
+  assert.ok(f.state.paths.every(path=>path.endsWith('/cookies.json')||path.endsWith('/accounts.json')))
+})
+
+test('manual legacy Cookie download never writes or marks canonical file, canonical wins if both exist',async()=>{
+  const f=fixture()
+  f.state.missing=true;f.state.legacy={cookies:{[key('wy')]:wy('legacy')}}
+  await f.run('download')
+  assert.equal(f.state.settings[key('wy')],wy('legacy'))
+  assert.equal(f.state.puts,0)
+  await f.run()
+  assert.equal(f.state.puts,1)
+  const count=f.state.legacyReads
+  await f.run()
+  assert.equal(f.state.legacyReads,count)
+  f.state.missing=true
+  await assert.rejects(f.run(),/未找到/)
+  assert.equal(f.state.legacyReads,count)
+})
+
+test('audio sources fetch only canonical source target, never settings or backup',async()=>{
+  const f=fixture()
+  f.state.sourceLocal={list:[],scripts:{}}
+  await assert.rejects(f.runSources('download'),/未找到/)
+  assert.deepEqual(f.state.paths.filter(path=>path.endsWith('.json')),['/fixture/user_apis.json'])
 })

@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { createRequire } from 'node:module'
+const require=createRequire(import.meta.url)
+const ts=require('typescript')
+const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8')
+const evaluate=(path,mocks={},globals={})=>{
+  const {outputText,diagnostics}=ts.transpileModule(read(path),{fileName:path,reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}})
+  assert.deepEqual(diagnostics,[])
+  const module={exports:{}}
+  new Function('require','module','exports','global',outputText)(id=>{
+    assert.ok(Object.hasOwn(mocks,id),id); return mocks[id]
+  },module,module.exports,globals)
+  return module.exports
+}
+const constants=evaluate('src/config/constant.ts')
+const profiles=evaluate('src/core/playDetailProfile.ts')
+const bg=evaluate('src/core/bgTune.ts',{'@/utils/color':evaluate('src/utils/color.ts')})
+const defaults=evaluate('src/config/defaultSetting.ts',{'./constant':constants,'@/core/playDetailProfile':profiles,'@/core/bgTune':bg})
+const compareVer=(left,right)=>{
+  const l=left.split('.').map(Number),r=right.split('.').map(Number)
+  for(let i=0;i<Math.max(l.length,r.length);i++){const diff=(l[i]??0)-(r[i]??0);if(diff)return Math.sign(diff)}
+  return 0
+}
+const key=constants.storageDataPrefix.setting
+const harness=async disk=>{
+  const storage={getData:async id=>structuredClone(disk.get(id)??null),saveData:async(id,value)=>disk.set(id,structuredClone(value)),removeData:async id=>disk.delete(id)}
+  const state=evaluate('src/store/setting/state.ts',{'@/config/defaultSetting':defaults})
+  const config=evaluate('src/config/setting.ts',{
+    '@/config/constant':constants,'@/config/defaultSetting':defaults,'@/plugins/storage':storage,'@/core/bgTune':bg,
+    './migrateSetting':evaluate('src/config/migrateSetting.ts',{'@/utils':{compareVer}}),'@/store/setting/state':state,
+    './migrate':{},'@/utils/tools':{},'@/utils':{compareVer},'@/utils/cookie':evaluate('src/utils/cookie.ts'),
+  })
+  const changes=[]
+  const {default:action}=evaluate('src/store/setting/action.ts',{
+    'react-native':{AppState:{addEventListener(){}}},'@/config/setting':config,'./state':state,
+    '@/config/constant':constants,'@/plugins/storage':storage,'@/utils/log':{log:{error(){}}},
+  },{state_event:{configUpdated:(...args)=>changes.push(args)}})
+  action.initSetting((await config.initSetting()).setting)
+  const helpers=evaluate('src/core/sync/syncHelpers.ts',{
+    '@/core/list':{},'@/store/list/state':{},'@/store/setting/state':state,'@/config/defaultSetting':defaults,
+    '@/config/constant':constants,'@/utils/data':{},'@/core/player/playStatsStore':{},'@/utils/data/download':{},'@/store/download/state':{},
+    '@/core/oneDrive/auth':{},'@/core/common':{updateSetting:action.updateSetting},'@/core/playDetailProfile':profiles,
+    '@/core/userApi':{},'@/plugins/storage':storage,'@/utils/fs':{},'@/utils/nativeModules/musicRecognition':{},
+    './playHistoryCompat':{},'./listBackupCompat':{},
+  })
+  return {state:state.default,action,helpers,changes}
+}
+const AST=path=>ts.createSourceFile(path,read(path),ts.ScriptTarget.Latest,true)
+const find=(node,predicate)=>{
+  if(predicate(node))return node
+  let found
+  node.forEachChild(child=>{if(!found)found=find(child,predicate)})
+  return found
+}
+test('AppSetting and runtime defaults have exactly the same keys',()=>{
+  const types=find(AST('src/types/app_setting.d.ts'),n=>ts.isInterfaceDeclaration(n)&&n.name.text==='AppSetting').members
+  assert.deepEqual(types.map(member=>member.name.text).sort(),Object.keys(defaults.default).sort())
+})
+test('actual startup, action persistence, backup restore and projected WebDAV data retain valid values without reviving removed settings',async()=>{
+  const obsolete='common.alwaysKeepStatusbarHeight'
+  const disk=new Map([[key,{version:'2.12',[obsolete]:true,'home.hiddenOnlinePlatforms':['tx','wy'],
+    'online.platformVisibility':{tx:{home:true,search:false},wy:{songlist:false}},
+    'list.isClickPlayList':false,'sync.webdav.autoSyncFrequency':'off','sync.webdav.syncSettings':true,
+  }]])
+  let f=await harness(disk)
+  const current=()=>f.state.setting
+  assert.equal(current()[obsolete],undefined)
+  assert.equal(disk.get(key)[obsolete],undefined)
+  assert.deepEqual(current()['online.platformVisibility'],{tx:{home:true,search:false},wy:{songlist:false,home:false}})
+  for(const field of ['list.isClickPlaylistAdd','list.isClickLeaderboardAdd','list.isClickSearchAdd'])assert.equal(current()[field],false)
+  assert.equal(current()['sync.webdav.autoSync'],false)
+  assert.equal(current()['sync.webdav.syncUserApis'],true)
+  const tune={...bg.cloneOriginalTune(),blur:31}
+  const values={
+    'common.xiaomusic_did':'test-speaker','player.debugLyricOverlay':true,'playDetail.bgTuneRev':bg.BG_TUNE_REV,
+    'playDetail.bgTune':tune,'common.customAppIconPath':'local/icon.png','common.customAppIconTransform':'test-transform',
+    'common.langId':null,'common.autoHidePlayBar':false,'player.volume':0,
+    'localRec.dailyCache':{date:'2026-12-26',ids:['song-ok'],salt:0},'common.localMusic.scanFolders':['local'],
+    'localRec.artistWeights':{artist:3},'common.wy_cookie':'MUSIC_U=A; MUSIC_U=B',
+    [obsolete]:true,
+  }
+  f.action.updateSetting(values)
+  await f.action.flushSetting(true)
+  for(let i=0;i<2;i++){
+    f=await harness(disk)
+    for(const [field,value] of Object.entries(values)) {
+      if(field===obsolete||field==='common.wy_cookie'||field==='playDetail.bgTune')continue
+      assert.deepEqual(current()[field],value,field)
+    }
+    assert.equal(current()['playDetail.bgTune'].blur,31)
+    assert.equal(current()['common.wy_cookie'],'MUSIC_U=B')
+    assert.equal(current()[obsolete],undefined)
+  }
+  await f.helpers.restoreBackupData({settings:{'home.hiddenOnlinePlatforms':['kg','tx'],
+    'online.platformVisibility':{tx:{home:true},kg:{search:false}},
+    'common.customAppIconTransform':'restored', 'player.startupAutoPlay':false,[obsolete]:true}},
+    {settings:true})
+  await f.action.flushSetting(true)
+  assert.deepEqual(current()['online.platformVisibility'],{tx:{home:true},kg:{home:false,search:false}})
+  assert.equal(current()['common.customAppIconTransform'],'restored')
+  assert.equal(current()[obsolete],undefined)
+  const projection=f.helpers.projectWebDAVOrdinaryData('settings',{settings:{
+    'player.startupAutoPlay':true,[obsolete]:true,'common.customAppIconTransform':'wrong-device',
+    'common.xiaomusic_did':'wrong-device','player.debugLyricOverlay':false,'playDetail.bgTuneRev':99,
+  }})
+  assert.deepEqual(projection.settings,{'player.startupAutoPlay':true})
+  f.action.updateSetting(projection.settings,'webdav')
+  await f.action.flushSetting(true)
+  f=await harness(disk)
+  assert.equal(current()['player.startupAutoPlay'],true)
+  assert.equal(current()['common.xiaomusic_did'],'test-speaker')
+  assert.equal(current()['common.customAppIconTransform'],'restored')
+  assert.equal(current()['playDetail.bgTune'].blur,31)
+  assert.equal(current()[obsolete],undefined)
+  f.action.updateSetting({'localRec.dailyCache':null})
+  await f.action.flushSetting(true)
+  f=await harness(disk)
+  assert.equal(current()['localRec.dailyCache'],null)
+})

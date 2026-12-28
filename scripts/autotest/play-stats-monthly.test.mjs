@@ -70,6 +70,7 @@ const fixture = ({ disk = new Map(), cloud = new Map(), records = new Map(), now
   const profile = load('src/core/playDetailProfile.ts')
   const helpers = load('src/core/sync/syncHelpers.ts', {
     '@/core/list': {}, '@/store/list/state': {}, '@/store/setting/state': setting, '@/config/constant': constant,
+    '@/config/defaultSetting': setting.setting,
     '@/utils/data': data, '@/core/player/playStatsStore': store, '@/core/player/playHistory': history, '@/utils/data/download': {}, '@/store/download/state': { tasks: [] },
     '@/core/oneDrive/auth': {}, '@/core/common': { updateSetting }, '@/core/playDetailProfile': profile, '@/core/userApi': {},
     '@/plugins/storage': storageModule, '@/utils/fs': { privateStorageDirectoryPath: '/scratch' },
@@ -787,4 +788,37 @@ test('statistics producers pass only domain and immediate scheduling flag', asyn
   await f.store.replacePlayStats([item('second', f.state.now), item('third', date(2026, 11))])
   assert.deepEqual(f.syncEvents.at(-1), ['playStats', true])
   assert(f.syncEvents.every(args => args.length === 2))
+})
+
+test('legacy statistics only reads canonical old data once, then playlist top-level fields; removed files never queried',async()=>{
+  const f=fixture()
+  const old=item('old',date(2026,1))
+  f.cloud.set('/LX_Music/lists.json',JSON.stringify({data:{},playStats:[old]}))
+  f.cloud.set('/LX_Music/backup.json',JSON.stringify({type:'allData_v3',data:{playStats:[old]}}))
+  const playlistBackup=JSON.stringify({version:'2',data:null,playStats:[item('known',date(2026,2))]})
+  assert.equal(f.fmt.parseWebDAVJsonFile('playlists.json',playlistBackup).data.playStats[0].id,'known')
+  assert.throws(()=>f.fmt.parseWebDAVJsonFile('play-stats.json',JSON.stringify({version:'2',data:null})),/格式无效/)
+  f.cloud.set('/LX_Music/playlists.json',playlistBackup)
+  await f.webdav.manualSyncBackup()
+  assert.deepEqual(await localIds(f,'2026-02'),['known'])
+  assert.deepEqual(await localIds(f,'2026-01'),[])
+  assert.equal(f.requests.filter(x=>x[0]==='GET'&&x[1]==='/LX_Music/play-stats.json').length,1)
+  assert.equal(f.requests.filter(x=>x[0]==='GET'&&x[1]==='/LX_Music/playlists.json').length,1)
+  assert.equal(f.requests.some(x=>x[1]==='/LX_Music/lists.json'||x[1]==='/LX_Music/backup.json'),false)
+  f.requests.length=0
+  await f.webdav.manualSyncBackup()
+  assert.equal(f.requests.some(x=>x[1]==='/LX_Music/playlists.json'||x[1]==='/LX_Music/play-stats.json'),false)
+})
+
+test('malformed official history-only legacy statistics does not fall back to older playlist statistics',async()=>{
+  const f=fixture()
+  const malformed={invalid:true}
+  const official=JSON.stringify({version:'2',data:{playHistory:malformed}})
+  assert.equal(JSON.stringify(f.fmt.parseWebDAVJsonFile('play-stats.json',official).data.playHistory),JSON.stringify(malformed))
+  assert.equal(f.fmt.parseWebDAVJsonFile('playlists.json',JSON.stringify({version:'2',data:{},playHistory:malformed})).data.playHistory,undefined)
+  f.cloud.set('/LX_Music/play-stats.json',official)
+  f.cloud.set('/LX_Music/playlists.json',JSON.stringify({version:'2',data:{},playStats:[item('older',date(2026,1))]}))
+  await f.webdav.manualSyncBackup()
+  assert.deepEqual(await localIds(f,'2026-01'),[])
+  assert.equal(f.requests.some(x=>x[0]==='GET'&&x[1]==='/LX_Music/playlists.json'),false)
 })

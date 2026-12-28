@@ -67,6 +67,7 @@ function fixture({ settings = {}, records = {}, realMerge = false } = {}) {
     switch (name) {
       case '@/config/constant': return { SIDEBAR_NAV_IDS: [], storageDataPrefix: { setting: 'setting' } }
       case '@/config/defaultSetting': return {
+        [qqKey]: '', [srcKey]: '', [wyKey]: '', [kgKey]: '', 'sync.webdav.syncCookies': true, 'sync.webdav.url': '',
         'sync.webdav.cookieIntents': {}, 'common.navOrder': [], 'common.showExitBtn': true,
         'common.homeFeedSource': 'wy', 'common.myPageSource': 'local',
       }

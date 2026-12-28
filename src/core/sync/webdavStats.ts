@@ -30,7 +30,7 @@ type MonthRecord = { ids?: string[]; stamp?: string | number; pending?: Pending 
 type HistoryRecord = { migrated?: boolean }
 type Options = {
   target: SharedTarget; mode: WebDAVMode; automatic: boolean
-  isCurrent: () => boolean; readLegacyBackup: () => Promise<Backup | undefined>
+  isCurrent: () => boolean
 }
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/
 const ordered = (items: Item[]) => [...items].sort((a, b) => b.playedAt - a.playedAt || a.id.localeCompare(b.id))
@@ -76,15 +76,13 @@ const parseHistory = (file: SharedFileRead) => {
   return { items: x.data.playHistory, migrated: x.statsMigrated === true }
 }
 const pack = (data: object, extra?: object) => JSON.stringify({ version: '3', lastModified: Date.now(), ...extra, data })
-const fromLegacy = async (readLegacyBackup: Options['readLegacyBackup']): Promise<Backup | undefined> => {
-  for (const name of ['play-stats.json', 'playlists.json', 'lists.json']) {
+const fromLegacy = async (): Promise<Backup | undefined> => {
+  for (const name of ['play-stats.json', 'playlists.json'] as const) {
     const file = await readTarget(contentTarget(settingState.setting, name))
     if (file.kind !== 'present') continue
     const { data } = parseWebDAVJsonFile(name, file.body)
     if (data.playStats !== undefined || data.playHistory !== undefined) return data
   }
-  const backup = await readLegacyBackup()
-  return backup?.playStats !== undefined || backup?.playHistory !== undefined ? backup : undefined
 }
 const legacyMonths = (backup?: Backup) => {
   const result = new Map<string, Item[]>()
@@ -114,7 +112,7 @@ const commit = async <T>(target: SharedTarget, previous: SharedRecord<T>, next: 
   if (digest(previous) !== digest(next)) await saveRecord(target, next)
 }
 
-export const syncPlayStatsMonths = async ({ target, mode, automatic, isCurrent, readLegacyBackup }: Options): Promise<string[]> => {
+export const syncPlayStatsMonths = async ({ target, mode, automatic, isCurrent }: Options): Promise<string[]> => {
   const failures: string[] = []
   const current = () => { if (!isCurrent()) throw changed() }
   const historyTarget = target
@@ -129,7 +127,7 @@ export const syncPlayStatsMonths = async ({ target, mode, automatic, isCurrent, 
   // Never infer completion from the mere existence of play-history.json.
   const migrated = historyRecord.mapping?.migrated || cloudHistory?.migrated
   if (!migrated && !cloudHistory) throw new WebDAVSyncFailure('无法确认旧统计迁移状态')
-  const legacy = migrated ? undefined : await fromLegacy(readLegacyBackup)
+  const legacy = migrated ? undefined : await fromLegacy()
   const oldMonths = legacyMonths(legacy)
   current()
 

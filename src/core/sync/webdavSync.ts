@@ -6,12 +6,12 @@ import { playDetailProfileShadowKeys } from '@/core/playDetailProfile'
 import settingState from '@/store/setting/state'
 import settingActions from '@/store/setting/action'
 import { debounce } from '@/utils/common'
-import { webdavSettingDomain, webdavSettingItemId, isIgnoredWebDAVItem, isWebDAVIgnoreItem, getWebDAVSettingScope, sameWebDAVSettingRevision, type WebDAVSettingScope } from './syncHelpers'
+import { webdavSettingDomain, webdavSettingItemId, isIgnoredWebDAVItem, isWebDAVIgnoreItem, getWebDAVSettingScope, filterWebDAVSettingScope, sameWebDAVSettingRevision, type WebDAVSettingScope } from './syncHelpers'
 import { syncOrdinary } from './webdavOrdinarySync'
 import { syncPlayStatsMonths } from './webdavStats'
 import BackgroundTimer from 'react-native-background-timer'
 import {
-  clearSharedReads, contentTarget, getRecord, objectRecord, readTarget, safeWebDAVFailure,
+  clearSharedReads, contentTarget, getRecord, safeWebDAVFailure,
   WebDAVSyncFailure, type WebDAVChoice,
   type WebDAVConflictRow, type WebDAVMode,
 } from './webdavSharedState'
@@ -21,7 +21,6 @@ import { WEBDAV_COOKIE_PLATFORMS, getRawWebDAVCookieState, type WebDAVCookiePlat
 import type { WebDAVCookieProof } from '@/core/platformAccount'
 import { isWebDAVLocalDataReady } from './webdavReadiness'
 
-type BackupData = LX.ConfigFile.AllDataV3['data']
 type Domain = 'lists' | 'userApis' | 'cookies' | 'playStats' | 'settings' | 'themes' | 'images'
 const labels: Record<Domain, string> = {
   lists: '歌单', userApis: '自定义音源', cookies: 'Cookie', playStats: '听歌统计',
@@ -132,20 +131,6 @@ const cookieRound = async (options: Parameters<typeof syncSharedCookies>[0], fen
     throw error
   } finally { if (activeCookieRound === current) activeCookieRound = undefined }
 }
-const legacyReader = (s: LX.AppSetting, fence: string) => {
-  let legacyRead: Promise<BackupData | undefined> | undefined
-  return () => {
-    if (fence !== connectionFence()) return Promise.resolve(undefined)
-    return legacyRead ??= (async () => {
-      const value = await readTarget(contentTarget(s, 'backup.json'))
-      if (value.kind === 'missing') return
-      const backup: unknown = JSON.parse(value.body)
-      if (!objectRecord(backup) || backup.type !== 'allData_v3' || !objectRecord(backup.data))
-        throw new WebDAVSyncFailure('旧版备份格式无效，已保留原数据')
-      return backup.data as BackupData
-    })()
-  }
-}
 let startupCookieRound: { fence: string; revision: number; task: Promise<CookieRound> } | undefined
 // Cookie config itself is ready before the playlist/player storage hydration.
 export const syncStartupCookies = () => {
@@ -160,7 +145,7 @@ export const syncStartupCookies = () => {
   const task = cookieRound({
     target: contentTarget(s, 'cookies.json'), legacy: contentTarget(s, 'accounts.json'),
     mode: 'sync', choices: {}, isCurrent: () => canSyncCookies() && fence === connectionFence(),
-    getRevision: () => revision.get('cookies') ?? 0, readLegacyBackup: legacyReader(s, fence),
+    getRevision: () => revision.get('cookies') ?? 0,
   }, fence).then(async result => {
     await loadWebDAVSyncStatus(new Set(['cookies']))
     return result
@@ -203,7 +188,7 @@ export const prepareWebDAVCookieRenewal = async (platform: WebDAVCookiePlatform,
       const result = await cookieRound({
         target, legacy: contentTarget(s, 'accounts.json'), mode: 'sync', choices: {},
         isCurrent: current, getRevision: () => revision.get('cookies') ?? 0,
-        preflight: platform, proof, ...transition, readLegacyBackup: legacyReader(s, fence),
+        preflight: platform, proof, ...transition,
       }, fence)
       await loadWebDAVSyncStatus(new Set(['cookies']), platform)
       if (sameTarget()) outcome = currentCookieOutcome(platform, result)
@@ -241,8 +226,8 @@ const domainForRow = (row: WebDAVConflictRow): Exclude<Domain, 'playStats'> | un
 }
 const keepSettingConflict = (
   row: WebDAVConflictRow, group: string, previous: WebDAVSettingScope, scope: WebDAVSettingScope,
-) => !isWebDAVIgnoreItem(row.id) || (!isIgnoredWebDAVItem(row.id) &&
-  sameWebDAVSettingRevision(row.id.slice(group.length + 1), previous, scope))
+) => row.id.startsWith(group + ':') && isWebDAVIgnoreItem(row.id) && !isIgnoredWebDAVItem(row.id) &&
+  sameWebDAVSettingRevision(row.id.slice(group.length + 1), previous, scope)
 const mark = (domain: Domain, immediate = false) => {
   revision.set(domain, (revision.get(domain) ?? 0) + 1)
   if (status.pending.some(row => domainForRow(row) === domain)) {
@@ -330,7 +315,7 @@ export const loadWebDAVSyncStatus = async (domains: ReadonlySet<Domain> = new Se
     const conflicts = record.conflicts ?? []
     if (group !== 'settings' && group !== 'themes') return conflicts
     const scope = getWebDAVSettingScope(group)
-    const previous = record.settingScope ?? { ignored: [], revisions: {} }
+    const previous = filterWebDAVSettingScope(group, record.settingScope ?? { ignored: [], revisions: {} })
     return conflicts.filter(row => keepSettingConflict(row, group, previous, scope))
   })].filter(row => {
     const domain = domainForRow(row)
@@ -415,7 +400,6 @@ const run = async (
   const failures: string[] = []
   const rows: WebDAVConflictRow[] = []
   const s = settingState.setting
-  const readLegacyBackup = legacyReader(s, fence)
   setStatus({ busy: mode === 'upload' || mode === 'download' ? mode : 'sync' })
   const started = Date.now()
   let completed = false
@@ -434,10 +418,10 @@ const run = async (
       const startedDomain = Date.now(), beforeFailures = failures.length, beforeConflicts = rows.length
       try {
         if (domain === 'lists') rows.push(...await syncSharedPlaylists({
-          target, legacy: contentTarget(s, 'lists.json'), mode, choices, isCurrent, getRevision, readLegacyBackup,
+          target, mode, choices, isCurrent, getRevision,
         }))
         else if (domain === 'userApis') rows.push(...await syncSharedSources({
-          target, legacy: contentTarget(s, 'settings.json'), mode, choices, isCurrent, getRevision, readLegacyBackup,
+          target, mode, choices, isCurrent, getRevision,
         }))
         else if (domain === 'cookies') {
           const publications: Partial<Record<WebDAVCookiePlatform, CookiePublication>> = {}
@@ -448,7 +432,7 @@ const run = async (
             }
           }
           const result = await cookieRound({
-            target, legacy: contentTarget(s, 'accounts.json'), mode, choices, isCurrent, getRevision, readLegacyBackup, onlyCookie: write?.platform,
+            target, legacy: contentTarget(s, 'accounts.json'), mode, choices, isCurrent, getRevision, onlyCookie: write?.platform,
             proof: write?.proof, observedRemote: write?.observedRemote, read: write?.read, publications,
             skip: !write && mode === 'sync' ? platform => {
               const owner = renewalOwners.get(platform)
@@ -461,10 +445,10 @@ const run = async (
           if (mode === 'resolve') onResolved?.(result.outcomes)
           if (result.failures.length && autoEnabled() && isCurrent()) failedDomains.add(domain)
         } else if (domain === 'playStats') {
-          const errors = await syncPlayStatsMonths({ target, mode, automatic, isCurrent, readLegacyBackup })
+          const errors = await syncPlayStatsMonths({ target, mode, automatic, isCurrent })
           failures.push(...errors.map(error => labels[domain] + '：' + error))
           if (errors.length && autoEnabled() && isCurrent()) failedDomains.add(domain)
-        } else rows.push(...await syncOrdinary({ domain, target, mode, choices, isCurrent, getRevision, readLegacyBackup }))
+        } else rows.push(...await syncOrdinary({ domain, target, mode, choices, isCurrent, getRevision }))
       } catch (error) {
         const reason = safeWebDAVFailure(error)
         failures.push(`${labels[domain]}：${reason}`)

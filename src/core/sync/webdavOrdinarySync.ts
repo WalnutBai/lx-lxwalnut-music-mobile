@@ -4,7 +4,7 @@ import { preserveIgnoredProfileFields } from '@/core/playDetailProfile'
 import settingActions from '@/store/setting/action'
 import {
   applyWebDAVResourceData, getAllDataForSync, getWebDAVThemeSettings, projectWebDAVOrdinaryData, refreshWebDAVTheme, webdavSettingDomain,
-  getWebDAVSettingScope, hasWebDAVSettingUnits, isIgnoredWebDAVUnit, sameWebDAVSettingRevision, webdavThemeSettingKeys as themeKeys, webdavThemeDarkKeys as darkKeys,
+  getWebDAVSettingScope, filterWebDAVSettingScope, hasWebDAVSettingUnits, isIgnoredWebDAVUnit, isWebDAVIgnoreItem, sameWebDAVSettingRevision, webdavThemeSettingKeys as themeKeys, webdavThemeDarkKeys as darkKeys,
   type WebDAVOrdinaryDomain, type WebDAVSettingScope,
 } from './syncHelpers'
 import { createWebDAVResourceZip, parseWebDAVZipFile } from './webdavBackupFormat'
@@ -25,7 +25,6 @@ type Options = {
   choices: Readonly<Record<string, WebDAVChoice>>
   isCurrent: () => boolean
   getRevision: () => number
-  readLegacyBackup?: () => Promise<BackupData | undefined>
 }
 
 const selectOne = (domain: WebDAVOrdinaryDomain): LX.ConfigFile.BackupSelection => ({
@@ -46,26 +45,9 @@ const localData = async (domain: WebDAVOrdinaryDomain) => {
 const parseSettings = (body: string) => {
   const envelope: unknown = JSON.parse(body)
   if (!objectRecord(envelope) || !objectRecord(envelope.data)) throw invalid()
-  const wrapped = Object.prototype.hasOwnProperty.call(envelope.data, 'settings')
-  const settingFields = wrapped ? envelope.data.settings : envelope.data
-  if (!objectRecord(settingFields)) throw invalid()
+  const settingFields = envelope.data
   const remote = projectWebDAVOrdinaryData('settings', { settings: settingFields as Partial<LX.AppSetting> })
-  return { envelope, data: remote, wrapped, settingFields }
-}
-
-const selectLegacy = (domain: WebDAVOrdinaryDomain, data?: BackupData): BackupData | undefined => {
-  if (!data || data.selection?.[domain] === false) return
-  if (domain === 'settings' && data.settings === undefined) return
-  if (domain !== 'settings') {
-    if (data.privateFiles !== undefined && !Array.isArray(data.privateFiles)) throw invalid()
-    const selectedFiles = data.privateFiles && (!data.privateFiles.length ||
-      data.privateFiles.some(file => typeof file?.path === 'string' && (domain === 'themes'
-        ? file.path.startsWith('fonts/')
-        : file.path.startsWith('theme_images/') || file.path.startsWith('backgrounds/'))))
-    if (!selectedFiles && !(domain === 'themes' && data.themesData !== undefined) &&
-        !Object.keys(data.settings ?? {}).some(key => webdavSettingDomain(key) === domain)) return
-  }
-  return projectWebDAVOrdinaryData(domain, data)
+  return { envelope, data: remote, settingFields }
 }
 
 const saveChanged = <T>(target: SharedTarget, old: SharedRecord<T>, next: SharedRecord<T>) =>
@@ -88,7 +70,7 @@ const mergeSettingValue = (key: string, value: unknown, previous: unknown, scope
 const makeFence = (target: SharedTarget, L: Record<string, string>, R: Record<string, string>, base: SettingBase, scope: WebDAVSettingScope) =>
   digest([target.key, L, R, base, ...(hasScope(scope) ? [scope] : [])])
 const baseline = (base: SettingBase, previous: WebDAVSettingScope, scope: WebDAVSettingScope): SettingBase =>
-  !hasScope(previous) && !hasScope(scope) ? base : Object.fromEntries(Object.entries(base).filter(([key]) => !isIgnoredWebDAVUnit(key, scope) &&
+  Object.fromEntries(Object.entries(base).filter(([key]) => !isIgnoredWebDAVUnit(key, scope) &&
     sameWebDAVSettingRevision(key, previous, scope)))
 // A new local ignore may shrink an open conflict. Recheck the original raw data
 // using its old scope; an unignore or actual data change requires a fresh preview.
@@ -112,13 +94,12 @@ const compareFields = (
   { target, mode, choices, domain }: Options, record: SharedRecord<SettingBase>,
   L: Settings, R: Settings, scope: WebDAVSettingScope,
   summary: (key: string, local: unknown, remote: unknown) => Pick<WebDAVConflictRow, 'local' | 'remote'>,
-  getBase?: (lHash: Record<string, string>, rHash: Record<string, string>) => SettingBase,
 ) => {
-  const previous = record.settingScope ?? emptyScope
+  const previous = filterWebDAVSettingScope(domain as 'settings' | 'themes', record.settingScope ?? emptyScope)
   const left = scoped(L, scope), right = scoped(R, scope)
   const lHash = hashFields(left)
   const rHash = hashFields(right)
-  const originalBase = getBase?.(lHash, rHash) ?? { ...record.mapping }
+  const originalBase = Object.fromEntries(Object.entries(record.mapping ?? {}).filter(([key]) => isWebDAVIgnoreItem(domain + ':' + key)))
   const base = baseline(originalBase, previous, scope)
   const fence = makeFence(target, lHash, rHash, base, scope)
   const rows: WebDAVConflictRow[] = []
@@ -223,13 +204,11 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
     throw missing()
   }
   const parsed = current.kind === 'present' ? parseSettings(current.body) : undefined
-  const legacy = !parsed && mode !== 'upload' && record.local === undefined && record.remote === undefined
-    ? selectLegacy('settings', await options.readLegacyBackup?.()) : undefined
-  const incoming = parsed?.data ?? legacy
-  const selectedFieldsMissing = parsed && Object.keys(parsed.settingFields).length > 0 &&
-    !Object.keys(asSettings(parsed.data)).length
-  if ((!incoming && mode === 'download') || (selectedFieldsMissing && mode !== 'upload' &&
-      (mode === 'download' || record.remote !== undefined))) throw missing()
+  const incoming = parsed?.data
+  if (mode === 'download') {
+    if (!incoming) throw missing()
+    if (!Object.keys(asSettings(incoming)).length) return []
+  }
   await settingActions.flushSetting(true)
   const start = getRevision()
   const stillCurrent = () => isCurrent() && getRevision() === start
@@ -245,17 +224,15 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
     return rows
   }
 
-  // Keep non-selected fields and the old wrapped envelope intact. Old whole backups
-  // are migration input only: they are never overwritten by the selected settings.
-  let remoteFields: Settings = { ...(parsed?.settingFields ?? R) }
+  // Keep non-selected fields in the cloud file.
+  const remoteFields: Settings = { ...(parsed?.settingFields ?? R) }
   for (const key of upload) remoteFields[key] = mergeSettingValue(key, L[key], remoteFields[key], scope)
   const hasFields = Object.keys(plan.lHash).length > 0 || Object.keys(plan.rHash).length > 0
   const shouldWrite = mode !== 'download' && hasFields && (current.kind === 'missing' || upload.length > 0)
   webDAVSyncLog.info(`event=sync_plan status=planned domain=${options.domain} mode=${mode} upload=${shouldWrite} upload_fields=${upload.length} download_fields=${download.length} conflicts=${rows.length}`)
   if (shouldWrite) {
     const envelope = parsed?.envelope ?? { version: '2', data: {} }
-    const data = parsed?.wrapped ? { ...(envelope.data as Settings), settings: remoteFields } : remoteFields
-    await write(options, JSON.stringify({ ...envelope, lastModified: Date.now(), data }), current, stillCurrent)
+    await write(options, JSON.stringify({ ...envelope, lastModified: Date.now(), data: remoteFields }), current, stillCurrent)
   }
   const nextRemote = shouldWrite ? hashFields(scoped(asSettings(projectWebDAVOrdinaryData('settings', {
     settings: remoteFields as Partial<LX.AppSetting>,
@@ -310,10 +287,7 @@ const syncImages = async (options: Options & { domain: 'images' }): Promise<WebD
     throw missing()
   }
   const parsed = current.kind === 'present' ? parseWebDAVZipFile('images.zip', current.body) : undefined
-  const prior = parsed && projectWebDAVOrdinaryData(domain, parsed.data)
-  const legacy = !prior && mode !== 'upload' && record.local === undefined && record.remote === undefined
-    ? selectLegacy(domain, await options.readLegacyBackup?.()) : undefined
-  const remote = prior ?? legacy
+  const remote = parsed && projectWebDAVOrdinaryData(domain, parsed.data)
   if (!remote && mode === 'download') throw missing()
   await settingActions.flushSetting(true)
   const start = getRevision()
@@ -344,8 +318,6 @@ const syncImages = async (options: Options & { domain: 'images' }): Promise<WebD
     return rows
   }
   if (!stillCurrent()) throw changed()
-  // A legacy input is migrated to its own file on automatic sync; explicit download
-  // never writes to the source device. Choosing cloud doesn't upload local extra files.
   const content = direction === 'upload' ? local : remote
   const shouldWrite = mode !== 'download' && (current.kind === 'missing' || (direction === 'upload' && L !== R))
   webDAVSyncLog.info(`event=sync_plan status=planned domain=${domain} mode=${mode} direction=${direction} upload=${shouldWrite} restore=${direction === 'download' && !!remote && L !== R}`)
@@ -414,19 +386,6 @@ const themePatch = (fields: Settings, keys: string[]) => {
   return patch as Partial<LX.AppSetting>
 }
 
-const migrateThemeBase = (
-  record: SharedRecord<SettingBase>, local: BackupData, remote: BackupData | undefined,
-  lHash: Record<string, string>, rHash: Record<string, string>,
-): SettingBase => {
-  if (record.mapping) return { ...record.mapping }
-  if (!remote || record.local === undefined || record.remote === undefined) return {}
-  // Old versions only recorded the whole pack. Infer unit history from the proven unchanged side.
-  const direction = decideSharedDirection(record, true, digest(local), digest(remote), resourceEmpty(local))
-  if (direction === 'conflict') return {}
-  return Object.fromEntries(Object.entries(lHash).filter(([key]) => rHash[key] !== undefined).map(([key, lh]) =>
-    [key, { local: direction === 'upload' ? null : lh, remote: direction === 'download' ? null : rHash[key] }]))
-}
-
 const retainSelectedTheme = (local: BackupData, incoming: BackupData): BackupData => {
   if (incoming.themesData === undefined || incoming.settings?.['theme.id'] !== undefined) return incoming
   const selected = local.themesData?.find(theme => theme.id === local.settings?.['theme.id'])
@@ -455,16 +414,13 @@ const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
     throw missing()
   }
   const parsed = current.kind === 'present' ? parseWebDAVZipFile('themes.zip', current.body) : undefined
-  const remote = parsed ? projectWebDAVOrdinaryData('themes', parsed.data)
-    : mode !== 'upload' && record.local === undefined && record.remote === undefined
-      ? selectLegacy('themes', await options.readLegacyBackup?.()) : undefined
+  const remote = parsed ? projectWebDAVOrdinaryData('themes', parsed.data) : undefined
   if (!remote && mode === 'download') throw missing()
   await settingActions.flushSetting(true)
   const start = getRevision()
   const stillCurrent = () => isCurrent() && getRevision() === start
-  const oldScope = record.settingScope ?? emptyScope
+  const oldScope = filterWebDAVSettingScope('themes', record.settingScope ?? emptyScope)
   const needPack = !scope.ignored.includes('pack') ||
-    (!record.mapping && record.local !== undefined && record.remote !== undefined) ||
     (mode === 'resolve' && !oldScope.ignored.includes('pack') && isReducedScope(oldScope, scope))
   const local = needPack ? await localData('themes') : { settings: getWebDAVThemeSettings() }
   if (!stillCurrent()) throw changed()
@@ -473,7 +429,7 @@ const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
   const R = themeFields(remote ?? {})
   const plan = compareFields(options, record, L, R, scope, (key, local, remote) => key === 'pack'
     ? { local: resourceSummary(local as BackupData, remote as BackupData), remote: resourceSummary(remote as BackupData, local as BackupData) }
-    : { local: describe(local), remote: describe(remote) }, (lHash, rHash) => migrateThemeBase(record, local, remote, lHash, rHash))
+    : { local: describe(local), remote: describe(remote) })
   const { rows, fence, valid, upload, download, lHash, rHash } = plan
   if (mode === 'inspect' || !valid) {
     await saveChanged(target, record, { ...record, mapping: plan.base, settingScope: hasScope(scope) ? scope : undefined, conflicts: rows, fence })

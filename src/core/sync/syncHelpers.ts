@@ -1,6 +1,7 @@
 import { getListMusics, overwriteListFull } from '@/core/list'
 import listState from '@/store/list/state'
 import settingState from '@/store/setting/state'
+import defaultSetting from '@/config/defaultSetting'
 import { LIST_IDS, storageDataPrefix } from '@/config/constant'
 import { getPlayHistory, isPlayStatsStorageKey } from '@/utils/data'
 import { getPlayStatsRange, replacePlayStats } from '@/core/player/playStatsStore'
@@ -78,10 +79,11 @@ const DEVICE_WEBDAV_KEYS = new Set([
   'common.localMusic.scanFolders', 'common.localMusic.blockFolders', 'common.localMusic.onlyScanFolders',
   'localRec.favorites', 'localRec.dislikes', 'localRec.dailyCache',
   'common.xiaomusic_did', 'common.xiaomusic_last_url', 'common.xiaomusic_last_time',
+  'common.customAppIconPath', 'common.customAppIconTransform', 'player.debugLyricOverlay', 'playDetail.bgTuneRev',
   'common.lastOnlinePlaylistNavId', 'common.lastDriveNavId',
 ])
 export const webdavSettingDomain = (key: string): WebDAVOrdinaryDomain | undefined => {
-  if (!Object.prototype.hasOwnProperty.call(settingState.setting, key) ||
+  if (!Object.prototype.hasOwnProperty.call(defaultSetting, key) ||
       key.startsWith('sync.') || key.startsWith('common.xiaomi_') || DEVICE_WEBDAV_KEYS.has(key)) return
   if (key === 'theme.customBgPicPath') return 'images'
   if (key.startsWith('theme.') || key === 'common.isAutoTheme' || key === 'common.isDarkTheme') return 'themes'
@@ -107,15 +109,19 @@ export const isWebDAVIgnoreItem = (id: string) => {
 }
 
 export type WebDAVSettingScope = { ignored: string[]; revisions: Record<string, number> }
+export const filterWebDAVSettingScope = (domain: 'settings' | 'themes', scope: WebDAVSettingScope): WebDAVSettingScope => ({
+  ignored: scope.ignored.filter(key => isWebDAVIgnoreItem(domain + ':' + key)),
+  revisions: Object.fromEntries(Object.entries(scope.revisions).filter(([key]) => isWebDAVIgnoreItem(domain + ':' + key))),
+})
 export const getWebDAVSettingScope = (domain: 'settings' | 'themes'): WebDAVSettingScope => {
   const prefix = domain + ':'
   const setting: LX.AppSetting = settingState.setting
-  return {
+  return filterWebDAVSettingScope(domain, {
     ignored: [...new Set((setting['sync.webdav.ignoredSettings'] ?? [])
       .filter(id => id.startsWith(prefix)).map(id => id.slice(prefix.length)))].sort(),
     revisions: Object.fromEntries(Object.entries(setting['sync.webdav.ignoredSettingRevisions'] ?? {})
       .filter(([id]) => id.startsWith(prefix)).map(([id, revision]) => [id.slice(prefix.length), revision])),
-  }
+  })
 }
 const profilesKey = 'playDetail.profiles'
 export const isIgnoredWebDAVUnit = (key: string, scope: WebDAVSettingScope) =>
@@ -301,7 +307,7 @@ export const projectWebDAVOrdinaryData = (domain: WebDAVOrdinaryDomain, data: Ba
   }
   const settings = filterWebDAVSettings(data.settings ?? {}, domain)
   for (const [key, value] of Object.entries(settings)) {
-    const current = settingState.setting[key as keyof LX.AppSetting]
+    const current = defaultSetting[key as keyof LX.AppSetting]
     const kind = (item: unknown) => item === null ? 'null' : Array.isArray(item) ? 'array' : typeof item
     if (key === 'common.langId' ? value !== null && typeof value !== 'string' : kind(value) !== kind(current))
       throw new Error(`设置备份格式无效：${key}`)

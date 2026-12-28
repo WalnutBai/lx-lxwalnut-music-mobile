@@ -3,7 +3,7 @@ import { FAILURE_STRATEGY_LABELS, getPlaybackQualityLabel, langList, PLAY_MODE_L
 
 type Translate = I18n['t']
 
-const labels: Partial<Record<keyof LX.AppSetting, keyof Message>> = {
+const labels: Record<string, string> = {
   'version.autoCheckUpdate': 'setting_version_auto_check_update',
   'common.isAutoTheme': 'setting_basic_theme_auto_theme',
   'common.isDarkTheme': 'setting_basic_theme_dark_theme',
@@ -16,7 +16,6 @@ const labels: Partial<Record<keyof LX.AppSetting, keyof Message>> = {
   'common.useSystemFileSelector': 'setting_basic_use_system_file_selector',
   'common.localMusic.enableDurationFilter': 'local_music_duration_filter',
   'common.localMusic.minDuration': 'local_music_min_duration',
-  'common.alwaysKeepStatusbarHeight': 'setting_basic_always_keep_statusbar_height',
   'common.lockLandscape': 'setting_basic_lock_landscape',
   'common.autoLandscapeOnCar': 'setting_basic_auto_landscape_on_car',
   'common.hideNavigationBar': 'setting_other_hide_navigation_bar',
@@ -216,8 +215,8 @@ const options: Record<string, Record<string, string>> = {
   'artistDetail.albumViewMode': { list: 'local_music_view_list', grid: 'local_music_view_grid' },
 }
 const settingLabel = (key: string, t: Translate) => {
-  const label = Object.prototype.hasOwnProperty.call(labels, key) && labels[key as keyof LX.AppSetting]
-  return label ? t(label) : key
+  const label = Object.prototype.hasOwnProperty.call(labels, key) && labels[key]
+  return label ? t(label as keyof Message) || key : key
 }
 const optionLabel = (value: string, keys: Record<string, string>, t: Translate) => {
   const message = Object.prototype.hasOwnProperty.call(keys, value) && keys[value]

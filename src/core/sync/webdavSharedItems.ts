@@ -23,11 +23,9 @@ import {
 
 type Options = {
   target: SharedTarget
-  legacy: SharedTarget
   mode: WebDAVMode
   choices: Readonly<Record<string, WebDAVChoice>>
   isCurrent: () => boolean
-  readLegacyBackup?: () => Promise<LX.ConfigFile.AllDataV3['data'] | undefined>
   getRevision: () => number
 }
 const parseEnvelope = (body: string, version?: string) => {
@@ -54,7 +52,7 @@ type SourcePending = {
 type SourceMappingState = WebDAVSourceMapping | { base: WebDAVSourceMapping; pending: SourcePending; mergeBase?: boolean }
 
 export const syncSharedSources = async (options: Options) => {
-  const { target, legacy, mode, choices, isCurrent, getRevision } = options
+  const { target, mode, choices, isCurrent, getRevision } = options
   const record = await getRecord<SourceMappingState>(target)
   const pendingState = record.mapping && !Array.isArray(record.mapping) ? record.mapping : undefined
   const pending = pendingState?.pending
@@ -62,11 +60,7 @@ export const syncSharedSources = async (options: Options) => {
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
   const parsed = current.kind === 'present' ? parseEnvelope(current.body, '2') : undefined
   if (!isCurrent()) throw changed()
-  const old = !parsed && record.remote === undefined && !pending?.confirmed ? await readTarget(legacy, mode === 'resolve') : undefined
-  const oldSources = old?.kind === 'present' ? parseEnvelope(old.body).data.userApis : undefined
-  const backupSources = !parsed && old && oldSources === undefined && isCurrent()
-    ? (await options.readLegacyBackup?.())?.userApis : undefined
-  const remote = parsed?.data ?? oldSources ?? backupSources
+  const remote = parsed?.data
   const revision = getRevision()
   const expectStored = hadStoredSources(record.mapping)
   const readLocal = async () => prepareWebDAVSources(await getLocalWebDAVSources(expectStored))
@@ -216,7 +210,7 @@ export const syncSharedSources = async (options: Options) => {
     const byCloud = new Map(finalRows.map(row => [row.id, row]))
     mapping = withSourceDigests(mapping, mapping.map(row => ({ ...byCloud.get(row.cloudId)!, id: row.localId })), hashScript)
   }
-  const completed = mode === 'download' && current.kind === 'missing' ? { mapping } : sharedRecordComplete(next, next, mapping)
+  const completed = sharedRecordComplete(next, next, mapping)
   if (digest(record) !== digest(completed)) await saveRecord(target, completed)
   return []
 }
@@ -235,6 +229,7 @@ const portableMobileCookieFields = (map: unknown) => objectRecord(map)
 export type CookieOutcome = { raw: string; remoteHash?: string; proof?: WebDAVCookieProof; conflict: boolean; deferredUpload?: boolean; read?: CookieRead }
 export type CookiePublication = { isCurrent: () => boolean; proof?: WebDAVCookieProof; observedRemote?: string; read?: CookieRead }
 type CookieOptions = Options & {
+  legacy: SharedTarget
   onlyCookie?: WebDAVCookiePlatform
   preflight?: WebDAVCookiePlatform
   proof?: WebDAVCookieProof
@@ -252,29 +247,23 @@ const readCookieRound = async (options: CookieOptions) => {
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
   const parsed = current.kind === 'present' ? parseEnvelope(current.body, '3') : undefined
   if (!isCurrent()) throw changed()
-  if (!parsed && fileRecord.remote) throw missing()
+  if (!parsed && fileRecord.remote !== undefined) throw missing()
   const old = !parsed ? await readTarget(legacy, mode === 'resolve' || mode === 'inspect') : undefined
-  const oldData = old?.kind === 'present' ? parseEnvelope(old.body).data : undefined
-  if (parsed && (('cookies' in parsed.data && !objectRecord(parsed.data.cookies)) ||
-      ('loggedOut' in parsed.data && !objectRecord(parsed.data.loggedOut)))) {
+  const data = parsed?.data ?? (old?.kind === 'present' ? parseEnvelope(old.body).data : undefined)
+  if (data && (('cookies' in data && !objectRecord(data.cookies)) ||
+      (parsed && 'loggedOut' in data && !objectRecord(data.loggedOut)))) {
     throw new WebDAVSyncFailure('Cookie 备份格式无效')
   }
-  const legacyBackup = !parsed && old?.kind === 'missing' && isCurrent() ? await options.readLegacyBackup?.() : undefined
-  const legacyCookieMap = legacyBackup?.cookies ?? (legacyBackup?.settings
-    ? Object.fromEntries(Object.entries(legacyBackup.settings).filter(([key]) => [
-      'common.tx_cookie', 'common.tx_cookie_source', 'common.wy_cookie', 'common.kg_cookie',
-      'common.xiaomi_cookie', 'common.xiaomi_service_token', 'common.wy_serpapi_key',
-    ].includes(key))) : undefined)
-  const cloud = parsed?.data.cookies ?? oldData?.cookies ?? oldData ?? legacyCookieMap
+  const cloud = data?.cookies
   const loggedOut = parsed?.data.loggedOut
-  return { fileRecord, current, parsed, cloud, loggedOut, oldData, legacyCookieMap }
+  return { fileRecord, current, parsed, cloud, loggedOut }
 }
 type CookieRead = Awaited<ReturnType<typeof readCookieRound>>
 export const syncSharedCookies = async (options: CookieOptions) => {
   const { target, mode, choices, isCurrent, getRevision } = options
   const read = mode === 'sync' && options.read && canReuseSharedRead(target, options.read.current)
     ? options.read : await readCookieRound(options)
-  const { fileRecord, current, parsed, cloud, loggedOut, oldData, legacyCookieMap } = read
+  const { fileRecord, current, parsed, cloud, loggedOut } = read
   const rows: WebDAVConflictRow[] = []
   const failures: string[] = []
   const revision = getRevision()
@@ -405,7 +394,8 @@ export const syncSharedCookies = async (options: CookieOptions) => {
             outcome.deferredUpload = true
           }
         }
-        if ((options.onlyCookie || publication) && current.kind === 'missing' && L.kind === 'cookie' && !options.preflight) {
+        const migrate = cloud !== undefined && (mode === 'sync' || mode === 'upload') && !options.defer?.(platform)
+        if ((options.onlyCookie || publication || migrate) && current.kind === 'missing' && L.kind === 'cookie' && !options.preflight) {
           const verified = await verify(platform, L)
           if (verified.kind === 'cookie' && verified.proof?.status === 'valid') {
             uploads[platform] = verified
@@ -460,7 +450,7 @@ export const syncSharedCookies = async (options: CookieOptions) => {
     if (isCurrent() && getRevision() === revision) updateSetting(mobileDownload, 'webdav')
     else failures.push('手机凭证：本机配置已变化，未覆盖')
   }
-  if (mode === 'download' && current.kind === 'missing' && !oldData && !legacyCookieMap) failures.push('云端未找到 Cookie 备份')
+  if (mode === 'download' && current.kind === 'missing' && cloud === undefined) failures.push('云端未找到 Cookie 备份')
   const mobileChange = Object.entries(mobileUpload).some(([key, value]) => !objectRecord(cloud) || cloud[key] !== value)
   if (uploadRecords.length || mobileChange) {
     await ensureWebDAVCookiePersistence()

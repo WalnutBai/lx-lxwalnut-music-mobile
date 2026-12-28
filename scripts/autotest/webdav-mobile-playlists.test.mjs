@@ -156,25 +156,27 @@ test('412 re-reads without replaying, and a migrated target never fetches the st
   }
   await assert.rejects(run(), /云端歌单已变化/)
   assert.equal(state.puts, 2)
-  assert.equal(state.gets.filter(([path]) => path === legacy.path).length, 1)
+  assert.equal(state.gets.filter(([path]) => path === legacy.path).length, 0)
   assert.deepEqual(state.gets.at(-1), [target.path, true])
   state.remote = undefined
   assert.equal((await run())[0].remoteMissing, true)
-  assert.equal(state.gets.filter(([path]) => path === legacy.path).length, 1)
+  assert.equal(state.gets.filter(([path]) => path === legacy.path).length, 0)
 })
 
-test('only-old backup.json remains recoverable and is never read after migration', async () => {
+test('old lists.json and backup.json are never read; normal missing behavior is unchanged', async () => {
   const { state, run } = fixture()
-  state.fullBackup = { lists: { ...empty(), defaultList: [song('old')] }, settings: { 'fake.key': 1 } }
-  await run('download')
+  state.legacy = encode({ ...empty(), defaultList: [song('old-alias')] })
+  state.fullBackup = { lists: { ...empty(), defaultList: [song('old-backup')] } }
+  await assert.rejects(run('download'),/云端未找到歌单备份/)
   assert.equal(state.puts, 0)
-  assert.deepEqual(state.local.defaultList.map(x => x.id), ['old'])
+  assert.deepEqual(state.local.defaultList,[])
   await run()
-  assert.deepEqual(JSON.parse(state.remote).data.defaultList.map(x => x.id), ['old'])
-  assert.equal(state.fullReads, 2)
-  state.remote = undefined
-  assert.equal((await run())[0].remoteMissing, true)
-  assert.equal(state.fullReads, 2)
+  assert.deepEqual(JSON.parse(state.remote).data.defaultList,[])
+  assert.equal(state.fullReads,0)
+  assert.equal(state.gets.filter(([path])=>path===legacy.path).length,0)
+  state.remote=undefined
+  assert.equal((await run())[0].remoteMissing,true)
+  assert.equal(state.fullReads,0)
 })
 
 test('unknown late PUT retains recovery receipt after local deletion and failed readback', async () => {
