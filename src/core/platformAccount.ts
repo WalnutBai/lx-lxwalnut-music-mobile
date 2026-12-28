@@ -21,7 +21,7 @@ import txUser from '@/utils/musicSdk/tx/user'
 import kgUser from '@/utils/musicSdk/kg/user'
 import { toMD5 } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
-import { txLog } from '@/utils/log'
+import { createLog, LOG_SOURCE, txLog } from '@/utils/log'
 import { enqueueWyCookieNativeSync } from '@/utils/wyCookieNativeSync'
 import { cookieIntentPatch, currentCookieIntent, renewalCookieIntentPatch, type WebDAVCookieIdentity } from './sync/webdavCookieIntent'
 
@@ -665,6 +665,13 @@ const replaceValidatedPlatformCookie = (
   return request.finally(() => global.state_event.off('configUpdated', handleAccountChange))
 }
 
+const accountSaveLog = createLog(LOG_SOURCE.ACCOUNT, 'save')
+const logCookieSave = (level: 'info' | 'warn', message: string) => {
+  accountSaveLog[level](message)
+  if (level === 'warn') console.warn(`[ACCOUNT][save] ${message}`)
+  else console.log(`[ACCOUNT][save] ${message}`)
+}
+
 export const saveManualPlatformCookie = async (
   platform: PlatformAccountId,
   raw: string,
@@ -672,7 +679,10 @@ export const saveManualPlatformCookie = async (
 ): Promise<ManualCookieResult> => {
   manualReplacement.cancel(platform)
   const cookie = normalizeCandidate(platform, raw)
-  if (!cookie) return 'invalid'
+  if (!cookie) {
+    logCookieSave('warn', `save_status=invalid platform=${platform} reason=empty_cookie`)
+    return 'invalid'
+  }
   const key = platformCookieKey(platform)
   const intent = cookieIntentPatch(platform, { kind: 'login' })
   if (platform === 'tx') writeQQCookie(cookie, '', undefined, intent)
@@ -684,6 +694,10 @@ export const saveManualPlatformCookie = async (
   checkSeq.set(platform, seq)
   records[platform] = { cookieHash, status: 'checking', profile: null }
   emitUpdate()
+  logCookieSave(
+    'info',
+    `save_status=checking platform=${platform} cookie_len=${cookie.length} hash=${cookieHash.slice(0, 8)}`
+  )
   try {
     const profile = await fetchIsolatedAccount(platform, cookie)
     if (checkSeq.get(platform) === seq && getCookie(platform) === cookie) {
@@ -692,15 +706,24 @@ export const saveManualPlatformCookie = async (
       emitUpdate()
       await saveRecords()
     }
+    logCookieSave(
+      'info',
+      `save_status=valid platform=${platform} hash=${cookieHash.slice(0, 8)} name=${profile.name || '-'} userId=${profile.userId || '-'}`
+    )
     return 'saved'
   } catch (error) {
     const invalid = platform === 'tx' ? error instanceof QQAuthenticationError : isExpiredError(error)
+    const reason = error instanceof Error ? error.message : String(error)
     if (checkSeq.get(platform) === seq && getCookie(platform) === cookie) {
       records[platform] = { cookieHash, status: invalid ? 'expired' : 'error', profile: null }
       if (invalid) notifyCookieUnavailable(platform, cookieHash)
       emitUpdate()
       await saveRecords()
     }
+    logCookieSave(
+      'warn',
+      `save_status=${invalid ? 'invalid' : 'error'} platform=${platform} hash=${cookieHash.slice(0, 8)} reason=${reason}`
+    )
     return invalid ? 'invalid' : 'unavailable'
   }
 }
