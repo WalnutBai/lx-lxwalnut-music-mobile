@@ -9,6 +9,7 @@ declare namespace LX {
       playStats: boolean
       downloadTasks: boolean
       settings: boolean
+      userApis: boolean
       themes: boolean
       images: boolean
       cookies: boolean

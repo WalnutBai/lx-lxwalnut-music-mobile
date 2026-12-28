@@ -12,6 +12,7 @@ const emptySelection = (): LX.ConfigFile.BackupSelection => ({
   playStats: false,
   downloadTasks: false,
   settings: false,
+  userApis: false,
   themes: false,
   images: false,
   cookies: false,

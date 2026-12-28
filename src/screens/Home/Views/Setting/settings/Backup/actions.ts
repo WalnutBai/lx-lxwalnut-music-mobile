@@ -208,7 +208,10 @@ const importBackupData = async (
     downloadTasks: false,
     settings:
       requestedSelection.settings &&
-      (storedSelection?.settings ?? (!!data.settings || !!data.userApis || !!data.appStorage)),
+      (storedSelection?.settings ?? (!!data.settings || !!data.appStorage)),
+    userApis:
+      requestedSelection.userApis &&
+      (storedSelection?.userApis ?? !!data.userApis),
     themes: requestedSelection.themes && (storedSelection?.themes ?? !!data.themesData),
     images:
       requestedSelection.images &&
@@ -225,7 +228,7 @@ const importBackupData = async (
 const importLocalZip = async (
   path: string,
   selection: LX.ConfigFile.BackupSelection
-): Promise<boolean> => {
+): Promise<boolean | undefined> => {
   const part = parseLocalZipBackup(await readFileAsBase64(path))
   return importBackupData(part.data, selection)
 }
@@ -233,7 +236,7 @@ const importLocalZip = async (
 const importLocalBackupFiles = async (
   paths: string[],
   selection: LX.ConfigFile.BackupSelection
-) => {
+): Promise<boolean | undefined> => {
   let data: LX.ConfigFile.AllDataV3['data'] = {}
   for (const path of paths) {
     let next: LX.ConfigFile.AllDataV3['data']

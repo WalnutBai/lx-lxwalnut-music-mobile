@@ -17,6 +17,7 @@ const INITIAL_SELECTION: LX.ConfigFile.BackupSelection = {
   playStats: true,
   downloadTasks: false,
   settings: true,
+  userApis: true,
   themes: true,
   images: true,
   cookies: false,
@@ -30,7 +31,8 @@ const OPTIONS: Array<{
 }> = [
   { key: 'lists', label: 'setting_backup_option_lists', labelEn: 'lists' },
   { key: 'playStats', label: 'setting_backup_option_play_stats', labelEn: 'stats' },
-  { key: 'settings', label: 'setting_backup_option_settings', labelEn: 'config' },
+  { key: 'settings', label: 'setting_sync_webdav_system_settings', labelEn: 'config' },
+  { key: 'userApis', label: 'setting_sync_webdav_custom_sources', labelEn: 'sources' },
   { key: 'themes', label: 'setting_backup_option_themes', labelEn: 'theme' },
   { key: 'images', label: 'setting_backup_option_images', labelEn: 'images' },
   { key: 'cookies', label: 'setting_backup_option_cookies', labelEn: 'cookie' },

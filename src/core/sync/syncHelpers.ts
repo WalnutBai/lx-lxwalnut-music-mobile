@@ -390,6 +390,7 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     playStats: true,
     downloadTasks: true,
     settings: true,
+    userApis: true,
     themes: true,
     images: true,
     cookies: false,
@@ -409,9 +410,11 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
       ? filterBackupSettings(settingState.setting)
       : filterSensitiveSettingsForSync(settingState.setting)
     if (!webdav) {
-      data.userApis = await getUserApiBackupSnapshot()
       data.recognitionSource = await musicRecognition.getRecognitionSource()
     }
+  }
+  if (!webdav && actualSelection.userApis) {
+    data.userApis = await getUserApiBackupSnapshot()
   }
   const privateDirs: string[] = []
   if (actualSelection.themes) privateDirs.push('fonts')
@@ -506,11 +509,12 @@ export const restoreBackupData = async (
       }
       updateSetting(settings)
     }
-    if (data.userApis) await overwriteUserApis(data.userApis)
     if (data.recognitionSource) {
       await musicRecognition.setRecognitionSource(data.recognitionSource)
     }
   }
+
+  if (selection.userApis && data.userApis) await overwriteUserApis(data.userApis)
 
   if (selection.cookies) {
     const cookies = data.cookies ?? getBackupCookies(data.settings ?? {})

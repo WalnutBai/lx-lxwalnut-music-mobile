@@ -29,7 +29,7 @@ type Options = {
 
 const selectOne = (domain: WebDAVOrdinaryDomain): LX.ConfigFile.BackupSelection => ({
   lists: false, cookies: false, webAccounts: false, playStats: false, downloadTasks: false,
-  settings: false, themes: false, images: false, [domain]: true,
+  settings: false, userApis: false, themes: false, images: false, [domain]: true,
 })
 const changed = () => new WebDAVSyncFailure('同步内容已变化，请重新查看')
 const missing = () => new WebDAVSyncFailure('未找到对应备份')
