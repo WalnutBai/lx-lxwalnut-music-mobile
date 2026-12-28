@@ -171,7 +171,10 @@ let conflictDialogOpen = false
 export const setWebDAVConflictDialogOpen = (open: boolean) => {
   if (conflictDialogOpen === open) return
   conflictDialogOpen = open
-  if (!open && autoEnabled() && pendingDomains.size && !status.busy) debouncedSync()
+  if (!open) {
+    if (autoEnabled() && pendingDomains.size && !status.busy) debouncedSync()
+    drainCookieWrites()
+  }
 }
 const connectionFence = () => {
   const s = settingState.setting
@@ -602,7 +605,7 @@ const run = async (
 }
 
 const drainCookieWrites = () => {
-  if (status.busy || !canSyncCookies()) return
+  if (status.busy || conflictDialogOpen || !canSyncCookies()) return
   for (const [platform, write] of pendingCookieWrites) {
     pendingCookieWrites.delete(platform)
     if (!write.isCurrent()) continue
@@ -672,7 +675,13 @@ export const triggerHomeWebDAVSync = async () => {
   const frequency = autoFrequency()
   if (frequency === 'realtime') {
     if (attempted && result.failures.length) failedDomains.add('cookies')
-    return false
+    const domains = selectedDomains().filter(domain => domain !== 'cookies' || !attempted)
+    if (!domains.length) return false
+    if (status.busy) {
+      queueDomains(domains)
+      return true
+    }
+    return run('sync', domains, true)
   }
   if (!scheduledSyncDue(frequency)) return false
   const domains = selectedDomains().filter(domain => domain !== 'cookies' || !attempted)
