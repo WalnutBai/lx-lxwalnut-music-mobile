@@ -123,3 +123,6 @@ graphify-out/
 /preview/
 /crop_*.png
 /.tmp*.js
+# Local-only dev notes / tool dumps
+/lx-x开发文档.md
+/mcp-tools.json
