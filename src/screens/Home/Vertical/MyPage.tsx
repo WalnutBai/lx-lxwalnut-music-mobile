@@ -49,7 +49,7 @@ import {
   checkPlatformAccount,
   cancelManualCookieReplacement,
   clearManualPlatformCookie,
-  replaceManualPlatformCookie,
+  saveManualPlatformCookie,
   type PlatformAccountView,
   type PlatformCookieStatus,
 } from '@/core/platformAccount'
@@ -78,7 +78,6 @@ import { createPlaylistDirectoryRefresh } from './playlistDirectoryRefresh'
 
 import InputItem from '@/screens/Home/Views/Setting/components/InputItem'
 import { enqueueWyCookieNativeSync } from '@/screens/Home/Views/Setting/settings/Basic/WyCookie'
-import { handleManualCookieEdit } from '@/screens/Home/Views/Setting/settings/Basic/handleManualCookieEdit'
 import SerpApiKey from '@/screens/Home/Views/Setting/settings/Basic/SerpApiKey'
 import Text from '@/components/common/Text'
 import Input from '@/components/common/Input'
@@ -244,6 +243,8 @@ export default memo(
     const [sheetView, setSheetView] = useState<'list' | 'methods' | 'cookie'>('list')
     const [platformSheetOpen, setPlatformSheetOpen] = useState(false)
     const [sheetPlatform, setSheetPlatform] = useState<Exclude<MyPageSource, 'local'> | null>(null)
+    const [cookieDraft, setCookieDraft] = useState('')
+    const [cookieSaving, setCookieSaving] = useState(false)
     const { palette, s } = useSheetPalette()
     const accountSheetRef = useRef<AnimatedSlideUpPanelType>(null)
 
@@ -373,9 +374,9 @@ export default memo(
       if (!id) return
       const event =
         kind === 'phone'
-          ? id === 'wy'
-            ? 'showWyPhoneLogin'
-            : 'showTxPhoneLogin'
+          ? id === 'tx'
+            ? 'showTxPhoneLogin'
+            : 'showKgWebLogin'
           : id === 'wy'
             ? 'showWebLogin'
             : id === 'tx'
@@ -386,6 +387,46 @@ export default memo(
         loginTimerRef.current = null
         ;(global.app_event as any).emit(event)
       }, 120)
+    }
+    const openCookieEditor = () => {
+      const id = sheetPlatform
+      if (!id) return
+      cancelManualCookieReplacement(id)
+      setCookieDraft(id === 'wy' ? wyCookie : id === 'kg' ? kgCookie : txCookie)
+      setSheetView('cookie')
+    }
+    const handlePlatformLogout = async () => {
+      const id = sheetPlatform
+      if (!id) return
+      try {
+        const result = await clearManualPlatformCookie(
+          id,
+          id === 'wy' ? enqueueWyCookieNativeSync : undefined
+        )
+        if (result === 'saved') toast(t('logout_success'))
+        else if (result !== 'stale') toast(t('logout_failed'))
+      } catch {
+        toast(t('logout_failed'))
+      }
+    }
+    const handleSaveCookie = async () => {
+      const id = sheetPlatform
+      if (!id || cookieSaving) return
+      setCookieSaving(true)
+      try {
+        const result = await saveManualPlatformCookie(
+          id,
+          cookieDraft,
+          id === 'wy' ? enqueueWyCookieNativeSync : undefined
+        )
+        if (result === 'saved') toast(t('cookie_saved'))
+        else if (result === 'invalid') toast(t('cookie_invalid'))
+        else toast(t('cookie_validate_unavailable'))
+      } catch {
+        toast(t('cookie_validate_unavailable'))
+      } finally {
+        setCookieSaving(false)
+      }
     }
 
     useEffect(() => {
@@ -829,7 +870,7 @@ export default memo(
     )
 
     const { width: windowWidth, height: windowHeight } = useWindowDimensions()
-    const accountSheetHeight = Math.round(windowHeight * (sheetView === 'cookie' ? 0.52 : 0.42))
+    const accountSheetHeight = Math.round(windowHeight * (sheetView === 'cookie' ? 0.56 : 0.42))
     const onlineCardWidth = Math.round(
       (windowWidth - MINE.pagePaddingH * 2) * MINE.quickCard.widthRatio
     )
@@ -1195,12 +1236,24 @@ export default memo(
                   </View>
                   <View style={styles.sheetRowWrap}>
                     <SheetCard>
-                      <SheetRow label={t('login_web_method')} onPress={() => startPlatformLogin('web')} />
+                      <SheetRow
+                        label={
+                          sheetPlatform === 'wy' ? t('login_web_method') : t('login_phone_method')
+                        }
+                        onPress={() =>
+                          startPlatformLogin(sheetPlatform === 'wy' ? 'web' : 'phone')
+                        }
+                      />
                     </SheetCard>
                   </View>
                   <View style={styles.sheetRowWrap}>
                     <SheetCard>
-                      <SheetRow label={t('cookie_label')} onPress={() => setSheetView('cookie')} />
+                      <SheetRow label={t('cookie_label')} onPress={openCookieEditor} />
+                    </SheetCard>
+                  </View>
+                  <View style={styles.sheetRowWrap}>
+                    <SheetCard>
+                      <SheetRow label={t('logout')} onPress={() => { void handlePlatformLogout() }} />
                     </SheetCard>
                   </View>
                 </>
@@ -1217,7 +1270,7 @@ export default memo(
                       styles.cookieEditor,
                       {
                         backgroundColor: palette.card,
-                        height: Math.max(180, accountSheetHeight - 150),
+                        height: Math.max(160, accountSheetHeight - 235),
                         marginHorizontal: s(12),
                       },
                     ]}
@@ -1226,17 +1279,12 @@ export default memo(
                         key={sheetPlatform}
                         compact
                         label={t('cookie_label')}
-                        value={sheetPlatform === 'wy' ? wyCookie : sheetPlatform === 'kg' ? kgCookie : txCookie}
+                        value={cookieDraft}
+                        onValueChange={setCookieDraft}
                         onEdited={() => cancelManualCookieReplacement(sheetPlatform)}
-                        clearLabel={t('logout')}
-                        onClear={() => { void clearManualPlatformCookie(sheetPlatform, sheetPlatform === 'wy' ? enqueueWyCookieNativeSync : undefined) }}
                         onChanged={(text, restore) => {
-                          const pending = replaceManualPlatformCookie(
-                            sheetPlatform,
-                            text,
-                            sheetPlatform === 'wy' ? enqueueWyCookieNativeSync : undefined
-                          )
-                          handleManualCookieEdit(sheetPlatform, pending, restore)
+                          setCookieDraft(text)
+                          restore(text)
                         }}
                         placeholder={t('cookie_label')}
                         placeholderTextColor={palette.fg3}
@@ -1251,11 +1299,20 @@ export default memo(
                             borderWidth: 0,
                             color: palette.fg,
                             flex: 0,
-                            height: Math.max(145, accountSheetHeight - 184),
+                            height: Math.max(120, accountSheetHeight - 290),
                             maxWidth: '100%',
                           },
                         ]}
                       />
+                  </View>
+                  <View style={styles.sheetRowWrap}>
+                    <SheetCard>
+                      <SheetRow
+                        label={t('save')}
+                        disabled={cookieSaving}
+                        onPress={() => { void handleSaveCookie() }}
+                      />
+                    </SheetCard>
                   </View>
                 </>
               ) : null}

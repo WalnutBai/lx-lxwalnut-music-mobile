@@ -11,6 +11,7 @@ export interface InputItemProps extends InputProps {
   value: string
   label: string
   onChanged: (text: string, callback: (value: string) => void) => void
+  onValueChange?: (text: string) => void
   onEdited?: () => void
   prefix?: ReactNode
   compact?: boolean
@@ -19,7 +20,7 @@ export interface InputItemProps extends InputProps {
 }
 
 export default memo(
-  ({ value, label, onChanged, onEdited, prefix, compact = false, onClear, clearLabel, ...props }: InputItemProps) => {
+  ({ value, label, onChanged, onValueChange, onEdited, prefix, compact = false, onClear, clearLabel, ...props }: InputItemProps) => {
     const [text, setText] = useState(value)
     const textRef = useRef(value)
     const isMountRef = useRef(false)
@@ -71,8 +72,9 @@ export default memo(
     const handleSetText = useCallback((nextText: string) => {
       setText(nextText)
       textRef.current = nextText
+      onValueChange?.(nextText)
       onEdited?.()
-    }, [onEdited])
+    }, [onEdited, onValueChange])
 
     return (
       <View style={[styles.container, compact && styles.compactContainer]}>

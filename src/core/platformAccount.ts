@@ -665,6 +665,46 @@ const replaceValidatedPlatformCookie = (
   return request.finally(() => global.state_event.off('configUpdated', handleAccountChange))
 }
 
+export const saveManualPlatformCookie = async (
+  platform: PlatformAccountId,
+  raw: string,
+  onInstalled?: (cookie: string) => void
+): Promise<ManualCookieResult> => {
+  manualReplacement.cancel(platform)
+  const cookie = normalizeCandidate(platform, raw)
+  if (!cookie) return 'invalid'
+  const key = platformCookieKey(platform)
+  const intent = cookieIntentPatch(platform, { kind: 'login' })
+  if (platform === 'tx') writeQQCookie(cookie, '', undefined, intent)
+  else updateSetting({ [key]: cookie, ...intent })
+  onInstalled?.(cookie)
+  await loadRecords()
+  const cookieHash = toMD5(getCookie(platform))
+  const seq = (checkSeq.get(platform) ?? 0) + 1
+  checkSeq.set(platform, seq)
+  records[platform] = { cookieHash, status: 'checking', profile: null }
+  emitUpdate()
+  try {
+    const profile = await fetchIsolatedAccount(platform, cookie)
+    if (checkSeq.get(platform) === seq && getCookie(platform) === cookie) {
+      records[platform] = { cookieHash, status: 'valid', profile }
+      clearCookieUnavailable(platform, cookieHash)
+      emitUpdate()
+      await saveRecords()
+    }
+    return 'saved'
+  } catch (error) {
+    const invalid = platform === 'tx' ? error instanceof QQAuthenticationError : isExpiredError(error)
+    if (checkSeq.get(platform) === seq && getCookie(platform) === cookie) {
+      records[platform] = { cookieHash, status: invalid ? 'expired' : 'error', profile: null }
+      if (invalid) notifyCookieUnavailable(platform, cookieHash)
+      emitUpdate()
+      await saveRecords()
+    }
+    return invalid ? 'invalid' : 'unavailable'
+  }
+}
+
 export const installValidatedWebDAVCookie = (
   platform: PlatformAccountId,
   raw: string,
