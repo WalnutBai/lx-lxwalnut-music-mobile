@@ -38,6 +38,13 @@ const shouldBlock = (args: unknown[]): boolean => {
   return false
 }
 
+export const reloadLogFilters = async () => {
+  try {
+    const saved = await AsyncStorage.getItem(STORAGE_KEY)
+    if (saved) Object.assign(logFilters, JSON.parse(saved))
+  } catch {}
+}
+
 export const initLogFilter = async () => {
   if (initialized) return
   initialized = true

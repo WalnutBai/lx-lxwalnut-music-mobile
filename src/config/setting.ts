@@ -371,6 +371,9 @@ export const initSetting = async () => {
   if (setting) {
     const legacy = setting as Record<string, unknown>
     if (legacy['sync.webdav.autoSyncFrequency'] === 'off') setting['sync.webdav.autoSync'] = false
+    if (!['realtime', 'startup', 'daily', 'weekly'].includes(String(setting['sync.webdav.autoSyncFrequency']))) {
+      setting['sync.webdav.autoSyncFrequency'] = 'realtime'
+    }
     if (setting['sync.webdav.syncUserApis'] === undefined) setting['sync.webdav.syncUserApis'] = !!setting['sync.webdav.syncSettings']
   }
   const updatedSetting = updateSetting(setting, true)

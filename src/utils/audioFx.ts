@@ -60,6 +60,10 @@ export async function saveAudioFxConfig(cfg: AudioFxConfig): Promise<void> {
   await saveData(KEY, cfg)
 }
 
+export const resetAudioFxConfigCache = () => {
+  cache = null
+}
+
 export async function getPlayerSessionId(): Promise<number> {
   try {
     return (await TrackPlayerModule.getAudioSessionId()) || 0

@@ -5,12 +5,14 @@ import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { toast } from '@/utils/tools'
 import {
+  clearWebDAVSyncProgress,
   getWebDAVSyncStatus,
   loadWebDAVSyncStatus,
   manualDownloadBackup,
   manualSyncBackup,
   manualUploadBackup,
   resolveWebDAVSync,
+  setWebDAVConflictDialogOpen,
   subscribeWebDAVSyncStatus,
   setIgnoredWebDAVSetting,
 } from '@/core/sync/webdavSync'
@@ -25,7 +27,9 @@ import AkSwitch from '../../prts/AkSwitch'
 import { useAk } from '../../prts/useAk'
 import IsEnable from './IsEnable'
 import CheckGrid, { type CheckGridItem } from '../Backup/CheckGrid'
+import Select from '../../components/Select'
 import ProgressRow from './ProgressRow'
+import SyncProgress from './SyncProgress'
 import WebDAVConflictDialog, { groupConflicts } from './WebDAVConflictDialog'
 import { rowTitle } from './conflictPresentation'
 import WebDAVConfigDialog, { type WebDAVConfigDialogType } from './WebDAVConfigDialog'
@@ -36,12 +40,11 @@ export default memo(() => {
   const t = useI18n()
   const { s, ak } = useAk()
   const isAutoSync = useSettingValue('sync.webdav.autoSync')
+  const autoSyncFrequency = useSettingValue('sync.webdav.autoSyncFrequency')
   const isSyncLists = useSettingValue('sync.webdav.syncLists')
   const isSyncPlayStats = useSettingValue('sync.webdav.syncPlayStats')
   const isSyncSettings = useSettingValue('sync.webdav.syncSettings')
   const isSyncUserApis = useSettingValue('sync.webdav.syncUserApis')
-  const isSyncThemes = useSettingValue('sync.webdav.syncThemes')
-  const isSyncImages = useSettingValue('sync.webdav.syncImages')
   const isSyncCookies = useSettingValue('sync.webdav.syncCookies')
   const ignoredSettings: string[] = (useSettingValue('sync.webdav.ignoredSettings') ?? []).filter(isWebDAVIgnoreItem)
 
@@ -53,11 +56,15 @@ export default memo(() => {
   const ignoredDialog = useRef<ConfirmAlertType>(null)
 
   useEffect(() => {
+    clearWebDAVSyncProgress()
     const refresh = () => setSync(getWebDAVSyncStatus())
     const unsubscribe = subscribeWebDAVSyncStatus(refresh)
     refresh()
     void loadWebDAVSyncStatus().then(refresh, refresh)
-    return unsubscribe
+    return () => {
+      setWebDAVConflictDialogOpen(false)
+      unsubscribe()
+    }
   }, [])
 
   const active = screenTask ?? sync.busy
@@ -72,6 +79,7 @@ export default memo(() => {
     if (activeTask.current || getWebDAVSyncStatus().busy) return
     activeTask.current = task
     setScreenTask(task)
+    clearWebDAVSyncProgress()
     try {
       await worker()
     } catch (error: unknown) {
@@ -84,14 +92,21 @@ export default memo(() => {
   }, [t])
 
   const openConflicts = () => {
-    if (!activeTask.current && !getWebDAVSyncStatus().busy) conflictDialog.current?.setVisible(true)
+    if (activeTask.current || getWebDAVSyncStatus().busy) return
+    setWebDAVConflictDialogOpen(true)
+    conflictDialog.current?.setVisible(true)
+  }
+
+  const closeConflicts = () => {
+    conflictDialog.current?.setVisible(false)
+    setWebDAVConflictDialogOpen(false)
   }
 
   const applyConflicts = (choices: Record<string, 'local' | 'remote'>, revision: number) => {
+    closeConflicts()
     if (getWebDAVSyncStatus().pendingRevision !== revision) return
     void runTask('sync', async () => {
       await resolveWebDAVSync(choices, revision)
-      if (!getWebDAVSyncStatus().pending.length) conflictDialog.current?.setVisible(false)
     })
   }
 
@@ -135,23 +150,17 @@ export default memo(() => {
       onChange: setSyncOption('sync.webdav.syncUserApis'),
     },
     {
-      key: 'themes',
-      label: t('setting_backup_option_themes'),
-      value: isSyncThemes,
-      onChange: setSyncOption('sync.webdav.syncThemes'),
-    },
-    {
-      key: 'images',
-      label: t('setting_backup_option_images'),
-      value: isSyncImages,
-      onChange: setSyncOption('sync.webdav.syncImages'),
-    },
-    {
       key: 'cookies',
       label: t('setting_backup_option_cookies'),
       value: isSyncCookies,
       onChange: setSyncOption('sync.webdav.syncCookies'),
     },
+  ]
+  const frequencyOptions = [
+    { id: 'realtime', label: t('setting_sync_webdav_frequency_realtime') },
+    { id: 'startup', label: t('setting_sync_webdav_frequency_startup') },
+    { id: 'daily', label: t('setting_sync_webdav_frequency_daily') },
+    { id: 'weekly', label: t('setting_sync_webdav_frequency_weekly') },
   ]
 
   return (
@@ -199,16 +208,29 @@ export default memo(() => {
               </AkButton>
             </View>
           </View>
+          {sync.progress ? <SyncProgress progress={sync.progress} /> : null}
           {sync.pending.length || sync.failures.length ? (
-            <ProgressRow
-              label={pendingGroups
-                ? t('setting_sync_webdav_conflict_pending', { count: pendingGroups })
-                : t('setting_sync_webdav_failed_status')}
-              info={sync.failures[0]}
-              actionLabel={pendingGroups ? t('setting_sync_webdav_conflict_handle') : undefined}
-              disabled={disabled}
-              onPress={openConflicts}
-            />
+            <View
+              style={{
+                marginTop: s(8),
+                paddingHorizontal: s(10),
+                paddingVertical: s(8),
+                borderRadius: s(10),
+                borderWidth: 0.5,
+                borderColor: ak.borderSubtle,
+                backgroundColor: ak.surface,
+              }}
+            >
+              <ProgressRow
+                label={pendingGroups
+                  ? t('setting_sync_webdav_conflict_pending', { count: pendingGroups })
+                  : t('setting_sync_webdav_failed_status')}
+                info={sync.failures[0]}
+                actionLabel={pendingGroups ? t('setting_sync_webdav_conflict_handle') : undefined}
+                disabled={disabled}
+                onPress={openConflicts}
+              />
+            </View>
           ) : null}
         </View>
 
@@ -226,8 +248,23 @@ export default memo(() => {
         <AkRow
           label={t('setting_sync_webdav_auto')}
           active={isAutoSync}
-          last
           right={<AkSwitch value={isAutoSync} onChange={setSyncOption('sync.webdav.autoSync')} />}
+        />
+        <AkRow
+          label={t('setting_sync_webdav_frequency')}
+          last
+          disabled={!isAutoSync}
+          right={
+            <Select
+              options={frequencyOptions}
+              activeId={autoSyncFrequency}
+              disabled={!isAutoSync}
+              minWidth={140}
+              onSelect={(id) => {
+                updateSetting({ 'sync.webdav.autoSyncFrequency': id as LX.AppSetting['sync.webdav.autoSyncFrequency'] })
+              }}
+            />
+          }
         />
       </Section>
       <Section title={t('setting_sync_service')} index="03" count={2} sectionId="data_sync_service">
@@ -240,6 +277,7 @@ export default memo(() => {
         revision={sync.pendingRevision}
         disabled={disabled}
         onApply={applyConflicts}
+        onClose={() => { setWebDAVConflictDialogOpen(false) }}
         onIgnore={(id: string, revision: number) => changeIgnore(id, true, revision)}
       />
       <ConfirmAlert ref={ignoredDialog} title={t('setting_sync_webdav_ignored_settings')} cancelText={t('close')} showConfirm={false}>

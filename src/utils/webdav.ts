@@ -178,12 +178,12 @@ const validator = (response: Response, name: string): string | undefined => {
   return trimmed && (name !== 'etag' || trimmed !== '*') ? value ?? undefined : undefined
 }
 
-const withSharedDeadline = async <T>(run: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal): Promise<T> => {
+const withSharedDeadline = async <T>(run: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal, timeoutMs = 15_000): Promise<T> => {
   const controller = new AbortController()
   const cancel = () => controller.abort()
   if (parent?.aborted) throw new Error('WebDAV 请求已取消')
   parent?.addEventListener('abort', cancel)
-  const deadline = setTimeout(cancel, 15_000)
+  const deadline = setTimeout(cancel, timeoutMs)
   try {
     const result = await run(controller.signal)
     if (parent?.aborted) throw new Error('WebDAV 请求已取消')
@@ -200,13 +200,13 @@ const isTemporarySharedFailure = (error: unknown) => {
     (typeof status === 'number' && status >= 500 && status < 600)
 }
 
-const withSharedRetry = async <T>(run: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> => {
+const withSharedRetry = async <T>(run: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal, timeoutMs?: number): Promise<T> => {
   try {
-    return await withSharedDeadline(run, signal)
+    return await withSharedDeadline(run, signal, timeoutMs)
   } catch (error) {
     if (signal?.aborted || !isTemporarySharedFailure(error)) throw error
     webDAVSyncLog.warn(`event=transport_retry status=retry http_status=${requestStatus(error) ?? 'unknown'}`)
-    return withSharedDeadline(run, signal)
+    return withSharedDeadline(run, signal, timeoutMs)
   }
 }
 
@@ -223,7 +223,10 @@ export async function readSharedFile(
   if (previous?.etag) headers['If-None-Match'] = previous.etag
   else if (previous?.lastModified) headers['If-Modified-Since'] = previous.lastModified
 
-  return (retry ? withSharedRetry : withSharedDeadline)(async (signal) => {
+  const readTimeout = path.endsWith('.zip') ? 60_000 : undefined
+  const runWithDeadline = <T,>(run: (signal: AbortSignal) => Promise<T>): Promise<T> =>
+    retry ? withSharedRetry(run, undefined, readTimeout) : withSharedDeadline(run, undefined, readTimeout)
+  return runWithDeadline(async (signal) => {
     if (getClient() !== cli) throw sharedHttpError(409)
     let response: Response
     try {
@@ -273,6 +276,7 @@ export async function writeSharedFile(
     else if (!allowUnconditional) return { kind: 'missing_validator' }
     if (!await isCurrent() || !sameTarget()) return { kind: 'precondition_failed' }
     sharedVersions.delete(version)
+    const uploadTimeout = Math.min(180_000, 30_000 + Math.ceil(body.length * 0.75 / 50))
     return withSharedDeadline(async signal => {
       let response: Response
       try {
@@ -286,7 +290,7 @@ export async function writeSharedFile(
       return { kind: 'written', current: registerSharedVersion(cli, path, {
         kind: 'present', body, etag: validator(response, 'etag'), lastModified: validator(response, 'last-modified'),
       }) }
-    })
+    }, undefined, uploadTimeout)
   }
 
   if (current.kind === 'missing' && !parentReady) await ensureDirectoryExists(cli, path.substring(0, path.lastIndexOf('/')), true)

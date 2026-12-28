@@ -52,20 +52,29 @@ const checkDuplicateTracks = (data: SharedPlaylists) => {
   }
 }
 // Read storage directly: the UI may already have cached an empty fallback for damaged data.
-const readLocal = async (base: PlaylistBase | undefined): Promise<LX.List.ListDataFull> => {
+const readLocal = async (base: PlaylistBase | undefined, onProgress?: (done: number, total: number) => void): Promise<LX.List.ListDataFull> => {
   const directory = await getStoredUserLists(true)
   if (directory == null && base?.userList.length) throw new WebDAVSyncFailure('本地歌单目录缺失')
   const known = new Set(base?.userList.filter(item => item.list.length).map(item => item.id))
+  const total = 2 + (directory?.length ?? 0)
+  let done = 0
+  onProgress?.(0, total)
+  const tick = async <T,>(promise: Promise<T>) => {
+    const result = await promise
+    done++
+    onProgress?.(done, total)
+    return result
+  }
   const readSongs = async (id: string, hadTracks = false) => {
     const songs = await getStoredListMusics(id, true)
     if (songs == null && hadTracks) throw new WebDAVSyncFailure('本地歌单歌曲数据缺失')
     return songs ?? []
   }
   const [defaultList, loveList, tempList, userList] = await Promise.all([
-    readSongs(LIST_IDS.DEFAULT, !!base?.defaultList.length),
-    readSongs(LIST_IDS.LOVE, !!base?.loveList.length),
+    tick(readSongs(LIST_IDS.DEFAULT, !!base?.defaultList.length)),
+    tick(readSongs(LIST_IDS.LOVE, !!base?.loveList.length)),
     readSongs(LIST_IDS.TEMP),
-    Promise.all((directory ?? []).map(async item => ({ ...item, list: await readSongs(item.id, known.has(item.id)) }))),
+    Promise.all((directory ?? []).map(async item => ({ ...item, list: await tick(readSongs(item.id, known.has(item.id))) }))),
   ])
   return validateListBackup({ defaultList, loveList, tempList, userList })
 }
@@ -107,12 +116,13 @@ type PlaylistOptions = {
   choices: Readonly<Record<string, WebDAVChoice>>
   isCurrent: () => boolean
   getRevision: () => number
+  onProgress?: (done: number, total: number) => void
 }
 const abortChanged = () => new WebDAVSyncFailure('歌单已变化，请重新查看')
 const GROUP = 'lists'
 
 export const syncSharedPlaylists = async ({
-  target, mode, choices, isCurrent, getRevision,
+  target, mode, choices, isCurrent, getRevision, onProgress,
 }: PlaylistOptions): Promise<WebDAVConflictRow[]> => {
   const record = await getRecord(target)
   const original = await readTarget(target, mode === 'resolve' || mode === 'inspect')
@@ -121,8 +131,13 @@ export const syncSharedPlaylists = async ({
   const revision = getRevision()
   const current = () => isCurrent() && revision === getRevision()
   const localBase = localPlaylistBase(record)
-  const read = () => readLocal(localBase)
-  const local = await global.list_event.readWebDAVLists(read)
+  let progressReported = false
+  const read = (report = false) => readLocal(localBase, report ? onProgress : undefined)
+  const local = await global.list_event.readWebDAVLists(() => {
+    const report = !progressReported
+    progressReported = true
+    return read(report)
+  })
   if (!current()) throw abortChanged()
   const L = project(local)
   const R = cloud ? project(cloud.data) : undefined

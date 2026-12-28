@@ -33,6 +33,7 @@ import { loadAboutConfigOverride, saveAboutConfigOverride } from '@/core/aboutCo
 import { recheckAnnouncement } from '@/core/announcement'
 import { checkUpdate } from '@/core/version'
 import { getRealAndroidApi, getFakeAndroidApi, setFakeAndroidApi } from '@/utils/androidVersion'
+import { simulateWebDAVConflicts, clearSimulatedWebDAVConflicts } from '@/core/sync/webdavSync'
 
 const STORAGE_KEY = 'debug_panel_log_filters'
 const STORAGE_KEY_VERSION = 'debug_custom_version'
@@ -515,6 +516,29 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                     ) : null}
                   </>
                 ) : null}
+              </Section>
+
+              <Section title="WebDAV 冲突测试" sectionId="debug_webdav_conflict">
+                <View style={btnRowStyle}>
+                  <Button
+                    onPress={() => {
+                      simulateWebDAVConflicts()
+                      toast('已注入模拟冲突，请到 数据管理 > WebDAV 同步 查看')
+                    }}
+                  >
+                    注入极端冲突
+                  </Button>
+                </View>
+                <View style={btnRowStyle}>
+                  <Button
+                    onPress={() => {
+                      clearSimulatedWebDAVConflicts()
+                      toast('已清除模拟冲突')
+                    }}
+                  >
+                    清除模拟冲突
+                  </Button>
+                </View>
               </Section>
 
               {showLiquidGlass ? (

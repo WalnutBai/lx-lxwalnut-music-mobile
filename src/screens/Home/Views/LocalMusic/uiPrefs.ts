@@ -34,6 +34,10 @@ export const getUIPrefs = (): LocalMusicUIPrefs => prefs
 
 export const isUIPrefsLoaded = (): boolean => loaded
 
+export const resetUIPrefsCache = () => {
+  loaded = false
+}
+
 export const loadUIPrefs = async (): Promise<LocalMusicUIPrefs> => {
   if (loaded) return prefs
   const saved = await getData<Partial<LocalMusicUIPrefs>>(UI_PREFS_KEY).catch(() => null)

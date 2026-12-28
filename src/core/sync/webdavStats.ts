@@ -31,6 +31,7 @@ type HistoryRecord = { migrated?: boolean }
 type Options = {
   target: SharedTarget; mode: WebDAVMode; automatic: boolean
   isCurrent: () => boolean
+  onProgress?: (done: number, total: number) => void
 }
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/
 const ordered = (items: Item[]) => [...items].sort((a, b) => b.playedAt - a.playedAt || a.id.localeCompare(b.id))
@@ -112,7 +113,7 @@ const commit = async <T>(target: SharedTarget, previous: SharedRecord<T>, next: 
   if (digest(previous) !== digest(next)) await saveRecord(target, next)
 }
 
-export const syncPlayStatsMonths = async ({ target, mode, automatic, isCurrent }: Options): Promise<string[]> => {
+export const syncPlayStatsMonths = async ({ target, mode, automatic, isCurrent, onProgress }: Options): Promise<string[]> => {
   const failures: string[] = []
   const current = () => { if (!isCurrent()) throw changed() }
   const historyTarget = target
@@ -193,7 +194,8 @@ export const syncPlayStatsMonths = async ({ target, mode, automatic, isCurrent }
   candidates.sort((a, b) => Number(destinationMonths.has(b.month)) - Number(destinationMonths.has(a.month)))
   let folderReady = names !== null
   let handled = 0
-  for (const c of candidates) {
+  for (const [index, c] of candidates.entries()) {
+    onProgress?.(index, candidates.length)
     const { month, target: t, record, file, local, remoteActual } = c
     try {
       current()
@@ -274,6 +276,7 @@ export const syncPlayStatsMonths = async ({ target, mode, automatic, isCurrent }
       handled++
     } catch (error) { failures.push(month + '：' + safeWebDAVFailure(error)) }
   }
+  onProgress?.(candidates.length, candidates.length)
   if (mode === 'download' && !handled && !cloudHistory?.items && !legacy?.playHistory) failures.push('云端未找到听歌统计备份')
 
   if (historyFile && cloudHistory) {

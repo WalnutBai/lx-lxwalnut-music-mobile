@@ -25,6 +25,7 @@ type Options = {
   choices: Readonly<Record<string, WebDAVChoice>>
   isCurrent: () => boolean
   getRevision: () => number
+  onProgress?: (done: number, total: number) => void
 }
 
 const selectOne = (domain: WebDAVOrdinaryDomain): LX.ConfigFile.BackupSelection => ({
@@ -198,7 +199,7 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
   if (scope.ignored.length && !hasWebDAVSettingUnits('settings', scope)) return []
   const record = await getRecord<SettingBase>(target)
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
-  if (current.kind === 'missing' && record.remote !== undefined && mode !== 'upload') {
+  if (current.kind === 'missing' && record.remote !== undefined && mode === 'download') {
     if (isCurrent() && record.conflicts?.length)
       await saveChanged(target, record, { ...record, conflicts: [], fence: undefined })
     throw missing()
@@ -215,6 +216,8 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
   const L = asSettings(await localData('settings'))
   const R = asSettings(incoming ?? {})
   if (!stillCurrent()) throw changed()
+  const totalSettings = Object.keys(L).length
+  options.onProgress?.(0, totalSettings)
   const plan = compareFields(options, record, L, R, scope,
     (_key, local, remote) => ({ local: describe(local), remote: describe(remote) }))
   const { upload, download, rows, fence, valid, rHash } = plan
@@ -237,12 +240,14 @@ const syncSettings = async (options: Options): Promise<WebDAVConflictRow[]> => {
   const nextRemote = shouldWrite ? hashFields(scoped(asSettings(projectWebDAVOrdinaryData('settings', {
     settings: remoteFields as Partial<LX.AppSetting>,
   })), scope)) : rHash
-  return finishFields(options, record, plan, nextRemote, current.kind === 'present' || shouldWrite, stillCurrent, async () => {
+  const result = await finishFields(options, record, plan, nextRemote, current.kind === 'present' || shouldWrite, stillCurrent, async () => {
     const patch = Object.fromEntries(download.map(key => [key, mergeSettingValue(key, R[key], L[key], scope)])) as Partial<LX.AppSetting>
     await applySettings(patch)
     if (!stillCurrent()) throw changed()
     return hashFields(scoped(asSettings(await localData('settings')), scope))
   })
+  options.onProgress?.(totalSettings, totalSettings)
+  return result
 }
 
 const resourceEmpty = (data: BackupData) => !data.privateFiles?.length && !data.themesData?.length &&
@@ -281,7 +286,7 @@ const syncImages = async (options: Options & { domain: 'images' }): Promise<WebD
   const { domain, target, mode, choices, isCurrent, getRevision } = options
   const record = await getRecord(target)
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
-  if (current.kind === 'missing' && record.remote !== undefined && mode !== 'upload') {
+  if (current.kind === 'missing' && record.remote !== undefined && mode === 'download') {
     if (isCurrent() && record.conflicts?.length)
       await saveChanged(target, record, { ...record, conflicts: [], fence: undefined })
     throw missing()
@@ -294,6 +299,8 @@ const syncImages = async (options: Options & { domain: 'images' }): Promise<WebD
   const stillCurrent = () => isCurrent() && getRevision() === start
   const local = await localData(domain)
   if (!stillCurrent()) throw changed()
+  const totalImages = local.privateFiles?.length ?? 0
+  options.onProgress?.(0, totalImages)
   const L = digest(local)
   const R = remote ? digest(remote) : ''
   const fence = digest([target.key, L, R, record.local, record.remote])
@@ -347,6 +354,7 @@ const syncImages = async (options: Options & { domain: 'images' }): Promise<WebD
     local: actual,
     ...(current.kind === 'present' || shouldWrite ? { remote: shouldWrite ? digest(content) : R } : {}),
   })
+  options.onProgress?.(totalImages, totalImages)
   return []
 }
 
@@ -408,7 +416,7 @@ const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
   if (scope.ignored.length && !hasWebDAVSettingUnits('themes', scope)) return []
   const record = await getRecord<SettingBase>(target)
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
-  if (current.kind === 'missing' && record.remote !== undefined && mode !== 'upload') {
+  if (current.kind === 'missing' && record.remote !== undefined && mode === 'download') {
     if (isCurrent() && record.conflicts?.length)
       await saveChanged(target, record, { ...record, conflicts: [], fence: undefined })
     throw missing()
@@ -424,6 +432,8 @@ const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
     (mode === 'resolve' && !oldScope.ignored.includes('pack') && isReducedScope(oldScope, scope))
   const local = needPack ? await localData('themes') : { settings: getWebDAVThemeSettings() }
   if (!stillCurrent()) throw changed()
+  const totalThemes = (local.themesData?.length ?? 0) + (local.privateFiles?.length ?? 0)
+  options.onProgress?.(0, totalThemes)
 
   const L = themeFields(local)
   const R = themeFields(remote ?? {})
@@ -462,7 +472,7 @@ const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
     }
   }
 
-  return finishFields(options, record, plan, nextRemote, current.kind === 'present' || shouldWrite, stillCurrent, async () => {
+  const result = await finishFields(options, record, plan, nextRemote, current.kind === 'present' || shouldWrite, stillCurrent, async () => {
     const patch = themePatch(R, download)
     if (download.includes('pack')) {
       const selected = retainSelectedTheme(local, R.pack as BackupData)
@@ -475,6 +485,8 @@ const syncThemes = async (options: Options): Promise<WebDAVConflictRow[]> => {
     if (download.includes('darkMode')) await refreshWebDAVTheme(stillCurrent)
     return { ...lHash, ...hashFields(scoped(themeScalars(getWebDAVThemeSettings()), scope)) }
   })
+  options.onProgress?.(totalThemes, totalThemes)
+  return result
 }
 
 export const syncOrdinary = (options: Options) =>

@@ -67,6 +67,16 @@ export const waitForStartupCookieSync = () => startupCookieReady
 const startupOutcome = async (platform: PlatformAccountId, result?: Awaited<NonNullable<typeof startupCookieReady>>) =>
   result ? (await import('./sync/webdavSync')).getStartupCookieOutcome(platform, result) : undefined
 const checkSeq = new Map<PlatformAccountId, number>()
+const notifiedCookieUnavailable = new Set<string>()
+const notifyCookieUnavailable = (platform: PlatformAccountId, cookieHash: string) => {
+  const key = platform + ':' + cookieHash
+  if (notifiedCookieUnavailable.has(key)) return
+  notifiedCookieUnavailable.add(key)
+  global.app_event.webdavSyncChanged('cookies')
+}
+const clearCookieUnavailable = (platform: PlatformAccountId, cookieHash: string) => {
+  notifiedCookieUnavailable.delete(platform + ':' + cookieHash)
+}
 
 const emitUpdate = () => {
   for (const listener of listeners) listener()
@@ -196,6 +206,7 @@ const checkLegacyPlatformAccount = async (
         verifiedAccountId,
       },
     }
+    clearCookieUnavailable(platform, cookieHash)
   } catch (error) {
     if (
       checkSeq.get(platform) !== seq ||
@@ -218,6 +229,7 @@ const checkLegacyPlatformAccount = async (
       ...(verifiedAccountId ? { verifiedForWebDAV: true } : {}),
       profile: records[platform]?.profile ? { ...records[platform].profile!, verifiedAccountId } : null,
     }
+    if (status === 'expired') notifyCookieUnavailable(platform, cookieHash)
   }
   if (JSON.stringify(previous) !== JSON.stringify(records[platform])) await saveRecords()
   emitUpdate()
@@ -331,9 +343,10 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
   },
   setStatus(snapshot, status, profile, previousCookie, sharedPublication) {
     const previousRecord = records.tx
+    const cookieHash = toMD5(snapshot.cookie)
     if (status === 'loggedOut') delete records.tx
     else {
-      const hash = toMD5(snapshot.cookie)
+      const hash = cookieHash
       const record = records.tx
       const existing =
         record?.cookieHash === (previousCookie ? toMD5(previousCookie) : hash) ? record : undefined
@@ -351,6 +364,8 @@ const qqAccount = createQQSession<PlatformAccountProfile>({
     if (JSON.stringify(previousRecord) === JSON.stringify(records.tx)) return
     if (status !== 'checking') void saveRecords()
     emitUpdate()
+    if (status === 'valid') clearCookieUnavailable('tx', cookieHash)
+    else if (!sharedPublication && (status === 'error' || status === 'expired')) notifyCookieUnavailable('tx', cookieHash)
     if (!sharedPublication && status === 'valid' && records.tx?.verifiedForWebDAV &&
         (!previousRecord?.verifiedForWebDAV || previousRecord.status !== 'valid' || previousRecord.cookieHash !== records.tx.cookieHash)) {
       if (currentCookieIntent('tx')?.kind === 'renewal') global.app_event.emit('webdavCookieRenewed', 'tx')
@@ -473,6 +488,14 @@ const fetchIsolatedAccount = async (platform: PlatformAccountId, cookie: string)
 
 export const verifyWebDAVCookieCandidate = async (platform: PlatformAccountId, cookie: string, isCurrent = () => true): Promise<WebDAVCookieProof> => {
   const account = capturePlaylistAccount(platform)
+  if (platform !== 'tx') {
+    await loadRecords()
+    const hash = toMD5(cookie)
+    const existing = records[platform]
+    if (existing?.cookieHash === hash && existing.status === 'valid' && existing.verifiedForWebDAV && existing.profile?.verifiedAccountId) {
+      return { status: 'valid', cookie, profile: existing.profile }
+    }
+  }
   try {
     const profile = await fetchIsolatedAccount(platform, cookie)
     if (getCookie(platform) === cookie && isCurrent()) {

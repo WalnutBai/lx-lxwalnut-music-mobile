@@ -72,6 +72,31 @@ const filterBackupSettings = (settings: Partial<LX.AppSetting>) => {
 
 const DEVICE_SOURCE_KEYS = new Set(['common.apiSource', 'common.apiSourceMode', 'common.apiSourceBySource'])
 
+const BACKUP_APP_STORAGE_KEYS = [
+  storageDataPrefix.fontSize,
+  'personalDailyRec.enabled',
+  'roamRecSettings',
+  'stylizedRecSettings',
+  storageDataPrefix.dislikeList,
+  'local_music_ui_prefs',
+  'equalizerConfig',
+  'equalizerCustomPresets',
+  'audioFxConfig',
+  'lx_music_source_test_keywords',
+  'lx_music_source_test_ids',
+  'lx_music_source_test_settings',
+  'debug_panel_log_filters',
+] as const
+
+const collectBackupAppStorage = async (): Promise<Record<string, unknown> | undefined> => {
+  const snapshot: Record<string, unknown> = {}
+  for (const key of BACKUP_APP_STORAGE_KEYS) {
+    const value = await getData<unknown>(key).catch(() => null)
+    if (value !== null && value !== undefined) snapshot[key] = value
+  }
+  return Object.keys(snapshot).length ? snapshot : undefined
+}
+
 export type WebDAVOrdinaryDomain = 'settings' | 'themes' | 'images'
 const DEVICE_WEBDAV_KEYS = new Set([
   ...BACKUP_COOKIE_KEYS, ...BACKUP_WEBDAV_KEYS, ...DEVICE_LOCAL_SETTING_KEYS, ...DEVICE_SOURCE_KEYS,
@@ -411,6 +436,8 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
       : filterSensitiveSettingsForSync(settingState.setting)
     if (!webdav) {
       data.recognitionSource = await musicRecognition.getRecognitionSource()
+      const appStorage = await collectBackupAppStorage()
+      if (appStorage) data.appStorage = appStorage
     }
   }
   if (!webdav && actualSelection.userApis) {
@@ -496,6 +523,13 @@ export const restoreBackupData = async (
         )
       }
       await importDataSnapshot(snapshot, shouldExcludeStorageKey)
+      await Promise.allSettled([
+        import('@/utils/debugLog').then(m => m.reloadLogFilters()),
+        import('@/screens/Home/Views/LocalMusic/uiPrefs').then(m => m.resetUIPrefsCache()),
+        import('@/utils/equalizer').then(m => m.resetEqConfigCache()),
+        import('@/utils/audioFx').then(m => m.resetAudioFxConfigCache()),
+        import('@/features/personal-daily/core/deps').then(m => m.reloadPersonalDailyEnabled()),
+      ])
     }
     if (data.settings) {
       const settings = filterBackupSettings(data.settings)

@@ -82,6 +82,7 @@ export default forwardRef<WebDAVConfigDialogType>((_, ref) => {
     setSaving(true)
     Keyboard.dismiss()
     let passed = false
+    let reason = ''
     try {
       await testConnection({
         url: draft['sync.webdav.url'],
@@ -90,7 +91,9 @@ export default forwardRef<WebDAVConfigDialogType>((_, ref) => {
         path: draft['sync.webdav.path'],
       }, task.controller.signal)
       passed = true
-    } catch { /* A failed test must not change the saved configuration. */ }
+    } catch (error) {
+      reason = error instanceof Error ? error.message : String(error)
+    }
 
     // Keep the result pending until the user's cancellation decision is known.
     if (task.confirming) await task.confirming
@@ -98,11 +101,12 @@ export default forwardRef<WebDAVConfigDialogType>((_, ref) => {
     taskRef.current = null
     setSaving(false)
     if (!passed) {
-      toast(t('setting_sync_webdav_save_failed'), 'long')
+      toast(t('setting_sync_webdav_save_failed', { reason }), 'long')
       return
     }
     updateSetting(draft)
     close()
+    toast(t('setting_sync_webdav_save_success'))
   }
 
   return (

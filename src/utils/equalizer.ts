@@ -55,6 +55,10 @@ export async function saveEqConfig(cfg: EqConfig): Promise<void> {
   await saveData(EQ_CONFIG_KEY, cfg)
 }
 
+export const resetEqConfigCache = () => {
+  cache = null
+}
+
 const CUSTOM_PRESETS_KEY = 'equalizerCustomPresets'
 
 export async function loadCustomPresets(): Promise<CustomPreset[]> {

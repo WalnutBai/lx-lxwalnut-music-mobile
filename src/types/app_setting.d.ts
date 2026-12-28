@@ -403,6 +403,9 @@ declare global {
 
       'sync.enable': boolean
       'sync.webdav.autoSync': boolean
+      'sync.webdav.autoSyncFrequency': 'realtime' | 'startup' | 'daily' | 'weekly'
+      'sync.webdav.lastAutoSyncDay': string
+      'sync.webdav.lastAutoSyncWeek': string
       'sync.webdav.syncLists': boolean
       'sync.webdav.syncPlayStats': boolean
       'sync.webdav.syncSettings': boolean
