@@ -34,7 +34,7 @@ export default memo(({ ignored, disabled, onChange }: Props) => {
   return (
     <View style={{ paddingLeft: s(6), paddingRight: s(10), gap: s(8) }}>
       <Text size={12} color={ak.fgSecondary}>{t('setting_sync_webdav_ignore_help')}</Text>
-      <View style={{ borderWidth: s(1), borderColor: ak.border, paddingHorizontal: s(8) }}>
+      <View style={{ height: s(40), borderWidth: s(1), borderColor: ak.border, paddingHorizontal: s(8) }}>
         <Input
           value={query}
           onChangeText={setQuery}

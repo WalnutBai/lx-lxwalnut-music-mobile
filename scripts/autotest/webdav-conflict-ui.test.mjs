@@ -363,6 +363,8 @@ test('ignore manager renders localized groups, searches, filters and keeps the p
     activeLocale = locale
     state = ['', false]
     let nodes = show(['settings:playDetail.profiles'])
+    const searchWrapper = nodes.find(node => node.type === 'View' && walk(node.props.children).some(child => child.type === 'Input') && node.props.style?.borderWidth)
+    assert.equal(searchWrapper?.props.style.height, 40)
     let checks = nodes.filter(node => node.type === 'AkCheck')
     assert.equal(checks.length, 6)
     assert.equal(checks[1].props.value, false)
