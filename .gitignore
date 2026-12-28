@@ -126,3 +126,10 @@ graphify-out/
 # Local-only dev notes / tool dumps
 /lx-x开发文档.md
 /mcp-tools.json
+
+# Local editor / formatting configs
+/.editorconfig
+/.prettierrc.js
+/.prettierignore
+/.ncurc.js
+/.vscode/
