@@ -6,6 +6,7 @@ import musicRecognition, {
   type RecognitionResult,
 } from '@/utils/nativeModules/musicRecognition'
 import { confirmDialog, toast } from '@/utils/tools'
+import { localizeZhTw } from '@/lang/zhTw'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
 import commonAction from '@/store/common/action'
@@ -27,9 +28,9 @@ export const syncKgCookieToNative = async () => {
 export const startMusicRecognition = async () => {
   if (!musicRecognition.isAvailable()) {
     Alert.alert(
-      '需要重新编译',
-      '听歌识曲功能需要重新编译原生代码才能使用，请在 Android Studio 中重新构建应用。',
-      [{ text: '知道了' }]
+      localizeZhTw('需要重新编译'),
+      localizeZhTw('听歌识曲功能需要重新编译原生代码才能使用，请在 Android Studio 中重新构建应用。'),
+      [{ text: localizeZhTw('知道了') }]
     )
     return
   }

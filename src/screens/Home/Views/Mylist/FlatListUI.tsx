@@ -1,3 +1,4 @@
+import { localizeZhTw } from '@/lang/zhTw'
 import { memo, useCallback, useMemo, useState, useEffect, useRef } from 'react'
 import {
   StyleSheet,
@@ -731,7 +732,7 @@ export default memo(
           <Input
             value={keyword}
             onChangeText={setKeyword}
-            placeholder="搜索所有歌单内的歌曲"
+            placeholder={localizeZhTw('搜索所有歌单内的歌曲')}
             returnKeyType="search"
             autoFocus
             onSubmitEditing={() => {

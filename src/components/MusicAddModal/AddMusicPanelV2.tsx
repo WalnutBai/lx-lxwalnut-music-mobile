@@ -1,3 +1,4 @@
+import { localizeZhTw } from '@/lang/zhTw'
 import { useState, type ReactNode } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
 
@@ -96,7 +97,7 @@ const AddMusicPanelV2 = ({
         <TextInput
           value={keyword}
           onChangeText={setKeyword}
-          placeholder="搜索"
+          placeholder={localizeZhTw('搜索')}
           placeholderTextColor={palette.fg3}
           returnKeyType="search"
           style={{

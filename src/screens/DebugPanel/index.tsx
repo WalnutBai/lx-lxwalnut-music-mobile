@@ -1,3 +1,4 @@
+import { localizeZhTw } from '@/lang/zhTw'
 import { memo, useState, useEffect, useCallback } from 'react'
 import { ScrollView, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -392,7 +393,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                 <InputRowItem
                   value={customAnnouncementId}
                   label="公告 ID 覆盖"
-                  placeholder="输入公告 ID"
+                  placeholder={localizeZhTw('输入公告 ID')}
                   onChanged={handleSaveAnnouncementId}
                 />
                 <View style={btnRowStyle}>
@@ -406,7 +407,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                 <InputRowItem
                   value={fakeApi}
                   label="API Level 模拟"
-                  placeholder="留空恢复真实值"
+                  placeholder={localizeZhTw('留空恢复真实值')}
                   keyboardType="number-pad"
                   onChanged={handleSaveFakeApi}
                 />
@@ -421,7 +422,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                 <InputRowItem
                   value={aboutGroupId}
                   label="交流群 QQ 号"
-                  placeholder="留空表示不显示"
+                  placeholder={localizeZhTw('留空表示不显示')}
                   keyboardType="number-pad"
                   onChanged={handleSaveAboutGroupId}
                 />

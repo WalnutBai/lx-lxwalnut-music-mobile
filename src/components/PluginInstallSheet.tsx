@@ -1,3 +1,4 @@
+import { localizeZhTw } from '@/lang/zhTw'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Keyboard, TouchableOpacity, View } from 'react-native'
 
@@ -185,7 +186,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
                     ref={urlInputRef}
                     value={url}
                     onChangeText={setUrl}
-                    placeholder="输入插件URL"
+                    placeholder={localizeZhTw('输入插件URL')}
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="url"

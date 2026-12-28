@@ -1,3 +1,4 @@
+import { localizeZhTw } from '@/lang/zhTw'
 import { memo } from 'react'
 import InputItem, { type InputItemProps } from '../../components/InputItem'
 import { useSettingValue } from '@/store/setting/hook'
@@ -16,7 +17,7 @@ export default memo(() => {
       value={serpApiKey}
       label="SerpApi API Key"
       onChanged={handleSerpApiKeyChanged}
-      placeholder="用于网易云搜索补充 Google 搜索结果"
+      placeholder={localizeZhTw('用于网易云搜索补充 Google 搜索结果')}
     />
   )
 })

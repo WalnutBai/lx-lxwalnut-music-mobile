@@ -12,7 +12,15 @@ import { setSpText } from '@/utils/pixelRatio'
 import { useAnimateColor } from '@/utils/hooks/useAnimateColor'
 import { DEFAULT_DURATION, useAnimateNumber } from '@/utils/hooks/useAnimateNumber'
 import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
+import { useLocale } from '@/lang/i18n'
+import { localizeZhTw } from '@/lang/zhTw'
 // import { AppColors } from '@/theme'
+
+const localizeNode = (node: any): any => {
+  if (typeof node === 'string') return localizeZhTw(node)
+  if (Array.isArray(node)) return node.map(localizeNode)
+  return node
+}
 
 export interface TextProps extends _TextProps {
   size?: number
@@ -25,6 +33,8 @@ const useCustomFontFamily = (): string | undefined => {
 }
 
 export default memo(({ style, size = 15, color, children, ...props }: TextProps) => {
+  useLocale()
+  const content = localizeNode(children)
   const theme = useTheme()
   const textShadow = useTextShadow()
   const customFontFamily = useCustomFontFamily()
@@ -48,7 +58,7 @@ export default memo(({ style, size = 15, color, children, ...props }: TextProps)
 
   return (
     <Text style={style} {...props}>
-      {children}
+      {content}
     </Text>
   )
 })
@@ -74,6 +84,8 @@ export const AnimatedColorText = ({
   children,
   ...props
 }: AnimatedColorTextProps) => {
+  useLocale()
+  const content = localizeNode(children)
   const theme = useTheme()
   const textShadow = useTextShadow()
   const customFontFamily = useCustomFontFamily()
@@ -103,7 +115,7 @@ export const AnimatedColorText = ({
 
   return (
     <Animated.Text style={style} {...props}>
-      {children}
+      {content}
     </Animated.Text>
   )
 }

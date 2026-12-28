@@ -1,3 +1,4 @@
+import { localizeZhTw } from '@/lang/zhTw'
 import { commitPlaylistWrite } from '@/core/platformPlaylists'
 import {
   capturePlaylistAccount,
@@ -101,14 +102,14 @@ export default forwardRef<PlaylistEditModalType, {}>((props, ref) => {
         <Input
           value={name}
           onChangeText={setName}
-          placeholder="请输入歌单名"
+          placeholder={localizeZhTw('请输入歌单名')}
           style={{ backgroundColor: theme['c-primary-input-background'] }}
         />
         <Text style={[styles.label, { marginTop: 15 }]}>描述</Text>
         <Input
           value={desc}
           onChangeText={setDesc}
-          placeholder="请输入描述"
+          placeholder={localizeZhTw('请输入描述')}
           multiline
           textAlignVertical="top"
           style={{ height: 100, backgroundColor: theme['c-primary-input-background'] }}

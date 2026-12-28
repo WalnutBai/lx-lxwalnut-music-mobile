@@ -1,3 +1,4 @@
+import { localizeZhTw } from '@/lang/zhTw'
 import { useState, forwardRef, useImperativeHandle } from 'react'
 import { View, TextInput, Modal, TouchableOpacity, Keyboard } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
@@ -69,7 +70,7 @@ export default forwardRef<DebugPlayModalType>((_, ref) => {
                 backgroundColor: theme['c-primary-background-active'],
               },
             ]}
-            placeholder="输入音频 URL..."
+            placeholder={localizeZhTw('输入音频 URL...')}
             placeholderTextColor={theme['c-font-label']}
             value={url}
             onChangeText={setUrl}

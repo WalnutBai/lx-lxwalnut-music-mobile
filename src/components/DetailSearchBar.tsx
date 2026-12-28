@@ -5,6 +5,8 @@ import { createStyle } from '@/utils/tools'
 import { getIconSize } from '@/utils/pixelRatio'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
+import { useLocale } from '@/lang/i18n'
+import { localizeZhTw } from '@/lang/zhTw'
 
 export interface DetailSearchBarProps {
   placeholder: string
@@ -13,6 +15,7 @@ export interface DetailSearchBarProps {
 }
 
 export default memo(({ placeholder, value, onChangeText }: DetailSearchBarProps) => {
+  useLocale()
   const theme = useTheme()
   const surface = useSurface()
   const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
@@ -37,7 +40,7 @@ export default memo(({ placeholder, value, onChangeText }: DetailSearchBarProps)
           { color: theme['c-font'] },
           customFontFamily ? { fontFamily: customFontFamily } : null,
         ]}
-        placeholder={placeholder}
+        placeholder={localizeZhTw(placeholder)}
         placeholderTextColor={theme['c-font-label']}
         placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
         value={value}

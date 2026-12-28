@@ -5,6 +5,8 @@ import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { setSpText } from '@/utils/pixelRatio'
 import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
+import { useLocale } from '@/lang/i18n'
+import { localizeZhTw } from '@/lang/zhTw'
 
 const styles = createStyle({
   content: {
@@ -61,6 +63,7 @@ export interface InputType {
 export default forwardRef<InputType, InputProps>(
   ({ onChangeText, onClearText, clearBtn, style, size = 14, ...props }, ref) => {
     const inputRef = useRef<TextInput>(null)
+    useLocale()
     const theme = useTheme()
     const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
 
@@ -128,6 +131,11 @@ export default forwardRef<InputType, InputProps>(
           selectionColor={theme['c-primary-light-100-alpha-300']}
           ref={inputRef}
           {...props}
+          placeholder={
+            typeof props.placeholder === 'string'
+              ? localizeZhTw(props.placeholder)
+              : props.placeholder
+          }
         />
         {/* <View style={styles.clearBtnContent}>
       <Animated.View style={{ ...styles.clearBtnContent, transform: [{ scale: scaleClearBtn }] }}> */}

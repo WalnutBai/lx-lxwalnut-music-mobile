@@ -1,3 +1,4 @@
+import { localizeZhTw } from '@/lang/zhTw'
 import { forwardRef, useImperativeHandle, useRef, useCallback, useState, useEffect } from 'react'
 import { View, StyleSheet, TouchableOpacity, TextInput, Modal as RNModal } from 'react-native'
 import Modal, { type ModalType } from '@/components/common/Modal'
@@ -259,7 +260,7 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
               onChangeText={setPhone}
               onClearText={() => setPhone('')}
               clearBtn
-              placeholder="请输入手机号"
+              placeholder={localizeZhTw('请输入手机号')}
               keyboardType="phone-pad"
               maxLength={11}
               editable={!logging}
@@ -267,7 +268,7 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
             <LoginField
               value={code}
               onChangeText={setCode}
-              placeholder="请输入验证码"
+              placeholder={localizeZhTw('请输入验证码')}
               keyboardType="number-pad"
               maxLength={6}
               editable={!logging}
@@ -341,7 +342,7 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
               >
                 <TextInput
                   style={[styles.dialogInput, { color: theme['c-font'] }]}
-                  placeholder="酷狗ID"
+                  placeholder={localizeZhTw('酷狗ID')}
                   placeholderTextColor={theme['c-font-label']}
                   selectionColor={theme['c-primary']}
                   value={selectedId}

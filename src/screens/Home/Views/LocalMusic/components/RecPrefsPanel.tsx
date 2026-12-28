@@ -1,3 +1,4 @@
+import { localizeZhTw } from '@/lang/zhTw'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Dimensions, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
@@ -387,7 +388,7 @@ export default ({ onClose }: { onClose: () => void }) => {
                         value={item.weight}
                         clearable
                         compact
-                        placeholder="自动"
+                        placeholder={localizeZhTw('自动')}
                         onCommit={commitWeight(item)}
                       />
                     </View>

@@ -29,6 +29,7 @@ import useBottomInset from '@/hooks/useBottomInset'
 import { removeTask, pauseAllTasks, resumeAllTasks, clearPendingTasks } from '@/core/download'
 import { BOTTOM_PLAYER_HIDDEN_KEY } from '@/hooks/useHideBottomPlayer'
 import { useWindowSize } from '@/utils/hooks'
+import { localizeZhTw } from '@/lang/zhTw'
 
 const SETTINGS_HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
@@ -211,7 +212,7 @@ export default memo(
                   { color: theme['c-font'] },
                   theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : null,
                 ]}
-                placeholder={SEARCH_PLACEHOLDER}
+                placeholder={localizeZhTw(SEARCH_PLACEHOLDER)}
                 placeholderTextColor={theme['c-font-label']}
                 placeholderTextStyle={
                   theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : undefined

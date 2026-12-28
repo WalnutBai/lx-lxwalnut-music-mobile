@@ -1,6 +1,7 @@
 import { Alert } from 'react-native'
 import { setJSExceptionHandler, setNativeExceptionHandler } from 'react-native-exception-handler'
 import { crashLog } from '@/utils/log'
+import { localizeZhTw } from '@/lang/zhTw'
 import { toast } from './tools'
 
 const describeError = (e: unknown): { name: string; message: string; stack: string } => {
@@ -72,15 +73,15 @@ const errorHandler = (e: Error, isFatal: boolean) => {
       } else {
         Alert.alert(
           '💥Unexpected error occurred💥',
-          `
+          localizeZhTw(`
   应用出 bug 了😭，以下是错误异常信息。请截图并在 GitHub 反馈（并附上刚才你进行了什么操作，以及附上"设置-错误日志"的内容）。现在应用可能会出现异常，若出现异常请尝试强制结束应用后重新启动！
 
   Error:
   Fatal: ${detail.name} ${detail.message}
-  `,
+  `),
           [
             {
-              text: '关闭 (Close)',
+              text: localizeZhTw('关闭 (Close)'),
               onPress: () => {},
             },
           ]

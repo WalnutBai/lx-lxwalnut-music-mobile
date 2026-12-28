@@ -37,6 +37,22 @@ const hookTools = {
   },
 }
 
+const getLocale = (): Langs => i18n?.locale ?? locale
+
+const useLocale = (): Langs => {
+  const [current, updateLocale] = useState<Langs>(getLocale)
+  useEffect(() => {
+    const hook: Hook = (locale) => {
+      updateLocale(locale)
+    }
+    hookTools.add(hook)
+    return () => {
+      hookTools.remove(hook)
+    }
+  }, [])
+  return current
+}
+
 const useI18n = () => {
   const [locale, updateLocale] = useState(i18n?.locale ?? 'zh_cn')
   useEffect(() => {
@@ -91,4 +107,4 @@ const createI18n = (_locale: Langs = locale): I18n => {
   })
 }
 
-export { setLanguage, useI18n, createI18n }
+export { setLanguage, useI18n, useLocale, getLocale, createI18n }

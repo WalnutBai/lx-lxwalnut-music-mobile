@@ -13,6 +13,7 @@ import {
 } from 'react-native'
 // import ExtraDimensions from 'react-native-extra-dimensions-android'
 import Clipboard from '@react-native-clipboard/clipboard'
+import { localizeZhTw } from '@/lang/zhTw'
 import { storageDataPrefix } from '@/config/constant'
 import {
   gzipFile,
@@ -152,7 +153,7 @@ export const toast = (
       offset = 120
       break
   }
-  ToastAndroid.showWithGravityAndOffset(message, _duration, _position, 0, offset)
+  ToastAndroid.showWithGravityAndOffset(localizeZhTw(message), _duration, _position, 0, offset)
 }
 
 export const openUrl = async (url: string): Promise<void> =>
