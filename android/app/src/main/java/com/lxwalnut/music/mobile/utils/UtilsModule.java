@@ -99,12 +99,17 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void verifyManualCookieRequest(String url, String method, ReadableMap headers, String body, Promise promise) {
     HttpUrl target = HttpUrl.parse(url);
-    if (target == null || !target.isHttps() || target.port() != 443
-        || !target.username().isEmpty() || !target.password().isEmpty()) {
+    if (target == null || !target.username().isEmpty() || !target.password().isEmpty()) {
       promise.reject("PROFILE_REQUEST_FAILED", "Account profile request failed");
       return;
     }
     String endpoint = target.host() + target.encodedPath();
+    boolean kgProfile = "http".equals(target.scheme()) && target.port() == 80
+        && endpoint.equals("relation.user.kugou.com/v1/get_my_userinfo");
+    if (!kgProfile && (!target.isHttps() || target.port() != 443)) {
+      promise.reject("PROFILE_REQUEST_FAILED", "Account profile request failed");
+      return;
+    }
     boolean allowed = (method.equals("POST") && (endpoint.equals("u.y.qq.com/cgi-bin/musicu.fcg")
         || endpoint.equals("music.163.com/weapi/nuser/account/get")
         || endpoint.equals("relation.user.kugou.com/v1/get_my_userinfo")))

@@ -622,7 +622,7 @@ export async function getUserInfo(cookie: string, isolated = false): Promise<{
     const headers = { Cookie: `userid=${userid}; token=${token}; mid=${mid}` }
     let body
     if (isolated) {
-      const response = await fetchIsolatedProfile('https://relation.user.kugou.com/v1/get_my_userinfo', {
+      const response = await fetchIsolatedProfile('http://relation.user.kugou.com/v1/get_my_userinfo', {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: data,
