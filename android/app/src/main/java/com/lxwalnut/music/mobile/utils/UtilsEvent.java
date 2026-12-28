@@ -20,9 +20,14 @@ public class UtilsEvent {
   UtilsEvent(ReactApplicationContext reactContext) { this.reactContext = reactContext; }
 
   public void sendEvent(String eventName, @Nullable WritableMap params) {
-    reactContext
-      .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
-      .emit(eventName, params);
+    if (reactContext == null || !reactContext.hasActiveReactInstance()) return;
+    try {
+      reactContext
+        .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+        .emit(eventName, params);
+    } catch (Exception e) {
+      Log.w("UtilsEvent", "drop event " + eventName, e);
+    }
   }
 
   public void sendBottomInset(int px) {
