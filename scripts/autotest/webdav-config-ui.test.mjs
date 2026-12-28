@@ -391,6 +391,7 @@ test('actual AkField disable prevents TextInput editing and commit callbacks', (
     'react-native': { TextInput: 'TextInput', View: 'View', StyleSheet: { hairlineWidth: 1 } },
     '@/components/common/Text': { default: 'Text' },
     '@/components/common/SvgIcon': { SvgIcon: 'Icon' },
+    '@/lang/zhTw': { localizeZhTw: text => text },
     '../../prts/useAk': { useAk: () => ({ ak: {}, s: x => x }) },
   })
   const updates = []

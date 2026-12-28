@@ -209,7 +209,7 @@ export default forwardRef<ConfirmAlertType, Props>(({ pending, revision, disable
       width={dialogWidth}
       title={t('setting_sync_webdav_conflict_title')}
       cancelText={t('setting_sync_webdav_conflict_later')}
-      confirmText={t('setting_sync_webdav_conflict_apply')}
+      confirmText={t(disabled ? 'setting_sync_webdav_syncing' : 'setting_sync_webdav_conflict_apply')}
       disabledConfirm={disabled || !selected.length}
       onConfirm={() => {
         if (!disabled && selected.length) onApply(selection, revision)

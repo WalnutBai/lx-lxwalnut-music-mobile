@@ -24,31 +24,46 @@ const isShared = (source: Record<string, unknown>) =>
   source.type == null || source.type === 'lx' || source.type === 'lxmusic' || source.type === 'lx-music'
 const stringValue = (value: unknown) => typeof value === 'string' ? value : ''
 
-const parseBackup = (value: unknown) => {
+export class WebDAVSourceScriptDamage extends Error {}
+
+const parseBackup = (value: unknown, allowRepair = false) => {
   if (!object(value) || !Array.isArray(value.list) || !object(value.scripts)) throw new Error('自定义音源备份格式无效')
   const seen = new Set<string>()
+  const shared = new Set<string>()
   const list: SourceRecord[] = []
   const scripts: Record<string, string> = Object.create(null) as Record<string, string>
-  for (const [id, script] of Object.entries(value.scripts)) {
-    if (!safeId(id) || typeof script !== 'string') throw new Error('自定义音源脚本格式无效')
-    scripts[id] = script
-  }
   for (const item of value.list as unknown[]) {
     if (!object(item) || !safeId(item.id) || seen.has(item.id)) throw new Error('自定义音源 ID 无效或重复')
-    if (isShared(item) && !own(scripts, item.id)) throw new Error('自定义音源备份缺少脚本')
     seen.add(item.id)
+    if (isShared(item)) shared.add(item.id)
     list.push(item as SourceRecord)
+  }
+  for (const [id, script] of Object.entries(value.scripts)) {
+    if (!safeId(id)) throw new Error('自定义音源脚本格式无效')
+    if (typeof script !== 'string') {
+      if (!shared.has(id)) throw new Error('自定义音源脚本格式无效')
+      if (!allowRepair) throw new WebDAVSourceScriptDamage('自定义音源脚本格式无效')
+      continue
+    }
+    scripts[id] = script
   }
   return { ...value, list, scripts }
 }
 
-export const getLocalWebDAVSources = (expectStored = false) => getUserApiBackupSnapshot(true, expectStored)
+export const getLocalWebDAVSources = (expectStored = false, allowDamagedScripts = false) => getUserApiBackupSnapshot(true, expectStored, allowDamagedScripts)
 
-export const prepareWebDAVSources = (input: unknown) => {
-  const backup = parseBackup(input)
+export const prepareWebDAVSources = (input: unknown, recover?: (row: SourceRecord) => { script: string; info: SourceRecord } | undefined) => {
+  const backup = parseBackup(input, !!recover)
   const rows = backup.list.filter(isShared).map(item => {
-    const script = normalizeScript(backup.scripts[item.id])
-    if (!/^\/\*[\s\S]+?\*\//.test(script)) throw new Error('自定义音源脚本头无效')
+    let script = backup.scripts[item.id]
+    if (typeof script === 'string') script = normalizeScript(script)
+    if (typeof script !== 'string' || !/^\/\*[\s\S]+?\*\//.test(script)) {
+      const fixed = recover?.(item)
+      if (!fixed) throw new WebDAVSourceScriptDamage('自定义音源脚本头无效或缺少脚本')
+      script = fixed.script
+      backup.scripts[item.id] = script
+      backup.list[backup.list.indexOf(item)] = item = fixed.info
+    }
     return { id: item.id, name: stringValue(item.name) || item.id, script }
   })
   return { backup, rows }
@@ -119,6 +134,36 @@ const commonFields = (row: SourceRecord, id: string): Omit<SourceInfo, 'allowSho
   homepage: stringValue(row.homepage),
   version: stringValue(row.version),
 })
+
+// Only a previously paired source can prove which valid script replaces a damaged one.
+export const recoverWebDAVSources = (
+  input: unknown, peer: PreparedSources, mapping: WebDAVSourceMapping, cloud = false,
+) => {
+  let repaired = 0
+  const data = prepareWebDAVSources(input, row => {
+    const matches = mapping.filter(pair => (cloud ? pair.cloudId : pair.localId) === row.id)
+    if (matches.length !== 1) return
+    const pair = matches[0]
+    const peerId = cloud ? pair.localId : pair.cloudId
+    if (mapping.some(other => other !== pair && (cloud ? other.localId : other.cloudId) === peerId)) return
+    const source = peer.rows.find(candidate => candidate.id === peerId)
+    if (!source) return
+    const info = peer.backup.list.find(candidate => candidate.id === peerId)!
+    repaired++
+    return { script: source.script, info: { ...row, ...commonFields(info, row.id) } }
+  })
+  return { data, repaired }
+}
+
+export const recoverLocalWebDAVSources = async (
+  local: WebDAVSourceBackup, remote: PreparedSources, mapping: WebDAVSourceMapping, isCurrent: () => boolean,
+) => {
+  const result = recoverWebDAVSources(local, remote, mapping)
+  if (result.repaired) {
+    await applySyncedUserApis(result.data.backup as unknown as WebDAVSourceBackup, local.scripts, isCurrent)
+  }
+  return result
+}
 
 function replaceSharedRows(list: SourceRecord[], shared: SourceRecord[]) {
   let index = 0

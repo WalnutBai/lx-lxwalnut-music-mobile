@@ -13,7 +13,7 @@ import {
 } from '@/utils/data'
 import { runUserApiUpdates } from '@/utils/userApiImport'
 import { httpFetch } from '@/utils/request'
-import { destroy, destroyScript, loadScript, updateScriptInfo } from '@/utils/nativeModules/userApi'
+import { destroy, destroyScript, loadScript, supportsMultiUserApi, updateScriptInfo } from '@/utils/nativeModules/userApi'
 import { log as writeLog } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import { getAllKeys, removeDataMultiple, saveDataMultiple } from '@/plugins/storage'
@@ -413,10 +413,13 @@ type UserApiBackup = {
   scripts: Record<string, string>
 }
 
-export const getUserApiBackupSnapshot = (strict = false, expectStored?: boolean): Promise<UserApiBackup> => withUserApiStorage(async () => {
+export const getUserApiBackupSnapshot = (strict = false, expectStored?: boolean, allowDamagedScripts = false): Promise<UserApiBackup> => withUserApiStorage(async () => {
   const list = (await getUserApiList(strict, expectStored)).map(row => ({ ...row }))
   const scripts = Object.fromEntries(await Promise.all(
-    list.map(async ({ id }) => [id, await getUserApiScript(id, strict)] as const)
+    list.map(async ({ id }) => {
+      const script = await getUserApiScript(id, strict && !allowDamagedScripts)
+      return [id, allowDamagedScripts && typeof script !== 'string' ? '' : script] as const
+    })
   ))
   return { list, scripts }
 })
@@ -473,9 +476,13 @@ export const applySyncedUserApis = (
   const currentId = settingState.setting['common.apiSource']
   const current = state.list.find(api => api.id === currentId)
   const nextIds = new Set(list.map(api => api.id))
+  const configuredIds = new Set([currentId])
+  if (supportsMultiUserApi) {
+    for (const source of ONLINE_SOURCES) configuredIds.add(getConfiguredUserApiId(source))
+  }
   const refreshIds = list.filter(({ id }) =>
     Object.prototype.hasOwnProperty.call(previous, id) &&
-    previous[id] !== data.scripts[id] && hasUserApiRuntime(id)
+    previous[id] !== data.scripts[id] && (hasUserApiRuntime(id) || configuredIds.has(id))
   ).map(({ id }) => id)
   const removed = state.list.filter(api => !nextIds.has(api.id))
   for (const { id } of removed) destroyUserApi(id)

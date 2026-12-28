@@ -439,8 +439,8 @@ export const clearWebDAVSyncProgress = () => {
 // The user can manage the device-only list even while offline, without starting a sync.
 export const setIgnoredWebDAVSetting = async (id: string, ignored: boolean, expectedRevision?: number) => {
   if (status.busy || !isWebDAVIgnoreItem(id) ||
-      (expectedRevision !== undefined && expectedRevision !== status.pendingRevision) ||
-      (ignored && !status.pending.some(row => row.id === id))) return
+      (expectedRevision !== undefined && (expectedRevision !== status.pendingRevision ||
+        (ignored && !status.pending.some(row => row.id === id))))) return
   const domain = id.startsWith('settings:') ? 'settings' : 'themes'
   const setting = settingState.setting
   const oldList: string[] = setting['sync.webdav.ignoredSettings'] ?? []

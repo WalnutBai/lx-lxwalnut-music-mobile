@@ -73,6 +73,22 @@ class ListEvent extends Event {
     return queueListWrite(read)
   }
 
+  repairWebDAVListMusics<T>(prepare: () => Promise<{ data: T; repairs: Array<{ id: string; musics: LX.List.ListMusics }> }>, current: () => boolean) {
+    return queueListWrite(async () => {
+      const { data, repairs } = await prepare()
+      const check = () => { if (!current()) throw new Error('歌单已变化，请重新查看') }
+      check()
+      if (!repairs.length) return { data, repaired: false }
+      await saveListMusics(repairs, check)
+      for (const { id, musics } of repairs) {
+        await listMusicOverwrite(id, musics)
+        this.emit('list_music_overwrite', id, musics, true)
+      }
+      global.app_event.myListMusicUpdate(repairs.map(({ id }) => id))
+      return { data, repaired: true }
+    })
+  }
+
   applyWebDAVLists(prepare: () => Promise<{
     incoming: LX.List.ListDataFull
     previous: LX.List.ListDataFull

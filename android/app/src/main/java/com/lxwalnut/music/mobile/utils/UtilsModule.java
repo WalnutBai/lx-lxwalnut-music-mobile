@@ -104,17 +104,12 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       return;
     }
     String endpoint = target.host() + target.encodedPath();
-    boolean kgProfile = "http".equals(target.scheme()) && target.port() == 80
-        && endpoint.equals("relation.user.kugou.com/v1/get_my_userinfo");
-    if (!kgProfile && (!target.isHttps() || target.port() != 443)) {
-      promise.reject("PROFILE_REQUEST_FAILED", "Account profile request failed");
-      return;
-    }
-    boolean allowed = (method.equals("POST") && (endpoint.equals("u.y.qq.com/cgi-bin/musicu.fcg")
-        || endpoint.equals("music.163.com/weapi/nuser/account/get")
-        || endpoint.equals("relation.user.kugou.com/v1/get_my_userinfo")))
+    boolean kugouProfile = method.equals("POST") && endpoint.equals("relation.user.kugou.com/v1/get_my_userinfo");
+    boolean allowed = kugouProfile || (method.equals("POST") && (endpoint.equals("u.y.qq.com/cgi-bin/musicu.fcg")
+        || endpoint.equals("music.163.com/weapi/nuser/account/get")))
         || (method.equals("GET") && endpoint.equals("c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg"));
-    if (!allowed) {
+    // Kugou's profile endpoint does not present a valid HTTPS certificate for this host.
+    if (!allowed || (target.isHttps() ? target.port() != 443 : !kugouProfile || target.port() != 80)) {
       promise.reject("PROFILE_REQUEST_FAILED", "Account profile request failed");
       return;
     }

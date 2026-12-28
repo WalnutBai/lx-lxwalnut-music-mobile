@@ -27,6 +27,7 @@ function fixture() {
       return crypto.SHA256(input)
     } },
     '@/plugins/storage': {
+      StorageCorruptionError: class extends Error {},
       getData: async key => storage.has(key) ? structuredClone(storage.get(key)) : null,
       saveData: async (key, value) => { state.saves = (state.saves ?? 0) + 1; storage.set(key, structuredClone(value)) },
     },
@@ -57,6 +58,12 @@ function fixture() {
   }
   const mockGlobal = { list_event: {
     readWebDAVLists: read => read(),
+    async repairWebDAVListMusics(prepare, current) {
+      const { data, repairs } = await prepare()
+      assert.ok(current())
+      if (repairs.length) state.local = structuredClone(data)
+      return { data, repaired: !!repairs.length }
+    },
     async applyWebDAVLists(prepare) {
       const data = await prepare()
       if (!data) return false

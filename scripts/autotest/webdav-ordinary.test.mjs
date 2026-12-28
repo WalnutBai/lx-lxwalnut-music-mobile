@@ -1421,3 +1421,112 @@ test('stale baseline and ignore metadata are filtered without deleting active th
   assert.deepEqual(await f.run('settings','resolve',{[valid]:'remote'}),[])
   assert.equal(f.settings[quality],'flac')
 })
+
+test('device-specific settings stay local across every WebDAV settings direction and remain in local backups', async () => {
+  const f = fixture()
+  const deviceKeys = [
+    'common.isAgreePact',
+    'common.useSystemFileSelector',
+    'common.localMusic.useMediaStore',
+    'common.localMusic.blockEnabled',
+    'common.isCarMode',
+    'common.lockLandscape',
+    'common.autoLandscapeOnCar',
+    'common.xiaoai_cast',
+    'common.xiaoai_enabled',
+    'common.sectionExpandedStatus',
+    'common.isEnableLog',
+    'common.isEnableAccountLog',
+    'common.isEnablePlayerLog',
+    'common.isEnableSearchLog',
+    'common.isEnableSyncLog',
+    'common.isEnableXiaoaiLog',
+    'common.isEnablePluginLog',
+    'debug.showRelaySetting',
+    'debug.showCkRefresh',
+    'debug.showLiquidGlass',
+    'player.debugCacheMode',
+    'player.debugInjectFakeUrl',
+    'player.isEnableAudioFxLog',
+    'player.volume',
+    'player.timeoutExit',
+    'player.floatingPlayerLeftMargin',
+    'player.floatingPlayerBottomMargin',
+    'player.cacheSize',
+    'desktopLyric.enable',
+    'desktopLyric.isLock',
+    'desktopLyric.position.x',
+    'desktopLyric.position.y',
+    'desktopLyric.width',
+    'desktopLyric.maxLineNum',
+    'desktopLyric.style.fontSize',
+    'desktopLyric.style.opacity',
+    'download.concurrentCount',
+    'localRec.statsOpen',
+    'localRec.statsRange',
+
+  ]
+  const defaults = load('src/config/defaultSetting.ts', {
+    './constant': { SIDEBAR_NAV_IDS: [] }, '@/core/playDetailProfile': f.profile,
+    '@/core/bgTune': { BG_TUNE_REV: 1, cloneOriginalTune: () => ({}) },
+  }).default
+  const local = Object.fromEntries(deviceKeys.map(key => {
+    assert(Object.hasOwn(defaults, key), key)
+    const value = defaults[key]
+    return [key, typeof value === 'boolean' ? !value : typeof value === 'number' ? value + 1 : typeof value === 'string' ? value + '1' : { ...value, setting_sync: false }]
+  }))
+  const cloud = Object.fromEntries(deviceKeys.map(key => [key, defaults[key]]))
+  Object.assign(f.settings, local)
+  f.settings['player.startupAutoPlay'] = true
+  f.settings['player.isShowBluetoothLyric'] = true
+  f.settings['download.writeLyric'] = true
+  for (const key of deviceKeys) {
+    assert.equal(f.helpers.webdavSettingDomain(key), undefined, key)
+    assert.equal(f.helpers.isWebDAVIgnoreItem(settingId(key)), false, key)
+  }
+  for (const key of [quality, fontSize, 'player.startupAutoPlay', 'player.isShowBluetoothLyric', 'download.writeLyric', 'playStats.enableXiaoai'])
+    assert.equal(f.helpers.webdavSettingDomain(key), 'settings', key)
+  const selection = { lists: false, playStats: false, downloadTasks: false, settings: true, userApis: false, themes: false, images: false, cookies: false, webAccounts: false }
+  const backup = await f.helpers.getAllDataForSync(selection)
+  for (const key of deviceKeys) assert.deepEqual(backup.settings[key], local[key], key)
+  await f.run('settings', 'upload')
+  for (const key of deviceKeys) assert(!Object.hasOwn(f.getSettings().data, key), key)
+  const uploaded = f.getSettings().data
+  f.putSettings({ ...uploaded, ...cloud, [quality]: 'flac' })
+  await f.run('settings', 'download')
+  assert.equal(f.settings[quality], 'flac')
+  for (const key of deviceKeys) assert.deepEqual(f.settings[key], local[key], key)
+  f.settings[quality] = '128k'
+  await f.run('settings', 'sync')
+  assert.equal(f.getSettings().data[quality], '128k')
+  for (const key of deviceKeys) assert.deepEqual(f.getSettings().data[key], cloud[key], key)
+  await f.run('settings', 'upload')
+  for (const key of deviceKeys) assert.deepEqual(f.getSettings().data[key], cloud[key], key)
+  const legacyKey = 'common.xiaoai_enabled'
+  const legacyId = settingId(legacyKey)
+  f.settings['sync.webdav.ignoredSettings'] = [legacyId, settingId(fontSize)]
+  f.settings['sync.webdav.ignoredSettingRevisions'] = { [legacyId]: 3, [settingId(fontSize)]: 2 }
+  assert.deepEqual(f.helpers.getWebDAVSettingScope('settings'), { ignored: [fontSize], revisions: { [fontSize]: 2 } })
+  await f.shared.saveRecord(f.target('settings'), { ...(await f.record('settings')), mapping: { [legacyKey]: { local: 'old', remote: 'old' } }, conflicts: [{ id: legacyId, group: 'settings', title: legacyKey, local: 'true', remote: 'false' }] })
+  assert(!(await f.run('settings')).some(({id}) => id === legacyId))
+  assert.equal((await f.record('settings')).mapping[legacyKey], undefined)
+  assert(!(await f.record('settings')).conflicts?.some(({id}) => id === legacyId))
+  await f.helpers.restoreBackupData({ settings: { [legacyKey]: cloud[legacyKey] } }, selection)
+  assert.equal(f.settings[legacyKey], cloud[legacyKey], 'local backup restore still applies device-only setting')
+})
+
+test('manager enumerates the actual portable settings and unique theme units, not excluded fields or image paths', () => {
+  const f = fixture()
+  const ids = f.helpers.getWebDAVIgnoreItems()
+  assert.equal(new Set(ids).size, ids.length)
+  assert(ids.every(f.helpers.isWebDAVIgnoreItem))
+  assert.deepEqual(new Set(ids.filter(id => id.startsWith('themes:'))), new Set([
+    'themes:pack', 'themes:darkMode', 'themes:theme.dynamicBg', 'themes:theme.dynamicBgGlobal',
+    'themes:theme.fontShadow', 'themes:theme.isLandscapeStretch', 'themes:theme.bottomPlayerBgOpacity',
+    'themes:theme.bottomPlayerBgRadius', 'themes:theme.searchTipOpacity',
+  ]))
+  for (const key of ['player.playQuality', 'playDetail.profiles', 'player.playQualityBySource', 'download.fileName', 'playStats.enableXiaoai'])
+    assert(ids.includes('settings:' + key), key)
+  for (const key of ['download.path', 'player.volume', 'player.debugInjectFakeUrl', 'common.isEnableSyncLog', 'theme.customBgPicPath', 'common.tx_cookie', 'common.apiSource', 'sync.webdav.password', 'common.isCarMode', 'common.xiaoai_enabled'])
+    assert(!ids.includes('settings:' + key), key)
+})

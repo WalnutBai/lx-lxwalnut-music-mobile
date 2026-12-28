@@ -70,7 +70,7 @@ const filterBackupSettings = (settings: Partial<LX.AppSetting>) => {
   return nextSettings
 }
 
-const DEVICE_SOURCE_KEYS = new Set(['common.apiSource', 'common.apiSourceMode', 'common.apiSourceBySource'])
+const DEVICE_SOURCE_KEYS = new Set<keyof LX.AppSetting>(['common.apiSource', 'common.apiSourceMode', 'common.apiSourceBySource'])
 
 const BACKUP_APP_STORAGE_KEYS = [
   storageDataPrefix.fontSize,
@@ -106,6 +106,19 @@ const DEVICE_WEBDAV_KEYS = new Set([
   'common.xiaomusic_did', 'common.xiaomusic_last_url', 'common.xiaomusic_last_time',
   'common.customAppIconPath', 'common.customAppIconTransform', 'player.debugLyricOverlay', 'playDetail.bgTuneRev',
   'common.lastOnlinePlaylistNavId', 'common.lastDriveNavId',
+  'common.isAgreePact', 'common.useSystemFileSelector', 'common.localMusic.useMediaStore',
+  'common.localMusic.blockEnabled', 'common.isCarMode', 'common.lockLandscape',
+  'common.autoLandscapeOnCar', 'common.xiaoai_cast', 'common.xiaoai_enabled', 'common.sectionExpandedStatus',
+  'common.isEnableLog', 'common.isEnableAccountLog', 'common.isEnablePlayerLog',
+  'common.isEnableSearchLog', 'common.isEnableSyncLog', 'common.isEnableXiaoaiLog',
+  'common.isEnablePluginLog', 'debug.showRelaySetting', 'debug.showCkRefresh', 'debug.showLiquidGlass',
+  'player.debugCacheMode', 'player.debugInjectFakeUrl', 'player.isEnableAudioFxLog',
+  'player.volume', 'player.timeoutExit', 'player.floatingPlayerLeftMargin',
+  'player.floatingPlayerBottomMargin', 'player.cacheSize',
+  'desktopLyric.enable', 'desktopLyric.isLock', 'desktopLyric.position.x', 'desktopLyric.position.y',
+  'desktopLyric.width', 'desktopLyric.maxLineNum', 'desktopLyric.style.fontSize',
+  'desktopLyric.style.opacity',
+  'download.concurrentCount', 'localRec.statsOpen', 'localRec.statsRange',
 ])
 export const webdavSettingDomain = (key: string): WebDAVOrdinaryDomain | undefined => {
   if (!Object.prototype.hasOwnProperty.call(defaultSetting, key) ||
@@ -131,6 +144,15 @@ export const isWebDAVIgnoreItem = (id: string) => {
   if (!id.startsWith('themes:')) return false
   const key = id.slice(7)
   return key === 'pack' || key === 'darkMode' || webdavThemeSettingKeys.has(key)
+}
+
+export const getWebDAVIgnoreItems = () => {
+  const items = new Set<string>()
+  for (const key of Object.keys(defaultSetting)) {
+    const id = webdavSettingItemId(key)
+    if (id && isWebDAVIgnoreItem(id)) items.add(id)
+  }
+  return [...items]
 }
 
 export type WebDAVSettingScope = { ignored: string[]; revisions: Record<string, number> }
@@ -543,6 +565,9 @@ export const restoreBackupData = async (
     }
     if (data.settings) {
       const settings = filterBackupSettings(data.settings)
+      if (!selection.userApis || !data.userApis) {
+        for (const key of DEVICE_SOURCE_KEYS) delete settings[key]
+      }
       if (data.privateStorageRoot && data.privateStorageRoot !== privateStorageDirectoryPath) {
         for (const key of ['theme.customBgPicPath'] as const) {
           const value = settings[key]

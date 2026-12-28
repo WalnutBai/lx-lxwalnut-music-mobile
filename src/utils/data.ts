@@ -322,10 +322,11 @@ export const getListMusics = async (listId: string): Promise<LX.Music.MusicInfo[
  * @param listData List data
  */
 export const saveListMusics = async (
-  listData: Array<{ id: string; musics: LX.Music.MusicInfo[] }>
+  listData: Array<{ id: string; musics: LX.Music.MusicInfo[] }>,
+  beforeWrite?: () => void,
 ) => {
-  if (listData.length > 1) {
-    await saveDataMultiple(listData.map((list) => [listPrefix + list.id, list.musics]))
+  if (beforeWrite || listData.length > 1) {
+    await saveDataMultiple(listData.map((list) => [listPrefix + list.id, list.musics]), beforeWrite)
   } else {
     const list = listData[0]
     await saveData(listPrefix + list.id, list.musics)

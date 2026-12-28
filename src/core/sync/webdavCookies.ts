@@ -148,7 +148,8 @@ export const chooseCookieDirection = (
   if (L.kind === 'empty' && R.kind === 'logout' && record.local === '' && record.remote === RHash) return 'equal'
   if ((L.kind === 'cookie' && L.proof?.status !== 'valid' && L.proof?.status !== 'invalid') ||
       (R.kind === 'cookie' && R.proof?.status !== 'valid' && R.proof?.status !== 'invalid')) return 'unavailable'
-  const sameAccount = compareWebDAVCookieAccounts(identity(L), identity(R)) === 'same'
+  const accountRelation = compareWebDAVCookieAccounts(identity(L), identity(R))
+  const sameAccount = accountRelation === 'same'
   if (L.kind === 'logout' || R.kind === 'logout') {
     if (L.kind === 'logout' && !L.identity) {
       if (valid(R) && (record.local !== LHash || record.remote !== RHash)) return 'conflict'
@@ -165,7 +166,15 @@ export const chooseCookieDirection = (
     return 'download'
   }
   const l = valid(L), r = valid(R)
-  if (l && r && !sameAccount) return 'conflict'
+  if (l && r && !sameAccount) {
+    // Only a locally recorded successful QQ rotation proves the identity of an
+    // otherwise unidentified predecessor; an observed cloud hash alone does not.
+    if ((mode === 'sync' || mode === 'inspect') && accountRelation === 'unknown' &&
+        L.kind === 'cookie' && R.kind === 'cookie' && L.entry.accountKind &&
+        L.entry.accountKind === R.entry.accountKind && renewal?.after === LHash &&
+        renewal.before === RHash) return 'upload'
+    return 'conflict'
+  }
   if (mode === 'upload') return l ? 'upload' : 'hold'
   if (mode === 'download') return r ? 'download' : 'hold'
   if (!l && !r) return 'hold'

@@ -1183,3 +1183,44 @@ test('audio sources fetch only canonical source target, never settings or backup
   await assert.rejects(f.runSources('download'),/未找到/)
   assert.deepEqual(f.state.paths.filter(path=>path.endsWith('.json')),['/fixture/user_apis.json'])
 })
+
+test('QQ renewal with missing authenticated IDs publishes exact predecessor through regular and scoped sync', async () => {
+  for (const mode of ['normal', 'scoped', 'observed']) {
+    const f=fixture()
+    const old=qq('old'), next=qq('new')
+    f.local('tx',old)
+    f.state.remote = {[key('tx')]:old,[srcKey]:'web',[key('kg')]:kg('unchanged')}
+    f.local('kg',kg('unchanged'))
+    f.state.identities.set(old,{name:'same',userId:'1234567'})
+    f.state.identities.set(next,{name:'same',userId:'1234567'})
+    const observed = mode==='observed' ? f.hash('tx',old) : undefined
+    f.rotate('tx',old,next,observed)
+    const result=mode==='normal'?await f.run():await f.scoped('tx',{observedRemote:observed})
+    assert.deepEqual(result.rows,[])
+    assert.deepEqual(result.failures,[])
+    assert.equal(f.state.remote[key('tx')],next)
+    assert.equal(f.state.remote[key('kg')],kg('unchanged'))
+    assert.equal(f.state.puts,1)
+    assert.deepEqual(f.state.installs,[])
+    assert.deepEqual(f.state.settings['sync.webdav.cookieIntents'],{})
+    assert.ok(f.state.calls.some(([platform,raw])=>platform==='tx' && raw===old))
+  }
+})
+
+test('QQ renewal with missing authenticated IDs preserves an intervening or merely observed cloud key', async () => {
+  for (const observedRemote of [false,true]) {
+    const f=fixture()
+    const old=qq('old'), next=qq('new'), concurrent=qq('concurrent')
+    f.local('tx',old)
+    f.state.remote={[key('tx')]:concurrent,[srcKey]:'web'}
+    for(const raw of [old,next,concurrent]) f.state.identities.set(raw,{name:'same',userId:'1234567'})
+    const observed = observedRemote ? f.hash('tx',concurrent) : undefined
+    f.rotate('tx',old,next,observed)
+    const result=await f.scoped('tx',{observedRemote:observed})
+    assert.equal(result.rows.length + result.failures.length,1)
+    assert.equal(f.state.puts,0)
+    assert.equal(f.state.settings[key('tx')],next)
+    assert.equal(f.state.remote[key('tx')],concurrent)
+    assert.equal(Object.values(f.state.settings['sync.webdav.cookieIntents'])[0].kind,'renewal')
+  }
+})

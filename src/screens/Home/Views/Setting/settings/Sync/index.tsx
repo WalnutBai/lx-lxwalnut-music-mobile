@@ -17,7 +17,6 @@ import {
   setIgnoredWebDAVSetting,
 } from '@/core/sync/webdavSync'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
-import Text from '@/components/common/Text'
 import { isWebDAVIgnoreItem } from '@/core/sync/syncHelpers'
 import { EnterBlock } from '@/components/common/EnterAnim'
 import Section from '../../components/Section'
@@ -31,14 +30,14 @@ import Select from '../../components/Select'
 import ProgressRow from './ProgressRow'
 import SyncProgress from './SyncProgress'
 import WebDAVConflictDialog, { groupConflicts } from './WebDAVConflictDialog'
-import { rowTitle } from './conflictPresentation'
+import WebDAVIgnoreList from './WebDAVIgnoreList'
 import WebDAVConfigDialog, { type WebDAVConfigDialogType } from './WebDAVConfigDialog'
 
 type ScreenTask = 'sync' | 'upload' | 'download'
 
 export default memo(() => {
   const t = useI18n()
-  const { s, ak } = useAk()
+  const { s } = useAk()
   const isAutoSync = useSettingValue('sync.webdav.autoSync')
   const autoSyncFrequency = useSettingValue('sync.webdav.autoSyncFrequency')
   const isSyncLists = useSettingValue('sync.webdav.syncLists')
@@ -46,7 +45,10 @@ export default memo(() => {
   const isSyncSettings = useSettingValue('sync.webdav.syncSettings')
   const isSyncUserApis = useSettingValue('sync.webdav.syncUserApis')
   const isSyncCookies = useSettingValue('sync.webdav.syncCookies')
-  const ignoredSettings: string[] = (useSettingValue('sync.webdav.ignoredSettings') ?? []).filter(isWebDAVIgnoreItem)
+  const savedIgnored = useSettingValue('sync.webdav.ignoredSettings')
+  const [ignoreBeforeSave, setIgnoreBeforeSave] = useState<string[] | null>(null)
+  const ignoredSettings = ignoreBeforeSave ?? [...new Set((savedIgnored ?? []).filter(isWebDAVIgnoreItem))]
+  const [ignoreOpen, setIgnoreOpen] = useState(false)
 
   const [screenTask, setScreenTask] = useState<ScreenTask | null>(null)
   const activeTask = useRef<ScreenTask | null>(null)
@@ -112,15 +114,19 @@ export default memo(() => {
 
   const changeIgnore = async (id: string, ignored: boolean, revision?: number) => {
     if (activeTask.current || getWebDAVSyncStatus().busy) return
+    setIgnoreBeforeSave(ignoredSettings)
     try {
       const result = await setIgnoredWebDAVSetting(id, ignored, revision)
       if (!result) return
-      toast(t(ignored ? 'setting_sync_webdav_ignored_local' : 'setting_sync_webdav_ignore_restored'))
-      if (ignored && !getWebDAVSyncStatus().pending.length) conflictDialog.current?.setVisible(false)
-      if (!ignored && ignoredSettings.length === 1) ignoredDialog.current?.setVisible(false)
+      if (revision !== undefined) {
+        toast(t(ignored ? 'setting_sync_webdav_ignored_local' : 'setting_sync_webdav_ignore_restored'))
+        if (ignored && !getWebDAVSyncStatus().pending.length) conflictDialog.current?.setVisible(false)
+      }
       return result
     } catch {
       toast(t('setting_sync_webdav_ignore_save_failed'), 'long')
+    } finally {
+      setIgnoreBeforeSave(null)
     }
   }
 
@@ -235,16 +241,16 @@ export default memo(() => {
         </View>
 
         <CheckGrid items={syncItems} />
-        {ignoredSettings.length ? (
-          <View style={{ paddingHorizontal: s(12) }}>
-            <ProgressRow
-              label={t('setting_sync_webdav_ignored_count', { count: ignoredSettings.length })}
-              actionLabel={t('setting_sync_webdav_edit_config')}
-              disabled={disabled}
-              onPress={() => ignoredDialog.current?.setVisible(true)}
-            />
-          </View>
-        ) : null}
+        <View style={{ paddingHorizontal: s(12) }}>
+          <ProgressRow
+            label={t('setting_sync_webdav_ignored_count', { count: ignoredSettings.length })}
+            actionLabel={t('setting_sync_webdav_ignore_manage')}
+            onPress={() => {
+              setIgnoreOpen(true)
+              ignoredDialog.current?.setVisible(true)
+            }}
+          />
+        </View>
         <AkRow
           label={t('setting_sync_webdav_auto')}
           active={isAutoSync}
@@ -280,14 +286,16 @@ export default memo(() => {
         onClose={() => { setWebDAVConflictDialogOpen(false) }}
         onIgnore={(id: string, revision: number) => changeIgnore(id, true, revision)}
       />
-      <ConfirmAlert ref={ignoredDialog} title={t('setting_sync_webdav_ignored_settings')} cancelText={t('close')} showConfirm={false}>
-        {ignoredSettings.map(id => (
-          <View key={id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: s(4) }}>
-            <Text color={ak.fg} style={{ flex: 1 }}>{rowTitle(id.split(':', 1)[0], id, id, t)}</Text>
-            <AkButton size="sm" variant="ghost" disabled={disabled}
-              onPress={() => { void changeIgnore(id, false) }}>{t('setting_sync_webdav_unignore')}</AkButton>
-          </View>
-        ))}
+      <ConfirmAlert
+        ref={ignoredDialog}
+        title={t('setting_sync_webdav_ignore_title', { count: ignoredSettings.length })}
+        cancelText={t('setting_data_done')}
+        showConfirm={false}
+        onHide={() => setIgnoreOpen(false)}
+        width="90%"
+      >
+        {ignoreOpen ? <WebDAVIgnoreList ignored={ignoredSettings} disabled={disabled}
+          onChange={(id, value) => { void changeIgnore(id, value) }} /> : null}
       </ConfirmAlert>
     </EnterBlock>
   )

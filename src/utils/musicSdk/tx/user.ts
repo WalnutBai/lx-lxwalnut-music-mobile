@@ -195,7 +195,14 @@ export default {
       if (/^\d+$/.test(returnedId) && returnedId !== musicid && kind !== 'wechat') {
         throw new QQAuthenticationError()
       }
-      if ((!native || mode === 'manual') && !returnedId && !nickname)
+      // Other self-profile ID fields may use a different namespace. Only use one
+      // when the server explicitly returns the matching account ID.
+      const alternateId = ownInfo?.userId ?? ownInfo?.userid ?? ownInfo?.user_id
+      const verifiedId = returnedId || (
+        (typeof alternateId === 'string' || Number.isSafeInteger(alternateId)) &&
+        normalizeQQAccountId(String(alternateId).trim()) === musicid ? musicid : ''
+      )
+      if ((!native || mode === 'manual') && !verifiedId && !nickname)
         throw new Error('QQ音乐用户信息验证失败')
       if (native && mode === 'profile' && (!nickname || !avatar)) {
         try {
@@ -237,7 +244,7 @@ export default {
             ? `https://q1.qlogo.cn/g?b=qq&nk=${musicid}&s=640`
             : ''),
         uin: musicid,
-        ...(mode === 'manual' && returnedId ? { verifiedAccountId: returnedId } : {}),
+        ...(mode === 'manual' && verifiedId ? { verifiedAccountId: verifiedId } : {}),
       }
     }
 

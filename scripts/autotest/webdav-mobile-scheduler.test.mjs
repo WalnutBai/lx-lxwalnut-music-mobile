@@ -893,3 +893,58 @@ test('historical obsolete setting conflicts and scopes disappear without touchin
   assert.deepEqual(new Set(f.api.getWebDAVSyncStatus().pending.map(row=>row.id)),new Set([valid.id,theme.id,playlistConflict.id]))
   assert.deepEqual(f.calls,[])
 })
+
+test('offline manager adds and removes valid settings without a pending conflict, saving each revision', async () => {
+  const f = fixture({
+    'sync.webdav.url': '', 'sync.webdav.autoSync': false,
+    'sync.webdav.syncSettings': false, 'sync.webdav.syncThemes': false,
+  })
+  const id = 'settings:font.fixture'
+  const theme = 'themes:pack'
+  let saves = 0
+  f.st.onIgnoreSave = () => { saves++ }
+  const first = await f.api.setIgnoredWebDAVSetting(id, true)
+  assert.ok(first)
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettings'], [id])
+  assert.equal(await f.api.setIgnoredWebDAVSetting(id, true), undefined)
+  assert.equal(await f.api.setIgnoredWebDAVSetting('settings:obsolete', true), undefined)
+  assert.ok(await f.api.setIgnoredWebDAVSetting(theme, true))
+  assert.ok(await f.api.setIgnoredWebDAVSetting(id, false))
+  assert.ok(await f.api.setIgnoredWebDAVSetting(theme, false))
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettings'], [])
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettingRevisions'], { [id]: 2, [theme]: 2 })
+  assert.equal(saves, 4)
+  assert.deepEqual(f.calls, [])
+  assert.deepEqual(f.reads, [])
+  assert.equal(f.tasks.length, 0)
+})
+
+test('conflict-source ignore with version zero still requires a current pending row; management does not', async () => {
+  const f = fixture()
+  const id = 'settings:font.fixture'
+  assert.equal(f.api.getWebDAVSyncStatus().pendingRevision, 0)
+  assert.equal(await f.api.setIgnoredWebDAVSetting(id, true, 0), undefined)
+  assert.equal(await f.api.setIgnoredWebDAVSetting(id, true, 99), undefined)
+  assert.ok(await f.api.setIgnoredWebDAVSetting(id, true))
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettings'], [id])
+})
+
+test('manager keeps other selections and saved ignore versions on a rejected write and blocks concurrent changes', async () => {
+  const f = fixture()
+  const a = 'settings:font.fixture', b = 'settings:quality.fixture'
+  let release
+  f.st.onIgnoreSave = () => new Promise(resolve => { release = resolve })
+  const writing = f.api.setIgnoredWebDAVSetting(a, true)
+  while (!release) await flush()
+  assert.equal(await f.api.setIgnoredWebDAVSetting(b, true), undefined)
+  release()
+  await writing
+  f.st.onIgnoreSave = undefined
+  f.st.failIgnoreSave = true
+  await assert.rejects(f.api.setIgnoredWebDAVSetting(b, true), /fixture save failed/)
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettings'], [a])
+  assert.deepEqual(f.settings['sync.webdav.ignoredSettingRevisions'], { [a]: 1 })
+  assert.equal(f.api.getWebDAVSyncStatus().busy, null)
+  assert.deepEqual(f.calls, [])
+  assert.equal(f.tasks.length, 0)
+})

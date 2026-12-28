@@ -274,7 +274,7 @@ test('KG uses isolated profile validation and validates the returned identity', 
   assert.equal(api.state.setting[kgKey], kg)
 })
 
-test('KG builds an isolated HTTPS profile request with the candidate only; errors cannot fall back to the legacy transport', async () => {
+test('KG builds an isolated HTTP profile request with the candidate only; errors cannot fall back to the legacy transport', async () => {
   const requests = []
   let reply = { statusCode: 200, body: { status: 1, userId: '2345678' } }
   const module = { exports: {} }
@@ -301,7 +301,7 @@ test('KG builds an isolated HTTPS profile request with the candidate only; error
   assert.equal((await module.exports.getUserInfo(kg, true)).success, true)
   const [[transport, url, options]] = requests
   assert.equal(transport, 'isolated')
-  assert.equal(url, 'https://relation.user.kugou.com/v1/get_my_userinfo')
+  assert.equal(url, 'http://relation.user.kugou.com/v1/get_my_userinfo')
   assert.equal(options.headers.Cookie, 'userid=2345678; token=fixture-kg; mid=fixture-mid')
   reply = { statusCode: 200, body: { status: 1 } }
   assert.equal((await module.exports.getUserInfo(kg, true)).success, false, 'missing identity is not accepted')

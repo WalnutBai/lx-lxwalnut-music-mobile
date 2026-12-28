@@ -3,7 +3,7 @@ import settingState from '@/store/setting/state'
 import { updateSetting } from '@/core/common'
 import {
   applyWebDAVSourceDownload, buildWebDAVSourceUpload, getLocalWebDAVSources, sourceMapping, pairSources,
-  prepareWebDAVSources, mergeWebDAVSources, sourceScriptDigests, sourceMappingComplete, withSourceDigests, type WebDAVSourceMapping,
+  prepareWebDAVSources, recoverLocalWebDAVSources, recoverWebDAVSources, WebDAVSourceScriptDamage, mergeWebDAVSources, sourceScriptDigests, sourceMappingComplete, withSourceDigests, type WebDAVSourceMapping,
 } from './webdavSources'
 import {
   applyWebDAVCookieDownload, applyWebDAVLogout, buildWebDAVCookieUpload, buildWebDAVLogoutUpload,
@@ -27,7 +27,6 @@ type Options = {
   choices: Readonly<Record<string, WebDAVChoice>>
   isCurrent: () => boolean
   getRevision: () => number
-  onProgress?: (done: number, total: number) => void
 }
 const parseEnvelope = (body: string, version?: string) => {
   const result: unknown = JSON.parse(body)
@@ -52,8 +51,9 @@ type SourcePending = {
 }
 type SourceMappingState = WebDAVSourceMapping | { base: WebDAVSourceMapping; pending: SourcePending; mergeBase?: boolean }
 
-export const syncSharedSources = async (options: Options) => {
-  const { target, mode, choices, isCurrent, getRevision, onProgress } = options
+export const syncSharedSources = async (options: Options, allowCloudRecovery = true): Promise<WebDAVConflictRow[]> => {
+  const { target, choices, isCurrent, getRevision } = options
+  let { mode } = options
   const record = await getRecord<SourceMappingState>(target)
   const pendingState = record.mapping && !Array.isArray(record.mapping) ? record.mapping : undefined
   const pending = pendingState?.pending
@@ -65,13 +65,38 @@ export const syncSharedSources = async (options: Options) => {
   const revision = getRevision()
   const expectStored = hadStoredSources(record.mapping)
   const readLocal = async () => prepareWebDAVSources(await getLocalWebDAVSources(expectStored))
-  const localData = await readLocal()
-  const remoteData = remote === undefined ? undefined : prepareWebDAVSources(remote)
+  const stillCurrent = () => isCurrent() && revision === getRevision()
+  const chose = (side: WebDAVChoice) => mode === 'resolve' && Object.entries(choices).some(([id, choice]) =>
+    choice === side && (id === SOURCE || id.startsWith(SOURCE + ':')))
+  let remoteData: ReturnType<typeof prepareWebDAVSources> | undefined
+  try {
+    remoteData = remote === undefined ? undefined : prepareWebDAVSources(remote)
+  } catch (error) {
+    if (!(error instanceof WebDAVSourceScriptDamage) || !allowCloudRecovery || pending || !storedMapping.length ||
+        !(mode === 'sync' || mode === 'upload' || chose('local'))) throw error
+    const source = await readLocal()
+    const repaired = recoverWebDAVSources(remote, source, storedMapping, true)
+    if (!repaired.repaired || !stillCurrent() || digest((await readLocal()).rows) !== digest(source.rows) || !stillCurrent()) throw changed()
+    const result = await writeTarget(target, JSON.stringify({
+      ...parsed!.envelope, version: '2', lastModified: Date.now(), data: repaired.data.backup,
+    }), current, stillCurrent)
+    if (result !== 'written') throw failedWrite(result)
+    webDAVSyncLog.info(`event=source_repair status=complete side=remote count=${repaired.repaired}`)
+    // Re-read after repair; conflict choices refer to the previous, damaged snapshot.
+    return syncSharedSources({ ...options, mode: mode === 'resolve' ? 'inspect' : mode }, false)
+  }
+  const local = remoteData && !pending && storedMapping.length && (mode === 'sync' || mode === 'download' || chose('remote'))
+    ? await recoverLocalWebDAVSources(await getLocalWebDAVSources(expectStored, true), remoteData, storedMapping, stillCurrent)
+    : { data: await readLocal(), repaired: 0 }
+  if (!stillCurrent()) throw changed()
+  if (local.repaired) {
+    webDAVSyncLog.info(`event=source_repair status=complete count=${local.repaired}`)
+    // The old choices described a different snapshot; refresh them without replaying any.
+    if (mode === 'resolve') mode = 'inspect'
+  }
+  const localData = local.data
   const L = localData.rows
   const R = remoteData?.rows
-  const stillCurrent = () => isCurrent() && revision === getRevision()
-  if (!stillCurrent()) throw changed()
-  onProgress?.(0, L.length)
   const hash = (entries: typeof L) => digest(entries.map(entry => entry.script))
   const hashScript = sourceScriptDigests()
   const LHash = hash(L)
@@ -214,7 +239,6 @@ export const syncSharedSources = async (options: Options) => {
   }
   const completed = sharedRecordComplete(next, next, mapping)
   if (digest(record) !== digest(completed)) await saveRecord(target, completed)
-  onProgress?.(L.length, L.length)
   return []
 }
 
@@ -250,7 +274,7 @@ const readCookieRound = async (options: CookieOptions) => {
   const current = await readTarget(target, mode === 'resolve' || mode === 'inspect')
   const parsed = current.kind === 'present' ? parseEnvelope(current.body, '3') : undefined
   if (!isCurrent()) throw changed()
-  if (!parsed && fileRecord.remote !== undefined) webDAVSyncLog.warn('event=cookie_read status=remote_missing action=recreate')
+  if (!parsed && fileRecord.remote !== undefined) throw missing()
   const old = !parsed ? await readTarget(legacy, mode === 'resolve' || mode === 'inspect') : undefined
   const data = parsed?.data ?? (old?.kind === 'present' ? parseEnvelope(old.body).data : undefined)
   if (data && (('cookies' in data && !objectRecord(data.cookies)) ||
@@ -298,9 +322,7 @@ export const syncSharedCookies = async (options: CookieOptions) => {
       await ensureWebDAVCookiePersistence()
     }
   }
-  const platforms = options.preflight ? [options.preflight] : options.onlyCookie ? [options.onlyCookie] : WEBDAV_COOKIE_PLATFORMS
-  for (const [index, platform] of platforms.entries()) {
-    options.onProgress?.(index, platforms.length)
+  for (const platform of options.preflight ? [options.preflight] : options.onlyCookie ? [options.onlyCookie] : WEBDAV_COOKIE_PLATFORMS) {
     if (!isCurrent()) throw changed()
     if (options.skip?.(platform)) continue
     const publication = options.publications?.[platform]
@@ -341,20 +363,16 @@ export const syncSharedCookies = async (options: CookieOptions) => {
       observedRemote === RHash && intent.observedRemote === RHash &&
       L.kind === 'cookie' && (R.kind === 'cookie' || R.kind === 'empty')
     if (LHash !== RHash && L.kind !== 'native' && R.kind !== 'native') {
-      if (observed) L = await verify(platform, local)
-      else [L, R] = await Promise.all([verify(platform, local), verify(platform, remote)])
+      if (observed) {
+        L = await verify(platform, local)
+        if (platform === 'tx' && L.kind === 'cookie' && L.proof?.status === 'valid' &&
+            !L.entry.accountId && intent.before === RHash) R = await verify(platform, remote)
+      } else [L, R] = await Promise.all([verify(platform, local), verify(platform, remote)])
     }
     if (!stillCurrent()) { if (options.onlyCookie) throw changed(); failures.push(title + '：账号已变化'); continue }
     let direction = observed && L.kind === 'cookie' && L.proof?.status === 'valid' &&
       L.entry.accountId ? 'upload' as const :
       chooseCookieDirection(L, R, LHash, RHash, record, mode, intent?.kind === 'renewal' ? intent : undefined)
-    const proofState = (side: CookieSide) => side.kind === 'cookie' ? side.proof?.status ?? 'unchecked' : side.kind
-    const accountTail = (side: CookieSide) => {
-      const id = side.kind === 'cookie' ? side.entry.accountId : side.kind === 'logout' ? side.identity?.accountId : undefined
-      return id ? id.slice(-4) : '-'
-    }
-    webDAVSyncLog.info(`event=cookie_judge platform=${platform} mode=${mode} direction=${direction} local_state=${L.kind} remote_state=${R.kind} local_proof=${proofState(L)} remote_proof=${proofState(R)} local_account=${accountTail(L)} remote_account=${accountTail(R)} local_hash=${LHash.slice(0, 8)} remote_hash=${RHash.slice(0, 8)} record_local=${record.local?.slice(0, 8) ?? '-'} record_remote=${record.remote?.slice(0, 8) ?? '-'}`)
-    if (direction === 'conflict') webDAVSyncLog.warn(`event=cookie_conflict platform=${platform} reason=account_or_state_mismatch local_account=${accountTail(L)} remote_account=${accountTail(R)} local_state=${L.kind} remote_state=${R.kind}`)
     const outcome: CookieOutcome = { raw: rawLocal, conflict: direction === 'conflict', read,
       proof: L.kind === 'cookie' ? L.proof ?? (options.proof?.status === 'valid' && options.proof.cookie === L.entry.cookie ? options.proof : undefined) : undefined }
     outcomes[platform] = outcome
@@ -381,11 +399,13 @@ export const syncSharedCookies = async (options: CookieOptions) => {
     if (((options.onlyCookie || (publication && intent?.kind === 'renewal')) && direction === 'download') ||
         (mode === 'upload' && direction === 'download') ||
         (mode === 'download' && direction === 'upload')) direction = 'hold'
-    webDAVSyncLog.info(`event=cookie_plan status=planned platform=${platform} mode=${mode} direction=${direction} local_state=${L.kind} cloud_state=${R.kind}`)
+    const identityRelation = L.kind === 'cookie' && R.kind === 'cookie' && L.proof?.status === 'valid' && R.proof?.status === 'valid'
+      ? compareWebDAVCookieAccounts(L.entry, R.entry) : 'unknown'
+    webDAVSyncLog.info(`event=cookie_plan status=planned platform=${platform} mode=${mode} direction=${direction} local_state=${L.kind} cloud_state=${R.kind} identity=${identityRelation}`)
     if (mode === 'inspect' || candidateRows.length || direction === 'hold' || direction === 'unavailable') {
       await saveConflict(candidateRows)
       rows.push(...candidateRows)
-      if (direction === 'unavailable') webDAVSyncLog.warn(`event=cookie_plan status=unverified platform=${platform} action=keep_local`)
+      if (direction === 'unavailable') failures.push(title + '：暂无法验证，保留原登录')
       continue
     }
     try {
@@ -458,7 +478,6 @@ export const syncSharedCookies = async (options: CookieOptions) => {
       failures.push(title + '：' + safeWebDAVFailure(error))
     }
   }
-  options.onProgress?.(platforms.length, platforms.length)
   if (Object.keys(mobileDownload).length) {
     if (isCurrent() && getRevision() === revision) updateSetting(mobileDownload, 'webdav')
     else failures.push('手机凭证：本机配置已变化，未覆盖')

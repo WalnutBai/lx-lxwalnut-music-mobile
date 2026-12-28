@@ -366,12 +366,16 @@ export const listMusicUpdatePosition = async (
 }
 
 export const listMusicClear = async (ids: string[]): Promise<string[]> => {
+  const builtIn = new Set<string>([LIST_IDS.DEFAULT, LIST_IDS.LOVE, LIST_IDS.TEMP])
+  if (ids.some(id => !builtIn.has(id))) await loadUserListsForEdit()
   const changedIds: string[] = []
-  for (const id of ids) {
-    const list = await getListMusics(id)
-    if (!list.length) continue
-    setMusicList(id, [])
+  for (const id of new Set(ids)) {
+    if (!builtIn.has(id) && !userLists.some(list => list.id === id)) continue
+    // An explicit clear must persist [] even when the empty UI cache came from damaged storage.
+    const stored = await getStoredListMusics(id)
+    if (Array.isArray(stored) && !stored.length && !allMusicList.get(id)?.length) continue
     changedIds.push(id)
   }
+  for (const id of changedIds) setMusicList(id, [])
   return changedIds
 }

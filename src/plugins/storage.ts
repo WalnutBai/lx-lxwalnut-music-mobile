@@ -31,15 +31,20 @@ const tryParse = <T>(raw: string, context?: string): T | null => {
   }
 }
 
-const parseMeta = (meta: string): string[] => {
-  if (meta.startsWith(PART_MARKER)) {
-    return tryParse<string[]>(meta.slice(PART_MARKER.length), 'parseMeta') ?? []
-  }
-  return meta.replace(LEGACY_MARKER, '').split(keySplit)
+export class StorageCorruptionError extends Error {}
+
+const parseMeta = (meta: string, key: string): string[] => {
+  const marker = meta.startsWith(PART_MARKER) ? PART_MARKER : LEGACY_MARKER
+  const keys = marker === PART_MARKER
+    ? tryParse<unknown>(meta.slice(marker.length), 'parseMeta')
+    : meta.slice(marker.length).split(keySplit)
+  // A damaged manifest must never read or remove another record's keys.
+  return Array.isArray(keys) && keys.every((part, index) => part === marker + key + index) ? keys : []
 }
 
-const handleGetData = async <T>(meta: string): Promise<T | null> => {
-  const keys = parseMeta(meta)
+const handleGetData = async <T>(meta: string, key: string): Promise<T | null> => {
+  const keys = parseMeta(meta, key)
+  if (!keys.length) return null
   const datas = await AsyncStorage.multiGet(keys)
   const missing = datas.filter(([, value]) => value == null).map(([key]) => key)
   if (missing.length) {
@@ -59,7 +64,7 @@ export const saveData = async (key: string, value: any) => {
   try {
     const old = await AsyncStorage.getItem(key)
     if (old && (old.startsWith(PART_MARKER) || old.startsWith(LEGACY_MARKER))) {
-      oldPartKeys = parseMeta(old)
+      oldPartKeys = parseMeta(old, key)
     }
   } catch {}
 
@@ -89,12 +94,12 @@ export const getData = async <T = unknown>(key: string, strict = false): Promise
   }
   if (value == null) return value
   if (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER)) {
-    const result = await handleGetData<T>(value)
-    if (strict && result == null) throw new Error(`Invalid storage data: ${key}`)
+    const result = await handleGetData<T>(value, key)
+    if (strict && result == null) throw new StorageCorruptionError(`Invalid storage data: ${key}`)
     return result
   }
   const result = tryParse<T>(value, key)
-  if (strict && result == null) throw new Error(`Invalid storage data: ${key}`)
+  if (strict && result == null) throw new StorageCorruptionError(`Invalid storage data: ${key}`)
   return result
 }
 
@@ -108,7 +113,7 @@ export const removeData = async (key: string) => {
   }
   const toRemove = [key]
   if (value && (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER))) {
-    toRemove.push(...parseMeta(value))
+    toRemove.push(...parseMeta(value, key))
   }
   try {
     await AsyncStorage.multiRemove(toRemove)
@@ -142,7 +147,7 @@ export const getDataMultiple = async <T extends readonly string[]>(keys: T) => {
   const promises: Array<Promise<unknown>> = []
   for (const [key, value] of datas) {
     if (value && (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER))) {
-      promises.push(handleGetData(value))
+      promises.push(handleGetData(value, key))
     } else {
       promises.push(Promise.resolve(value ? tryParse(value, key) : value))
     }
@@ -185,12 +190,14 @@ export const saveDataMultiple = async (datas: Array<[string, any]>, beforeWrite?
   let oldPartKeys: string[] = []
   try {
     const olds = await AsyncStorage.multiGet(datas.map(([key]) => key))
-    for (const [, old] of olds) {
+    for (const [key, old] of olds) {
       if (old && (old.startsWith(PART_MARKER) || old.startsWith(LEGACY_MARKER))) {
-        oldPartKeys.push(...parseMeta(old))
+        oldPartKeys.push(...parseMeta(old, key))
       }
     }
-  } catch {}
+  } catch (error) {
+    if (beforeWrite) throw error
+  }
 
   beforeWrite?.()
   try {
@@ -216,7 +223,7 @@ export const removeDataMultiple = async (keys: string[]) => {
   for (const [key, value] of datas) {
     allKeys.push(key)
     if (value && (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER))) {
-      allKeys.push(...parseMeta(value))
+      allKeys.push(...parseMeta(value, key))
     }
   }
   try {

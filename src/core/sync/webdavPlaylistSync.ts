@@ -1,6 +1,7 @@
 import { webDAVSyncLog } from '@/core/webdavMusic/logger'
 import { LIST_IDS } from '@/config/constant'
 import { getStoredListMusics, getStoredUserLists } from '@/utils/data'
+import { StorageCorruptionError } from '@/plugins/storage'
 import { validateListBackup } from './listBackupCompat'
 import {
   buildPlaylistBase,
@@ -52,31 +53,36 @@ const checkDuplicateTracks = (data: SharedPlaylists) => {
   }
 }
 // Read storage directly: the UI may already have cached an empty fallback for damaged data.
-const readLocal = async (base: PlaylistBase | undefined, onProgress?: (done: number, total: number) => void): Promise<LX.List.ListDataFull> => {
+const readLocal = async (base: PlaylistBase | undefined, cloud?: SharedPlaylists) => {
   const directory = await getStoredUserLists(true)
   if (directory == null && base?.userList.length) throw new WebDAVSyncFailure('本地歌单目录缺失')
   const known = new Set(base?.userList.filter(item => item.list.length).map(item => item.id))
-  const total = 2 + (directory?.length ?? 0)
-  let done = 0
-  onProgress?.(0, total)
-  const tick = async <T,>(promise: Promise<T>) => {
-    const result = await promise
-    done++
-    onProgress?.(done, total)
-    return result
-  }
-  const readSongs = async (id: string, hadTracks = false) => {
-    const songs = await getStoredListMusics(id, true)
-    if (songs == null && hadTracks) throw new WebDAVSyncFailure('本地歌单歌曲数据缺失')
+  const repairs: Array<{ id: string; musics: LX.List.ListMusics }> = []
+  const readSongs = async (id: string, hadTracks = false, counterpart?: LX.List.ListMusics) => {
+    let songs: LX.List.ListMusics | null
+    try {
+      songs = await getStoredListMusics(id, true)
+    } catch (error) {
+      if (!(error instanceof StorageCorruptionError) || !hadTracks || !counterpart?.length) throw error
+      songs = null
+    }
+    if (songs == null && hadTracks || songs != null && !Array.isArray(songs)) {
+      if (!hadTracks || !counterpart?.length) throw new WebDAVSyncFailure('本地歌单歌曲数据无效或缺失')
+      repairs.push({ id, musics: counterpart })
+      return counterpart
+    }
     return songs ?? []
   }
+  const cloudLists = new Map(cloud?.userList.map(item => [item.id, item.list]))
   const [defaultList, loveList, tempList, userList] = await Promise.all([
-    tick(readSongs(LIST_IDS.DEFAULT, !!base?.defaultList.length)),
-    tick(readSongs(LIST_IDS.LOVE, !!base?.loveList.length)),
+    readSongs(LIST_IDS.DEFAULT, !!base?.defaultList.length, cloud?.defaultList),
+    readSongs(LIST_IDS.LOVE, !!base?.loveList.length, cloud?.loveList),
     readSongs(LIST_IDS.TEMP),
-    Promise.all((directory ?? []).map(async item => ({ ...item, list: await tick(readSongs(item.id, known.has(item.id))) }))),
+    Promise.all((directory ?? []).map(async item => ({ ...item, list: await readSongs(item.id, known.has(item.id), cloudLists.get(item.id)) }))),
   ])
-  return validateListBackup({ defaultList, loveList, tempList, userList })
+  const data = validateListBackup({ defaultList, loveList, tempList, userList })
+  checkDuplicateTracks(project(data))
+  return { data, repairs }
 }
 type PlaylistEnvelope = Record<string, unknown> & { data: LX.List.ListDataFull }
 const parse = (body: string): PlaylistEnvelope => {
@@ -87,6 +93,38 @@ const parse = (body: string): PlaylistEnvelope => {
   const list = validateListBackup(data)
   checkDuplicateTracks(project(list))
   return { ...header, data: list }
+}
+
+// A missing/malformed song array is recoverable only when the known matching list
+// still exists locally. A valid empty array is an intentional clear, not damage.
+const repairCloudSongs = (body: string, base: PlaylistBase, local: SharedPlaylists): string | undefined => {
+  const value: unknown = JSON.parse(body)
+  if (!objectRecord(value) || !objectRecord(value.data) || !Array.isArray(value.data.userList)) return
+  const data = value.data
+  const directory = data.userList as unknown[]
+  let repaired = false
+  const songs = (raw: unknown, hadTracks: boolean, counterpart?: LX.List.ListMusics) => {
+    if (Array.isArray(raw) || !hadTracks || !counterpart?.length) return raw
+    repaired = true
+    return counterpart
+  }
+  const localLists = new Map(local.userList.map(item => [item.id, item.list]))
+  const known = new Set(base.userList.filter(item => item.list.length).map(item => item.id))
+  const next = {
+    ...value,
+    lastModified: Date.now(),
+    data: {
+      ...data,
+      defaultList: songs(data.defaultList, !!base.defaultList.length, local.defaultList),
+      loveList: songs(data.loveList, !!base.loveList.length, local.loveList),
+      userList: directory.map((item: unknown) => objectRecord(item) && typeof item.id === 'string' && !privateListId.test(item.id)
+        ? { ...item, list: songs(item.list, known.has(item.id), localLists.get(item.id)) } : item),
+    },
+  }
+  if (!repaired) return
+  const result = JSON.stringify(next)
+  parse(result)
+  return result
 }
 
 const retainTrackProperties = (list: LX.Music.MusicInfo[], previous?: LX.Music.MusicInfo[]) => {
@@ -116,32 +154,51 @@ type PlaylistOptions = {
   choices: Readonly<Record<string, WebDAVChoice>>
   isCurrent: () => boolean
   getRevision: () => number
-  onProgress?: (done: number, total: number) => void
 }
 const abortChanged = () => new WebDAVSyncFailure('歌单已变化，请重新查看')
 const GROUP = 'lists'
 
 export const syncSharedPlaylists = async ({
-  target, mode, choices, isCurrent, getRevision, onProgress,
+  target, mode, choices, isCurrent, getRevision,
 }: PlaylistOptions): Promise<WebDAVConflictRow[]> => {
   const record = await getRecord(target)
-  const original = await readTarget(target, mode === 'resolve' || mode === 'inspect')
+  let original = await readTarget(target, mode === 'resolve' || mode === 'inspect')
   if (!isCurrent()) throw abortChanged()
-  const cloud = original.kind === 'present' ? parse(original.body) : undefined
   const revision = getRevision()
   const current = () => isCurrent() && revision === getRevision()
   const localBase = localPlaylistBase(record)
-  let progressReported = false
-  const read = (report = false) => readLocal(localBase, report ? onProgress : undefined)
-  const local = await global.list_event.readWebDAVLists(() => {
-    const report = !progressReported
-    progressReported = true
-    return read(report)
-  })
-  if (!current()) throw abortChanged()
-  const L = project(local)
+  const read = async () => (await readLocal(localBase)).data
+  const settledBase = record.base && record.base.local === record.local && record.base.remote === record.remote &&
+    !record.pending && !record.applying && !record.applied ? record.base : undefined
+  let cloud: PlaylistEnvelope | undefined
+  if (original.kind === 'present') {
+    try {
+      cloud = parse(original.body)
+    } catch (error) {
+      if (!settledBase || mode !== 'sync') throw error
+      const local = project(await global.list_event.readWebDAVLists(read))
+      const body = repairCloudSongs(original.body, settledBase, local)
+      if (!body) throw error
+      const hash = hashLists(local)
+      const written = await writeTarget(target, body, original, async () =>
+        current() && hashLists(project(await global.list_event.readWebDAVLists(read))) === hash && current())
+      if (written !== 'written') throw new WebDAVSyncFailure('云端歌单已变化或缺少写入版本，未修复')
+      if (!current()) throw abortChanged()
+      // Compare the repaired cloud file as a normal sync; don't fabricate a pending receipt.
+      original = await readTarget(target, true)
+      if (original.kind !== 'present' || !current()) throw abortChanged()
+      cloud = parse(original.body)
+    }
+  }
   const R = cloud ? project(cloud.data) : undefined
-  checkDuplicateTracks(L)
+  const mayRepair = R && settledBase &&
+    (mode === 'sync' || mode === 'download' || mode === 'resolve' && Object.values(choices).includes('remote'))
+  const { data: local, repaired } = mayRepair
+    ? await global.list_event.repairWebDAVListMusics(() => readLocal(localBase, R), current)
+    : { data: await global.list_event.readWebDAVLists(read), repaired: false }
+  if (!current()) throw abortChanged()
+  if (repaired && mode === 'resolve') mode = 'inspect'
+  const L = project(local)
   const localHash = hashLists(L)
   const remoteHash = R && hashLists(R)
   const identical = localHash === remoteHash

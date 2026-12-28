@@ -24,7 +24,7 @@ const compareVer=(left,right)=>{
   return 0
 }
 const key=constants.storageDataPrefix.setting
-const harness=async disk=>{
+const harness=async (disk, sourceBackup)=>{
   const storage={getData:async id=>structuredClone(disk.get(id)??null),saveData:async(id,value)=>disk.set(id,structuredClone(value)),removeData:async id=>disk.delete(id)}
   const state=evaluate('src/store/setting/state.ts',{'@/config/defaultSetting':defaults})
   const config=evaluate('src/config/setting.ts',{
@@ -38,14 +38,18 @@ const harness=async disk=>{
     '@/config/constant':constants,'@/plugins/storage':storage,'@/utils/log':{log:{error(){}}},
   },{state_event:{configUpdated:(...args)=>changes.push(args)}})
   action.initSetting((await config.initSetting()).setting)
+  const sourceRestores=[]
   const helpers=evaluate('src/core/sync/syncHelpers.ts',{
     '@/core/list':{},'@/store/list/state':{},'@/store/setting/state':state,'@/config/defaultSetting':defaults,
     '@/config/constant':constants,'@/utils/data':{},'@/core/player/playStatsStore':{},'@/utils/data/download':{},'@/store/download/state':{},
     '@/core/oneDrive/auth':{},'@/core/common':{updateSetting:action.updateSetting},'@/core/playDetailProfile':profiles,
-    '@/core/userApi':{},'@/plugins/storage':storage,'@/utils/fs':{},'@/utils/nativeModules/musicRecognition':{},
+    '@/core/userApi':{
+      getUserApiBackupSnapshot:async()=>sourceBackup,
+      overwriteUserApis:async data=>sourceRestores.push({data,settings:structuredClone(state.default.setting)}),
+    },'@/plugins/storage':storage,'@/utils/fs':{},'@/utils/nativeModules/musicRecognition':{getRecognitionSource:async()=>undefined},
     './playHistoryCompat':{},'./listBackupCompat':{},
   })
-  return {state:state.default,action,helpers,changes}
+  return {state:state.default,action,helpers,changes,sourceRestores}
 }
 const AST=path=>ts.createSourceFile(path,read(path),ts.ScriptTarget.Latest,true)
 const find=(node,predicate)=>{
@@ -118,4 +122,41 @@ test('actual startup, action persistence, backup restore and projected WebDAV da
   await f.action.flushSetting(true)
   f=await harness(disk)
   assert.equal(current()['localRec.dailyCache'],null)
+})
+
+
+test('local backup restores source selection only together with selected source data', async()=>{
+  const keys=['common.apiSource','common.apiSourceMode','common.apiSourceBySource']
+  const local={'common.apiSource':'user_api_a','common.apiSourceMode':'platform',
+    'common.apiSourceBySource':{tx:'user_api_a',wy:'user_api_a'}}
+  const remote={'common.apiSource':'user_api_b','common.apiSourceMode':'global',
+    'common.apiSourceBySource':{tx:'user_api_b'}}
+  const empty={'common.apiSource':'','common.apiSourceMode':'global','common.apiSourceBySource':{}}
+  const sources={list:[{id:'user_api_b',name:'B'}],scripts:{user_api_b:'fixture script'}}
+  const pick=(settings)=>Object.fromEntries(keys.map(k=>[k,settings[k]]))
+  const donor=await harness(new Map(),sources)
+  donor.action.updateSetting({...remote,'player.volume':0.2})
+  const settingsOnly=await donor.helpers.getAllDataForSync({settings:true,userApis:false})
+  const all=await donor.helpers.getAllDataForSync({settings:true,userApis:true})
+  assert.equal(settingsOnly.userApis,undefined)
+  assert.deepEqual(pick(all.settings),remote)
+  assert.deepEqual(all.userApis,sources)
+  for(const [backup,selection,expected,restores] of [
+    [all,{settings:true,userApis:false},local,0],
+    [{...settingsOnly,settings:{...settingsOnly.settings,...empty}},{settings:true,userApis:false},local,0],
+    [settingsOnly,{settings:true,userApis:true},local,0],
+    [all,{settings:false,userApis:true},local,1],
+    [all,{settings:true,userApis:true},remote,1],
+  ]){
+    const receiver=await harness(new Map())
+    receiver.action.updateSetting({...local,'player.volume':0.8})
+    await receiver.helpers.restoreBackupData(backup,selection)
+    assert.deepEqual(pick(receiver.state.setting),expected)
+    assert.equal(receiver.state.setting['player.volume'],selection.settings?0.2:0.8)
+    assert.equal(receiver.sourceRestores.length,restores)
+    if(restores){
+      assert.deepEqual(receiver.sourceRestores[0].data,sources)
+      assert.deepEqual(pick(receiver.sourceRestores[0].settings),expected)
+    }
+  }
 })

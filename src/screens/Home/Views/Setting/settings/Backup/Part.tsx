@@ -40,7 +40,12 @@ const OPTIONS: Array<{
 
 let cachedSelection: LX.ConfigFile.BackupSelection | null = null
 const selectionReady = getData<LX.ConfigFile.BackupSelection>(SELECTION_STORAGE_KEY)
-  .then((saved) => (cachedSelection = { ...INITIAL_SELECTION, ...(saved ?? {}), downloadTasks: false }))
+  .then((saved) => (cachedSelection = {
+    ...INITIAL_SELECTION,
+    ...(saved ?? {}),
+    downloadTasks: false,
+    userApis: saved?.userApis ?? saved?.settings ?? INITIAL_SELECTION.userApis,
+  }))
   .catch(() => (cachedSelection = { ...INITIAL_SELECTION }))
 
 export default memo(() => {
