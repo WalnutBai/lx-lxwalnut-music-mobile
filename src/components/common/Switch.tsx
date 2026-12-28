@@ -31,7 +31,6 @@ export default memo(({ value, onChange, disabled = false }: SwitchProps) => {
     progress.value = withTiming(value ? 1 : 0, { duration: 180 })
   }, [value, progress])
 
-  const trackStyle = useAnimatedStyle(() => ({ opacity: progress.value }))
   const thumbStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: progress.value * (TRACK_WIDTH - THUMB_SIZE - THUMB_MARGIN * 2) }],
   }))
@@ -56,16 +55,6 @@ export default memo(({ value, onChange, disabled = false }: SwitchProps) => {
           justifyContent: 'center',
         }}
       >
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              borderRadius: TRACK_HEIGHT / 2,
-              backgroundColor: theme['c-primary'],
-            },
-            trackStyle,
-          ]}
-        />
         <Animated.View
           style={[
             {
