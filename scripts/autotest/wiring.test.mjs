@@ -60,3 +60,8 @@ test('下载路径变更要触发一次新目录扫描', () => {
   assert.match(src, /configUpdated[\s\S]{0,200}download\.path/)
   assert.match(src, /download_path_changed/)
 })
+
+test('AM 旧播放地址缓存不能绕过本地解密缓存检查', () => {
+  const src = read('core/music/online.ts')
+  assert.match(src, /if \(!isRefresh && enableCacheValidation && currentMusicInfo\.source !== 'am'\)/)
+})

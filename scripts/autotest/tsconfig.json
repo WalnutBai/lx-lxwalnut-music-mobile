@@ -11,8 +11,10 @@
     "rootDir": "../.."
   },
   "include": [
+    "../../src/core/init/player/resumePolicy.ts",
     "../../src/screens/Home/Views/LocalMusic/scanPlan.ts",
     "../../src/core/apiSourceReconcile.ts",
+    "../../src/core/amPlaylist.ts",
     "../../src/core/manualCookieReplacement.ts",
     "../../src/core/platformPlaylistRequests.ts",
     "../../src/utils/musicSdk/tx/qqCookie.ts",

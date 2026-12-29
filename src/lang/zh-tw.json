@@ -1694,5 +1694,16 @@
   "play_stats_source_joox": "JOOX音樂",
   "play_stats_source_am": "Apple Music",
   "plugin_manage_api_settings": "API 設定",
-  "linglan_api_url_invalid": "介面位址必須以 http:// 或 https:// 開頭"
+  "linglan_api_url_invalid": "介面位址必須以 http:// 或 https:// 開頭",
+  "setting_sync_webdav_config": "WebDAV 設定",
+  "setting_sync_webdav_cancel_save_message": "正在驗證雲端服務可用性，是否取消儲存？",
+  "setting_sync_webdav_continue_wait": "繼續等待",
+  "setting_sync_webdav_cancel_save": "取消儲存",
+  "setting_sync_webdav_save_failed": "儲存失敗：{reason}",
+  "setting_sync_webdav_save_success": "儲存成功",
+  "setting_sync_webdav_test_save": "測試並儲存",
+  "setting_sync_webdav_testing_save": "連通性測試中",
+  "setting_sync_webdav_edit_config": "編輯 >",
+  "setting_sync_service_help": "透過 LX 同步服務同步歌單和不喜歡列表。",
+  "setting_sync_service_address_required": "請先填寫服務位址"
 }

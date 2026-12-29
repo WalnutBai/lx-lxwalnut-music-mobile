@@ -10,7 +10,7 @@ import { useI18n } from '@/lang'
 
 type PluginSource = LX.OnlineSource | 'qs' | 'joox' | 'am'
 
-const SOURCES: PluginSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'am']
+const SOURCES: PluginSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'joox', 'am']
 
 export default memo(() => {
   const t = useI18n()
@@ -49,7 +49,7 @@ export default memo(() => {
     if (apiId) next[source] = apiId
     else delete next[source]
     updateSetting({ 'common.apiSourceBySource': next })
-    if (apiId && apiId !== 'linglan_api')
+    if (apiId && apiId !== 'linglan_api' && apiId !== 'builtin')
       void setUserApi(apiId)
         .catch(() => {})
         .finally(refreshUserApiRoutes)
@@ -72,8 +72,8 @@ export default memo(() => {
       </View>
       {mode === 'platform'
         ? SOURCES.map((source) => {
-            const selectedId = bySource[source] || ''
-            const label = selectedId === 'linglan_api'
+            const selectedId = bySource[source] || (source === 'joox' ? 'builtin' : '')
+            const label = selectedId === 'builtin' ? '内置' : selectedId === 'linglan_api'
               ? linglanApiEnabled ? 'API（聆澜）' : '（无）'
               : selectedId
                 ? pluginNameById[selectedId] || '插件已删除'
@@ -82,7 +82,9 @@ export default memo(() => {
               <View style={styles.row} key={source}>
                 <Text>{t(`source_real_${source}`)}</Text>
                 <DorpDownMenu
-                  menus={source === 'am'
+                  menus={source === 'joox'
+                    ? [{ action: 'builtin', label: '内置' }, ...userApis.map((api) => ({ action: api.id, label: api.name }))]
+                    : source === 'am'
                     ? [{ action: 'linglan_api', label: linglanApiEnabled ? 'API（聆澜）' : '（无）' }, ...pluginMenus]
                     : pluginMenus}
                   activeId={selectedId}

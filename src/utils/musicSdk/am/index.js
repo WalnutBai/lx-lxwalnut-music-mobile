@@ -482,6 +482,10 @@ const am = {
   },
 
   getMusicUrl(songInfo, type) {
+    const configured = resolveUserApiAdapter('am')
+    if (/^user_api/.test(configured.id) && configured.adapter?.getMusicUrl) {
+      return configured.adapter.getMusicUrl(songInfo, type)
+    }
     return {
       canceleFn() {},
       promise: getLinglanAmPlayUrl(songInfo, type).then((result) => ({

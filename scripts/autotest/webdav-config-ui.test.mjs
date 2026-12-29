@@ -148,7 +148,7 @@ test('A01/A02/A03/A04/A06: edit all fields locally, test once, atomically save f
   assert.deepEqual(f.commits, [next])
   assert.deepEqual(f.settings, next)
   assert.equal(f.visible(), false)
-  assert.deepEqual(f.toasts, [])
+  assert.deepEqual(f.toasts, ['setting_sync_webdav_save_success'])
 })
 
 test('A05: failed test keeps edit contents and allows a retry without updating settings', async () => {
@@ -223,7 +223,7 @@ test('A10: continue waiting commits successful response already returned, failur
     f.confirmations[0].resolve(false); await flush(); f.render()
     assert.equal(f.tests[0].signal.aborted, false)
     assert.deepEqual(f.commits, succeeded ? [next] : [])
-    assert.deepEqual(f.toasts, succeeded ? [] : ['setting_sync_webdav_save_failed'])
+    assert.deepEqual(f.toasts, succeeded ? ['setting_sync_webdav_save_success'] : ['setting_sync_webdav_save_failed'])
     assert.equal(f.visible(), !succeeded)
   }
 })

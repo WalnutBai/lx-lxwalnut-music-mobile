@@ -10,6 +10,7 @@ import {
   isBuiltinAmEnabled,
 } from './amBuiltin'
 import type { UserApiAmMeta } from './userApi'
+import { parseAttributeList, resolveUrl, parseMediaPlaylist, type AmMediaPlaylist } from './amPlaylist'
 
 /**
  * 聆澜音源（新澜音乐服务）。
@@ -61,17 +62,12 @@ interface HlsVariant {
   codec: string
 }
 
-interface AmMediaPlaylist {
-  mapUri: string
-  mediaUri: string
-  prefetchKey: string
-  songKey: string
-}
 
 export const getLinglanApiKey = (): string =>
   String(settingState.setting['common.linglanApiKey'] ?? '').trim()
 
-export const isLinglanEnabled = (): boolean => getLinglanApiKey().length > 0
+export const isLinglanEnabled = (): boolean =>
+  settingState.setting['common.linglanApiEnabled'] !== false && getLinglanApiKey().length > 0
 
 const linglanHeaders = (apiKey: string) => ({
   'Content-Type': 'application/json',
@@ -84,7 +80,7 @@ export const getLinglanMusicUrl = async (
   quality: LX.Quality
 ): Promise<LinglanMusicUrlResult> => {
   const apiKey = getLinglanApiKey()
-  if (!apiKey) throw new Error('未配置聆澜 API Key')
+  if (!isLinglanEnabled()) throw new Error('聆澜 API 未启用或未配置 Key')
 
   const songId = String(
     (songInfo as any)?.songmid ?? (songInfo as any)?.id ?? (songInfo as any)?.meta?.songId ?? ''
@@ -97,8 +93,9 @@ export const getLinglanMusicUrl = async (
     timeout: 20000,
   }).promise
 
-  const data = (body ?? {}) as LinglanMusicUrlBody
-  const code = Number(data.code)
+  const response = (body ?? {}) as LinglanMusicUrlBody & { data?: LinglanMusicUrlBody }
+  const data = response.data && typeof response.data === 'object' ? response.data : response
+  const code = Number(response.code ?? data.code ?? statusCode)
   if (!body || Number.isNaN(code)) {
     throw new Error(`聆澜 API 响应异常 (${statusCode})`)
   }
@@ -134,41 +131,6 @@ export const getLinglanMusicUrl = async (
 // ---------------------------------------------------------------------------
 // HLS / 解密模板
 // ---------------------------------------------------------------------------
-
-const parseAttributeList = (text: string): Record<string, string> => {
-  const attrs: Record<string, string> = {}
-  let i = 0
-  while (i < text.length) {
-    const eq = text.indexOf('=', i)
-    if (eq < 0) break
-    const key = text.slice(i, eq).trim()
-    let j = eq + 1
-    let value = ''
-    if (text[j] === '"') {
-      const end = text.indexOf('"', j + 1)
-      if (end < 0) break
-      value = text.slice(j + 1, end)
-      const next = text.indexOf(',', end)
-      i = next < 0 ? text.length : next + 1
-    } else {
-      const end = text.indexOf(',', j)
-      value = text.slice(j, end < 0 ? text.length : end)
-      i = end < 0 ? text.length : end + 1
-    }
-    if (key) attrs[key] = value
-  }
-  return attrs
-}
-
-const resolveUrl = (base: string, relative: string): string => {
-  const rel = String(relative || '').trim()
-  if (!rel) return base
-  if (/^https?:\/\//i.test(rel)) return rel
-  if (rel.startsWith('//')) return `${base.slice(0, base.indexOf('://') + 1)}${rel}`
-  const clean = base.split('?')[0].split('#')[0]
-  const slash = clean.lastIndexOf('/')
-  return slash >= 0 ? `${clean.slice(0, slash + 1)}${rel}` : rel
-}
 
 const fetchText = async (url: string): Promise<string> => {
   const { body, statusCode } = await httpFetch(url, {
@@ -239,35 +201,6 @@ const pickVariant = (variants: HlsVariant[], quality: LX.Quality): HlsVariant | 
   return highest(aac.filter((v) => bandwidthOf(v) < 200000)) ?? highest(aac)
 }
 
-const parseMediaPlaylist = (text: string, baseUrl: string): AmMediaPlaylist => {
-  const lines = text.split('\n').map((line) => line.trim())
-  let mapUri = ''
-  let mediaUri = ''
-  let prefetchKey = ''
-  let songKey = ''
-  for (const line of lines) {
-    if (!line) continue
-    if (line.startsWith('#EXT-X-MAP:')) {
-      const attrs = parseAttributeList(line.slice('#EXT-X-MAP:'.length))
-      if (!mapUri && attrs.URI) mapUri = attrs.URI
-    } else if (line.startsWith('#EXT-X-KEY:')) {
-      const attrs = parseAttributeList(line.slice('#EXT-X-KEY:'.length))
-      const uri = String(attrs.URI ?? '')
-      if (!uri.startsWith('skd://')) continue
-      if (!prefetchKey) prefetchKey = uri
-      else if (!songKey) songKey = uri
-    } else if (!line.startsWith('#')) {
-      if (!mediaUri) mediaUri = line
-    }
-  }
-  return {
-    mapUri: mapUri ? resolveUrl(baseUrl, mapUri) : '',
-    mediaUri: mediaUri ? resolveUrl(baseUrl, mediaUri) : '',
-    prefetchKey,
-    songKey,
-  }
-}
-
 const flatTemplate = (data: Record<string, unknown>): string => {
   const out: Record<string, string> = {}
   for (const key of ['ctx', 'state', 'rcx', 'rax', 'rdx', 'r9', 'rbp']) {
@@ -298,7 +231,7 @@ const requestTemplate = async (
   if (!Number.isNaN(code) && code !== 0 && code !== 200) {
     throw new Error(root.message || `聆澜解密模板错误: ${code}`)
   }
-  let data: any = root.data && typeof root.data === 'object' ? root.data : root
+  let data: any = root.data ?? root
   if (typeof data === 'string') {
     try {
       data = JSON.parse(data)
@@ -371,7 +304,7 @@ const readFailure = (cache: Map<string, { until: number; message: string }>, key
   return ''
 }
 
-const downloadFile = async (url: string, path: string): Promise<void> => {
+const downloadFile = async (url: string, path: string, range?: string): Promise<void> => {
   // 先写 .part，完整下载后再改名；中途被杀进程不会留下被误判为完整的缓存。
   const partPath = `${path}.part`
   await RNFetchBlob.fs.unlink(partPath).catch(() => {})
@@ -379,14 +312,46 @@ const downloadFile = async (url: string, path: string): Promise<void> => {
     path: partPath,
     fileCache: false,
     timeout: 120000,
-  }).fetch('GET', url, { 'User-Agent': WEB_UA, Accept: '*/*' })
+  }).fetch('GET', url, { 'User-Agent': WEB_UA, Accept: '*/*', ...(range ? { Range: range } : {}) })
   const status = res.respInfo?.status ?? 0
-  if (status !== 200 && status !== 206) {
+  if (range ? status !== 206 : status !== 200 && status !== 206) {
     await RNFetchBlob.fs.unlink(partPath).catch(() => {})
     throw new Error(`下载 AM 音频失败 (${status})`)
   }
+  if (range) {
+    const [start, end] = range.slice('bytes='.length).split('-').map(Number)
+    if (Number((await RNFetchBlob.fs.stat(partPath)).size) !== end - start + 1) {
+      await RNFetchBlob.fs.unlink(partPath).catch(() => {})
+      throw new Error('AM 音频片段长度不符')
+    }
+  }
   if (await RNFetchBlob.fs.exists(path)) await RNFetchBlob.fs.unlink(path).catch(() => {})
   await RNFetchBlob.fs.mv(partPath, path)
+}
+
+const assembleHlsAudio = async (
+  segments: AmMediaPlaylist['segments'],
+  path: string
+): Promise<void> => {
+  const partPath = `${path}.part`
+  const segmentPath = `${path}.segment`
+  await RNFetchBlob.fs.unlink(partPath).catch(() => {})
+  try {
+    for (const segment of segments) {
+      await downloadFile(segment.url, segmentPath, segment.range)
+      await RNFetchBlob.fs.appendFile(
+        partPath,
+        await RNFetchBlob.fs.readFile(segmentPath, 'base64'),
+        'base64'
+      )
+      await RNFetchBlob.fs.unlink(segmentPath)
+    }
+    if (!(await existsWithData(partPath))) throw new Error('AM 音频片段为空')
+    await RNFetchBlob.fs.mv(partPath, path)
+  } finally {
+    await RNFetchBlob.fs.unlink(segmentPath).catch(() => {})
+    await RNFetchBlob.fs.unlink(partPath).catch(() => {})
+  }
 }
 
 const readSmallText = async (path: string, maxBytes = 512 * 1024): Promise<string | null> => {
@@ -418,7 +383,7 @@ export const getLinglanAmPlayUrl = async (
 ): Promise<LinglanMusicUrlResult> => {
   const builtin = isBuiltinAmEnabled()
   const apiKey = getLinglanApiKey()
-  if (!builtin && !apiKey) throw new Error('未配置聆澜 API Key')
+  if (!builtin && !isLinglanEnabled()) throw new Error('聆澜 API 未启用或未配置 Key')
 
   const songId = String(
     (songInfo as any)?.songmid ?? (songInfo as any)?.id ?? (songInfo as any)?.meta?.songId ?? ''
@@ -471,11 +436,10 @@ export const getLinglanAmPlayUrl = async (
         mediaText = await fetchText(variant.uri)
       }
       media = parseMediaPlaylist(mediaText, baseUrl)
-      const sourceUrl = media.mapUri || media.mediaUri
-      if (!sourceUrl) throw new Error('AM 播放列表缺少音频地址')
-      mediaPath = `${cacheDir()}/am_${adamId}_${quality}.hls.mp4`
+      if (!media.segments.length) throw new Error('AM 播放列表缺少音频地址')
+      mediaPath = `${cacheDir()}/am_${adamId}_${quality}.hls.v2.mp4`
       if (!(await existsWithData(mediaPath))) {
-        await downloadFile(sourceUrl, mediaPath)
+        await assembleHlsAudio(media.segments, mediaPath)
       }
       await RNFetchBlob.fs.unlink(sourcePath).catch(() => {})
     }

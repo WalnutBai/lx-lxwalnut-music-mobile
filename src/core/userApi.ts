@@ -21,7 +21,8 @@ import { storageDataPrefix } from '@/config/constant'
 import settingState from '@/store/setting/state'
 import { updateSetting } from './common'
 import { planApiSourceReconcile } from './apiSourceReconcile'
-import { getLinglanApiKey, LINGLAN_AM_QUALITYS } from './linglanApi'
+import { isLinglanEnabled, LINGLAN_AM_QUALITYS } from './linglanApi'
+import { isBuiltinAmEnabled } from './amBuiltin'
 
 export type UserApiAmMeta = {
   keyEndpoint?: string
@@ -83,15 +84,14 @@ const runtimes = new Map<string, Runtime>()
 const readyWaiters = new Map<string, ReadyWaiter[]>()
 const loadingIds = new Set<string>()
 
-const ONLINE_SOURCES: UserApiSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'am']
+const ONLINE_SOURCES: UserApiSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'joox', 'am']
 
 export const getConfiguredUserApiId = (source: UserApiSource): string => {
   const setting = settingState.setting
   const globalId = setting['common.apiSource']
-  if (setting['common.apiSourceMode'] !== 'platform') return globalId
-  // joox 不参与「按平台固定插件」（它只有内置实现），按字符串宽松取值即可
+  if (setting['common.apiSourceMode'] !== 'platform') return source === 'joox' ? 'builtin' : globalId
   const bySource = setting['common.apiSourceBySource'] as Partial<Record<string, string>>
-  return bySource[source] || globalId
+  return bySource[source] || (source === 'joox' ? 'builtin' : globalId)
 }
 
 export const resolveUserApiAdapter = (
@@ -130,6 +130,9 @@ export const resolveUserApiAdapter = (
     }
   }
 
+  if (source === 'joox' && (!pinned || pinned === 'builtin')) {
+    return { id: 'builtin', adapter: undefined, isFallback: false }
+  }
   if (pinned && pinned !== globalId) {
     if (pinned === 'linglan_api' && setting['common.linglanApiEnabled'] !== false)
       return { id: pinned, adapter: undefined, isFallback: false }
@@ -175,7 +178,7 @@ export const refreshUserApiRoutes = () => {
   if (!qualityList.qs) qualityList.qs = ['320k', '128k']
   // 聆澜 API Key 配置后，AM 由 App 内置取流，音质表一次性给全；
   // 未配置时回退到插件提供的 am 音质表。
-  if (getLinglanApiKey()) qualityList.am = [...LINGLAN_AM_QUALITYS]
+  if ((isBuiltinAmEnabled() || isLinglanEnabled()) && !/^user_api/.test(resolveUserApiAdapter('am').id)) qualityList.am = [...LINGLAN_AM_QUALITYS]
 
   global.lx.apis = apis as unknown as typeof global.lx.apis
   global.lx.qualityList = qualityList

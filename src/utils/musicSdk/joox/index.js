@@ -1,6 +1,7 @@
+import { resolveUserApiAdapter } from '@/core/userApi'
 import musicSearch from './musicSearch'
 import {
-  getMusicUrl,
+  getMusicUrl as getBuiltinMusicUrl,
   getLyric,
   getPic,
   getMusicDetailPageUrl,
@@ -17,7 +18,20 @@ import {
 const joox = {
   musicSearch,
 
-  getMusicUrl,
+  getMusicUrl(songInfo, type) {
+    const adapter = resolveUserApiAdapter('joox').adapter
+    if (!adapter?.getMusicUrl) return getBuiltinMusicUrl(songInfo, type)
+    const request = adapter.getMusicUrl(songInfo, type)
+    return {
+      canceleFn: request.canceleFn,
+      promise: request.promise
+        .then((result) => {
+          if (!result?.url) throw new Error('plugin returned empty url')
+          return result
+        })
+        .catch(() => getBuiltinMusicUrl(songInfo, type).promise),
+    }
+  },
   getLyric,
   getPic,
   getMusicDetailPageUrl,
