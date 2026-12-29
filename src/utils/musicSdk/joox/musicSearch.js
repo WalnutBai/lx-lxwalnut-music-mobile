@@ -2,6 +2,7 @@ import { httpFetch } from '../../request'
 import { formatPlayTime } from '../../index'
 import { simplify } from '@/utils/simplify-chinese-main'
 import { searchLog } from '@/utils/log'
+import { resolveUserApiAdapter, waitUserApiSourceReady } from '@/core/userApi'
 
 const log = searchLog
 
@@ -118,37 +119,65 @@ export default {
     return list
   },
 
-  search(str, page = 1) {
-    // 搜索接口不接受翻页参数（offset/page 均不生效），第 2 页起直接返回空，
-    // 避免列表里出现重复条目。
-    if (page > 1) {
-      return Promise.resolve({
-        list: [],
-        allPage: 1,
-        limit: PAGE_SIZE,
-        total: 0,
-        source: 'joox',
-      })
+  async search(str, page = 1, limit = PAGE_SIZE) {
+    const configured = resolveUserApiAdapter('joox')
+    if (/^user_api/.test(configured.id)) {
+      try {
+        await waitUserApiSourceReady('joox')
+        const adapter = resolveUserApiAdapter('joox').adapter
+        if (adapter?.search) {
+          const result = await adapter.search({ keyword: str, page, limit }).promise
+          const rows = Array.isArray(result) ? result : result?.list
+          if (Array.isArray(rows) && rows.length) {
+            const list = rows
+              .filter((item) => item && (item.songmid || item.meta?.songId || item.id) && item.name)
+              .map((item) => ({
+                ...item,
+                source: 'joox',
+                songmid: String(item.songmid || item.meta?.songId || item.id).replace(/^joox_/, ''),
+                interval: item.interval || formatPlayTime(Number(item.duration) || 0),
+                types:
+                  item.types ||
+                  item.meta?.qualitys ||
+                  BUILTIN_QUALITYS.map((type) => ({ type, size: null })),
+                _types:
+                  item._types ||
+                  item.meta?._qualitys ||
+                  Object.fromEntries(BUILTIN_QUALITYS.map((type) => [type, { size: null }])),
+              }))
+            if (list.length) {
+              return {
+                list,
+                allPage: Number(result?.allPage) || 1,
+                limit: Number(result?.limit) || limit,
+                total: Number(result?.total) || list.length,
+                source: 'joox',
+              }
+            }
+          }
+        }
+        log.warn('source=joox stage=plugin_search reason=empty_or_unsupported action=builtin')
+      } catch (err) {
+        log.warn(`source=joox stage=plugin_search reason=${err?.message || 'unknown'} action=builtin`)
+      }
     }
 
-    return this.musicSearch(str, page, PAGE_SIZE)
-      .then((result) => {
-        const list = this.filterData(result)
-        this.page = 1
-        this.total = list.length
-        this.allPage = 1
-        log.info(`search_done source=joox keyword="${str}" count=${list.length}`)
-        return {
-          list,
-          allPage: 1,
-          limit: PAGE_SIZE,
-          total: list.length,
-          source: 'joox',
-        }
-      })
-      .catch((err) => {
-        log.error(`request_failed source=joox stage=search reason=${err?.message || 'unknown'}`)
-        throw err
-      })
+    // 内置接口不支持翻页；插件有自己的分页时，上面的调用仍会正常执行。
+    if (page > 1) {
+      return { list: [], allPage: 1, limit: PAGE_SIZE, total: 0, source: 'joox' }
+    }
+
+    try {
+      const result = await this.musicSearch(str, page, PAGE_SIZE)
+      const list = this.filterData(result)
+      this.page = 1
+      this.total = list.length
+      this.allPage = 1
+      log.info(`search_done source=joox keyword="${str}" count=${list.length}`)
+      return { list, allPage: 1, limit: PAGE_SIZE, total: list.length, source: 'joox' }
+    } catch (err) {
+      log.error(`request_failed source=joox stage=search reason=${err?.message || 'unknown'}`)
+      throw err
+    }
   },
 }
