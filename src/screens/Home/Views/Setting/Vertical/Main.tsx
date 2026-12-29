@@ -12,7 +12,7 @@ import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import useBottomInset from '@/hooks/useBottomInset'
 import { getIconSize, getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
 import Basic from '../settings/Basic'
-import { PlayerStrategySettings, PlayerStyleSettings } from '../settings/Player'
+import { BuiltinAmSettings, PlayerStrategySettings, PlayerStyleSettings } from '../settings/Player'
 import PlayerLayoutSettings from '../settings/PlayerLayoutSettings'
 import Content from '../settings/Content'
 import Sync from '../settings/Sync'
@@ -49,7 +49,7 @@ const GROUPS: SettingGroup[] = [
     title: '播放设置',
     description: '播放、播放器布局与声音效果',
     icon: 'play',
-    components: [PlayerStyleSettings, PlayerLayoutSettings, PlayerStrategySettings],
+    components: [PlayerStyleSettings, PlayerLayoutSettings, PlayerStrategySettings, BuiltinAmSettings],
   },
   {
     id: 'content',

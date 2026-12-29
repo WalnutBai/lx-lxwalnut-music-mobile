@@ -1,5 +1,7 @@
-﻿import { useI18n } from '@/lang'
+import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
+import { updateSetting } from '@/core/common'
+import { toast } from '@/utils/tools'
 
 import { EnterBlock } from '@/components/common/EnterAnim'
 import Section from '../../components/Section'
@@ -15,6 +17,7 @@ import PlayerSwitch from './PlayerSwitch'
 import QualityRows, { useQualityRowCount } from './QualityRows'
 import RequestTimeout from './RequestTimeout'
 import ToggleSourceMaxRetry from './ToggleSourceMaxRetry'
+import IsEnableBuiltinAm from './IsEnableBuiltinAm'
 
 export const PlayerStyleSettings = () => {
   const t = useI18n()
@@ -80,5 +83,15 @@ export const PlayerStrategySettings = () => {
         {showLiquidGlass ? <LiquidGlassSettings /> : null}
       </Section>
     </EnterBlock>
+  )
+}
+
+export const BuiltinAmSettings = () => {
+  const visible = useSettingValue('player.showBuiltinAmSwitch')
+  if (!visible) return null
+  return (
+    <Section title="AM 接口" showTitle>
+      <IsEnableBuiltinAm />
+    </Section>
   )
 }

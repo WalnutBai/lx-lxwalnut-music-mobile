@@ -17,6 +17,8 @@ const PLATFORM_LABEL: Record<LX.OnlinePlatformId, keyof Message> = {
   wy: 'source_wy',
   mg: 'source_mg',
   qs: 'source_qs',
+  joox: 'source_joox',
+  am: 'source_am',
   bilibili: 'source_bilibili',
 }
 

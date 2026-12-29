@@ -11,6 +11,7 @@ import {
 } from '@/utils/nativeModules/userApi'
 import {
   log,
+  refreshUserApiRoutes,
   registerUserApiRuntime,
   rejectUserApiRuntime,
   setUserApi,
@@ -201,6 +202,26 @@ export default async (setting: LX.AppSetting) => {
                 : qualityValue
             const qmcMeta = extractQmcMeta(response) ?? extractQmcMeta(data)
 
+            // Apple Music（am）：插件返回 HLS 地址 + keyEndpoint/codec 等解密元数据，
+            // 这里原样透传给播放层（后续由内置 AM 解密模块消费）。
+            const dataRecord = data as Record<string, unknown>
+            const amMeta =
+              source === 'am' &&
+              (typeof dataRecord.keyEndpoint === 'string' ||
+                typeof dataRecord.codec === 'string' ||
+                typeof dataRecord.kind === 'string' ||
+                typeof dataRecord.adamId === 'string')
+                ? {
+                    keyEndpoint:
+                      typeof dataRecord.keyEndpoint === 'string'
+                        ? dataRecord.keyEndpoint
+                        : undefined,
+                    codec: typeof dataRecord.codec === 'string' ? dataRecord.codec : undefined,
+                    kind: typeof dataRecord.kind === 'string' ? dataRecord.kind : undefined,
+                    adamId: typeof dataRecord.adamId === 'string' ? dataRecord.adamId : undefined,
+                  }
+                : undefined
+
             // 汽水 CENC 加密档（hi_res/spatial）：插件返回 {url, spade_a, format, kid}。
             // url 是密文 VOD 直链，直接播放会 Error decoding，必须先本地解密。
             const cencMeta = extractQsCencMeta(data) ?? extractQsCencMeta(response)
@@ -236,6 +257,7 @@ export default async (setting: LX.AppSetting) => {
               isQualityFallback: typeof declared !== 'string',
               ekey: qmcMeta?.ekey,
               format: qmcMeta?.format || cencMeta?.format || undefined,
+              ...(amMeta ? { amMeta } : {}),
             }
           }),
         }
@@ -275,6 +297,22 @@ export default async (setting: LX.AppSetting) => {
         }
       }
     }
+    if (actions.includes('search')) {
+      adapter.search = (params) => {
+        const requestKey = requestId()
+        return {
+          promise: sendUserApiRequest(apiId, {
+            requestKey,
+            data: { source, action: 'search', info: params },
+          }).then((response: unknown) => {
+            if (!response || typeof response !== 'object' || !('data' in response)) {
+              throw new Error('invalid plugin search response')
+            }
+            return response.data
+          }),
+        }
+      }
+    }
     return adapter
   }
 
@@ -308,7 +346,7 @@ export default async (setting: LX.AppSetting) => {
         source as UserApiSource,
         sourceInfo.actions
       )
-      qualityList[source as LX.Source] = sourceInfo.qualitys
+      qualityList[source as keyof LX.QualityList] = sourceInfo.qualitys
     }
     registerUserApiRuntime(apiId, apis, qualityList)
     global.state_event.apiSourceUpdated(apiId)
@@ -349,6 +387,9 @@ export default async (setting: LX.AppSetting) => {
     }
   }
   const pluginsToLoad = list.filter((api) => configuredApiIds.has(api.id))
+  // 即使没有加载任何插件，也要建立 qualityList（内置 AM 需要靠它出现在音源列表中）。
+  refreshUserApiRoutes()
+  void Promise.allSettled(pluginsToLoad.map((api) => setUserApi(api.id, false)))
   // Silent batch update for plugins that opted in and have a recorded source url.
   // Runs after the initial load so replacing a script never races with startup.
   // Failures stay silent so a single bad plugin never blocks startup.

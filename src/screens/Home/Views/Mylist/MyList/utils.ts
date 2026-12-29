@@ -18,6 +18,7 @@ export const sortListMusicInfo = (
   fieldName: 'name' | 'singer' | 'album' | 'time' | 'source',
   localeId: string
 ) => {
+  // console.log(sortType, fieldName, localeId)
   localeId = localeId.replaceAll('_', '-')
   switch (sortType) {
     case 'random':
@@ -143,6 +144,7 @@ export const filterDuplicateMusic = async (
       handleFilter(musicInfoName, index, musicInfo)
     })
   }
+  // console.log(duplicateList)
   const duplicateNames = Array.from(duplicateList)
   duplicateNames.sort((a, b) => a.localeCompare(b))
   return duplicateNames.map((name) => listMap.get(name)!).flat()

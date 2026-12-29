@@ -13,6 +13,7 @@ const handleRequestData = async ({
   cache = 'default',
   ...options
 }) => {
+  // console.log(url, options)
   headers = Object.assign(
     {
       Accept: 'application/json',
@@ -70,6 +71,7 @@ const blobToBuffer = (blob) => {
 }
 
 export const fetchData = (url, { timeout = 13_000, ...options }) => {
+  // console.log('---start---', url)
 
   const controller = new global.AbortController()
   let id = BackgroundTimer.setTimeout(() => {
@@ -91,6 +93,7 @@ export const fetchData = (url, { timeout = 13_000, ...options }) => {
             throw new Error(`Response too large: ${(cl / 1024 / 1024).toFixed(1)}MB`)
           }
           return (options.binary ? resp.blob() : resp.text()).then((text) => {
+            // console.log(options, headers, text)
             return {
               headers: resp.headers.map,
               body: text,
@@ -115,6 +118,7 @@ export const fetchData = (url, { timeout = 13_000, ...options }) => {
           }
         })
         .catch((err) => {
+          // console.log(err, err.code, err.message)
           return Promise.reject(err)
         })
         .finally(() => {

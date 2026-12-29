@@ -7,6 +7,10 @@ export function getFileExtension(quality: LX.Quality, source?: string) {
     if (quality === 'flac' || quality === 'hires' || (quality as string) === 'flac24bit') return 'flac'
     return 'm4a'
   }
+  // JOOX：master/atmos/hires/flac 都是真 FLAC，320k/128k 都是 MP3（见 joox/musicDetail.js 的档位表）
+  if (source === 'joox') {
+    return quality === '320k' || quality === '128k' ? 'mp3' : 'flac'
+  }
   switch (quality) {
     case '128k':
     case '320k':

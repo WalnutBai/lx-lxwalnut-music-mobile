@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import state from './state'
+import { resolveBgTune, type BgTuneParams } from '@/core/bgTune'
 
 export const useSetting = () => {
   const [setting, updateSetting] = useState(state.setting)
@@ -32,4 +33,10 @@ export const useSettingValue = <T extends keyof LX.AppSetting>(key: T): LX.AppSe
   }, [key])
 
   return value
+}
+
+export const useBgTune = (): BgTuneParams => {
+  const stored = useSettingValue('playDetail.bgTune')
+  const rev = useSettingValue('playDetail.bgTuneRev')
+  return useMemo(() => resolveBgTune(stored, rev), [stored, rev])
 }

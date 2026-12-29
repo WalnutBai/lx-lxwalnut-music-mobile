@@ -4,7 +4,12 @@ import {
   isRecommendStreamNearEnd,
   loadMoreRecommendStream,
 } from '@/core/recommendStream'
-import { pause, playNext } from '@/core/player/player'
+import {
+  pause,
+  playNext,
+  getTrackChangeStartedAt,
+  clearTrackChangeStart,
+} from '@/core/player/player'
 import { setStatusText, setIsPlay } from '@/core/player/playStatus'
 import { setStop, updateOptions } from '@/plugins/player'
 import { delayUpdateMusicInfo } from '@/plugins/player/playList'
@@ -15,6 +20,14 @@ export default async (setting: LX.AppSetting) => {
     setIsPlay(true)
     if (playerState.statusText === global.i18n.t('player__getting_url')) {
       setStatusText('')
+    }
+    const startedAt = getTrackChangeStartedAt()
+    if (!startedAt) return
+    clearTrackChangeStart()
+    if (__DEV__) {
+      console.log(
+        `PLAYER_TRACE event=audible gap_ms=${Date.now() - startedAt} song_id=${playerState.musicInfo.id} song="${playerState.musicInfo.name}" mode=${setting['player.togglePlayMethod']}`
+      )
     }
   }
   const setPauseStatus = () => {

@@ -27,6 +27,7 @@ const List = forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, actions }
   const flatListRef = useRef<FlatList>(null)
   const [currentList, setList] = useState<Comment[]>([])
   const [status, setStatus] = useState<Status>('idle')
+  // console.log('render comment list')
 
   useImperativeHandle(ref, () => ({
     setList(list) {

@@ -208,6 +208,7 @@ function sourceFixture(pauseRead, failWrite, onLoad, supportsMultiUserApi = true
     '@/utils/tools': { toast() {} }, '@/plugins/storage': f.storage, '@/config/constant': f.settings,
     '@/store/setting/state': { setting }, './common': { updateSetting() {} },
     './apiSourceReconcile': { planApiSourceReconcile: () => ({}) },
+    './linglanApi': { getLinglanApiKey: () => '', LINGLAN_AM_QUALITYS: [] },
   })
   return { ...f, rows, scripts, user, state, setting, prefix, loaded, revision: () => revision }
 }

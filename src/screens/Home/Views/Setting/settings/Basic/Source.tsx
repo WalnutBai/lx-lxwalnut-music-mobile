@@ -189,7 +189,7 @@ export default memo(() => {
           {t('setting_basic_source_empty')}
         </Text>
       ) : null}
-      {userApiList.length > 0 ? <ApiSourceByPlatform /> : null}
+      <ApiSourceByPlatform />
       {userApiList.length > 0 ? (
         <View style={styles.cards}>
           {userApiList.map((api) => {

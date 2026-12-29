@@ -12,6 +12,7 @@ import { setStatusText } from '@/core/player/playStatus'
 import { useI18n } from '@/lang'
 import playerAction from '@/store/player/action'
 import playerState from '@/store/player/state'
+import { fetchActualQualities as jooxFetchActualQualities } from '@/utils/musicSdk/joox/musicDetail.js'
 
 export interface QualitySelectPopupType {
   show: () => void
@@ -66,11 +67,19 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>((_props
   const { s, palette } = useSheetPalette()
   const { height: windowHeight } = useWindowSize()
   const [selectedQuality, setSelectedQuality] = useState<LX.Quality>(playerState.playQuality)
+  const [jooxQualities, setJooxQualities] = useState<Record<string, { size?: string }> | null>(null)
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
 
   useImperativeHandle(ref, () => ({
     show() {
       setSelectedQuality(playerState.playQuality)
+      setJooxQualities(null)
+      const info = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline | null
+      if (info && (info.source as string) === 'joox') {
+        void jooxFetchActualQualities(info).then((actual) => {
+          if (playerState.playMusicInfo.musicInfo?.id === info.id && actual) setJooxQualities(actual)
+        })
+      }
       panelRef.current?.setVisible(true)
     },
   }))
@@ -94,9 +103,9 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>((_props
   }, [])
 
   const musicInfo = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline | null
-  const qualitys = musicInfo?.meta?._qualitys as
+  const qualitys = jooxQualities ?? (musicInfo?.meta?._qualitys as
     | Record<string, { size?: number | string | null }>
-    | undefined
+    | undefined)
 
   const items = QUALITY_RANK
     .filter((quality) => Boolean(qualitys?.[quality]))

@@ -21,6 +21,14 @@ import { storageDataPrefix } from '@/config/constant'
 import settingState from '@/store/setting/state'
 import { updateSetting } from './common'
 import { planApiSourceReconcile } from './apiSourceReconcile'
+import { getLinglanApiKey, LINGLAN_AM_QUALITYS } from './linglanApi'
+
+export type UserApiAmMeta = {
+  keyEndpoint?: string
+  codec?: string
+  kind?: string
+  adamId?: string
+}
 
 export type UserApiAdapter = {
   getMusicUrl?: (
@@ -34,6 +42,7 @@ export type UserApiAdapter = {
       isQualityFallback: boolean
       ekey?: string
       format?: string
+      amMeta?: UserApiAmMeta
     }>
   }
   getLyric?: (songInfo: LX.Music.MusicInfo) => {
@@ -44,6 +53,9 @@ export type UserApiAdapter = {
     canceleFn: () => void
     promise: Promise<unknown>
   }
+  search?: (params: { keyword: string; page?: number; limit?: number }) => {
+    promise: Promise<unknown>
+  }
 }
 
 /**
@@ -51,8 +63,9 @@ export type UserApiAdapter = {
  *
  * 汽水音乐（qs）比较特殊：它本身有内置取流实现，插件只是可选加速/补全，
  * 所以 qs 允许出现在插件源列表里，但调用方必须保留内置回退。
+ * joox 有内置实现，默认不参与平台固定插件；am 没有内置实现，必须由插件提供。
  */
-export type UserApiSource = LX.OnlineSource | 'qs'
+export type UserApiSource = LX.OnlineSource | 'qs' | 'joox' | 'am'
 
 export type UserApiRuntimeApis = Partial<Record<UserApiSource, UserApiAdapter>>
 
@@ -70,13 +83,14 @@ const runtimes = new Map<string, Runtime>()
 const readyWaiters = new Map<string, ReadyWaiter[]>()
 const loadingIds = new Set<string>()
 
-const ONLINE_SOURCES: UserApiSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs']
+const ONLINE_SOURCES: UserApiSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'am']
 
 export const getConfiguredUserApiId = (source: UserApiSource): string => {
   const setting = settingState.setting
   const globalId = setting['common.apiSource']
   if (setting['common.apiSourceMode'] !== 'platform') return globalId
-  const bySource = setting['common.apiSourceBySource']
+  // joox 不参与「按平台固定插件」（它只有内置实现），按字符串宽松取值即可
+  const bySource = setting['common.apiSourceBySource'] as Partial<Record<string, string>>
   return bySource[source] || globalId
 }
 
@@ -87,7 +101,7 @@ export const resolveUserApiAdapter = (
   const globalId = setting['common.apiSource']
   const pinned =
     setting['common.apiSourceMode'] === 'platform'
-      ? setting['common.apiSourceBySource'][source]
+      ? (setting['common.apiSourceBySource'] as Partial<Record<string, string>>)[source]
       : undefined
 
   // 调试：把脚本收到的 songInfo / quality 和它返回的结果打到调试面板
@@ -117,6 +131,8 @@ export const resolveUserApiAdapter = (
   }
 
   if (pinned && pinned !== globalId) {
+    if (pinned === 'linglan_api' && setting['common.linglanApiEnabled'] !== false)
+      return { id: pinned, adapter: undefined, isFallback: false }
     const pinnedAdapter = runtimes.get(pinned)?.apis[source]
     if (pinnedAdapter) {
       return { id: pinned, adapter: wrap(pinned, pinnedAdapter), isFallback: false }
@@ -155,6 +171,12 @@ export const refreshUserApiRoutes = () => {
       if (qualities) qualityList[source] = qualities
     }
   }
+  // qs 即使没有插件也要有音质表，否则 qs 歌曲存进列表后会显示成“不支持”
+  if (!qualityList.qs) qualityList.qs = ['320k', '128k']
+  // 聆澜 API Key 配置后，AM 由 App 内置取流，音质表一次性给全；
+  // 未配置时回退到插件提供的 am 音质表。
+  if (getLinglanApiKey()) qualityList.am = [...LINGLAN_AM_QUALITYS]
+
   global.lx.apis = apis as unknown as typeof global.lx.apis
   global.lx.qualityList = qualityList
 }
@@ -177,12 +199,12 @@ export const waitUserApiSourceReady = async (
 ): Promise<boolean> => {
   // 哔哩哔哩没有插件概念，内置实现直接取流
   if ((source as string) === 'bilibili') return true
-  // 汽水有内置取流兜底：插件没就绪/初始化失败时可以退回内置实现，不能拦播放
-  const hasBuiltinFallback = source === 'qs'
+  // 汽水/JOOX 有内置取流兜底：插件没就绪/初始化失败时可以退回内置实现，不能拦播放
+  const hasBuiltinFallback = source === 'qs' || (source as string) === 'joox'
   if (!/^user_api/.test(getConfiguredUserApiId(source))) return true
   const resolved = resolveUserApiAdapter(source)
   if (resolved.adapter) return true
-  // 汽水：插件已经加载完却没声明 qs，说明它本来就不支持，直接走内置，不要白等 8 秒
+  // 汽水/JOOX：插件已经加载完却没声明该源，说明它本来就不支持，直接走内置，不要白等 8 秒
   if (hasBuiltinFallback && !loadingIds.has(resolved.id)) return true
   if (!state.list.some((api) => api.id === resolved.id)) return true
   try {

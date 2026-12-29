@@ -40,7 +40,7 @@ test('overwriteUserApis 必须同步插件缓存，并校正音源设置', () =>
 test('删除插件：data 层未命中要重读存储，UI 层不再用 finally 切音源', () => {
   const dataSrc = read('utils/data.ts')
   assert.match(dataSrc, /removedKeys = removeMatched\(\)/)
-  assert.match(dataSrc, /await getUserApiList\(\)\n\s+removedKeys = removeMatched\(\)/)
+  assert.match(dataSrc, /await getUserApiList\(\)\r?\n\s+removedKeys = removeMatched\(\)/)
   assert.match(dataSrc, /replaceUserApiListCache/)
   assert.match(dataSrc, /stripLegacyScript/)
 

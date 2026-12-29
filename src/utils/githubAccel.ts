@@ -38,12 +38,35 @@ type AccelCache = {
 
 const PROXY_HOSTS = [
   'gh-proxy.com',
-  'gh.monlor.com',
-  'gh-proxy.org',
   'gh.nxnow.top',
   'github.tbap.top',
   'ghproxy.imciel.com',
+  'ghproxy.net',
+  'github.dpik.top',
   'ghfast.top',
+  'gh.llkk.cc',
+  'gh-proxy.org',
+  'ghproxy.cc',
+  'ghps.cc',
+  'gh.con.sh',
+  'ghproxy.link',
+  'gitproxy.click',
+  'gh.xxooo.cf',
+  'gh.6ie.xyz',
+  'gh.9qw.xyz',
+  'gh.pylas.xyz',
+  'gh.arislee.com',
+  'gh.imbee.icu',
+  'gh.monlor.com',
+  'gh-proxy.ygxz.in',
+  'ghproxy.homeboyc.cn',
+  'gh.jasonzeng.dev',
+  'gh-proxy.qtad.xyz',
+  'gh-proxy.itlym.eu.org',
+  'hub.whtrys.space',
+  'ghproxy.1888866.xyz',
+  'gh.zhaoyc.xyz',
+  'gh.7sdream.com',
 ]
 
 const JSDELIVR_HOSTS = [
@@ -52,15 +75,24 @@ const JSDELIVR_HOSTS = [
   'gcore.jsdelivr.net',
   'quantil.jsdelivr.net',
   'testingcf.jsdelivr.net',
-  'jsdelivr.b-cdn.net',
   'cdn.jsdmirror.com',
+  'jsdelivr.b-cdn.net',
+  'jsd.onmicrosoft.cn',
+  'jsd.cdn.zzko.cn',
+  'jsd.cdn.wuzhu.de',
 ]
 
 const STATICALLY_HOSTS = ['cdn.statically.io']
 
-const HOSTSWAP_HOSTS = ['raw.githack.com', 'rawcdn.githack.com']
+const HOSTSWAP_HOSTS = ['raw.githack.com', 'rawcdn.githack.com', 'raw.kkgithub.com']
 
-const RAW_ONLY_PROXY_HOSTS = new Set(['ghps.cc', 'gitproxy.click', 'gh.nxnow.top'])
+const RAW_ONLY_PROXY_HOSTS = new Set([
+  'gh.con.sh',
+  'ghproxy.link',
+  'ghps.cc',
+  'gitproxy.click',
+  'gh.nxnow.top',
+])
 
 export const ACCEL_SOURCES: AccelSource[] = [
   ...PROXY_HOSTS.map<AccelSource>((host) => ({
@@ -247,18 +279,11 @@ const writeCache = async (cache: AccelCache) => {
 
 const withCacheBust = (url: string) => `${url}${url.includes('?') ? '&' : '?'}lx=${Date.now()}`
 
-const LIVE_KINDS = new Set(['proxy', 'direct'])
-
-const isLiveSource = (source: { kind: string }) => LIVE_KINDS.has(source.kind)
-
 const orderByProbe = (candidates: AccelCandidate[], measured: AccelProbeResult[]) => {
   const latencyMap = new Map(measured.map((item) => [item.id, item.latency]))
   const reachable = candidates
     .filter((candidate) => latencyMap.has(candidate.id))
-    .sort((a, b) => {
-      const liveDiff = Number(!isLiveSource(a)) - Number(!isLiveSource(b))
-      return liveDiff || latencyMap.get(a.id)! - latencyMap.get(b.id)!
-    })
+    .sort((a, b) => latencyMap.get(a.id)! - latencyMap.get(b.id)!)
   const rest = candidates.filter((candidate) => !latencyMap.has(candidate.id))
   return [...reachable, ...rest]
 }
@@ -287,9 +312,7 @@ export const fetchViaAccel = async <T>(
   if (!candidates.length) throw new Error('no accelerator available')
 
   const cache = await readCache(CACHE_MAX_AGE)
-  const preferred =
-    cache &&
-    candidates.find((candidate) => candidate.id === cache.sourceId && isLiveSource(candidate))
+  const preferred = cache && candidates.find((candidate) => candidate.id === cache.sourceId)
   if (preferred) {
     try {
       const { body } = await timedGet(preferred.url, timeout)

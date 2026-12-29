@@ -28,7 +28,7 @@ export const planApiSourceReconcile = (input: {
   let bySourceChanged = false
   for (const source of input.sources) {
     const id = bySource[source]
-    if (id && !availableIds.has(id)) {
+    if (id && id !== 'linglan_api' && !availableIds.has(id)) {
       delete bySource[source]
       bySourceChanged = true
     }

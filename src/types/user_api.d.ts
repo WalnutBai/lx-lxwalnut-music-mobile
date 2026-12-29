@@ -1,7 +1,7 @@
 declare namespace LX {
   namespace UserApi {
     type UserApiSourceInfoType = 'music'
-    type UserApiSourceInfoActions = 'musicUrl' | 'lyric' | 'pic'
+    type UserApiSourceInfoActions = 'musicUrl' | 'lyric' | 'pic' | 'search'
 
     interface UserApiSourceInfo {
       name: string
@@ -10,7 +10,7 @@ declare namespace LX {
       qualitys: LX.Quality[]
     }
 
-    type UserApiSources = Record<LX.Source, UserApiSourceInfo>
+    type UserApiSources = Partial<Record<LX.Source | 'qs' | 'joox' | 'am', UserApiSourceInfo>>
 
     interface UserApiInfo {
       id: string

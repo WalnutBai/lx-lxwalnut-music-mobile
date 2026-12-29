@@ -40,6 +40,7 @@ export const usePageVisible = (
     let visible = hasVisible(visibleNames, state.componentIds)
     const handlecheck = (ids: InitState['componentIds']) => {
       const res = hasVisible(visibleNames, ids)
+      // console.log(visible, res, res == visible)
       if (res == visible) return
       visible = res
       onChange(visible)

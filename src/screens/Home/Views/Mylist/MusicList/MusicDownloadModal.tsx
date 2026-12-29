@@ -20,6 +20,7 @@ import AnimatedSlideUpPanel, {
 } from '@/components/common/AnimatedSlideUpPanel'
 import { SHEET, SheetFrame, useSheetPalette } from '@/components/common/menu/sheetKit'
 import { useAk } from '@/screens/Home/Views/Setting/prts/useAk'
+import { fetchActualQualities as jooxFetchActualQualities } from '@/utils/musicSdk/joox/musicDetail.js'
 import { useSettingValue } from '@/store/setting/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
@@ -169,8 +170,40 @@ function MusicDownloadModal(_props: MusicDownloadModalProps, ref: Ref<MusicDownl
             selectedInfo.current = detailedInfo
             calcQualitys(detailedInfo)
           }
-        } else if ((info.source as string) === 'qs') {
-          const detailedInfo = await fetchQsDetailedQuality(info as LX.Music.MusicInfoOnline)
+        } else if ((info.source as string) === 'joox') {
+          // JOOX 搜索不带体积，打开弹窗时用 music_express 探测真实大小；
+          // 探测不到的档位直接不展示，避免出现 UNKNOWN。
+          const actual = (await jooxFetchActualQualities(
+            info as LX.Music.MusicInfoOnline
+          )) as Record<string, { size: string }> | null
+          if (actual && Object.keys(actual).length) {
+            const order = ['master', 'atmos', 'hires', 'flac', '320k', '128k'] as const
+            const qualitys = order
+              .filter((type) => actual[type])
+              .map((type) => ({ type: type as LX.Quality, size: actual[type].size }))
+            if (qualitys.length) {
+              const _qualitys: Record<string, { size: string | null }> = {}
+              for (const { type, size } of qualitys) _qualitys[type] = { size: size ?? null }
+              const detailedInfo = {
+                ...(info as LX.Music.MusicInfoOnline),
+                meta: {
+                  ...(info as LX.Music.MusicInfoOnline).meta,
+                  qualitys,
+                  _qualitys: _qualitys as LX.Music.MusicInfoOnline['meta']['_qualitys'],
+                },
+              } as LX.Music.MusicInfoOnline
+              selectedInfo.current = detailedInfo
+              calcQualitys(detailedInfo)
+            }
+          }
+        } else if (info.source === 'qs') {
+          // 汽水搜索不带体积，打开弹窗时按 seo_track 补真实体积。
+          // force=true：即使插件接管也展示汽水内置档位（320k/128k）的参考体积，
+          // 否则 qualitys 里 size 一直是空，弹窗音质后面不显示大小。
+          const detailedInfo = await fetchQsDetailedQuality(
+            info as LX.Music.MusicInfoOnline,
+            true
+          )
           if (detailedInfo !== info) {
             selectedInfo.current = detailedInfo
             calcQualitys(detailedInfo)

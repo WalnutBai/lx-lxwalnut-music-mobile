@@ -12,6 +12,7 @@ import { extname, stat } from '@/utils/fs'
 import { handleFileMusicAction, handleFileJSAction, handleFileLXMCAction } from './fileAction'
 
 const handleLinkAction = async (link: string) => {
+  // console.log(link)
   const [url, hash] = link.split('#')
   const [type, action, ...paths] = url.replace('lxmusic://', '').split('/')
   const params: {
@@ -93,6 +94,7 @@ const handleFileAction = async (link: string) => {
   // player cannot open, so it is queued as-is; file:// links are better served by the plain
   // path stat() derived, which every reader downstream understands.
   const musicFile = link.startsWith('content://') ? { ...file, path: link } : file
+  // console.log(file)
   switch (ext) {
     case 'json':
     case 'lxmc':

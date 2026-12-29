@@ -473,9 +473,10 @@ const accountViewFixture = ({
     '@/utils/musicSdk/kg/user': {},
     '@/utils/tools': { toMD5: (value) => value },
     '@/core/common': { updateSetting },
-    '@/utils/log': { txLog: { info: (...args) => logs.push(args.join(' ')) } },
+    '@/utils/log': { txLog: { info: (...args) => logs.push(args.join(' ')) }, LOG_SOURCE: { ACCOUNT: 'ACCOUNT' }, createLog: () => ({ info: (...args) => logs.push(args.join(' ')), warn: (...args) => logs.push(args.join(' ')) }) },
   }, {
     global: {
+      app_event: { webdavSyncChanged() {}, emit() {}, on() {} },
       state_event: {
         on: (_event, listener) => configListeners.add(listener),
         off: (_event, listener) => configListeners.delete(listener),
@@ -585,8 +586,8 @@ test('logout with no prior Cookie cancels pending manual first login without any
   assert.equal(q.saved(), '')
   const myPage = readFileSync(new URL('../../src/screens/Home/Vertical/MyPage.tsx', import.meta.url), 'utf8')
   const qqWebLogin = readFileSync(new URL('../../src/components/QQWebLoginModal.tsx', import.meta.url), 'utf8')
-  assert.match(myPage, /onEdited=\{\(\) => cancelManualCookieReplacement\(sheetPlatform\)\}/)
-  assert.match(myPage, /replaceManualPlatformCookie\(\s*sheetPlatform,\s*text,\s*sheetPlatform === 'wy' \? enqueueWyCookieNativeSync : undefined/)
+  assert.match(myPage, /const openCookieEditor = \(\) => \{[\s\S]*?cancelManualCookieReplacement\(id\)/)
+  assert.match(myPage, /saveManualPlatformCookie\(\s*id,\s*cookieDraft,\s*id === 'wy' \? enqueueWyCookieNativeSync : undefined/)
   assert.doesNotMatch(myPage, /updateSetting\(\{ 'common\.(?:wy|tx)_cookie': text \}/)
   assert.match(myPage, /setPlatformSheetOpen\(true\)[\s\S]*onHide=\{\(\) => setPlatformSheetOpen\(false\)\}/)
   assert.match(qqWebLogin, /const handleLogout = async \(\) => \{\s*cancelManualCookieReplacement\('tx'\)/)

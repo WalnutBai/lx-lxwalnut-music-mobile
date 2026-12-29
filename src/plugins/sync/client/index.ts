@@ -12,6 +12,7 @@ import { SYNC_CODE } from '../constants'
 let connectId = 0
 
 const handleConnect = async (host: string, authCode?: string) => {
+  // console.log(hostInfo)
   const id = connectId
   const urlInfo = parseUrl(host)
   await disconnectServer(false)
