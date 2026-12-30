@@ -22,6 +22,7 @@ export enum AES_MODE {
 }
 
 export const generateRsaKey = async () => {
+  // console.log(sourceFilePath, targetFilePath)
   const key = (await CryptoModule.generateRsaKey()) as { publicKey: string; privateKey: string }
   return {
     publicKey: `${KEY_PREFIX.publicKeyStart}\n${key.publicKey}${KEY_PREFIX.publicKeyEnd}`,
@@ -34,6 +35,7 @@ export const rsaEncrypt = async (
   key: string,
   padding: RSA_PADDING
 ): Promise<string> => {
+  // console.log(sourceFilePath, targetFilePath)
   return CryptoModule.rsaEncrypt(
     text,
     key.replace(KEY_PREFIX.publicKeyStart, '').replace(KEY_PREFIX.publicKeyEnd, ''),
@@ -46,6 +48,7 @@ export const rsaDecrypt = async (
   key: string,
   padding: RSA_PADDING
 ): Promise<string> => {
+  // console.log(sourceFilePath, targetFilePath)
   return CryptoModule.rsaDecrypt(
     text,
     key.replace(KEY_PREFIX.privateKeyStart, '').replace(KEY_PREFIX.privateKeyEnd, ''),
@@ -54,6 +57,7 @@ export const rsaDecrypt = async (
 }
 
 export const rsaEncryptSync = (text: string, key: string, padding: RSA_PADDING): string => {
+  // console.log(sourceFilePath, targetFilePath)
   return CryptoModule.rsaEncryptSync(
     text,
     key.replace(KEY_PREFIX.publicKeyStart, '').replace(KEY_PREFIX.publicKeyEnd, ''),
@@ -62,6 +66,7 @@ export const rsaEncryptSync = (text: string, key: string, padding: RSA_PADDING):
 }
 
 export const rsaDecryptSync = (text: string, key: string, padding: RSA_PADDING): string => {
+  // console.log(sourceFilePath, targetFilePath)
   return CryptoModule.rsaDecryptSync(
     text,
     key.replace(KEY_PREFIX.privateKeyStart, '').replace(KEY_PREFIX.privateKeyEnd, ''),
@@ -75,6 +80,7 @@ export const aesEncrypt = async (
   vi: string,
   mode: AES_MODE
 ): Promise<string> => {
+  // console.log(sourceFilePath, targetFilePath)
   return CryptoModule.aesEncrypt(text, key, vi, mode)
 }
 
@@ -84,14 +90,17 @@ export const aesDecrypt = async (
   vi: string,
   mode: AES_MODE
 ): Promise<string> => {
+  // console.log(sourceFilePath, targetFilePath)
   return CryptoModule.aesDecrypt(text, key, vi, mode)
 }
 
 export const aesEncryptSync = (text: string, key: string, vi: string, mode: AES_MODE): string => {
+  // console.log(sourceFilePath, targetFilePath)
   return CryptoModule.aesEncryptSync(text, key, vi, mode)
 }
 
 export const aesDecryptSync = (text: string, key: string, vi: string, mode: AES_MODE): string => {
+  // console.log(sourceFilePath, targetFilePath)
   return CryptoModule.aesDecryptSync(text, key, vi, mode)
 }
 

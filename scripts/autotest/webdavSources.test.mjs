@@ -230,6 +230,7 @@ function appFixture(t, rows, currentId, actual = null) {
     '@/store/setting/state': { setting },
     './common': { updateSetting: patch => Object.assign(setting, patch) },
     './apiSourceReconcile': reconcileModule.exports,
+    './linglanApi': { getLinglanApiKey: () => '', LINGLAN_AM_QUALITYS: [] },
     './apiSource': {
       setApiSource: id => {
         switches.push(id)

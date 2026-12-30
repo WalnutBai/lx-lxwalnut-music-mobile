@@ -6,7 +6,7 @@ declare global {
     type AddMusicLocationType = 'top' | 'bottom'
     type DownloadFileNameFormat = '歌名 - 歌手' | '歌手 - 歌名' | '歌名'
     type OnlineModuleKey = 'home' | 'songlist' | 'leaderboard' | 'search'
-    type OnlinePlatformId = OnlineSource | 'bilibili' | 'qs'
+    type OnlinePlatformId = OnlineSource | 'bilibili' | 'qs' | 'joox' | 'am'
     type OnlinePlatformVisibility = Partial<
       Record<OnlinePlatformId, Partial<Record<OnlineModuleKey, boolean>>>
     >
@@ -45,8 +45,9 @@ declare global {
        */
       'common.apiSource': string
       'common.apiSourceMode': 'global' | 'platform'
-      // qs 也能单独固定插件（插件取流），所以这里不只 LX.OnlineSource
-      'common.apiSourceBySource': Partial<Record<LX.OnlineSource | 'qs', string>>
+      // qs/joox/am 也能单独固定插件（插件取流），所以这里不只 LX.OnlineSource
+      'common.apiSourceBySource': Partial<Record<LX.OnlineSource | 'qs' | 'joox' | 'am', string>>
+      'common.amStorefront': string
 
       'common.shareType': 'system' | 'clipboard'
 
@@ -86,6 +87,9 @@ declare global {
 
       'common.wy_cookie': string
       'common.wy_serpapi_key': string
+      'common.linglanApiEnabled': boolean
+      'common.linglanApiUrl': string
+      'common.linglanApiKey': string
       'common.tx_cookie': string
       'common.tx_cookie_source': '' | 'web' | 'native'
       'common.kg_cookie': string
@@ -255,6 +259,10 @@ declare global {
       'player.mainProcessTimeout': string
 
       'player.enableCacheValidation': boolean
+
+      'player.builtinAmApi': boolean
+
+      'player.showBuiltinAmSwitch': boolean
 
       'player.debugCacheMode': 'none' | 'force-expire' | 'force-valid'
 

@@ -189,6 +189,8 @@ export const PLAYBACK_SOURCE_LABELS: Record<string, string> = {
   kg: 'KG',
   mg: 'MG',
   qs: 'QS',
+  joox: 'JOOX',
+  am: 'AM',
   bilibili: 'B站',
   webdav: 'WebDAV',
 }
@@ -200,6 +202,8 @@ export const PLAYBACK_SOURCE_COLORS: Record<string, string> = {
   kg: '#25d1da',
   mg: '#9b59b6',
   qs: '#6EC1E4',
+  joox: '#00b8a9',
+  am: '#fa2d48',
   bilibili: '#00a1d6',
   webdav: '#3498db',
 }

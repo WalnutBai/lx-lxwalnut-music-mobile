@@ -98,6 +98,7 @@ const createFontColors = (rgbaColor, isDark) => {
   for (let i = 1; i < 21; i += 1) {
     colors[`c-${String(1000 - 50 * i).padStart(3, '0')}`] = RGB_Linear_Shade(step * i, rgbaColor)
   }
+  // console.log(colors)
   return colors
 }
 
@@ -114,7 +115,11 @@ const createFontDarkColors = (rgbaColor) => {
     colors[`c-${String(1000 - 50 * i).padStart(3, '0')}`] = preColor
   }
 
+  // console.log(colors)
   return colors
 }
 
+// console.log(createFontColors('rgb(33, 33, 33)', false))
+// console.log(createFontColors('rgb(255, 255, 255)', true))
 
+// console.log(createFontDarkColors('rgb(255, 255, 255)'))

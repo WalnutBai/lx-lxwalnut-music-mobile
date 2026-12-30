@@ -65,7 +65,7 @@ export default memo(({ value, onChange, disabled = false, size = 'md' }: AkSwitc
           width: trackW,
           height: trackH,
           borderRadius: trackH / 2,
-          backgroundColor: ak.switchOff,
+          backgroundColor: value ? ak.accent : ak.switchOff,
           justifyContent: 'center',
         }}
       >

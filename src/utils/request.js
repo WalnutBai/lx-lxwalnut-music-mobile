@@ -176,6 +176,7 @@ const handleRequestData = async (
   url,
   { method = 'get', headers = {}, format = 'json', cache = 'no-store', params, ...options }
 ) => {
+  // console.log(url, options)
   headers = Object.assign(
     {
       Accept: 'application/json',

@@ -92,6 +92,7 @@ const Content = ({
     }
   }, [])
   const navigationView = useCallback(() => (navMounted ? <DrawerNav /> : null), [navMounted])
+  // console.log('render drawer content')
 
   const { width: windowWidth } = useWindowDimensions()
 

@@ -8,9 +8,9 @@ import { updateSetting } from '@/core/common'
 import { refreshUserApiRoutes, setUserApi } from '@/core/userApi'
 import { useI18n } from '@/lang'
 
-type PluginSource = LX.OnlineSource | 'qs'
+type PluginSource = LX.OnlineSource | 'qs' | 'joox' | 'am'
 
-const SOURCES: PluginSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs']
+const SOURCES: PluginSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'joox', 'am']
 
 export default memo(() => {
   const t = useI18n()
@@ -18,6 +18,7 @@ export default memo(() => {
   const defaultApiId = useSettingValue('common.apiSource')
   const bySource = useSettingValue('common.apiSourceBySource')
   const userApis = useUserApiList()
+  const linglanApiEnabled = useSettingValue('common.linglanApiEnabled') !== false
 
   const modeMenus = useMemo(
     () => [
@@ -48,7 +49,7 @@ export default memo(() => {
     if (apiId) next[source] = apiId
     else delete next[source]
     updateSetting({ 'common.apiSourceBySource': next })
-    if (apiId)
+    if (apiId && apiId !== 'linglan_api' && apiId !== 'builtin')
       void setUserApi(apiId)
         .catch(() => {})
         .finally(refreshUserApiRoutes)
@@ -71,13 +72,21 @@ export default memo(() => {
       </View>
       {mode === 'platform'
         ? SOURCES.map((source) => {
-            const selectedId = bySource[source] || ''
-            const label = selectedId ? pluginNameById[selectedId] || '插件已删除' : '跟随默认插件'
+            const selectedId = bySource[source] || (source === 'joox' ? 'builtin' : '')
+            const label = selectedId === 'builtin' ? '内置' : selectedId === 'linglan_api'
+              ? linglanApiEnabled ? 'API（聆澜）' : '（无）'
+              : selectedId
+                ? pluginNameById[selectedId] || '插件已删除'
+                : '跟随默认插件'
             return (
               <View style={styles.row} key={source}>
                 <Text>{t(`source_real_${source}`)}</Text>
                 <DorpDownMenu
-                  menus={pluginMenus}
+                  menus={source === 'joox'
+                    ? [{ action: 'builtin', label: '内置' }, ...userApis.map((api) => ({ action: api.id, label: api.name }))]
+                    : source === 'am'
+                    ? [{ action: 'linglan_api', label: linglanApiEnabled ? 'API（聆澜）' : '（无）' }, ...pluginMenus]
+                    : pluginMenus}
                   activeId={selectedId}
                   onPress={({ action }) => updateSourcePlugin(source, action)}
                 >

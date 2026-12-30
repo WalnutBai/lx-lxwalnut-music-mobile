@@ -204,7 +204,7 @@ const getMusicUrlInner = async ({
     await invalidateMusicUrl(currentMusicInfo, targetQuality)
   }
 
-  if (!isRefresh && enableCacheValidation) {
+  if (!isRefresh && enableCacheValidation && currentMusicInfo.source !== 'am') {
     let cachedUrl = await getStoreMusicUrl(currentMusicInfo, targetQuality)
     if (cachedUrl) {
       cachedUrl = normalizeStoredUrl(cachedUrl)
@@ -385,7 +385,7 @@ export const getLyricInfo = async ({
       // 旧版本写入的逐字歌词可能缺少强制逐字标记，按缓存里的歌词版本判断是否回源一次；
       // 新缓存（saveLyric 写入 LYRIC_LX_VERSION）正常命中。
       const needsQsWordLyric =
-        musicInfo.source === 'qs' &&
+        (musicInfo.source === 'qs' || (musicInfo.source as string) === 'joox') &&
         !!cachedLyricInfo.lxlyric &&
         cachedLyricInfo.lxlyricVersion !== LYRIC_LX_VERSION
       if (!needsQsWordLyric && (hasTranslation || musicInfo.source !== 'tx')) {

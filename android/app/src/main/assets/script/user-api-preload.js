@@ -150,7 +150,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
   }
   // qs（汽水音乐）允许插件接管取流：插件按 { source: 'qs', action: 'musicUrl' }
   // 收到 musicInfo.songmid（即汽水 track_id）和 type（音质），返回播放地址。
-  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'git', 'local']
+  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'am', 'git', 'local']
   const supportQualitys = {
     kw: ['128k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus', 'master'],
     kg: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
@@ -158,6 +158,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     wy: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
     mg: ['128k', '320k', 'flac', 'hires'],
     qs: ['128k', '320k', 'flac', 'flac24bit', 'hires', 'master'],
+    am: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
     git: ['128k', '320k', 'flac'],
     local: [],
   }
@@ -168,6 +169,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     wy: ['musicUrl'],
     mg: ['musicUrl'],
     qs: ['musicUrl'],
+    am: ['musicUrl', 'lyric', 'pic', 'search'],
     git: ['musicUrl'],
     local: ['musicUrl', 'lyric', 'pic'],
   }
@@ -290,6 +292,12 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
                 const candidates = [musicUrl, payload, musicUrl.extra, payload && payload.extra]
                 const spadeA = pickSpadeA(...candidates)
                 const kid = pickStr('kid', ...candidates)
+                // Apple Music（am）：插件返回 HLS 地址时，把解密所需的元数据一并透传。
+                // keyEndpoint 是服务端的 FairPlay 模板接口，codec/kind/adamId 供客户端选流与解密。
+                const keyEndpoint = pickStr('keyEndpoint', ...candidates)
+                const codec = pickStr('codec', ...candidates)
+                const kind = pickStr('kind', ...candidates)
+                const adamId = pickStr('adamId', ...candidates)
                 const formatSource = [musicUrl, payload].find(
                   (item) => item && typeof item.format == 'string' && item.format
                 )
@@ -302,10 +310,24 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
                     ...(ekey ? { ekey } : {}),
                     ...(spadeA ? { spade_a: spadeA } : {}),
                     ...(kid ? { kid } : {}),
+                    ...(keyEndpoint && /^https?:/.test(keyEndpoint) && keyEndpoint.length <= 2048
+                      ? { keyEndpoint }
+                      : {}),
+                    ...(codec ? { codec } : {}),
+                    ...(kind ? { kind } : {}),
+                    ...(adamId ? { adamId } : {}),
                     ...(formatSource ? { format: formatSource.format } : {}),
                     ...(quality ? { extra: { quality } } : {}),
                   },
                 }
+              }
+              break
+            case 'search':
+              if (!response || typeof response != 'object') throw new Error('failed')
+              result = {
+                source: data.source,
+                action: data.action,
+                data: response,
               }
               break
             case 'lyric':

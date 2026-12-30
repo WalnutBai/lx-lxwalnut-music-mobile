@@ -1,6 +1,15 @@
 import type { ListDetailInfo, ListInfoItem } from '@/store/songlist/state'
 import type { DetailInfo } from './state'
 
+export const resolvePlaylistClickIndex = (
+  visible: LX.Music.MusicInfoOnline[],
+  full: LX.Music.MusicInfoOnline[],
+  index: number
+): number => {
+  const clicked = visible[index]
+  return clicked ? full.findIndex((song) => song.id === clicked.id) : -1
+}
+
 export const projectPlaylistDetail = (
   directory: ListInfoItem,
   detail?: ListDetailInfo['info'],

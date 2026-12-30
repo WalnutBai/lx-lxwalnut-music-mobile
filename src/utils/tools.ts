@@ -111,6 +111,7 @@ export const requestStoragePermission = async () => {
         ? null
         : false
   } catch (err: any) {
+    // console.warn(err)
     return false
   }
 }

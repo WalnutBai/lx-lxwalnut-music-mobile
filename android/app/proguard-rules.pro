@@ -42,5 +42,9 @@
 -keep class com.lxwalnut.music.mobile.audiofx.AudioFxModule { *; }
 -keep class com.lxwalnut.music.mobile.audiofx.AudioFxPackage { *; }
 
+# AM FairPlay fMP4 decryption: JNI symbol names are derived from the class and
+# native method names, so both must survive R8 unchanged.
+-keep class com.lxwalnut.music.mobile.amdecrypt.** { *; }
+
 -keep class com.shopify.reactnative.skia.** { *; }
 -keep class com.facebook.jni.** { *; }

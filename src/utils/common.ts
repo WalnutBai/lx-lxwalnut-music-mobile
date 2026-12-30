@@ -50,6 +50,7 @@ const numFix = (n: number): string => (n < 10 ? `0${n}` : n.toString())
  * @param format Y-M-D h:m:s
  */
 export const dateFormat = (_date: number | string | Date, format = 'Y-M-D h:m:s') => {
+  // console.log(date)
   const date = toDateObj(_date)
   if (!date) return ''
   return format

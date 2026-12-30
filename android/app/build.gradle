@@ -134,7 +134,9 @@ def resolveReleaseSigning() {
     if (!propsFile.exists()) return null
 
     def props = new Properties()
-    propsFile.withInputStream { props.load(it) }
+    // 别名可能是中文（如“白姬9527”），必须按 UTF-8 读；
+    // Properties.load(InputStream) 默认 ISO-8859-1，会把中文读成乱码导致签名失败。
+    propsFile.withReader('UTF-8') { props.load(it) }
 
     def missing = keys.findAll { !props.getProperty(it)?.trim() }
     if (!missing.isEmpty()) {
@@ -178,7 +180,7 @@ android {
 
     namespace "com.lxwalnut.music.mobile"
     defaultConfig {
-        applicationId "com.lxwalnut.music.mobile"
+        applicationId "com.lxwalnut.music.mobilf.molan"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode verCode

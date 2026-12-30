@@ -1,23 +1,23 @@
-name: Build
+name: Android Release
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/joox-apple
+      - feature/joox-apple-release-fixes
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  TZ: Asia/Shanghai
+
+permissions:
+  contents: write
 
 jobs:
-  Android:
-    name: Android
+  build:
+    name: Build & Release
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      packages: read
-    outputs:
-      package_version: ${{ steps.package_version.outputs.package_version }}
-      release_tag: ${{ steps.release_target.outputs.release_tag }}
-      release_name: ${{ steps.release_target.outputs.release_name }}
-      release_prerelease: ${{ steps.release_target.outputs.release_prerelease }}
     steps:
       - name: Check out git repository
         uses: actions/checkout@v4
@@ -25,116 +25,137 @@ jobs:
       - name: Setup Env
         uses: ./.github/actions/setup
 
-      - name: Build Packages
-        env:
-          DISABLE_SVG: 1
+      # Apple Music 解密：Rust 库 + JNI，按 ABI 交叉编译后放进 jniLibs 参与打包
+      - name: Setup Rust (Android targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: Cache cargo (amdecrypt)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            android/amdecrypt/target
+          key: ${{ runner.os }}-cargo-amdecrypt-${{ hashFiles('android/amdecrypt/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-amdecrypt-
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Ensure Android NDK
         shell: bash
         run: |
+          set -euo pipefail
+          NDK_VERSION=26.1.10909125
+          if [ ! -d "$ANDROID_HOME/ndk/$NDK_VERSION" ]; then
+            SDKMANAGER=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
+            # `yes | sdkmanager` makes pipefail trip on yes' SIGPIPE; the install itself is fine.
+            (yes 2>/dev/null || true) | "$SDKMANAGER" "ndk;$NDK_VERSION" > /dev/null || true
+          fi
+          if [ ! -d "$ANDROID_HOME/ndk/$NDK_VERSION" ]; then
+            echo "NDK $NDK_VERSION is not available" >&2
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build AM decrypt native library
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android/amdecrypt
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -t x86 -o ../app/src/main/jniLibs build --release
+          find ../app/src/main/jniLibs -name '*.so' -printf '%p %k KB\n'
+
+      # 版本号规则：YY.MM.DD.当日第几次构建，例如 2026-12-14 第 1 次 -> 26.12.14.1
+      # 构建次数按当天已有的 vYY.MM.DD.N release 数量 + 1 计算
+      - name: Resolve version
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          DAY=$(TZ=Asia/Shanghai date +%y.%m.%d)
+          COUNT=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName \
+            --jq "[.[] | select(.tagName | startswith(\"v${DAY}.\"))] | length")
+          VERSION="${DAY}.$((COUNT + 1))"
+          VERSION_CODE=$(awk -F. '{printf "%d%02d%02d%02d", $1, $2, $3, $4}' <<< "$VERSION")
+
+          node -e "
+            const fs = require('fs')
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+            pkg.version = '${VERSION}'
+            pkg.versionCode = ${VERSION_CODE}
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n')
+          "
+
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Release version: ${VERSION} (versionCode ${VERSION_CODE})"
+
+      - name: Generate build info
+        run: node scripts/generate-build-info.js
+
+      - name: Build signed release APK
+        shell: bash
+        env:
+          MYAPP_UPLOAD_STORE_PASSWORD: ${{ secrets.MYAPP_UPLOAD_STORE_PASSWORD }}
+          MYAPP_UPLOAD_KEY_ALIAS: ${{ secrets.MYAPP_UPLOAD_KEY_ALIAS }}
+          MYAPP_UPLOAD_KEY_PASSWORD: ${{ secrets.MYAPP_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
           cd android
           # Remove local JDK path for GitHub Actions (use JAVA_HOME set by actions/setup-java)
           sed -i '/^org.gradle.java.home=/d' gradle.properties
-          echo ${{ secrets.MYAPP_KEYSTORE_BASE64 }} | base64 --decode > app/${{ secrets.MYAPP_UPLOAD_STORE_FILE }}
+
+          # 签名材料从仓库 Secrets 解码，构建完立即删除
+          printf '%s' '${{ secrets.MYAPP_KEYSTORE_BASE64 }}' | base64 --decode > app/lx-x-release.jks
           chmod +x ./gradlew
-          ./gradlew assembleRelease -PMYAPP_UPLOAD_STORE_FILE='${{ secrets.MYAPP_UPLOAD_STORE_FILE }}' -PMYAPP_UPLOAD_KEY_ALIAS='${{ secrets.MYAPP_UPLOAD_KEY_ALIAS }}' -PMYAPP_UPLOAD_STORE_PASSWORD='${{ secrets.MYAPP_UPLOAD_STORE_PASSWORD }}' -PMYAPP_UPLOAD_KEY_PASSWORD='${{ secrets.MYAPP_UPLOAD_KEY_PASSWORD }}'
-          rm -f app/${{ secrets.MYAPP_UPLOAD_STORE_FILE }}
 
-      - name: Get package version
-        id: package_version
-        shell: bash
-        run: |
-          PACKAGE_VERSION=$(node -p -e 'require("./package.json").version')
-          echo "PACKAGE_VERSION=${PACKAGE_VERSION}" >> "$GITHUB_ENV"
-          echo "package_version=${PACKAGE_VERSION}" >> "$GITHUB_OUTPUT"
+          ./gradlew assembleRelease \
+            -PMYAPP_UPLOAD_STORE_FILE=lx-x-release.jks \
+            -PMYAPP_UPLOAD_STORE_PASSWORD="$MYAPP_UPLOAD_STORE_PASSWORD" \
+            -PMYAPP_UPLOAD_KEY_ALIAS="$MYAPP_UPLOAD_KEY_ALIAS" \
+            -PMYAPP_UPLOAD_KEY_PASSWORD="$MYAPP_UPLOAD_KEY_PASSWORD"
 
-      - name: Resolve release target
-        id: release_target
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          BASE_TAG="v${PACKAGE_VERSION}"
-          if gh release view "${BASE_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            RELEASE_TAG="${BASE_TAG}-test.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
-            RELEASE_NAME="${BASE_TAG} test ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
-            RELEASE_PRERELEASE="true"
-          else
-            RELEASE_TAG="${BASE_TAG}"
-            RELEASE_NAME="${BASE_TAG}"
-            RELEASE_PRERELEASE="false"
-          fi
+          rm -f app/lx-x-release.jks
 
-          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
-          echo "RELEASE_NAME=${RELEASE_NAME}" >> "$GITHUB_ENV"
-          echo "RELEASE_PRERELEASE=${RELEASE_PRERELEASE}" >> "$GITHUB_ENV"
-          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
-          echo "release_name=${RELEASE_NAME}" >> "$GITHUB_OUTPUT"
-          echo "release_prerelease=${RELEASE_PRERELEASE}" >> "$GITHUB_OUTPUT"
-
-      - name: Create git tag
-        shell: bash
-        run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
-            echo "Tag ${RELEASE_TAG} already exists."
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag "${RELEASE_TAG}" "${GITHUB_SHA}"
-            git push origin "refs/tags/${RELEASE_TAG}"
-          fi
-
-      - name: Generate file MD5
-        run: |
-          cd android/app/build/outputs/apk/release
-          md5sum *.apk
-
-      - name: Upload Artifact
-        uses: ./.github/actions/upload-artifact
-        env:
-          PACKAGE_VERSION: ${{ env.PACKAGE_VERSION }}
-
-
-  Release:
-    name: Release
-    runs-on: ubuntu-latest
-    needs: [Android]
-    permissions:
-      contents: write
-    steps:
-      - name: Check out git repository
-        uses: actions/checkout@v4
-
-      - name: Download Artifacts
-        uses: actions/download-artifact@v4
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
-          path: ./artifacts
-          merge-multiple: true
+          name: lx-x-v${{ env.VERSION }}-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
 
-      - name: Generate release body
+      - name: Generate release notes
+        shell: bash
         run: |
-          awk 'BEGIN{RS="---"}{if(NR==1)print $0}' ./publish/changeLog.md > RELEASE_NOTES.md
-          if [ "${{ needs.Android.outputs.release_prerelease }}" = "true" ]; then
-            echo -e '\n### Test Build\nThis prerelease was generated because release `${{ needs.Android.outputs.package_version }}` already exists.\n' >> RELEASE_NOTES.md
-          fi
-          echo -e '\n### File MD5\n```' >> RELEASE_NOTES.md
-          cd artifacts
-          md5sum *.apk >> ../RELEASE_NOTES.md
-          cd ..
-          echo -e '```\n' >> RELEASE_NOTES.md
-          echo -e '\n[软件安装包说明](https://lyswhut.github.io/lx-music-doc/download#%E8%BD%AF%E4%BB%B6%E5%AE%89%E8%A3%85%E5%8C%85%E8%AF%B4%E6%98%8E)\n' >> RELEASE_NOTES.md
+          {
+            echo "版本号：${VERSION}（versionCode ${VERSION_CODE}）"
+            echo ""
+            echo "提交：${GITHUB_SHA}"
+            echo ""
+            echo "### APK MD5"
+            echo '```'
+            (cd android/app/build/outputs/apk/release && md5sum *.apk)
+            echo '```'
+          } > RELEASE_NOTES.md
 
-      - name: Release
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: ${{ needs.Android.outputs.release_name }}
+          tag_name: v${{ env.VERSION }}
+          name: ${{ env.VERSION }}
           body_path: RELEASE_NOTES.md
-          prerelease: ${{ needs.Android.outputs.release_prerelease }}
           draft: false
-          tag_name: ${{ needs.Android.outputs.release_tag }}
-          files: |
-            artifacts/lx-lxwalnut-music-mobile-v${{ needs.Android.outputs.package_version }}-arm64-v8a.apk
-            artifacts/lx-lxwalnut-music-mobile-v${{ needs.Android.outputs.package_version }}-armeabi-v7a.apk
-            artifacts/lx-lxwalnut-music-mobile-v${{ needs.Android.outputs.package_version }}-x86_64.apk
-            artifacts/lx-lxwalnut-music-mobile-v${{ needs.Android.outputs.package_version }}-x86.apk
-            artifacts/lx-lxwalnut-music-mobile-v${{ needs.Android.outputs.package_version }}-universal.apk
+          prerelease: false
+          files: android/app/build/outputs/apk/release/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

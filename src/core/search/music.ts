@@ -5,12 +5,46 @@ import { searchLog } from '@/utils/log'
 import { getMusicQualityInfo as wyGetMusicQualityInfo } from '@/utils/musicSdk/wy/quality_detail'
 import { getBatchMusicQualityInfo as txGetBatchMusicQualityInfo } from '@/utils/musicSdk/tx/quality_detail'
 import { fetchActualQualities as qsFetchActualQualities } from '@/utils/musicSdk/qs/musicDetail.js'
+import { fetchActualQualities as jooxFetchActualQualities } from '@/utils/musicSdk/joox/musicDetail.js'
 import { isSearchPlatformEnabled } from '@/core/onlineVisibility'
 
 // 汽水搜索列表的档位展示顺序（与下载弹窗 fetchActualQualities 同源）
 const QS_QUALITY_ORDER = ['master', 'atmos', 'hires', 'flac', '320k', '128k']
+// JOOX 档位顺序与 joox/musicDetail.js 的 JOOX_QUALITY_ORDER 保持一致
+const JOOX_QUALITY_ORDER = ['master', 'atmos', 'hires', 'flac', '320k', '128k']
 
 const log = searchLog
+
+/**
+ * 把补全后的档位应用到搜索列表项。
+ * 必须换成新对象引用：OnlineList/ListItem 的 memo 用
+ * prevProps.item === nextProps.item 决定是否跳过渲染，原地改 meta 不会触发刷新，
+ * 标签会一直停在搜索时的占位档位。同时写回 store，避免切走再切回命中缓存时回退。
+ */
+const applySupplementedItem = (
+  item: LX.Music.MusicInfoOnline,
+  next: {
+    _qualitys: Record<string, { size: string | null }>
+    qualitys: LX.Music.MusicQualityType[]
+  }
+) => {
+  const meta = item.meta
+  if (!meta) return
+  const newItem = {
+    ...item,
+    meta: {
+      ...meta,
+      _qualitys: next._qualitys as LX.Music.MusicInfoOnline['meta']['_qualitys'],
+      qualitys: next.qualitys,
+    },
+  } as LX.Music.MusicInfoOnline
+
+  for (const listInfo of Object.values(searchMusicState.listInfos)) {
+    const index = listInfo.list.indexOf(item)
+    if (index > -1) listInfo.list[index] = newItem
+  }
+  global.app_event.musicInfoUpdate(newItem)
+}
 
 export const setSource: (typeof searchMusicActions)['setSource'] = (source) => {
   searchMusicActions.setSource(source)
@@ -52,21 +86,22 @@ const supplementQuality = async (
         if (!info) return
         const item = needsSupplement[index]
         const meta = item.meta
-        meta._qualitys ??= {}
-        meta.qualitys ??= []
+        if (!meta) return
+        const _qualitys = { ...(meta._qualitys ?? {}) }
+        const qualitys = [...(meta.qualitys ?? [])]
         let changed = false
 
-        if (info._types.master && !meta._qualitys.master) {
-          meta._qualitys.master = info._types.master
-          meta.qualitys.push({ type: 'master', size: info._types.master.size })
+        if (info._types.master && !_qualitys.master) {
+          _qualitys.master = info._types.master
+          qualitys.push({ type: 'master', size: info._types.master.size })
           changed = true
         }
-        if (info._types.atmos && !meta._qualitys.atmos) {
-          meta._qualitys.atmos = info._types.atmos
-          meta.qualitys.push({ type: 'atmos', size: info._types.atmos.size })
+        if (info._types.atmos && !_qualitys.atmos) {
+          _qualitys.atmos = info._types.atmos
+          qualitys.push({ type: 'atmos', size: info._types.atmos.size })
           changed = true
         }
-        if (changed) global.app_event.musicInfoUpdate(item)
+        if (changed) applySupplementedItem(item, { _qualitys, qualitys })
       })
     } else if (source === 'tx') {
       const needsSupplement = list.filter((item) => {
@@ -90,18 +125,19 @@ const supplementQuality = async (
         if (!info) return
 
         const meta = item.meta
-        meta._qualitys ??= {}
-        meta.qualitys ??= []
+        if (!meta) return
+        const _qualitys = { ...(meta._qualitys ?? {}) }
+        const qualitys = [...(meta.qualitys ?? [])]
         let changed = false
 
         for (const [key, val] of Object.entries(info._types)) {
-          if (!meta._qualitys[key]) {
-            meta._qualitys[key] = val
-            meta.qualitys.push({ type: key as LX.Quality, size: val.size })
+          if (!_qualitys[key]) {
+            _qualitys[key] = val
+            qualitys.push({ type: key as LX.Quality, size: val.size })
             changed = true
           }
         }
-        if (changed) global.app_event.musicInfoUpdate(item)
+        if (changed) applySupplementedItem(item, { _qualitys, qualitys })
       })
     } else if (source === 'qs') {
       // 汽水与下载弹窗共用同一套判定：以网关 playable 明文档位为权威，
@@ -127,24 +163,7 @@ const supplementQuality = async (
         }
         if (!qualitys.length) return
 
-        // 关键：必须换成新对象引用。OnlineList/ListItem 的 memo 用
-        // prevProps.item === nextProps.item 决定是否跳过渲染，原地改 meta 不会触发刷新，
-        // 标签会一直停在搜索时硬塞的 320k(HQ)。
-        const newItem = {
-          ...item,
-          meta: {
-            ...meta,
-            _qualitys: _qualitys as LX.Music.MusicInfoOnline['meta']['_qualitys'],
-            qualitys,
-          },
-        } as LX.Music.MusicInfoOnline
-
-        // 同步写回 store，避免切走再切回命中缓存时又变回 HQ 占位
-        for (const listInfo of Object.values(searchMusicState.listInfos)) {
-          const index = listInfo.list.indexOf(item)
-          if (index > -1) listInfo.list[index] = newItem
-        }
-        global.app_event.musicInfoUpdate(newItem)
+        applySupplementedItem(item, { _qualitys, qualitys })
       }
 
       // 有界并发（保持 4 上限不增加限流风险）+ 每批完成即刻写回：
@@ -156,6 +175,44 @@ const supplementQuality = async (
         const batchResults = await Promise.all(
           batch.map((item) =>
             qsFetchActualQualities(item)
+              .then((actual) => ({ item, actual }))
+              .catch(() => ({ item, actual: null }))
+          )
+        )
+        for (const { item, actual } of batchResults) applyActual(item, actual)
+      }
+    } else if (source === 'joox') {
+      // JOOX 搜索接口不返回体积与逐首档位，这里用 music_express 的 Range 请求
+      // 探测真实大小并「重建」档位：歌曲没有的档位不展示，避免列表里出现
+      // 一个不存在的大体积标签。探测失败的档位同样不展示。
+      // 每首 1 次歌曲页 + 6 个档位的 express/探测，有界并发避免把接口打限流。
+      const applyActual = (
+        item: LX.Music.MusicInfoOnline,
+        actual: Awaited<ReturnType<typeof jooxFetchActualQualities>>
+      ) => {
+        if (!actual || !Object.keys(actual).length) return
+        const meta = item.meta
+        if (!meta) return
+
+        const _qualitys: Record<string, { size: string | null }> = {}
+        const qualitys: LX.Music.MusicQualityType[] = []
+        for (const type of JOOX_QUALITY_ORDER) {
+          const qInfo = (actual as Record<string, { size?: string }>)[type]
+          if (!qInfo) continue
+          _qualitys[type] = { size: qInfo.size ?? null }
+          qualitys.push({ type: type as LX.Quality, size: qInfo.size ?? null })
+        }
+        if (!qualitys.length) return
+
+        applySupplementedItem(item, { _qualitys, qualitys })
+      }
+
+      const CONCURRENCY = 4
+      for (let i = 0; i < list.length; i += CONCURRENCY) {
+        const batch = list.slice(i, i + CONCURRENCY)
+        const batchResults = await Promise.all(
+          batch.map((item) =>
+            jooxFetchActualQualities(item)
               .then((actual) => ({ item, actual }))
               .catch(() => ({ item, actual: null }))
           )
@@ -222,7 +279,7 @@ export const search = async (
       setSource(sourceId)
 
       const finalList = setListInfo(results, page, text)
-      for (const source of ['wy', 'tx', 'qs'] as const) {
+      for (const source of ['wy', 'tx', 'qs', 'joox'] as const) {
         const sourceList = finalList.filter((item) => item.source === source)
         if (sourceList.length) void supplementQuality(sourceList, source)
       }

@@ -122,6 +122,7 @@ export const getListDetail = async (
   page: number,
   isRefresh = false
 ): Promise<ListDetailInfo> => {
+  // console.log(tabId)
   const [source, bangId] = id.split('__') as [LX.OnlineSource, string]
   const listKey = `${source}__${bangId}`
   const pageKey = `${source}__${bangId}__${page}`
@@ -148,6 +149,7 @@ export const getListDetailAll = async (
   isRefresh = false
 ): Promise<LX.Music.MusicInfoOnline[]> => {
   const [source, bangId] = id.split('__') as [LX.OnlineSource, string]
+  // console.log(tabId)
   const listKey = `${source}__${bangId}`
   let listCache = cache.get(listKey)!
   if (!listCache || isRefresh) {
@@ -191,6 +193,7 @@ export const getListDetailAll = async (
 //     setListDetail(result, id, page)
 //   }).catch((error: any) => {
 //     clearListDetail()
+//     console.log(error)
 //     throw error
 //   })
 // }

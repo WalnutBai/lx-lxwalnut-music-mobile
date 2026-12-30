@@ -1,7 +1,7 @@
 import { formatPlayTime, sizeFormate } from '../../index'
 import { formatSingerName } from '../utils'
 import { signRequest } from './utils'
-import { txLog } from '@/utils/log'
+import { txLog } from '@/utils/txLog'
 import { getComm } from './utils/common'
 import { httpFetch } from '../../request'
 

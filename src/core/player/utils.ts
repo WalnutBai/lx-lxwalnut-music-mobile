@@ -119,6 +119,7 @@ export const filterList = async ({
   playerMusicInfo?: LX.Music.MusicInfo | LX.Download.ListItem
   isNext: boolean
 }) => {
+  // console.log(isCheckFile)
   let { filteredList, canPlayList, playerIndex } = filterMusicList({
     listId,
     list,

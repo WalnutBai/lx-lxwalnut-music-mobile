@@ -222,6 +222,7 @@ export default memo(
     useEffect(() => {
       return () => {}
     }, [])
+    // console.log('render drawer nav')
     const isCarMode = useSettingValue('common.isCarMode')
     const showExitBtn = useSettingValue('common.showExitBtn')
     const showSidebarFooter = useSettingValue('common.showSidebarFooter')

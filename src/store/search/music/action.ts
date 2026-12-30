@@ -81,6 +81,7 @@ const setLists = (
 }
 
 const setList = (datas: SearchResult, page: number, text: string): LX.Music.MusicInfoOnline[] => {
+  // console.log(datas.source, datas.list)
   const listInfo = state.listInfos[datas.source]!
   const list = datas.list
     .map(convertMusicInfo)

@@ -34,9 +34,12 @@ export const fetchAndApplyDetailedQuality = async (musicInfo, retryNum = 0, sile
     }
   }
   const currentMusicInfo = latestMusicInfo || musicInfo
-  if (currentMusicInfo.meta._full) return currentMusicInfo
+  const currentMeta = currentMusicInfo.meta
+  if (!currentMeta) return currentMusicInfo
+  if (currentMeta._full) return currentMusicInfo
 
-  const songId = currentMusicInfo.meta.songId
+  const songId = currentMeta.songId
+  if (!songId) return currentMusicInfo
   if (fetchingDetails.has(songId) && retryNum === 0) return currentMusicInfo
   if (retryNum === 0) fetchingDetails.add(songId)
 
@@ -45,6 +48,7 @@ export const fetchAndApplyDetailedQuality = async (musicInfo, retryNum = 0, sile
       `https://music.163.com/api/song/music/detail/get?songId=${songId}`,
       {
         method: 'get',
+        timeout: 15000,
         headers: {
           'User-Agent':
             'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
@@ -59,9 +63,12 @@ export const fetchAndApplyDetailedQuality = async (musicInfo, retryNum = 0, sile
     }
 
     const data = body.data
+    if (!data) throw new Error('音质详情缺少 data 字段')
 
-    const newTypes = [...musicInfo.meta.qualitys]
-    const new_Types = { ...musicInfo.meta._qualitys }
+    // 必须基于 currentMusicInfo 合并：列表里的条目可能已经被搜索补全/其它流程更新过，
+    // 用入参 musicInfo 的 meta 会把更新后的档位（甚至 master）覆盖回旧值。
+    const newTypes = [...(currentMeta.qualitys ?? [])]
+    const new_Types = { ...(currentMeta._qualitys ?? {}) }
 
     if (data.jm && data.jm.size && !new_Types.master) {
       const size = sizeFormate(data.jm.size)
@@ -76,9 +83,9 @@ export const fetchAndApplyDetailedQuality = async (musicInfo, retryNum = 0, sile
     }
 
     const updatedMusicInfo = {
-      ...musicInfo,
+      ...currentMusicInfo,
       meta: {
-        ...musicInfo.meta,
+        ...currentMeta,
         qualitys: newTypes,
         _qualitys: new_Types,
         _full: true,
@@ -87,7 +94,7 @@ export const fetchAndApplyDetailedQuality = async (musicInfo, retryNum = 0, sile
 
     const listIdsToUpdate = []
     for (const [listId, list] of allMusicList.entries()) {
-      if (list.some((item) => item.id === musicInfo.id)) {
+      if (list.some((item) => item.id === currentMusicInfo.id)) {
         listIdsToUpdate.push(listId)
       }
     }
@@ -98,7 +105,7 @@ export const fetchAndApplyDetailedQuality = async (musicInfo, retryNum = 0, sile
       global.app_event.musicInfoUpdate(updatedMusicInfo)
     }
 
-    if (playerState.playMusicInfo.musicInfo?.id === musicInfo.id) {
+    if (playerState.playMusicInfo.musicInfo?.id === currentMusicInfo.id) {
       playerState.playMusicInfo.musicInfo.meta = updatedMusicInfo.meta
     }
 
@@ -111,13 +118,13 @@ export const fetchAndApplyDetailedQuality = async (musicInfo, retryNum = 0, sile
         error instanceof Error ? error.message : error
       )
       fetchingDetails.delete(songId)
-      return { ...musicInfo, meta: { ...musicInfo.meta, _full: false } }
+      return { ...currentMusicInfo, meta: { ...currentMeta, _full: false } }
     }
 
     const delay = 200
     await new Promise((resolve) => setTimeout(resolve, delay))
 
-    return fetchAndApplyDetailedQuality(musicInfo, retryNum, silent)
+    return fetchAndApplyDetailedQuality(currentMusicInfo, retryNum, silent)
   }
 }
 

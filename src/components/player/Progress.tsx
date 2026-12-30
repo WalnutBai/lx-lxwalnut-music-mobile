@@ -20,6 +20,7 @@ const DefaultBar = memo(() => {
 })
 
 const BufferedBar = memo(({ progress }: { progress: number }) => {
+  // console.log(bufferedProgress)
   const theme = useTheme()
   return (
     <View
@@ -63,6 +64,7 @@ const PreassBar = memo(
           onDrag(gestureState.dx)
         },
         onPanResponderGrant: (evt, gestureState) => {
+          // console.log(evt.nativeEvent.locationX, gestureState)
           onDragStart(gestureState.dx, evt.nativeEvent.locationX)
         },
         onPanResponderRelease: () => {
@@ -93,6 +95,7 @@ const Progress = ({
   const theme = useTheme()
   const [draging, setDraging] = useState(false)
   const [dragProgress, setDragProgress] = useState(0)
+  // console.log(progress)
   const progressStr: `${number}%` = `${progress * 100}%`
 
   const onDragChangeRef = useRef(onDragChange)

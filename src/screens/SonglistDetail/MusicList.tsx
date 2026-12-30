@@ -22,7 +22,7 @@ import songlistState, { type ListDetailInfo } from '@/store/songlist/state'
 import { handlePlay, playLocalList } from './listAction'
 import { useListInfo } from './state'
 import { type DetailInfo } from './state'
-import { projectPlaylistDetail } from './detailDisplay'
+import { projectPlaylistDetail, resolvePlaylistClickIndex } from './detailDisplay'
 import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
@@ -605,12 +605,13 @@ export default forwardRef<MusicListType, MusicListProps>(
 
     const handlePlayList: OnlineListProps['onPlayList'] = (index) => {
       const listDetailInfo = songlistState.listDetailInfo
-      const clicked = listDetailInfo.list[index]
-      const fullList = fullListRef.current
-      const fullIndex = clicked ? fullList.findIndex((m) => m.id === clicked.id) : -1
-      const playIndex = fullIndex > -1 ? fullIndex : index
+      const fullList = fullListRef.current.length ? fullListRef.current : listDetailInfo.list
+      const visibleList = listRef.current?.getList() ?? []
+      const clicked = visibleList[index]
+      const playIndex = resolvePlaylistClickIndex(visibleList, fullList, index)
+      if (playIndex < 0) return
       console.log(
-        `[LIST][detail][play_index_map] search=${searchText.trim() ? 'Y' : 'N'} clicked_index=${index} clicked="${clicked?.name}" full_index=${fullIndex} play_index=${playIndex}`
+        `[LIST][detail][play_index_map] search=${searchText.trim() ? 'Y' : 'N'} clicked_index=${index} clicked="${clicked?.name}" play_index=${playIndex}`
       )
 
       if (useLocalData) {

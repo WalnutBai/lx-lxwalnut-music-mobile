@@ -22,6 +22,7 @@ export const request = async (
       }
     })
     .catch((err) => {
+      // console.log(err, err.code, err.message)
       throw err
     })
     .finally(() => {
@@ -41,6 +42,7 @@ export const decryptMsg = async (keyInfo: LX.Sync.KeyInfo, enMsg: string): Promi
 }
 
 export const parseUrl = (href: string): LX.Sync.UrlInfo => {
+  // console.log(host)
   if (href.endsWith('/')) href = href.replace(/\/$/, '')
   const httpProtocol = /^https:/.test(href) ? 'https:' : 'http:'
 

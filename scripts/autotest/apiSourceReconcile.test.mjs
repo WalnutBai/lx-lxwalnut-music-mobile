@@ -74,3 +74,21 @@ test('按平台固定项全部有效 → 不改动', () => {
   })
   assert.equal(plan.nextApiSourceBySource, undefined)
 })
+
+test('Apple API 网关固定项保留', () => {
+  const plan = planApiSourceReconcile({
+    list: [],
+    sources: ['am'],
+    state: { currentApiSource: '', apiSourceBySource: { am: 'linglan_api' } },
+  })
+  assert.equal(plan.nextApiSourceBySource, undefined)
+})
+
+test('JOOX 内置选项在插件清理时保留', () => {
+  const plan = planApiSourceReconcile({
+    list: [],
+    sources: ['joox'],
+    state: { currentApiSource: '', apiSourceBySource: { joox: 'builtin' } },
+  })
+  assert.equal(plan.nextApiSourceBySource, undefined)
+})

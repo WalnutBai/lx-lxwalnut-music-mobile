@@ -98,6 +98,23 @@ export default {
     return null
   },
 
+  /**
+   * 网易云搜索 v3：cloudsearch（eapi 加密协议）。
+   * 旧的 `/api/search/song/list/page` 已失效，改用这个接口。
+   * 响应结构：{ code, result: { songs: [...], songCount } }
+   * 歌曲结构：{ id, name, ar, al, dt, fee, ... }（与 song/detail 一致）
+   */
+  musicSearchV3(str, page, limit) {
+    const searchRequest = eapiRequest('/api/cloudsearch/pc', {
+      s: str,
+      type: 1,
+      limit,
+      offset: limit * (page - 1),
+      total: page == 1,
+    })
+    return searchRequest.promise.then(({ body }) => body)
+  },
+
   async searchBySerpApi(str) {
     const apiKey = settingState.setting['common.wy_serpapi_key']?.trim()
     if (!apiKey) return []
@@ -124,6 +141,82 @@ export default {
 
   getSinger(singers) {
     return singers.map((singer) => singer.name).join('、')
+  },
+
+  /**
+   * 处理 cloudsearch(v3) 的歌曲结构：{ id, name, ar, al, dt, fee, ... }
+   * 与旧接口的 baseInfo.simpleSongData 不同，这里直接是标准歌曲对象。
+   * 音质档位优先取自 hr/sq/h/m/l（cloudsearch 通常不带），缺失时留给
+   * musicDetail.getList 补全。
+   */
+  handleResultV3(rawList) {
+    if (!Array.isArray(rawList)) return []
+
+    return rawList.map((item) => {
+      const types = []
+      const _types = {}
+      let size
+
+      if (item.hr) {
+        size = sizeFormate(item.hr.size)
+        types.push({ type: 'hires', size })
+        _types.hires = { size }
+      }
+      if (item.sq) {
+        size = sizeFormate(item.sq.size)
+        types.push({ type: 'flac', size })
+        _types.flac = { size }
+      }
+      if (item.h) {
+        size = sizeFormate(item.h.size)
+        types.push({ type: '320k', size })
+        _types['320k'] = { size }
+      }
+      if (item.m && !_types['128k']) {
+        size = sizeFormate(item.m.size)
+        types.push({ type: '128k', size })
+        _types['128k'] = { size }
+      }
+      if (item.l && !_types['128k']) {
+        size = sizeFormate(item.l.size)
+        types.push({ type: '128k', size })
+        _types['128k'] = { size }
+      }
+      types.reverse()
+
+      const artists = Array.isArray(item.ar) ? item.ar : item.artists || []
+      const album = item.al || item.album || {}
+
+      return {
+        singer: this.getSinger(artists),
+        artists,
+        name: item.name,
+        fee: item.fee,
+        alias: item.alia && item.alia.length ? item.alia[0] : '',
+        albumName: album.name,
+        albumId: album.id,
+        source: 'wy',
+        interval: formatPlayTime((item.dt || item.duration || 0) / 1000),
+        songmid: item.id,
+        img: album.picUrl,
+        lrc: null,
+        types,
+        _types,
+        typeUrl: {},
+        meta: {
+          songId: item.id,
+          albumName: album.name,
+          albumId: album.id,
+          picUrl: album.picUrl,
+          qualitys: types,
+          _qualitys: _types,
+          fee: item.fee,
+          originCoverType: item.originCoverType,
+          noCopyrightRcmd: item.noCopyrightRcmd,
+          mv: item.mv,
+        },
+      }
+    })
   },
 
   handleResult(rawList) {
@@ -195,16 +288,59 @@ export default {
     })
   },
 
+  /**
+   * 歌曲搜索：优先 cloudsearch(v3)，失败回退旧接口。
+   * 旧 `/api/search/song/list/page` 已失效（实测返回 code 400「搜索结果空」），
+   * v3 返回 result.songs 且自带 hr/sq/h/m/l 音质字段，无需再走 song/detail 补全。
+   */
   search(str, page = 1, limit, retryNum = 0, options = {}) {
+    if (++retryNum > 3) return Promise.reject(new Error('try max num'))
+    if (limit == null) limit = this.limit
+    return this.musicSearchV3(str, page, limit)
+      .then(async (result) => {
+        if (!result || result.code !== 200 || !result.result?.songs) {
+          console.log('[WY][search] v3_unavailable, fallback to legacy. code:', result?.code)
+          return this.searchLegacy(str, page, limit, retryNum, options)
+        }
+        let list = this.handleResultV3(result.result.songs)
+
+        if (page === 1 && options.enableSerpApi) {
+          const serpList = await this.searchBySerpApi(str)
+          if (serpList.length) list = uniqueListBySongId([...serpList, ...list])
+        }
+
+        const total = result.result.songCount || list.length
+        this.total = Math.max(total, list.length)
+        this.page = page
+        this.allPage = this.total ? Math.ceil(this.total / this.limit) : 0
+
+        return {
+          list,
+          allPage: this.allPage,
+          limit: this.limit,
+          total: this.total,
+          source: 'wy',
+        }
+      })
+      .catch((err) => {
+        console.log('[WY][search] v3_error, fallback to legacy:', err.message, 'attempt:', retryNum)
+        return this.searchLegacy(str, page, limit, retryNum, options)
+      })
+  },
+
+  /**
+   * 旧接口搜索（/api/search/song/list/page），仅作为 v3 不可用时的回退。
+   */
+  searchLegacy(str, page = 1, limit, retryNum = 0, options = {}) {
     if (++retryNum > 3) return Promise.reject(new Error('try max num'))
     if (limit == null) limit = this.limit
     return this.musicSearch(str, page, limit)
       .then(async (result) => {
         if (!result || result.code !== 200) {
           console.log('retry search:', retryNum)
-          return this.search(str, page, limit, retryNum, options)
+          return this.searchLegacy(str, page, limit, retryNum, options)
         }
-        let list = this.handleResult(result.data.resources || [])
+        let list = this.handleResult(result.data?.resources || [])
         if (list.length) {
           try {
             const detail = await musicDetailApi.getList(
@@ -220,13 +356,13 @@ export default {
             )
           }
         }
-        if (!list) return this.search(str, page, limit, retryNum, options)
+        if (!list) return this.searchLegacy(str, page, limit, retryNum, options)
         if (page === 1 && options.enableSerpApi) {
           const serpList = await this.searchBySerpApi(str)
           if (serpList.length) list = uniqueListBySongId([...serpList, ...list])
         }
 
-        this.total = Math.max(result.data.totalCount || 0, list.length)
+        this.total = Math.max(result.data?.totalCount || 0, list.length)
         this.page = page
         this.allPage = this.total ? Math.ceil(this.total / this.limit) : 0
 
@@ -240,7 +376,7 @@ export default {
       })
       .catch((err) => {
         console.log('[WY][search] search_error, retry:', err.message, 'attempt:', retryNum)
-        return this.search(str, page, limit, retryNum, options)
+        return this.searchLegacy(str, page, limit, retryNum, options)
       })
   },
 

@@ -630,7 +630,9 @@ export const getOnlineOtherSourceMusicUrl = async ({
   const enableCacheValidation = settingState.setting['player.enableCacheValidation']
 
   const cachedUrl = await getStoreMusicUrl(musicInfo, itemQuality)
-  if (cachedUrl && !isRefresh && enableCacheValidation) {
+  // AM 一律走本地解密缓存（getLinglanAmPlayUrl 内部命中缓存），
+  // 避免命中旧版本缓存下来的 https m3u8/m4p 导致无法播放。
+  if (musicInfo.source !== 'am' && cachedUrl && !isRefresh && enableCacheValidation) {
     return {
       url: cachedUrl,
       musicInfo,
@@ -863,6 +865,12 @@ const MAIN_PROCESS_TIMEOUT_DEFAULT_SEC = 8
 // 真机上可能远超默认的 8s。若仍套 8s 外层超时，会在解密完成前抛错并触发自动降级播放。
 // 下载层已有独立超时，故这里对 qs 放宽到足够长，避免误伤加密档。
 const QS_MAIN_PROCESS_TIMEOUT_SEC = 120
+// JOOX 取流要串行两次请求：歌曲页拿 songmid，再向 music_express 换带签名的直链；
+// 任一环节慢一点就会撞上默认 8s，被判失败后触发自动降级/换源。
+const JOOX_MAIN_PROCESS_TIMEOUT_SEC = 25
+// Apple Music 走 HLS + FairPlay 解密：要下载整段 fMP4、请求两把模板并在本地解密，
+// 首次播放链路较长；解密完成后有 file:// 缓存，后续播放直接命中。
+const AM_MAIN_PROCESS_TIMEOUT_SEC = 180
 const QS_SLOW_QUALITIES = new Set(['master', 'atmos_plus', 'atmos', 'hires', 'flac'])
 const getMainProcessTimeoutMs = (source?: string, quality?: string): number => {
   const sec = parseInt(String(settingState.setting['player.mainProcessTimeout'] ?? ''), 10)
@@ -871,6 +879,8 @@ const getMainProcessTimeoutMs = (source?: string, quality?: string): number => {
   if (source === 'qs' && quality && QS_SLOW_QUALITIES.has(quality)) {
     return Math.max(userMs, QS_MAIN_PROCESS_TIMEOUT_SEC * 1000)
   }
+  if (source === 'joox') return Math.max(userMs, JOOX_MAIN_PROCESS_TIMEOUT_SEC * 1000)
+  if (source === 'am') return Math.max(userMs, AM_MAIN_PROCESS_TIMEOUT_SEC * 1000)
   return userMs
 }
 const withMainProcessTimeout = <T>(task: Promise<T>, ms: number): Promise<T> =>
@@ -1034,7 +1044,13 @@ const handleGetOnlineMusicUrlInner = async ({
   const debugCacheMode = settingState.setting['player.debugCacheMode']
 
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality)
-  if (cachedUrl && !isRefresh && enableCacheValidation && debugCacheMode !== 'force-expire') {
+  if (
+    musicInfo.source !== 'am' &&
+    cachedUrl &&
+    !isRefresh &&
+    enableCacheValidation &&
+    debugCacheMode !== 'force-expire'
+  ) {
     return {
       url: cachedUrl,
       musicInfo,

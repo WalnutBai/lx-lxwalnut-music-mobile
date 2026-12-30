@@ -1,66 +1,49 @@
 import { httpFetch } from '../../request'
-import { dnsLookup } from '../utils'
 import { headers, timeout } from '../options'
 import { sizeFormate } from '../../index'
+
+// 音质档位表：网易 /api/song/music/detail/get 的字段 -> lx 档位。
+// 顺序即展示顺序（低 -> 高），与 core/music/utils 的 QUALITY_RANK 反向一致。
+// jm = 母带(master, 192kHz)，je = 杜比全景声(atmos)，hr = hires，sq = flac。
+const QUALITY_FIELDS = [
+  { field: 'l', type: '128k' },
+  { field: 'm', type: '128k' },
+  { field: 'h', type: '320k' },
+  { field: 'sq', type: 'flac' },
+  { field: 'hr', type: 'hires' },
+  { field: 'je', type: 'atmos' },
+  { field: 'jm', type: 'master' },
+]
 
 export const getMusicQualityInfo = (id) => {
   const requestObj = httpFetch(`https://music.163.com/api/song/music/detail/get?songId=${id}`, {
     method: 'get',
     timeout,
     headers,
-    lookup: dnsLookup,
-    family: 4,
   })
 
   const types = []
   const _types = {}
 
   requestObj.promise = requestObj.promise.then(({ statusCode, body }) => {
-    if (statusCode != 200 && body.code != 200) return Promise.reject(new Error('获取音质信息失败'))
+    if (statusCode != 200 || body?.code != 200) return Promise.reject(new Error('获取音质信息失败'))
 
     const data = body.data
+    if (!data) return Promise.reject(new Error('获取音质信息失败'))
 
     types.length = 0
     Object.keys(_types).forEach((key) => delete _types[key])
 
-    if (data.l != null && data.l.size != null) {
-      let size = sizeFormate(data.l.size)
-      types.push({ type: '128k', size })
-      _types['128k'] = { size }
-    } else if (data.m != null && data.m.size != null) {
-      let size = sizeFormate(data.m.size)
-      types.push({ type: '128k', size })
-      _types['128k'] = { size }
-    }
-
-    if (data.h != null && data.h.size != null) {
-      let size = sizeFormate(data.h.size)
-      types.push({ type: '320k', size })
-      _types['320k'] = { size }
-    }
-
-    if (data.sq != null && data.sq.size != null) {
-      let size = sizeFormate(data.sq.size)
-      types.push({ type: 'flac', size })
-      _types.flac = { size }
-    }
-
-    if (data.hr != null && data.hr.size != null) {
-      let size = sizeFormate(data.hr.size)
-      types.push({ type: 'hires', size })
-      _types.hires = { size }
-    }
-
-    if (data.jm != null && data.jm.size != null) {
-      let size = sizeFormate(data.jm.size)
-      types.push({ type: 'master', size })
-      _types.master = { size }
-    }
-
-    if (data.je != null && data.je.size != null) {
-      let size = sizeFormate(data.je.size)
-      types.push({ type: 'atmos', size })
-      _types.atmos = { size }
+    // 每个档位独立取值：旧实现里 jm/je 复用了外层 size 变量，
+    // 母带/Atmos 会拿到上一个分支的体积（甚至是 undefined），这里逐档重算。
+    for (const { field, type } of QUALITY_FIELDS) {
+      const item = data[field]
+      if (item == null || item.size == null) continue
+      // 同名档位（如 l/m 都映射 128k）只保留先命中的那个，避免重复条目
+      if (_types[type]) continue
+      const size = sizeFormate(item.size)
+      types.push({ type, size })
+      _types[type] = { size }
     }
 
     return { types: [...types], _types: { ..._types } }

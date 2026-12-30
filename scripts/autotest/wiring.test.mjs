@@ -40,7 +40,7 @@ test('overwriteUserApis 必须同步插件缓存，并校正音源设置', () =>
 test('删除插件：data 层未命中要重读存储，UI 层不再用 finally 切音源', () => {
   const dataSrc = read('utils/data.ts')
   assert.match(dataSrc, /removedKeys = removeMatched\(\)/)
-  assert.match(dataSrc, /await getUserApiList\(\)\n\s+removedKeys = removeMatched\(\)/)
+  assert.match(dataSrc, /await getUserApiList\(\)\r?\n\s+removedKeys = removeMatched\(\)/)
   assert.match(dataSrc, /replaceUserApiListCache/)
   assert.match(dataSrc, /stripLegacyScript/)
 
@@ -59,4 +59,9 @@ test('下载路径变更要触发一次新目录扫描', () => {
   const src = read('screens/Home/Views/LocalMusic/store.ts')
   assert.match(src, /configUpdated[\s\S]{0,200}download\.path/)
   assert.match(src, /download_path_changed/)
+})
+
+test('AM 旧播放地址缓存不能绕过本地解密缓存检查', () => {
+  const src = read('core/music/online.ts')
+  assert.match(src, /if \(!isRefresh && enableCacheValidation && currentMusicInfo\.source !== 'am'\)/)
 })

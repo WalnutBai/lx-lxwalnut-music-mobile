@@ -1594,7 +1594,7 @@ test('device-specific settings stay local across every WebDAV settings direction
 test('manager enumerates the actual portable settings and unique theme units, not excluded fields or image paths', () => {
   const f = fixture()
   const ids = f.helpers.getWebDAVIgnoreItems()
-  assert.equal(ids.length,105)
+  assert.equal(ids.length,110)
   assert.equal(new Set(ids).size, ids.length)
   assert(ids.every(f.helpers.isWebDAVIgnoreItem))
   assert.deepEqual(new Set(ids.filter(id => id.startsWith('themes:'))), new Set([
