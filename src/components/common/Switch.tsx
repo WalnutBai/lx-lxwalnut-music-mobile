@@ -51,7 +51,7 @@ export default memo(({ value, onChange, disabled = false }: SwitchProps) => {
           width: TRACK_WIDTH,
           height: TRACK_HEIGHT,
           borderRadius: TRACK_HEIGHT / 2,
-          backgroundColor: theme['c-400'],
+          backgroundColor: value ? theme['c-primary'] : theme['c-400'],
           justifyContent: 'center',
         }}
       >

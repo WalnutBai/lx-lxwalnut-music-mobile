@@ -10,7 +10,7 @@ const load = (file) => {
   return module.exports
 }
 const { createPlaybackReturnTracker } = load('playbackReturn.ts')
-const { projectPlaylistDetail } = load('detailDisplay.ts')
+const { projectPlaylistDetail, resolvePlaylistClickIndex } = load('detailDisplay.ts')
 const home = { componentId: 'home-1', componentName: 'home' }
 const player = { componentId: 'player-1', componentName: 'player' }
 const modal = { componentId: 'modal-1', componentName: 'modal' }
@@ -41,4 +41,11 @@ test('fresh detail replaces an older directory cover/count, including a confirme
   assert.deepEqual([fresh.name, fresh.imgUrl, fresh.total, fresh.desc], ['detail', 'new-cover', 0, ''])
   assert.equal(projectPlaylistDetail(directory, { img: '' }).imgUrl, 'old-cover')
   assert.equal(projectPlaylistDetail(directory, { img: '' }, 0).imgUrl, '')
+})
+
+test('歌单搜索点击按可见歌曲 ID 映射到完整播放队列', () => {
+  const full = [{ id: 'first' }, { id: 'second' }, { id: 'third' }]
+  assert.equal(resolvePlaylistClickIndex([full[2]], full, 0), 2)
+  assert.equal(resolvePlaylistClickIndex([full[1]], full, 0), 1)
+  assert.equal(resolvePlaylistClickIndex([{ id: 'deleted' }], full, 0), -1)
 })

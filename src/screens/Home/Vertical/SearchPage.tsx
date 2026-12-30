@@ -602,7 +602,7 @@ const SearchPage = memo(() => {
                     styles.curtain,
                     {
                       width: curtainWidth,
-                      backgroundColor: theme['c-popup-background'],
+                      backgroundColor: theme['c-card'],
                       borderColor: surface.border,
                       borderWidth: StyleSheet.hairlineWidth,
                     },
@@ -841,6 +841,7 @@ const styles = createStyle({
   },
   header: {
     paddingHorizontal: S.pagePaddingH,
+    zIndex: 1,
   },
   recognitionBtn: {
     padding: 6,
@@ -870,6 +871,7 @@ const styles = createStyle({
     gap: S.typeRowGap,
     marginTop: S.headerGap,
     paddingVertical: S.typeRowPaddingV,
+    zIndex: 1,
   },
   chipClip: {
     borderRadius: S.chipRadiusFull,
@@ -927,7 +929,7 @@ const styles = createStyle({
     gap: S.chipGap,
     alignItems: 'center',
     zIndex: 10,
-
+    elevation: 4,
     overflow: 'hidden',
   },
   contentHost: {
