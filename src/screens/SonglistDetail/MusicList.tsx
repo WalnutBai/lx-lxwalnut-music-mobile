@@ -242,7 +242,7 @@ export default forwardRef<MusicListType, MusicListProps>(
       const text = searchText.trim()
       if (!text) {
         listRef.current?.setList(fullListRef.current)
-        if (isFullLoaded()) listRef.current?.setStatus('end')
+        listRef.current?.setStatus(isFullLoaded() ? 'end' : 'idle')
         return
       }
       listRef.current?.setList(filterList(fullListRef.current, text, isFuzzySearch))
@@ -547,7 +547,11 @@ export default forwardRef<MusicListType, MusicListProps>(
               if (castedList.some((s) => s.id === targetInfo.id)) {
                 songlistState.listDetailInfo.list = castedList
                 fullListRef.current = castedList
-                const filtered = filterList(castedList, searchText)
+                const filtered = filterList(
+                  castedList,
+                  searchTextRef.current.trim(),
+                  fuzzySearchRef.current
+                )
                 listRef.current?.setList(filtered)
                 setTimeout(() => {
                   listRef.current?.scrollToInfo(targetInfo)
@@ -605,28 +609,25 @@ export default forwardRef<MusicListType, MusicListProps>(
 
     const handlePlayList: OnlineListProps['onPlayList'] = (index) => {
       const listDetailInfo = songlistState.listDetailInfo
-      const clicked = listDetailInfo.list[index]
+      const displayedList = listRef.current?.getList() ?? []
+      const keyword = searchTextRef.current.trim()
+      const fuzzy = fuzzySearchRef.current
+      const clicked = displayedList[index] ?? listDetailInfo.list[index]
+      const storeAtIndex = listDetailInfo.list[index]
       const fullList = fullListRef.current
-      const fullIndex = clicked ? fullList.findIndex((m) => m.id === clicked.id) : -1
+      const targetList = fullList.length ? fullList : listDetailInfo.list
+      const fullIndex = clicked ? targetList.findIndex((m) => m.id === clicked.id) : -1
       const playIndex = fullIndex > -1 ? fullIndex : index
+      const targetSong = targetList[playIndex]
       console.log(
-        `[LIST][detail][play_index_map] search=${searchText.trim() ? 'Y' : 'N'} clicked_index=${index} clicked="${clicked?.name}" full_index=${fullIndex} play_index=${playIndex}`
+        `[LIST][detail][play_index_map] mode=${useLocalData ? 'local' : 'online'} listId=${listDetailInfo.id} search=${keyword ? 'Y' : 'N'} keyword="${keyword}" fuzzy=${fuzzy} displayed_len=${displayedList.length} full_len=${fullList.length} clicked_index=${index} clicked_id=${clicked?.id ?? 'none'} clicked="${clicked?.name ?? ''}" clicked_source=${clicked?.source ?? 'none'} clicked_pic=${clicked?.meta?.picUrl ?? ''} store_at_index_id=${storeAtIndex?.id ?? 'none'} store_at_index="${storeAtIndex?.name ?? ''}" full_index=${fullIndex} play_index=${playIndex} target_id=${targetSong?.id ?? 'none'} target="${targetSong?.name ?? ''}"`
       )
 
       if (useLocalData) {
-        void playLocalList(
-          listDetailInfo.id,
-          fullList.length ? fullList : listDetailInfo.list,
-          playIndex
-        )
+        void playLocalList(listDetailInfo.id, targetList, playIndex)
         return
       }
-      void handlePlay(
-        listDetailInfo.id,
-        listDetailInfo.source,
-        fullList.length ? fullList : listDetailInfo.list,
-        playIndex
-      )
+      void handlePlay(listDetailInfo.id, listDetailInfo.source, targetList, playIndex)
     }
 
     const handleRefresh: OnlineListProps['onRefresh'] = () => {
@@ -675,8 +676,9 @@ export default forwardRef<MusicListType, MusicListProps>(
             const newSongs = result.list.filter((m) => !existingIds.has(m.id))
             fullListRef.current = [...fullListRef.current, ...newSongs]
           }
-          const filtered = searchText.trim()
-            ? filterList(fullListRef.current, searchText)
+          const currentKeyword = searchTextRef.current.trim()
+          const filtered = currentKeyword
+            ? filterList(fullListRef.current, currentKeyword, fuzzySearchRef.current)
             : fullListRef.current
           logListHead(
             'load_more_done (display_order)',
