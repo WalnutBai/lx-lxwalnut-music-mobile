@@ -121,10 +121,26 @@ export default forwardRef<TrackDossierPanelType>((_props, ref) => {
     void openUrl(url)
   }
 
+  const panelBaseColor =
+    theme['c-page-base'] || theme['c-content-background'] || (theme.isDark ? '#1b1b1b' : '#ffffff')
+  const panelSurfaceColor = theme['c-music-bar'] || theme['c-popup-background'] || panelBaseColor
+
   return (
     <Modal ref={modalRef} bgColor="rgba(0,0,0,0.6)">
       <View style={styles.container} pointerEvents="box-none">
-        <View style={[styles.panel, { backgroundColor: theme['c-main-background'] }]}>
+        <View
+          style={[
+            styles.panel,
+            {
+              backgroundColor: panelBaseColor,
+              borderColor: theme['c-surface-border'] || 'rgba(127,127,127,0.35)',
+            },
+          ]}
+        >
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: panelSurfaceColor }]}
+          />
           <Text size={15} color={theme['c-font']} style={styles.title} numberOfLines={2}>
             {title}
           </Text>
