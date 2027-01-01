@@ -526,6 +526,10 @@ const SearchPage = memo(() => {
               placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
               value={keyword}
               returnKeyType="search"
+              onFocus={() => {
+                const text = keywordRef.current.trim()
+                if (text) tipRef.current?.search(text)
+              }}
               onChangeText={(text) => {
                 keywordRef.current = text
                 setKeyword(text)

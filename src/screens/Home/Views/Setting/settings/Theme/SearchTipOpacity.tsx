@@ -4,7 +4,7 @@ import SliderSettingItem from '@/components/setting/SliderSettingItem'
 
 const OPACITY_MIN = 0
 const OPACITY_MAX = 100
-const OPACITY_DEFAULT = 70
+const OPACITY_DEFAULT = 50
 
 export default memo(() => (
   <SliderSettingItem
