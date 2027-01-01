@@ -23,6 +23,7 @@ import { isWyCloudMusic } from '@/core/music/utils'
 
 let isInitialized = false
 let lastCloudPlayStartedId = ''
+let pendingRemotePlayTimer: ReturnType<typeof setInterval> | null = null
 
 const handleExitApp = async (reason: string) => {
   global.lx.isPlayedStop = false
@@ -42,7 +43,24 @@ const registerPlaybackService = async () => {
     recoveryAttempt: number
   } | null = null
   TrackPlayer.addEventListener(TPEvent.RemotePlay, () => {
-    play()
+    // [vivo-car-autoplay] 车机断连重连冷启动时媒体键可能先于本地播放列表恢复到达，
+    // play() 在 playMusicInfo 为空时会直接返回，等待曲目就绪后再补播一次
+    if (playerState.playMusicInfo.musicInfo != null) {
+      play()
+      return
+    }
+    if (pendingRemotePlayTimer != null) return
+    const start = Date.now()
+    pendingRemotePlayTimer = setInterval(() => {
+      if (playerState.playMusicInfo.musicInfo != null) {
+        if (pendingRemotePlayTimer != null) clearInterval(pendingRemotePlayTimer)
+        pendingRemotePlayTimer = null
+        play()
+      } else if (Date.now() - start > 12000) {
+        if (pendingRemotePlayTimer != null) clearInterval(pendingRemotePlayTimer)
+        pendingRemotePlayTimer = null
+      }
+    }, 500)
   })
 
   TrackPlayer.addEventListener(TPEvent.RemotePause, () => {

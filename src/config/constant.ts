@@ -112,7 +112,8 @@ export const storageDataPrefixOld = {
   notificationTipEnable: '@notification_tip_enable',
 } as const
 
-export const APP_PROVIDER_NAME = 'com.lxwalnut.music.mobile.provider'
+// vivo 智能车载组件适配：需与 applicationId 保持一致
+export const APP_PROVIDER_NAME = 'com.tencent.qqmusiccar.provider'
 
 export const RELEASE_OWNER = 'WalnutBai'
 export const RELEASE_REPO = 'lx-lxwalnut-music-mobile'
