@@ -14,7 +14,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
-import BlurBackdropView from '@/components/BlurBackdropView'
+import { BlurView } from '@react-native-community/blur'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { parseColor, toCssRgba } from '@/utils/color'
@@ -124,7 +124,7 @@ const Component = <T extends ItemT<T>>(
     transform: [{ translateY: translateY.value }, { scaleY: scaleY.value }],
   }))
 
-  const tintAlpha = Math.min(1, Math.max(0, (opacitySetting ?? 70) / 100))
+  const tintAlpha = Math.min(1, Math.max(0, (opacitySetting ?? 50) / 100))
   const tint = toCssRgba(parseColor(theme['c-popup-background'] as string), tintAlpha)
 
   const component = useMemo(
@@ -141,7 +141,12 @@ const Component = <T extends ItemT<T>>(
           ]}
         >
           {tintAlpha < 1 && (
-            <BlurBackdropView style={StyleSheet.absoluteFill} blurRadius={BLUR_AMOUNT} />
+            <BlurView
+              style={StyleSheet.absoluteFill}
+              blurType={theme.isDark ? 'dark' : 'light'}
+              blurAmount={BLUR_AMOUNT}
+              overlayColor="transparent"
+            />
           )}
           <View
             style={[StyleSheet.absoluteFill, { backgroundColor: tint }]}
