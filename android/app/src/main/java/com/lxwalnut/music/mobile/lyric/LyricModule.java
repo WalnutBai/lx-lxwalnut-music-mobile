@@ -75,6 +75,16 @@ public class LyricModule extends ReactContextBaseJavaModule {
     }
   }
 
+  /** 系统级歌词行（锁屏 / 原子岛 / 状态栏 / 通知栏），车载标题栏保持真实歌名/歌手 */
+  @ReactMethod
+  public void setNotificationLyricLine(String line) {
+    try {
+      MetadataManager.setNotificationLyricLine(line);
+    } catch (Throwable e) {
+      Log.w("LyricModule", "setNotificationLyricLine failed: " + e);
+    }
+  }
+
   /** [vivo-car-lyric] 同步本地「我的收藏」状态到车载组件收藏按钮 */
   @ReactMethod
   public void setCollectState(boolean collected) {

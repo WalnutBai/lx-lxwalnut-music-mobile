@@ -119,7 +119,13 @@ export default async (setting: LX.AppSetting) => {
     // [vivo-car-lyric] 对齐 vivo 音乐 refreshLyricForCar：逐句歌词独立下发，
     // 驱动车载中/小组件单行滚动，不依赖蓝牙歌词开关，也不改写主标题
     if (text) NativeModules.LyricModule?.setCurrentLyricLine?.(text)
-    if (!settingState.setting['player.isShowBluetoothLyric']) return
+    // 系统级歌词行（通知栏 / 锁屏 / 原子岛 / 状态栏）与车载标题栏解耦：
+    // 只在蓝牙歌词开关打开时下发歌词行，关闭时清空回落真实歌名/歌手
+    if (!settingState.setting['player.isShowBluetoothLyric']) {
+      NativeModules.LyricModule?.setNotificationLyricLine?.('')
+      return
+    }
+    NativeModules.LyricModule?.setNotificationLyricLine?.(text ?? '')
     if (!text && !state.isPlaying) {
       void updateRemoteLyric()
     } else {
@@ -128,6 +134,11 @@ export default async (setting: LX.AppSetting) => {
   })
 
   initCarCollect()
+  global.state_event.on('configUpdated', (keys, settings) => {
+    if (keys.includes('player.isShowBluetoothLyric') && !settings['player.isShowBluetoothLyric']) {
+      NativeModules.LyricModule?.setNotificationLyricLine?.('')
+    }
+  })
 
   global.app_event.on('play', () => {
     syncCarCollectState()
