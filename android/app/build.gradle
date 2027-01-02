@@ -178,9 +178,7 @@ android {
 
     namespace "com.lxwalnut.music.mobile"
     defaultConfig {
-        // vivo 智能车载组件适配：使用 com.tencent.qqmusiccar 命中宿主整曲滚动歌词白名单，
-        // 且不在 ta.d.p（一次性媒体键）/ dl.j.f（厂商专属协议）中，保证断连重连可拉起续播。
-        applicationId "com.tencent.qqmusiccar"
+        applicationId "com.lxwalnut.music.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode verCode
