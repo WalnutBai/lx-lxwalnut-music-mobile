@@ -1,7 +1,10 @@
 package com.guichaguri.trackplayer.service;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
+import android.hardware.display.DisplayManager;
+import android.view.Display;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -67,6 +70,36 @@ public class MusicService extends HeadlessJsTaskService {
     @Override
     public void onHeadlessJsTaskFinish(int taskId) {
         // The playback service remains alive after the JS startup task finishes.
+    }
+
+    /** 车机判定：系统属性、宿主进程、外接显示三者任一成立，用于车机连接期间保持会话存活 */
+    public boolean isCarLifeConnected() {
+        try {
+            Class<?> clazz = Class.forName("android.os.SystemProperties");
+            java.lang.reflect.Method get = clazz.getDeclaredMethod("get", String.class, String.class);
+            get.setAccessible(true);
+            if ("1".equals(String.valueOf(get.invoke(null, "sys.vivo.carlife_state", "0")))) return true;
+        } catch (Throwable ignored) {}
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) return false;
+            for (ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
+                if ("com.vivo.car.networking".equals(p.processName)) return true;
+            }
+            for (ActivityManager.RunningServiceInfo info : am.getRunningServices(200)) {
+                if (info.service != null && "com.vivo.car.networking".equals(info.service.getPackageName())) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            DisplayManager dm = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+            if (dm == null) return false;
+            for (Display d : dm.getDisplays()) {
+                if (d != null && d.getDisplayId() != Display.DEFAULT_DISPLAY && d.isValid()) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     public void emit(String event, Bundle data) {
@@ -158,6 +191,12 @@ public class MusicService extends HeadlessJsTaskService {
         String command = null;
         if (media) {
             KeyEvent key = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+            // [vivo-car-lyric] vivo 车机桌面组件收藏按钮发 ACTION_MEDIA_BUTTON + 私有按键码
+            // KeyEvent.KEYCODE_IMUSIC_COLLECT(325)，必须在媒体键分发前拦截，否则会被误判为下一首。
+            if (key != null && key.getKeyCode() == 325) {
+                emit("vivo-car-collect", null);
+                return START_NOT_STICKY;
+            }
             if (key == null || key.getAction() != KeyEvent.ACTION_DOWN || key.getRepeatCount() != 0) {
                 if (!started) stopSelf(startId);
                 return START_NOT_STICKY;

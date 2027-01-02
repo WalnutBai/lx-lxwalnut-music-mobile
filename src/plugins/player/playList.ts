@@ -342,15 +342,10 @@ const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
     : 0
   state.prevDuration = duration
   const artwork = mInfo.pic ?? undefined
-  let mainTitle: string
-  let artistText: string
-  if (!state.isPlaying || lyric == null) {
-    mainTitle = mInfo.name ?? 'Unknow'
-    artistText = mInfo.singer ?? 'Unknow'
-  } else {
-    mainTitle = lyric
-    artistText = `${mInfo.name}${mInfo.singer ? ` - ${mInfo.singer}` : ''}`
-  }
+  // [vivo-car-lyric] 对齐 vivo 音乐：通知栏与媒体会话的标题/艺人永远是真实歌名与歌手，
+  // 蓝牙歌词不得改写主标题，否则车载大组件首行会显示歌词行（如「作曲：」）、次行显示「歌名 - 歌手」
+  const mainTitle = mInfo.name ?? 'Unknow'
+  const artistText = mInfo.singer ?? 'Unknow'
   const metadata = {
     title: mInfo.name ?? 'Unknow',
     artist: mInfo.singer ?? '',

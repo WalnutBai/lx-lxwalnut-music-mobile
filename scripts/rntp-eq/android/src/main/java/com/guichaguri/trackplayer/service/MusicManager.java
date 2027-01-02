@@ -288,8 +288,10 @@ public class MusicManager {
 
         // abandonFocus();
 
+        // [vivo-car-autoplay] 车机投屏期间保持 MediaSession 活跃，
+        // 宿主 sendMediaKeyCodePlayForApp 才能在断连重连时找到我方会话下发播放媒体键。
         if (playback.shouldAutoUpdateMetadata())
-            metadata.setActive(false);
+            metadata.setActive(service.isCarLifeConnected());
     }
 
     public void onStateChange(int state) {

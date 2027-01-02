@@ -1,3 +1,4 @@
+import { NativeModules } from 'react-native'
 import {
   play as lrcPlay,
   setLyric as lrcSetLyric,
@@ -112,8 +113,34 @@ export const play = () => {
   })
 }
 
+// [vivo-car-lyric] 记录最近一次下发的整曲歌词，避免同一首歌歌词重试/瞬时空冲掉宿主歌词状态
+let lastWholeLyricsSongKey = ''
+let clearWholeLyricsTimer: ReturnType<typeof setTimeout> | null = null
+
 export const setLyric = async () => {
   if (!playerState.musicInfo.id) return
+  // [vivo-car-lyric] 同步整曲 LRC 到 MediaSession，供 vivo 智能车载大组件显示多行歌词
+  try {
+    const songKey = `${playerState.musicInfo.id}`
+    const lrc = playerState.musicInfo.lrc ?? ''
+    if (clearWholeLyricsTimer) {
+      clearTimeout(clearWholeLyricsTimer)
+      clearWholeLyricsTimer = null
+    }
+    // 非空时总是重发，避免宿主整曲歌词缓存被重置后无法恢复
+    if (lrc) {
+      NativeModules.LyricModule?.setWholeLyrics?.(lrc, playerState.musicInfo.name ?? '')
+      lastWholeLyricsSongKey = songKey
+    } else if (songKey !== lastWholeLyricsSongKey && lastWholeLyricsSongKey !== '') {
+      // 切歌瞬间歌词可能尚未加载，延迟确认后再清空，避免宿主收到空整曲歌词退化为大封面
+      clearWholeLyricsTimer = setTimeout(() => {
+        clearWholeLyricsTimer = null
+        if (playerState.musicInfo.lrc) return
+        NativeModules.LyricModule?.setWholeLyrics?.('')
+        lastWholeLyricsSongKey = songKey
+      }, 4000)
+    }
+  } catch {}
   if (playerState.musicInfo.lrc) {
     const tlrc = playerState.musicInfo.tlrc ?? ''
     const rlrc = playerState.musicInfo.rlrc ?? ''
