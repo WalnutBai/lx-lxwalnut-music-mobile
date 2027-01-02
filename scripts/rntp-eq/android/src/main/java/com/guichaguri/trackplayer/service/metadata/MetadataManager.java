@@ -47,6 +47,9 @@ import com.guichaguri.trackplayer.service.player.ExoPlayback;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * @author Guichaguri
@@ -54,6 +57,7 @@ import java.util.List;
 @UnstableApi
 public class MetadataManager {
 
+    private static volatile MetadataManager instance = null;
     private final MusicService service;
     private final MediaSessionCompat session;
 
@@ -70,15 +74,197 @@ public class MetadataManager {
 
     private Action previousAction, rewindAction, playAction, pauseAction, stopAction, forwardAction, nextAction;
 
+    // [vivo-car-lyric] 大组件读 LYRICS_WHOLE，中/小组件读 LYRICS_LINE + extras.LYRIC
+    private static final String VIVO_CAR_LYRICS_WHOLE = "ucar.media.metadata.LYRICS_WHOLE";
+    private static final String VIVO_CAR_LYRICS_LINE = "ucar.media.metadata.LYRICS_LINE";
+    private static final String VIVO_CAR_EXTRAS_LYRIC = "music.media.extras.LYRIC";
+    private static final String VIVO_CAR_COLLECT_STATE = "ucar.media.metadata.COLLECT_STATE";
+    private static volatile String wholeLyrics = null;
+    private static volatile String wholeLyricsTitle = null;
+    private static volatile String currentLyricLine = null;
+    // 手机系统级歌词行（通知栏 / 锁屏 / 原子岛 / 状态栏歌词），与车载标题栏解耦
+    private static volatile String notificationLyricLine = null;
+    private static volatile String collectState = "0";
+    private static final Pattern ENHANCED_LINE = Pattern.compile("\\[(\\d+),(\\d+)\\]([^\\[]*)");
+    private static final Pattern ENHANCED_WORD = Pattern.compile("\\(\\d+,\\d+,\\d+\\)([^\\(]*)");
+
+    /**
+     * [vivo-car-lyric] 对齐 vivo 音乐 refreshLyricWithEvent：整曲 LRC 写入 MediaSession，
+     * 宿主 wc.a.J 对部分车机音乐包名读取
+     * android.media.metadata.LYRIC 覆盖 wc.a.l；空串不清空已缓存整曲，避免大组件退化成「大封面+一行歌词」。
+     */
+    public static void setWholeLyrics(String lrc, String title) {
+        if (lrc == null || lrc.isEmpty()) return;
+        // 宿主 LyricParseManager(cf.e) 仅解析 [mm:ss.xx] 标准 LRC 与 {"t":..,"c":[..]} JSON 歌词，
+        // 逐字歌词 [ms,ms](ms,dur,flag)字 会被完全丢弃，下发前转换为宿主可解析的标准 LRC。
+        String normalized = normalizeCarLyrics(lrc);
+        wholeLyrics = normalized;
+        wholeLyricsTitle = title;
+        MetadataManager mgr = instance;
+        if (mgr == null) return;
+        String currentTitle = mgr.currentMetadataTitle();
+        boolean matches = title == null || title.isEmpty() || titleMatches(currentTitle, title);
+        // JS 的 setLyric 可能早于 RNTP updateMetadata 到达：歌名未对齐时只缓存，
+        // 等 updateMetadata 切到该歌时再随 metadata 一起下发，避免整曲 LRC 挂到上一首歌标题。
+        if (matches) mgr.publishMetadata();
+    }
+
+    private String currentMetadataTitle() {
+        if (prevMetadata == null) return null;
+        MediaMetadataCompat built = prevMetadata.build();
+        // 系统级歌词行会覆写 TITLE，真实歌名始终保存在 DISPLAY_TITLE
+        String realTitle = built.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE);
+        return (realTitle == null || realTitle.isEmpty())
+            ? built.getString(MediaMetadataCompat.METADATA_KEY_TITLE) : realTitle;
+    }
+
+    private static boolean titleMatches(String a, String b) {
+        if (a == null || b == null) return false;
+        String x = a.trim();
+        String y = b.trim();
+        if (x.isEmpty() || y.isEmpty()) return false;
+        return x.equals(y) || x.contains(y) || y.contains(x);
+    }
+
+    private static String normalizeCarLyrics(String lrc) {
+        if (lrc == null || lrc.isEmpty()) return lrc;
+        String trimmed = lrc.trim();
+        if (trimmed.startsWith("{")) return lrc;
+        Matcher lineMatcher = ENHANCED_LINE.matcher(lrc);
+        if (!lineMatcher.find()) return lrc;
+        StringBuilder out = new StringBuilder();
+        int cursor = 0;
+        do {
+            int start = lineMatcher.start();
+            appendStandardLines(out, lrc.substring(cursor, start));
+            long startMs = Long.parseLong(lineMatcher.group(1));
+            String text = extractEnhancedText(lineMatcher.group(3));
+            if (!text.isEmpty()) appendLrcLine(out, startMs, text);
+            cursor = lineMatcher.end();
+        } while (lineMatcher.find());
+        appendStandardLines(out, lrc.substring(cursor));
+        return out.length() == 0 ? lrc : out.toString();
+    }
+
+    private static String extractEnhancedText(String body) {
+        Matcher wordMatcher = ENHANCED_WORD.matcher(body);
+        StringBuilder sb = new StringBuilder();
+        while (wordMatcher.find()) sb.append(wordMatcher.group(1));
+        if (sb.length() == 0) return body.replaceAll("\\(\\d+,\\d+,\\d+\\)", "").trim();
+        return sb.toString().trim();
+    }
+
+    private static void appendLrcLine(StringBuilder out, long ms, String text) {
+        long totalSec = ms / 1000;
+        out.append('[')
+            .append(String.format(Locale.US, "%02d:%02d.%02d", totalSec / 60, totalSec % 60, (ms % 1000) / 10))
+            .append(']').append(text).append('\n');
+    }
+
+    private static void appendStandardLines(StringBuilder out, String chunk) {
+        if (chunk == null || chunk.isEmpty()) return;
+        for (String line : chunk.split("\n")) {
+            String t = line.trim();
+            if (!t.isEmpty() && t.startsWith("[") && t.contains("]")) out.append(t).append('\n');
+        }
+    }
+
+    /** 逐句歌词写入 MediaSession extras + LYRICS_LINE，供车载中/小组件单行滚动 */
+    public static void setCurrentLyricLine(String line) {
+        currentLyricLine = (line == null || line.isEmpty()) ? null : line;
+        if (currentLyricLine == null) return;
+        MetadataManager mgr = instance;
+        if (mgr == null || mgr.session == null) return;
+        Bundle extras = new Bundle();
+        extras.putString(VIVO_CAR_EXTRAS_LYRIC, currentLyricLine);
+        mgr.session.setExtras(extras);
+        mgr.publishMetadata();
+    }
+
+    /**
+     * 系统级歌词行（锁屏 / 原子岛 / 状态栏歌词 / 通知栏）：
+     * 仅覆写 MediaSession TITLE/ARTIST 为歌词行与「歌名 - 歌手」，
+     * DISPLAY_TITLE / DISPLAY_SUBTITLE 始终保留真实歌名 / 歌手供车载组件读取。
+     */
+    public static void setNotificationLyricLine(String line) {
+        MetadataManager mgr = instance;
+        if (mgr == null || mgr.session == null) return;
+        String next = (line == null || line.isEmpty()) ? null : line;
+        String prev = notificationLyricLine;
+        if (prev == null ? next == null : prev.equals(next)) return;
+        notificationLyricLine = next;
+        String song = mgr.prevMetadata == null ? null : mgr.currentMetadataTitle();
+        String singer = mgr.prevMetadata == null ? null
+            : mgr.prevMetadata.build().getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE);
+        mgr.applyNotificationText(song, singer, null);
+        mgr.updateNotification();
+        // 同步刷新 MediaSession TITLE/ARTIST，恢复锁屏、原子岛、状态栏歌词
+        mgr.publishMetadata();
+    }
+
+    private void applyNotificationText(String title, String artist, String album) {
+        String line = notificationLyricLine;
+        if (line != null && !line.isEmpty()) {
+            builder.setContentTitle(line);
+            String song = title == null ? "" : title;
+            String singer = artist == null ? "" : artist;
+            builder.setContentText(singer.isEmpty() ? song : song + " - " + singer);
+        } else {
+            builder.setContentTitle(title);
+            builder.setContentText(artist);
+        }
+        if (album != null) builder.setSubText(album);
+    }
+
+    /** 同步本地「我的收藏」状态到车载组件收藏按钮（"1" 已收藏 / "0" 未收藏） */
+    public static void setCollectState(boolean collected) {
+        collectState = collected ? "1" : "0";
+        MetadataManager mgr = instance;
+        if (mgr != null) mgr.publishMetadata();
+    }
+
+    /** 系统级歌词（锁屏 / 原子岛 / 状态栏歌词 / 通知栏）读 MediaSession TITLE/ARTIST；
+     *  DISPLAY_TITLE / DISPLAY_SUBTITLE 保留真实歌名 / 歌手，供车载标题栏解析，二者互不干扰。 */
+    private static void applySystemLyric(MediaMetadataCompat.Builder metadata) {
+        String line = notificationLyricLine;
+        if (line == null || line.isEmpty()) return;
+        MediaMetadataCompat built = metadata.build();
+        String song = built.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE);
+        String singer = built.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE);
+        if (song == null || song.isEmpty()) song = built.getString(MediaMetadataCompat.METADATA_KEY_TITLE);
+        if (singer == null || singer.isEmpty()) singer = built.getString(MediaMetadataCompat.METADATA_KEY_ARTIST);
+        String songText = song == null ? "" : song;
+        String artistText = (singer == null || singer.isEmpty()) ? songText : songText + " - " + singer;
+        metadata.putString(MediaMetadataCompat.METADATA_KEY_TITLE, line);
+        metadata.putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artistText);
+    }
+
+    private static MediaMetadataCompat.Builder withCarFields(MediaMetadataCompat.Builder metadata, String whole) {
+        applySystemLyric(metadata);
+        if (whole != null) {
+            metadata.putString(VIVO_CAR_LYRICS_WHOLE, whole);
+            // 宿主 wc.a.J 对部分车机音乐包名用此字段覆盖 wc.a.l
+            metadata.putString("android.media.metadata.LYRIC", whole);
+        }
+        if (currentLyricLine != null) {
+            metadata.putString(VIVO_CAR_LYRICS_LINE, currentLyricLine);
+        }
+        metadata.putString(VIVO_CAR_COLLECT_STATE, collectState);
+        return metadata;
+    }
+
     @SuppressLint("UnspecifiedImmutableFlag")
     public MetadataManager(MusicService service, MusicManager manager) {
         this.service = service;
+        instance = this;
 
         String channel = Utils.getNotificationChannel(service);
         this.builder = new NotificationCompat.Builder(service, channel);
         this.session = new MediaSessionCompat(service, "TrackPlayer", null, null);
 
-        session.setFlags(MediaSessionCompat.FLAG_HANDLES_QUEUE_COMMANDS);
+        session.setFlags(MediaSessionCompat.FLAG_HANDLES_QUEUE_COMMANDS
+                | MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS
+                | MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS);
         session.setCallback(new SearchSafeButtonEvents(service, manager) {
             @Override
             public void onPlay() {
@@ -241,6 +427,16 @@ public class MetadataManager {
 
     public void updateMetadata(ExoPlayback playback, TrackMetadata track, boolean isPlaying,
                                String notificationTitle, String notificationText, String notificationAlbum) {
+        // [vivo-car-lyric] 按歌名匹配决定是否保留整曲，切歌时清空逐行歌词与 extras
+        boolean wholeMatches = wholeLyricsTitle == null || wholeLyricsTitle.isEmpty()
+            || titleMatches(track.title, wholeLyricsTitle);
+        if (!wholeMatches) {
+            wholeLyrics = null;
+            wholeLyricsTitle = null;
+        }
+        currentLyricLine = null;
+        notificationLyricLine = null;
+        session.setExtras(new Bundle());
         prevMetadata = track.toMediaMetadata();
         prevMetadata.putString(METADATA_KEY_DISPLAY_TITLE, track.title);
         prevMetadata.putString(METADATA_KEY_DISPLAY_SUBTITLE, track.artist);
@@ -282,17 +478,17 @@ public class MetadataManager {
                 });
         }
 
-        builder.setContentTitle(notificationTitle);
-        builder.setContentText(notificationText);
-        builder.setSubText(notificationAlbum);
+        applyNotificationText(notificationTitle, notificationText, notificationAlbum);
 
         updatePlayback(playback, isPlaying);
     }
 
     public void updateNowPlayingTitles(ExoPlayback playback, long duration, String title, String artist, String album) {
         if (prevMetadata == null) return;
-        // Bluetooth lyrics may change the legacy title; keep the display fields stable.
+        // [vivo-car-lyric] 保持真实歌名/歌手，避免蓝牙歌词改写主 MediaSession 的标题栏
         prevMetadata.putString(METADATA_KEY_TITLE, title);
+        prevMetadata.putString(METADATA_KEY_DISPLAY_TITLE, title);
+        prevMetadata.putString(METADATA_KEY_DISPLAY_SUBTITLE, artist);
         prevMetadata.putString(METADATA_KEY_ARTIST, artist);
         prevMetadata.putString(METADATA_KEY_ALBUM, album);
         if (duration > 0) {
@@ -303,7 +499,13 @@ public class MetadataManager {
     }
 
     private void publishMetadata() {
-        if (prevMetadata != null) session.setMetadata(prevMetadata.build());
+        if (prevMetadata == null) return;
+        String title = currentMetadataTitle();
+        String t = wholeLyricsTitle;
+        // 仅在整曲歌词已与当前歌名对齐时下发，避免切歌时序导致整曲 LRC 挂到上一首歌标题
+        String whole = (wholeLyrics != null && (t == null || t.isEmpty() || titleMatches(title, t)))
+            ? wholeLyrics : null;
+        session.setMetadata(withCarFields(prevMetadata, whole).build());
     }
 
     /**
@@ -395,6 +597,7 @@ public class MetadataManager {
     public void destroy() {
         service.stopForeground(true);
 
+        instance = null;
         session.setActive(false);
         session.release();
     }

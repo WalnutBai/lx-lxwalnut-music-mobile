@@ -12,6 +12,7 @@ import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.ReadableMap;
+import com.guichaguri.trackplayer.service.metadata.MetadataManager;
 
 public class LyricModule extends ReactContextBaseJavaModule {
   private final ReactApplicationContext reactContext;
@@ -47,6 +48,52 @@ public class LyricModule extends ReactContextBaseJavaModule {
 //  public Map<String, Object> getConstants() {
 //    return constants;
 //  }
+
+  /** [vivo-car-lyric] 将整曲 LRC 写入 MediaSession，供 vivo 智能车载大组件显示多行歌词 */
+  @ReactMethod
+  public void setWholeLyrics(String lrc) {
+    setWholeLyrics(lrc, null);
+  }
+
+  /** [vivo-car-lyric] 附带歌名，避免切歌时序导致整曲 LRC 挂到上一首歌的 metadata */
+  @ReactMethod
+  public void setWholeLyrics(String lrc, String title) {
+    try {
+      MetadataManager.setWholeLyrics(lrc, title);
+    } catch (Throwable e) {
+      Log.w("LyricModule", "setWholeLyrics failed: " + e);
+    }
+  }
+
+  /** [vivo-car-lyric] 将当前歌词行写入 MediaSession，供 vivo 智能车载中/小组件单行滚动 */
+  @ReactMethod
+  public void setCurrentLyricLine(String line) {
+    try {
+      MetadataManager.setCurrentLyricLine(line);
+    } catch (Throwable e) {
+      Log.w("LyricModule", "setCurrentLyricLine failed: " + e);
+    }
+  }
+
+  /** 系统级歌词行（锁屏 / 原子岛 / 状态栏 / 通知栏），车载标题栏保持真实歌名/歌手 */
+  @ReactMethod
+  public void setNotificationLyricLine(String line) {
+    try {
+      MetadataManager.setNotificationLyricLine(line);
+    } catch (Throwable e) {
+      Log.w("LyricModule", "setNotificationLyricLine failed: " + e);
+    }
+  }
+
+  /** [vivo-car-lyric] 同步本地「我的收藏」状态到车载组件收藏按钮 */
+  @ReactMethod
+  public void setCollectState(boolean collected) {
+    try {
+      MetadataManager.setCollectState(collected);
+    } catch (Throwable e) {
+      Log.w("LyricModule", "setCollectState failed: " + e);
+    }
+  }
 
   @ReactMethod
   public void addListener(String eventName) {
