@@ -18,12 +18,20 @@ import { getIconSize, getPageScale } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
-import { closeToolPage, getToolPage, openToolPage } from '@/core/toolOverlay'
+import {
+  closeToolPage,
+  getToolPage,
+  openToolPage,
+  useToolPage,
+  type ToolPageKey,
+} from '@/core/toolOverlay'
 import { useSidebarFontColor } from '@/store/theme/hook'
 import { NAV_GROUP_OF, useSidebarNav, useSidebarToolRows } from '../sidebarNav'
 import { SIDEBAR_ICON_SIZE, renderSidebarIcon } from '../sidebarIcon'
 
 const NAV_WIDTH = 68
+// 与「首页」「我的」当前选中图标一致：横屏侧栏所有按钮选中时统一使用网易红
+const SIDEBAR_ACTIVE_ICON_COLOR = '#E8434A'
 
 const useAsideScale = () => {
   const { width } = useWindowSize()
@@ -143,6 +151,15 @@ const Header = ({ onLogoPress }: { onLogoPress?: () => void }) => {
 
 type IdType = InitState['navActiveId'] | 'nav_exit' | 'back_home'
 
+// 这 5 个入口打开的是 tool overlay，不写 navActiveId，选中态由 useToolPage() 决定
+const TOOL_KEY_OF_NAV_ID: Partial<Record<IdType, ToolPageKey>> = {
+  nav_xiaoai: 'xiaoai',
+  nav_download: 'download',
+  nav_plugin_manage: 'plugin',
+  nav_theme: 'theme',
+  nav_setting: 'setting',
+}
+
 const ToolBtn = ({ icon, onPress }: { icon: string; onPress: () => void }) => {
   const fontColor = useSidebarFontColor()
   const { iconSize } = useAsideScale()
@@ -165,33 +182,19 @@ const MenuItem = ({
   onPress: (id: IdType) => void
 }) => {
   const activeId = useNavActiveId()
+  const toolPage = useToolPage()
   const theme = useTheme()
   const fontColor = useSidebarFontColor()
   const { iconSize } = useAsideScale()
 
-  // Platform brand colors, active state only
-  const getBrandColor = () => {
-    const wyColor = '#E8434A' // NetEase red
-    const txColor = '#F7CD34' // QQ yellow
-    const kgColor = '#87CEEB' // Kugou sky blue
-
-    const isWy = id === 'nav_my_playlist' || id === 'nav_love'
-    const isTx = id === 'nav_tx_playlist'
-    const isKg = id === 'nav_kg_playlist'
-
-    if (isWy) return wyColor
-    if (isTx) return txColor
-    if (isKg) return kgColor
-    return undefined
-  }
-
-  const brandColor = getBrandColor()
   const isOnlinePlaylist =
     id === 'nav_my_playlist' &&
     ['nav_my_playlist', 'nav_tx_playlist', 'nav_kg_playlist'].includes(activeId)
   const isOnlineDrive = id === 'nav_onedrive' && activeId === 'nav_webdav'
-  const isActive = activeId === id || isOnlinePlaylist || isOnlineDrive
-  const iconColor = isActive ? brandColor || theme['c-primary-font-active'] : fontColor
+  const isToolActive = toolPage != null && TOOL_KEY_OF_NAV_ID[id] === toolPage
+  const isActive =
+    toolPage != null ? isToolActive : activeId === id || isOnlinePlaylist || isOnlineDrive
+  const iconColor = isActive ? SIDEBAR_ACTIVE_ICON_COLOR : fontColor
 
   return isActive ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
@@ -252,20 +255,8 @@ export default memo(
         landscape did nothing at all. It now matches the portrait `DrawerNav.handlePress`: tool
         entries go through the overlay.
       */
-      const toolKey =
-        id === 'nav_plugin_manage'
-          ? 'plugin'
-          : id === 'nav_theme'
-            ? 'theme'
-            : id === 'nav_download'
-              ? 'download'
-              : id === 'nav_xiaoai'
-                ? 'xiaoai'
-                : id === 'nav_setting'
-                  ? 'setting'
-                  : null
+      const toolKey = TOOL_KEY_OF_NAV_ID[id] ?? null
       if (toolKey) {
-        console.log(`[Drawer] openToolPage ${toolKey} (aside)`)
         openToolPage(toolKey)
         onNavigate?.()
         return
